@@ -43,7 +43,7 @@ flowchart TB
 
 ```
 MISSION.md What flight-rules is for — the questions every change to it answers
-rules/     Always-on principles a project's CLAUDE.md / AGENTS.md should point at
+rules/     Principles a project's CLAUDE.md / AGENTS.md should point at; rules/opt-in/ only where it names one
 skills/    Invocable workflows — see the catalog below
 hooks/     Enforcement templates — git merge-gate hooks + agent commit/secret guards
 .claude-plugin/   Claude Code marketplace + plugin manifests
@@ -71,13 +71,16 @@ read there, and `flight-rules-doctor` prints each move (CHANGELOG → 0.29.0 →
 
 ## Rules
 
-Always-on principles a project's rules entry point points at.
+Always-on principles a project's rules entry point points at. A rule in `rules/opt-in/`
+applies only where the entry point names its file; the file's first lines give the line
+to add.
 
 | Rule | Governs |
 |---|---|
 | [`engineering-principles`](rules/engineering-principles.md) | How to approach a change — scope discipline, verify before claiming done, suggest better ways, judge ideas on merit not authorship |
 | [`git-worktree-workflow`](rules/git-worktree-workflow.md) | One change per branch via worktrees; never commit to a protected branch |
 | [`multi-ai-setup`](rules/multi-ai-setup.md) | Conventions for running more than one AI assistant in a repo |
+| [`opt-in/communication-style-sbar`](rules/opt-in/communication-style-sbar.md) | *Opt-in.* A reply that reports work or asks for a decision runs Situation, Background, Assessment, Recommendation, decisions last, in plain language |
 
 ## Skills
 
@@ -161,6 +164,9 @@ committing: this form also replaces a hook you marked `# flight-rules: adapted`.
 
 > Generic engineering rules: read `~/Projects/flight-rules/rules/` (or the repo URL).
 > Project rules extend and override them.
+
+That line does not opt in to anything in `rules/opt-in/`: each rule there applies only
+where the entry point names its file.
 
 **Or just point your assistant at it.** No clone, plugin, or marketplace required — give
 your assistant the repo link and ask it to incorporate the rules, or point your project's

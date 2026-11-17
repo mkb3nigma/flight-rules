@@ -39,7 +39,8 @@ the sync is reproducible.
 
 ## Step 2 — Map local copies to upstream files
 Match by path/basename:
-- `{LOCAL_RULES_DIRS}/<name>.md` ↔ `{PLAYBOOK_PATH}/rules/<name>.md`
+- `{LOCAL_RULES_DIRS}/<name>.md` ↔ `{PLAYBOOK_PATH}/rules/<name>.md`, and
+  `{LOCAL_RULES_DIRS}/opt-in/<name>.md` ↔ `{PLAYBOOK_PATH}/rules/opt-in/<name>.md`
 - `.ai/skills/<name>/SKILL.md` ↔ `{PLAYBOOK_PATH}/skills/<name>/SKILL.md` (copy-in)
 - `.ai/skills/<name>/<file>` ↔ `{PLAYBOOK_PATH}/skills/<name>/<file>` — the files a
   copied-in skill reads from its own directory — each one its SKILL.md, or a file its
@@ -55,7 +56,9 @@ Classify every local file:
 - **Project-only** — no upstream match (e.g. a project-specific rule) → skip, list as
   "local-only, not from the playbook".
 - **Available-but-not-adopted** — an upstream rule/skill the project has no local copy
-  of → list as "available upstream; adopt if useful".
+  of → list as "available upstream; adopt if useful". For a rule in `rules/opt-in/`,
+  print its `cp` into `{LOCAL_RULES_DIRS}/opt-in/`, and add that a copy alone does not
+  opt in: the entry point must name the file.
 
 ## Step 3 — Diff and classify each mapped pair
 For each pair, diff local vs upstream and sort every hunk into one bucket:

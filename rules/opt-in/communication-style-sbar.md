@@ -1,0 +1,56 @@
+# Communication Style: SBAR, in Plain Language
+
+Opt-in: this applies only where a project's rules entry point (CLAUDE.md, AGENTS.md,
+`.ai/master-rules.md`, …) names this file. Reading a whole rules directory, flight-rules'
+or a project's copy of it, does not opt in. To opt in, copy the file into the project:
+
+```bash
+mkdir -p .ai/rules/opt-in && cp <flight-rules>/rules/opt-in/communication-style-sbar.md .ai/rules/opt-in/
+```
+
+Here `<flight-rules>` is a clone, or the installed plugin's folder. Then add one line
+to the entry point:
+
+> Replies follow `.ai/rules/opt-in/communication-style-sbar.md`.
+
+`/rules-sync` reports when the copy has drifted, each time you run it. A clone's path or
+the repo URL works in that line too. A plugin's own copy does not: it sits in a
+versioned folder that moves with every update.
+
+`engineering-principles.md` §7 says what a reply must hold. The session-start hook
+injects it where it is wired; a project whose entry point names only this file names
+that one too. This file adds the shape and the wording.
+
+## The shape
+
+A reply that reports work or asks for a decision runs in four parts, in this order:
+
+- **Situation** — what is true now, in a line or two.
+- **Background** — what the reader needs to judge it.
+- **Assessment** — what you found or concluded, and the evidence.
+- **Recommendation** — what you would do, then the decisions you need, last.
+
+A short answer needs no headings.
+
+## Plain language
+
+Write for a reader who was not in the session and does not know the codebase as you
+now do.
+
+- The first time a thing appears, name it by what it is: the file, the check, the
+  branch and what it holds. Do not use a step number, a check code, or a nickname the
+  session coined. After that, a short name is fine.
+- Use a term the reader may not know only with its meaning beside it, or not at all.
+- Write short sentences, one point each, with the subject first.
+
+## A decision, read alone
+
+The decisions come last, so a reader reaches them having skimmed the rest, or straight
+from a notification. A key the reply defined earlier is gone by then: a finding ID, a
+branch nickname, an issue number.
+
+> Not: **D1.** Fix POB-5 on OB, or defer to #NNN?
+>
+> But: **D1.** The merge gate accepts a note stamped on an older tip (finding POB-5).
+> Fix it on this branch — one test, about 10 lines — or leave it for issue #NNN,
+> "notes vouch for stale tips", and merge now?

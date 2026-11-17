@@ -160,6 +160,13 @@ fi
 # Code and Codex get the file through this hook instead, which strips the header.
 say "$([ "$(head -3 "$ROOT/rules/engineering-principles.md" | tr '\n' '|')" = '---|trigger: always_on|---|' ]; echo $?)" 0 "rules/engineering-principles.md opens with Antigravity's always_on header"
 ! grep -q 'trigger: always_on' <<<"$OUT"; say "$?" 0 "…and the hook does not inject that header"
+# Only that file carries a trigger at all: on any other, Antigravity would load the rule into
+# every session (always_on) or at its own discretion (model_decision), and one in
+# rules/opt-in/ would stop being opt-in. Any spelling counts — quoted, spaced, CRLF — so a
+# misfire is a false positive. The principles file's own match proves grep read.
+AO=$(grep -rlE --include='*.md' '^[[:space:]]*trigger[[:space:]]*:' "$ROOT/rules"); RC=$?
+AO=$(grep -vxF "$ROOT/rules/engineering-principles.md" <<<"$AO")
+say "$RC:${AO:-none}" "0:none" "…and no other rules file has a trigger, so rules/opt-in/ stays opt-in"
 sed -n '3p' <<<"$OUT" | grep -q '^# Engineering Principles'; say "$?" 0 "…the injected text starts at the title"
 
 # A header saved with CRLF is still stripped; one that never closes would strip the whole
