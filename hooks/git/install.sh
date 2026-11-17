@@ -32,6 +32,8 @@
 # refused, nothing is written, and the rename that keeps it is printed. A project's
 # own install.sh is left alone. A first install names the hooks git will stop running
 # where it read them before (.git/hooks, a global core.hooksPath), and carries on.
+# A first install, one that puts the hooks in from nothing, also writes the conf from
+# ../conf.example (the template beside hooks/git/) when there is none.
 
 set -euo pipefail
 # An exported CDPATH holding `.` makes cd print where it went, so a $(cd … && pwd -P)
@@ -87,6 +89,10 @@ if [ -n "$HOOKS_PATH" ]; then
     PATH_IS_SET=1
     case "$HOOKS_PATH" in /*) HOOKS_DIR="$HOOKS_PATH" ;; *) HOOKS_DIR="$REPO_ROOT/$HOOKS_PATH" ;; esac
 fi
+# Read before anything is copied: is this run installing flight-rules' hooks from nothing?
+# Only then does it write a conf (below). A clone wiring committed hooks, an update, or a
+# re-run after the owner deleted the conf all find the hooks there (review, 2026-11-17).
+FIRST_INSTALL=0; [ -e "$HOOKS_DIR/pre-merge-commit" ] || FIRST_INSTALL=1
 # Every cd here that judges a path is `cd -P`: plain cd reads `lnk/..` by name, not
 # through the link as the kernel does, so wt/lnk/../x passed for inside the worktree
 # while the write went into the main checkout (second fix review).
@@ -484,8 +490,30 @@ fi
 # Disable fast-forward merges so pre-merge-commit always fires on merge
 git config merge.ff false
 
+# A first install gets flight-rules' template, hooks/conf.example, as the conf: every key
+# is commented out at its default and described, and the opt-in rules are listed, so a
+# person sees what can be set where it is set (owner, 2026-11-17). Commented out, a
+# default keeps tracking flight-rules' when a release changes it. Only when this run put
+# the hooks in from nothing (FIRST_INSTALL, above): a conf switches on the open-branch
+# limit, so writing one on a clone, an update or a re-run changed a project that had
+# chosen none (review, 2026-11-17). Never from the daily sync (--stale-only), which can
+# copy in a missing hook; never over a conf at either path.
+CONF_WRITTEN=0
+if [ "$STALE_ONLY" -eq 0 ] && [ "$FIRST_INSTALL" -eq 1 ] && [ ! -e "$REPO_ROOT/.flight-rules/conf" ] && [ ! -e "$REPO_ROOT/.ai/flight-rules.conf" ]; then
+    _tpl="${FROM:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}/../conf.example"
+    if [ -f "$_tpl" ]; then
+        mkdir -p "$REPO_ROOT/.flight-rules" && cp "$_tpl" "$REPO_ROOT/.flight-rules/conf" \
+            || { echo "❌ could not write $REPO_ROOT/.flight-rules/conf from $_tpl"; exit 1; }
+        CONF_WRITTEN=1
+    fi
+fi
+
 echo "✅ git hooks installed"
 echo "   core.hooksPath = $(git config --local core.hooksPath)"
+if [ "$CONF_WRITTEN" -eq 1 ]; then
+    echo "   wrote .flight-rules/conf: every setting at its default, commented out, with what each"
+    echo "   does and the opt-in rules you can name. Change what you want, then commit it."
+fi
 echo ""
 echo "   $ACTIVE:"
 for f in "$HOOKS_DIR"/*; do

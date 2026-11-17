@@ -64,6 +64,13 @@ PROTECTED_BRANCHES=^(main|release/.*)$
 WORKTREE_DIR=.worktrees
 ```
 
+A first `install.sh` writes it from `hooks/conf.example` when the project has none: every
+key commented out at its default, with what it does and the opt-in rules there are, so
+the settings are in view where they are set. Uncomment a key to change it. A key left
+commented keeps tracking flight-rules' default. The daily sync never writes it, and
+nothing overwrites a conf; `docs-consistency.test.sh` keeps the template listing every
+key doctor knows and every opt-in rule.
+
 The file is parsed as **data** (matched with `sed`, never `source`d), so a cloned
 repository cannot execute code through it. `#` comments, blank lines, spaces around
 `=`, and quoted values are all fine — including a comment **after** a value
@@ -84,6 +91,7 @@ whitespace, so a `#` inside a value (`^feature#1$`) is kept.
 | `/dg` comic | `DG_COMIC` | — | `/dg` (an instruction, not a hook) | `always` (default): every verdict carries an ASCII comic of the best banter, with the banter score, right after its header — the decisions close the reply. `never`: no comic and no score. |
 | `/dg` comic in PRs | `DG_COMIC_PR` | — | `/dg`, `pr-create` (instructions, not hooks) | Whether a review that is for a PR puts the comic, banter score included, in it. Strictly opt-in: `never` (default) keeps it out without asking, `ask` asks at the end of the verdict, `always` adds it. Ignored with `DG_COMIC=never`. |
 | `/dg` round-2 wait | `DG_WAIT_MINUTES` | — | `/dg` (an instruction, not a hook) | Round 2 of the debate waits for the pre-review and the dependency scan; a run with no result after this many minutes counts as failed. A positive whole number; default `15`. |
+| Opt-in rules | `OPT_IN_RULES` | — | `session-start-rules.sh`, doctor | Rules from `rules/opt-in/` that apply in this project, by file name without `.md`, separated by spaces or commas. Only the rule's body is injected, from its first `## `, after the principles and from the copy beside them: the plugin's, so nothing is copied into the project. A hook hand-wired in `.flight-rules/hooks/` reads the project's `.ai/rules/opt-in/` instead, and says so when a named rule is not there. A name that is not a plain file name, or that names no rule, is skipped and said to the assistant, and doctor warns with the names that exist. Default: none. Where the hook does not run (Antigravity, Codex without its `SessionStart` entry), the rule's own file says how to name it by pointer instead. |
 
 Resolution order is **environment → `.flight-rules/conf` (or, where it is absent,
 `.ai/flight-rules.conf`, its place before 0.29.0) → built-in default**, and
@@ -397,7 +405,10 @@ the same checks in that tool's hook protocol; the point of keeping them in
   off wherever it read hooks before — a global `core.hooksPath`, else `.git/hooks/` — so
   a first install names each executable hook there that will stop running, with the way
   to keep it, and carries on: nothing there is moved or changed. Running them in place
-  of displacing them is #111.
+  of displacing them is #111. Without `--stale-only`, a project with no conf (at
+  either path) also gets `.flight-rules/conf`, written from `../conf.example`: a
+  conf is what tells `session-start.sh` a project uses flight-rules, and a person
+  running this has chosen to.
   **After a plugin update**, `bash <plugin>/hooks/git/install.sh --from <plugin>/hooks/git`
   copies the seven hooks and itself into the project first, then installs as usual —
   the update refreshes the agent hooks but cannot touch these, which are the
@@ -538,7 +549,7 @@ Guards that fire on the assistant's own events, before git ever runs:
   reported a worktree on `fix/auth` as merged because `fix/auth-tokens` was.
   Tests: `session-start.test.sh`.
 - **`session-start-rules.sh`** — injects `rules/engineering-principles.md` into the
-  session. A plugin surfaces skills, commands and hooks as live primitives, but its
+  session, and after it each `rules/opt-in/` rule the conf names in `OPT_IN_RULES`. A plugin surfaces skills, commands and hooks as live primitives, but its
   `rules/*.md` are just files: installing the plugin does not put them in the model's
   context, and this is what does.
 

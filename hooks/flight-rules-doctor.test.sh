@@ -805,6 +805,50 @@ rm -rf "$D"
 D=$(mkrepo); rm "$D/.flight-rules/conf"
 say "$(rc "$D")" "0" "no conf at all is a warning only"
 say "$(has "$D" "⚠️  .flight-rules/conf absent")" "0" "…named as one"
+say "$(has "$D" "mkdir -p .flight-rules && cp $H/conf.example .flight-rules/conf")" "0" "…with the command that writes the template in"
+rm -rf "$D"
+# …and that command runs, as printed, where it is printed: a project with no .flight-rules/
+# yet. A cp alone failed there; the fixture's folder hid it (review, 2026-11-17).
+D=$(mkrepo); rm -rf "$D/.flight-rules"; git -C "$D" config --unset core.hooksPath
+CMD=$(run "$D" | sed -n 's/.*or copy it yourself: //p')
+[ -n "$CMD" ] || die "doctor printed no copy command for an absent conf"
+(cd "$D" && eval "$CMD") >/dev/null 2>&1; say "$?:$(cmp -s "$D/.flight-rules/conf" "$H/conf.example" && echo same || echo differs)" "0:same" "…and it runs as printed with no .flight-rules/ yet"
+rm -rf "$D"
+
+echo "The template, and OPT_IN_RULES (owner, 2026-11-17):"
+D=$(mkrepo); cp "$H/conf.example" "$D/.flight-rules/conf" || die "could not copy the template into $D"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT"):$(grep -c 'unknown key' <<<"$OUT"):$(grep -c '\.flight-rules/conf present' <<<"$OUT")" "0:0:1" "the template as the conf: exit 0, present, and no unknown key — every line is commented out"
+printf 'OPT_IN_RULES=communication-style-sbar\n' > "$D/.flight-rules/conf"
+say "$(has "$D" "✅ OPT_IN_RULES=communication-style-sbar")" "0" "OPT_IN_RULES naming a rule in rules/opt-in/: ✅"
+printf 'OPT_IN_RULES=communication-style-sbar, nope ../engineering-principles Communication-Style-SBAR\n' > "$D/.flight-rules/conf"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")" "0" "…naming ones it does not have: exit 0, a warning only"
+grep -qF "⚠️  OPT_IN_RULES names opt-in rules this flight-rules does not have: nope ../engineering-principles Communication-Style-SBAR" <<<"$OUT"; say "$?" 0 "…naming each — a path not taken for a name, nor capitals, in any locale"
+grep -qF "Available: communication-style-sbar" <<<"$OUT"; say "$?" 0 "…and what is available"
+# Read as the session-start hook reads it (read_conf): a # with no space before it is part
+# of the value, and the last line wins. name#x passed here while the hook missed it.
+printf 'OPT_IN_RULES=communication-style-sbar#x\n' > "$D/.flight-rules/conf"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT"):$(grep -c '✅ OPT_IN_RULES' <<<"$OUT"):$(grep -c 'does not have: communication-style-sbar#x' <<<"$OUT")" "0:0:1" "OPT_IN_RULES=name#x: exit 0, a warning, as the hook reads it"
+printf 'OPT_IN_RULES=nope\nOPT_IN_RULES=communication-style-sbar\n' > "$D/.flight-rules/conf"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT"):$(grep -c 'OPT_IN_RULES' <<<"$OUT"):$(grep -c '✅ OPT_IN_RULES=communication-style-sbar' <<<"$OUT")" "0:1:1" "…named on two lines: one line about it, the last, as the hook acts on"
+# Hand-wired in .flight-rules/hooks/, the hook reads .ai/rules/opt-in/: a ✅ here beside its
+# "not held" was the two disagreeing (review, 2026-11-17).
+mkdir -p "$D/.flight-rules/hooks"; : > "$D/.flight-rules/hooks/session-start-rules.sh"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT"):$(grep -c '✅ OPT_IN_RULES' <<<"$OUT")" "0:0" "hand-wired, the copy not made: exit 0, and no ✅"
+grep -qF "names opt-in rules that .ai/rules/opt-in/ does not hold: communication-style-sbar" <<<"$OUT"; say "$?" 0 "…a warning naming the folder the hook reads, with the cp"
+mkdir -p "$D/.ai/rules/opt-in" && cp "$H/../rules/opt-in/communication-style-sbar.md" "$D/.ai/rules/opt-in/" || die "could not copy the rule into $D"
+say "$(has "$D" "✅ OPT_IN_RULES=communication-style-sbar")" "0" "…and with the copy made: ✅"
+rm -rf "$D"
+
+echo "NOTE_GATED_BRANCHES= uncommented from the template, empty, is unset — as commit-msg reads it:"
+D=$(mkrepo); printf 'PROTECTED_BRANCHES=^(main|dev)$\nNOTE_GATED_BRANCHES=\n' > "$D/.flight-rules/conf"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT"):$(grep -c 'not a valid regex' <<<"$OUT"):$(grep -c '✅ NOTE_GATED_BRANCHES is empty — read as unset' <<<"$OUT")" "0:0:1" "exit 0, no ❌, and said to be read as unset"
+grep -qF "NOTE_GATED_BRANCHES unset — derived" <<<"$OUT"; say "$?" 0 "…with the derived set it comes to"
 rm -rf "$D"
 
 echo "PROTECTED_BRANCHES=off empties the note gate, and doctor says so:"

@@ -55,10 +55,16 @@ Classify every local file:
 - **Mapped** — has an upstream counterpart → compare in Step 3.
 - **Project-only** — no upstream match (e.g. a project-specific rule) → skip, list as
   "local-only, not from the playbook".
+- **Adopted by the conf** — an upstream `rules/opt-in/` rule the conf names in
+  `OPT_IN_RULES` (read it from `.flight-rules/conf`, or `.ai/flight-rules.conf` where
+  that is absent) → list as "adopted by the conf, injected from the plugin; nothing to
+  sync". It has no copy by design, so it is not the next class.
 - **Available-but-not-adopted** — an upstream rule/skill the project has no local copy
   of → list as "available upstream; adopt if useful". For a rule in `rules/opt-in/`,
-  print its `cp` into `{LOCAL_RULES_DIRS}/opt-in/`, and add that a copy alone does not
-  opt in: the entry point must name the file.
+  say it is switched on by `OPT_IN_RULES=<name>` in the conf, with no copy, where the
+  session-start hook runs; where it does not, print its `cp` into
+  `{LOCAL_RULES_DIRS}/opt-in/` and add that a copy alone does not opt in: the entry
+  point must name the file.
 
 ## Step 3 — Diff and classify each mapped pair
 For each pair, diff local vs upstream and sort every hunk into one bucket:

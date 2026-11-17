@@ -382,6 +382,13 @@ mut('R011', SSR, 'printf \'%s\\n\\n%s\\n\' "$HEADER" "$BODY" | python3', 'printf
 mut('R005', SSR, 'python3 -I -c', 'python3 -c', 'wiring', what='python fallback without -I')
 mut('misc-S07', SSR, 'print(json.dumps({', 'print(({', 'wiring')
 mut('R010', SSR, 'sys.stdin.buffer.read().decode("utf-8")', 'sys.stdin.read()', 'wiring', expect='survives: not held — under a non-UTF-8 locale python3 decodes the rules in that locale', what='python: locale decode')
+mut('R013', SSR, 'set -f   # a name is a word, never a glob', ':', 'wiring', what='opt-in: a name expanded as a glob')
+mut('R014', SSR, "  case \"$n\" in ''|-*|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) MISSING=\"$MISSING $n\"; continue ;; esac", '  :', 'wiring', what='opt-in: a path taken for a name')
+mut('R017', SSR, '*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) MISSING=', '*[!a-z0-9-]*) MISSING=', 'wiring', what='opt-in: the name check follows the locale')
+mut('R018', SSR, "OPT_BODY=$(sed -n '/^## /,$p' \"$OPT_DIR/$n.md\" 2>/dev/null)", 'OPT_BODY=$(cat "$OPT_DIR/$n.md" 2>/dev/null)', 'wiring', what='opt-in: how to opt in injected with the rule')
+mut('R020', SSR, '  if [ -n "${HAND_WIRED:-}" ]; then', '  if false; then', 'wiring', what='opt-in: hand-wired told the rule does not exist')
+mut('R015', SSR, 'then CONF_REL=.ai/flight-rules.conf; fi', 'then :; fi', 'wiring', what='opt-in: the pre-0.29.0 conf not read')
+mut('R016', SSR, '"$PROJECT_ROOT/$CONF_REL" || :)', '"$PROJECT_ROOT/$CONF_REL")', 'wiring', what='opt-in: no conf aborts the principles')
 
 # ---- hooks/hooks.json
 mut('J01', HJ, '            "command": "bash \\"${CLAUDE_PLUGIN_ROOT}/hooks/agent/session-start.sh\\" --plugin"', '            "command": "bash \\"${CLAUDE_PLUGIN_ROOT}/hooks/agent/session-start.sh\\" "', 'wiring')
@@ -854,7 +861,7 @@ mut('D47', DOC, 'if [[ " $KNOWN " != *" $key "* ]]; then', 'if false; then', 'in
 mut('D48', DOC, 'if [[ "$val" == "off" || "$val" == "none" ]]; then', 'if false; then', 'install flight-rules-doctor')
 mut('D49', DOC, 'warn "$key=$val — no protected', 'ok "$key=$val — no protected', 'install flight-rules-doctor')
 mut('D50', DOC, 'shopt -s nocasematch; ', '', 'install flight-rules-doctor')
-mut('D53', DOC, '              if ! grep -qE \'^[[:space:]]*NOTE_GATED_BRANCHES[[:space:]]*=\' "$CONF" \\', '              if true \\', 'install flight-rules-doctor')
+mut('D53', DOC, '              if ! [[ -n "$(read_conf NOTE_GATED_BRANCHES "$CONF")" ]] \\', '              if true \\', 'install flight-rules-doctor')
 mut('D51', DOC, ' && "$_ib" != "main"', '', 'install flight-rules-doctor')
 mut('D52', DOC, ' && "$_ib_is_pr_only" -eq 0', '', 'install flight-rules-doctor')
 mut('D54', DOC, 'PR_ONLY_BRANCHES)    warn', 'PR_ONLY_BRANCHES)    ok', 'install flight-rules-doctor')
@@ -869,7 +876,7 @@ mut('D60', DOC, 'if [[ "$val" =~ ^0*[1-9][0-9]*$ || "$val" == off ]]; then', 'if
 mut('D61', DOC, '          *) warn "$key=\'$val\' is neither always nor never — /dg treats it as always and opens every verdict with the comic" ;;', '          *) ok "$key=\'$val\' is neither always nor never — /dg treats it as always and opens every verdict with the comic" ;;', 'install flight-rules-doctor')
 mut('D62', DOC, '          *) warn "$key=\'$val\' is not never, ask or always — /dg treats it as never and keeps the comic out of PRs" ;;', '          *) ok "$key=\'$val\' is not never, ask or always — /dg treats it as never and keeps the comic out of PRs" ;;', 'install flight-rules-doctor')
 mut('D63', DOC, 'if [[ "$val" =~ ^0*[1-9][0-9]*$ ]]; then', 'if true; then', 'install flight-rules-doctor')
-mut('D64', DOC, 'if ! grep -qE \'^[[:space:]]*NOTE_GATED_BRANCHES[[:space:]]*=\' "$CONF"; then', 'if false; then', 'install flight-rules-doctor')
+mut('D64', DOC, '  if ! [[ -n "$(read_conf NOTE_GATED_BRANCHES "$CONF")" ]]; then', 'if false; then', 'install flight-rules-doctor')
 mut('D65', DOC, 'elif [[ "$_prot" == "$_pronly" ]]; then', 'elif false; then', 'install flight-rules-doctor')
 mut('D100', DOC, '[[ -n "$MAIN_WT" && "$MAIN_WT" != "$ROOT" ]] && MAIN_LOCAL=', 'false && MAIN_LOCAL=', 'install flight-rules-doctor')
 mut('D66', DOC, '\'"flight-rules@[^"]*"[[:space:]]*:[[:space:]]*true\'', '\'"flight-rules@[^"]*"\'', 'install flight-rules-doctor')
@@ -935,6 +942,10 @@ mut('P223', PCC, '[[ ! -f "$CONF_FILE" && -f "${CONF_FILE%/$CONF_NAME}/.ai/fligh
 mut('S113', SS, "then printf '.ai/flight-rules.conf'", "then printf '.flight-rules/conf'", 'session-start', what='session-start: the old conf is not read')
 mut('S114', SS, 'if [ ! -f "$1/.flight-rules/conf" ] && [ -f "$1/.ai/flight-rules.conf" ]; then printf', 'if [ -f "$1/.ai/flight-rules.conf" ]; then printf', 'session-start', what='session-start: an old conf beats the new one')
 mut('I116', INS, 'if [ ! -d "$HOOKS_DIR" ] && [ -d "$REPO_ROOT/.ai/hooks" ]; then HOOKS_DIR="$REPO_ROOT/.ai/hooks"; fi', ':', 'install flight-rules-doctor', what='install: hooks committed in .ai/hooks are not wired')
+mut('I117', INS, 'if [ "$STALE_ONLY" -eq 0 ] && [ "$FIRST_INSTALL" -eq 1 ]', 'if [ "$FIRST_INSTALL" -eq 1 ]', 'install', what='install: the daily sync writes a conf')
+mut('I120', INS, ' && [ "$FIRST_INSTALL" -eq 1 ] && ', ' && ', 'install', what='install: a conf written on a clone, an update or a re-run')
+mut('I118', INS, ' && [ ! -e "$REPO_ROOT/.ai/flight-rules.conf" ]; then', '; then', 'install', what='install: a second conf hides the pre-0.29.0 one')
+mut('I119', INS, '[ "$FIRST_INSTALL" -eq 1 ] && [ ! -e "$REPO_ROOT/.flight-rules/conf" ] && ', '[ "$FIRST_INSTALL" -eq 1 ] && ', 'install', what='install: a project\'s conf overwritten')
 mut('D133', DOC, ' && CONF=".ai/flight-rules.conf"\n', '\n', 'install flight-rules-doctor', what='doctor: checks an absent new conf, not the old one')
 mut('D149', DOC, 'and after an update)\\n\' \\\n        "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")" "$CONF"', 'and after an update)\\n\' \\\n        "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")" ".flight-rules/conf"', 'flight-rules-doctor', what='doctor: the update hint names the new conf in a project on the old one')
 mut('D134', DOC, '  warn "the conf is at .ai/flight-rules.conf, its place', '  : "the conf is at .ai/flight-rules.conf, its place', 'install flight-rules-doctor', what='doctor: the old conf is not said')
@@ -1018,7 +1029,7 @@ mut('misc-V8', MP, "bad.append('%s is not a mutant at this commit' % f[0]); " "c
 # ---- 0.29.0 release review, second pass (#163).
 mut('D154', DOC, '        would_lose dir "$_p" || continue', '        continue', 'flight-rules-doctor', what='doctor: core.hooksPath changed from a worktree with the copy, leaving the main checkout without hooks (V1)')
 mut('D155', DOC, '    if [[ "$_hp" == "$ROOT/.flight-rules/hooks" && -d "$ROOT/.ai/hooks" ]]; then', '    if false; then', 'flight-rules-doctor', what='doctor: a branch from before the move runs no hooks, with no remedy (V1)')
-mut('R012', SSR, '  [ -z "$_top" ] || RULES="$_top/.ai/rules/engineering-principles.md"', '  :', 'wiring', what='hand-wired from .flight-rules/hooks/, the rules in .ai/rules/ are not read (V2)')
+mut('R012', SSR, '  [ -z "$_top" ] || { RULES="$_top/.ai/rules/engineering-principles.md"; HAND_WIRED=1; }', '  :', 'wiring', what='hand-wired from .flight-rules/hooks/, the rules in .ai/rules/ are not read (V2)')
 mut('D156', DOC, 'mkdir -p .flight-rules && cp .ai/flight-rules.conf .flight-rules/conf, and commit both', 'mkdir -p .flight-rules && git mv .ai/flight-rules.conf .flight-rules/conf', 'flight-rules-doctor', what='doctor: the conf moved, so a 0.28.0 reader falls back to its defaults (V3)')
 mut('D157', DOC, '    1) _diff=" — the two files differ, so a 0.28.0 reader follows another policy than this one: make them the same until the old one goes" ;;', '    1) _diff="" ;;', 'flight-rules-doctor', what='doctor: two confs that differ are not named (V3, V30)')
 mut('D158', DOC, "then commit %s/)' \"$_hd\"", "then commit %s/)' \".flight-rules/hooks\"", 'flight-rules-doctor', what='doctor: an .ai/hooks/ with no git hooks, and the message names another folder than the command installs into (V16)')
@@ -1042,6 +1053,11 @@ mut('C80', CM, 'elif [ -n "$NOT_CLEAN" ] && [ "$CLEAN" -eq 1 ]; then _past=', 'e
 mut('D166', DOC, '      if [[ -n "$_lacking" && -z "$_lacking_l" ]]; then', '      if false; then', 'flight-rules-doctor', what='doctor: git worktree list failing, with the setting moved, reads as no checkout lagging (W1)')
 # ---- 0.29.0 release review, fourth pass (#166).
 mut('D167', DOC, '    [[ -n "$_old_named$_int_lacks$_lacking" ]] || ok "core.hooksPath=$HOOKS_PATH"', '    [[ -n "$_old_named" ]] || ok "core.hooksPath=$HOOKS_PATH"', 'flight-rules-doctor', what='doctor: a ✅ on core.hooksPath beside its ❌ when a checkout or the integration branch lacks the copy (X3)')
+mut('D168', DOC, "          case \"$_n\" in ''|-*|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) _bad=\"$_bad $_n\"; continue ;; esac", '          :', 'flight-rules-doctor', what='doctor: a path in OPT_IN_RULES taken for a name')
+mut('D169', DOC, '[[ -f "$_od/$_n.md" ]] || { _bad="$_bad $_n"; continue; }', ':', 'flight-rules-doctor', what='doctor: an OPT_IN_RULES name it does not have passes')
+mut('D170', DOC, '        val=$(read_conf OPT_IN_RULES "$CONF" || true)', '        :', 'flight-rules-doctor', what='doctor: OPT_IN_RULES read otherwise than the hook reads it')
+mut('D171', DOC, '[[ -f .flight-rules/hooks/session-start-rules.sh && ! -f ".ai/rules/opt-in/$_n.md" ]] && _uncopied="$_uncopied $_n"', ':', 'flight-rules-doctor', what='doctor: ✅ while the hand-wired hook lacks the copy')
+mut('D172', DOC, '        if [[ "$key" == NOTE_GATED_BRANCHES && -z "$val" ]]; then', '        if false; then', 'flight-rules-doctor', what='doctor: an empty NOTE_GATED_BRANCHES a false ❌')
 
 
 def _check_data():
