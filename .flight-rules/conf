@@ -22,3 +22,7 @@ WORKTREE_DIR=.flight-rules/worktrees
 # /dg's comic goes into this repo's PRs, banter score included: the playbook shows its
 # own review in use. Opt-in — elsewhere the default is never (owner, 2026-10-17).
 DG_COMIC_PR=always
+
+# This repo opts in to the SBAR reply rule (AGENTS.md → How to report here), the
+# way an adopter would: the session-start hook injects it from rules/opt-in/.
+OPT_IN_RULES=communication-style-sbar

@@ -892,4 +892,36 @@ say "$(git -C "$D" config core.hooksPath)" ".ai/hooks" "…wires the committed c
 say "$([ -e "$D/.flight-rules" ] && echo made || echo none)" "none" "…and starts no second set in .flight-rules/"
 rm -rf "$D"
 
+echo "A first install writes the template as the conf, every key commented out (owner, 2026-11-17):"
+TPL="$H/../conf.example"
+[ -f "$TPL" ] || die "no conf.example beside hooks/git/ — the template this section installs"
+# withtpl: a plugin that ships the template where a release has it, hooks/conf.example.
+withtpl() { local p; p=$(mkplugin); cp "$TPL" "$p/hooks/conf.example" || die "could not copy the template"; printf '%s' "$p"; }
+# mkempty: a project with no flight-rules in it yet — the one a first install is for.
+mkempty() { local d; d=$(tmpd); git -C "$d" init -q -b main || die "git init failed in $d"; mkdir -p "$d/fakehome"; printf '%s' "$d"; }
+has_conf() { [ -e "$1/.flight-rules/conf" ] && echo written || echo none; }
+E=$(mkempty); P=$(withtpl)
+OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+say "$(head -1 <<<"$OUT"):$(grep -c 'wrote .flight-rules/conf' <<<"$OUT")" "0:1" "a first install: exit 0, and says it wrote the conf"
+say "$(same "$E/.flight-rules/conf" "$TPL")" same "…the template as it is"
+OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+say "$(head -1 <<<"$OUT"):$(grep -c 'wrote .flight-rules/conf' <<<"$OUT")" "0:0" "…and a re-run, the hooks now there, exits 0 and writes nothing more"
+rm "$E/.flight-rules/conf"
+say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$E")" "0:none" "a re-run after the owner deleted the conf: exit 0, and it stays deleted"
+rm "$E/.flight-rules/hooks/pre-merge-commit"
+say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only):$(has_conf "$E")" "0:none" "the daily sync, copying a missing hook in, no conf: exit 0, and no conf — it writes hooks only"
+D=$(mkrepo); P=$(withtpl)
+say "$(rc "$D" "$P/hooks/git/install.sh"):$(has_conf "$D")" "0:none" "a clone wiring committed hooks, no conf: exit 0, and no conf — that one clone would differ"
+say "$(rc "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$D")" "0:none" "an update over installed hooks, no conf: exit 0, and no conf — it would switch on the open-branch limit"
+D=$(mkrepo); P=$(withtpl); mv "$D/.flight-rules/hooks" "$D/.ai-hooks.tmp" && mkdir -p "$D/.ai" && mv "$D/.ai-hooks.tmp" "$D/.ai/hooks" && rmdir "$D/.flight-rules" \
+  && git -C "$D" config core.hooksPath .ai/hooks || die "could not lay out .ai/hooks in $D"
+say "$(rc "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$([ -e "$D/.flight-rules" ] && echo made || echo none)" "0:none" "a project on .ai/hooks, no conf: exit 0, and nothing in .flight-rules/"
+E=$(mkempty); P=$(withtpl); mkdir -p "$E/.flight-rules"; printf 'INTEGRATION_BRANCH=dev\n' > "$E/.flight-rules/conf"; OWN=$(cksum < "$E/.flight-rules/conf")
+say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")" 0 "a first install where the project already wrote a conf: exit 0"
+say "$(cksum < "$E/.flight-rules/conf")" "$OWN" "…and the conf is left exactly as it was"
+E=$(mkempty); P=$(withtpl); mkdir -p "$E/.ai"; printf 'INTEGRATION_BRANCH=dev\n' > "$E/.ai/flight-rules.conf"
+say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$E")" "0:none" "a first install beside the pre-0.29.0 conf, .ai/flight-rules.conf: exit 0, and no second conf to hide it"
+E=$(mkempty); P=$(mkplugin)
+say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$E")" "0:none" "a first install from a source with no template beside it: exit 0, and no conf"
+
 finish

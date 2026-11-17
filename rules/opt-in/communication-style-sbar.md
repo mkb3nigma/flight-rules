@@ -1,27 +1,39 @@
 # Communication Style: SBAR, in Plain Language
 
-Opt-in: this applies only where a project's rules entry point (CLAUDE.md, AGENTS.md,
-`.ai/master-rules.md`, …) names this file. Reading a whole rules directory, flight-rules'
-or a project's copy of it, does not opt in. To opt in, copy the file into the project:
+Opt-in: this applies only where a project names it. Reading a whole rules directory,
+flight-rules' or a project's copy of it, does not opt in. To opt in, name it in the
+project's `.flight-rules/conf` (or `.ai/flight-rules.conf`, where the conf has not moved
+yet):
+
+```ini
+OPT_IN_RULES=communication-style-sbar
+```
+
+The session-start hook then adds this file, from *The shape* on, to every session,
+from the installed plugin, so nothing is copied. That needs the hook: Claude Code with
+the plugin, or Codex with README's `SessionStart` entry. For an assistant without it,
+copy the file into the project and name it in the rules entry point (CLAUDE.md,
+AGENTS.md, `.ai/master-rules.md`, …):
 
 ```bash
 mkdir -p .ai/rules/opt-in && cp <flight-rules>/rules/opt-in/communication-style-sbar.md .ai/rules/opt-in/
 ```
 
-Here `<flight-rules>` is a clone, or the installed plugin's folder. Then add one line
-to the entry point:
-
 > Replies follow `.ai/rules/opt-in/communication-style-sbar.md`.
 
-`/rules-sync` reports when the copy has drifted, each time you run it. A clone's path or
-the repo URL works in that line too. A plugin's own copy does not: it sits in a
-versioned folder that moves with every update.
+Here `<flight-rules>` is a clone, or the installed plugin's folder. `/rules-sync`
+reports when the copy has drifted, each time you run it. A clone's path or the repo URL
+works in that line too. A plugin's own copy does not: it sits in a versioned folder that
+moves with every update.
+
+A hand-wired hook (in `.flight-rules/hooks/`) reads the project's copies of the rules,
+so there the conf route needs the copy in `.ai/rules/opt-in/` too.
+
+## The shape
 
 `engineering-principles.md` §7 says what a reply must hold. The session-start hook
 injects it where it is wired; a project whose entry point names only this file names
 that one too. This file adds the shape and the wording.
-
-## The shape
 
 A reply that reports work or asks for a decision runs in four parts, in this order:
 

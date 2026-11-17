@@ -12,7 +12,8 @@ file is for every assistant; `CLAUDE.md` and `GEMINI.md` import it.
 
 `.flight-rules/conf` is the single home for the branch policy. It also sets
 `DG_COMIC_PR=always`: this repo's release PRs carry the `/dg` comic, to show it in use
-(the default elsewhere is `never` — `hooks/README.md` → Configuration). Summary:
+(the default elsewhere is `never` — `hooks/README.md` → Configuration); and
+`OPT_IN_RULES=communication-style-sbar` (How to report here). Summary:
 
 | Parameter | Value |
 |---|---|
@@ -101,8 +102,10 @@ the personas on Opus.
 
 Replies follow `rules/opt-in/communication-style-sbar.md`: Situation, Background,
 Assessment, Recommendation, decisions last, in plain language (owner, 2026-10-30; plain
-language added 2026-11-17). This repo opts in to it; `engineering-principles.md` §7 is
-what the session-start hook gives every adopter where it is wired.
+language added 2026-11-17). This repo opts in to it twice: `OPT_IN_RULES` in
+`.flight-rules/conf`, which the session-start hook injects, and this pointer, for an
+assistant the hook does not reach. `engineering-principles.md` §7 is what the hook gives
+every adopter where it is wired.
 
 ## The skills run here too
 

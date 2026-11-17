@@ -490,9 +490,9 @@ if [[ -z "$_wtd" && -n "$_adopted" ]]; then
     warn "could not ask git whether .flight-rules/worktrees/ is ignored (git check-ignore exited $_ig)"
   fi
 fi
-KNOWN='PROTECTED_BRANCHES PR_ONLY_BRANCHES NOTE_GATED_BRANCHES INTEGRATION_BRANCH WORKTREE_DIR MERGE_NEEDS_INSTRUCTION HOOK_SYNC OPEN_BRANCH_LIMIT DG_COMIC DG_COMIC_PR DG_WAIT_MINUTES'
+KNOWN='PROTECTED_BRANCHES PR_ONLY_BRANCHES NOTE_GATED_BRANCHES INTEGRATION_BRANCH WORKTREE_DIR MERGE_NEEDS_INSTRUCTION HOOK_SYNC OPEN_BRANCH_LIMIT DG_COMIC DG_COMIC_PR DG_WAIT_MINUTES OPT_IN_RULES'
 if [[ ! -f "$CONF" ]]; then
-  warn "$CONF absent — every hook and skill is on its built-in default (fine for main-only trunk; otherwise create it)"
+  warn "$CONF absent — every hook and skill is on its built-in default (fine for main-only trunk; otherwise create it). A first install writes it from flight-rules' template, every setting commented out at its default; or copy it yourself: mkdir -p .flight-rules && cp $(shq "$(dirname "$GIT_HOOKS_SRC")/conf.example") .flight-rules/conf"
 else
   ok "$CONF present"
   while IFS= read -r line; do
@@ -505,7 +505,12 @@ else
     fi
     case "$key" in
       PROTECTED_BRANCHES|PR_ONLY_BRANCHES|NOTE_GATED_BRANCHES)
-        if [[ "$val" == "off" || "$val" == "none" ]]; then
+        # NOTE_GATED_BRANCHES= with nothing after it is unset to commit-msg, which reads an
+        # empty value as no value. The template shows it so, and uncommenting it drew a
+        # false ❌, on screen every day (review, 2026-11-17).
+        if [[ "$key" == NOTE_GATED_BRANCHES && -z "$val" ]]; then
+          ok "$key is empty — read as unset"
+        elif [[ "$val" == "off" || "$val" == "none" ]]; then
           # All three are honoured, by three different layers: the agent guard reads
           # PROTECTED_BRANCHES, reference-transaction reads PROTECTED_BRANCHES and
           # PR_ONLY_BRANCHES, commit-msg reads NOTE_GATED_BRANCHES. Calling the latter
@@ -528,7 +533,7 @@ else
               if [[ -n "$_pr" && "$_pr" != "off" && "$_pr" != "none" && -n "$_ib" ]]; then
                 ( shopt -s nocasematch; [[ "$_ib" =~ $_pr ]] ) 2>/dev/null && _ib_is_pr_only=1
               fi
-              if ! grep -qE '^[[:space:]]*NOTE_GATED_BRANCHES[[:space:]]*=' "$CONF" \
+              if ! [[ -n "$(read_conf NOTE_GATED_BRANCHES "$CONF")" ]] \
                  && [[ -n "$_ib" && "$_ib" != "main" && "$_ib_is_pr_only" -eq 0 ]]; then
                 warn "…and with NOTE_GATED_BRANCHES unset, that empties the note gate as well — a merge into $_ib needs no pre-merge-check note. Name NOTE_GATED_BRANCHES to keep it"
               fi
@@ -566,6 +571,30 @@ else
       DG_WAIT_MINUTES)
         if [[ "$val" =~ ^0*[1-9][0-9]*$ ]]; then ok "$key=$val"
         else warn "$key='$val' is not a positive whole number of minutes — /dg treats it as 15 and stops waiting for a pre-review after that"; fi ;;
+      OPT_IN_RULES)
+        # Read as the session-start hook reads it — read_conf: a `#` only after a space
+        # starts a comment, and the last line wins — so a ✅ here is a rule the hook
+        # injects (review, 2026-11-17: `name#x` passed here and missed there). Once,
+        # however many lines name the key.
+        [[ -n "${_oir_seen:-}" ]] && continue; _oir_seen=1
+        val=$(read_conf OPT_IN_RULES "$CONF" || true)
+        # The names the hook injects from rules/opt-in/ beside the principles it injects:
+        # the plugin's, else a hand-wired project's .ai/rules/opt-in/.
+        _od="$(dirname "${BASH_SOURCE[0]}")/../rules/opt-in"; [[ -d "$_od" ]] || _od=".ai/rules/opt-in"
+        _avail=$( (ls "$_od" 2>/dev/null || true) | sed -n 's/\.md$//p' | tr '\n' ' ' | sed 's/ $//')
+        _bad=""; _uncopied=""
+        set -f   # a name is a word, never a glob
+        for _n in $(printf '%s' "$val" | tr ',' ' '); do
+          # Spelled out: a-z follows the locale, and let capitals through (review, 2026-11-17).
+          case "$_n" in ''|-*|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) _bad="$_bad $_n"; continue ;; esac
+          [[ -f "$_od/$_n.md" ]] || { _bad="$_bad $_n"; continue; }
+          # A hook hand-wired in .flight-rules/hooks/ reads .ai/rules/opt-in/, not this one.
+          [[ -f .flight-rules/hooks/session-start-rules.sh && ! -f ".ai/rules/opt-in/$_n.md" ]] && _uncopied="$_uncopied $_n"
+        done
+        set +f
+        if [[ -n "$_bad" ]]; then warn "$key names opt-in rules this flight-rules does not have:$_bad — the session-start hook skips them and tells the assistant. Available: ${_avail:-none}"
+        elif [[ -n "$_uncopied" ]]; then warn "$key names opt-in rules that .ai/rules/opt-in/ does not hold:$_uncopied — the session-start hook hand-wired in .flight-rules/hooks/ reads the project's copies of the rules. Copy each in: mkdir -p .ai/rules/opt-in && cp $(shq "$_od")/<name>.md .ai/rules/opt-in/"
+        else ok "$key=${val:-(none)}"; fi ;;
       *) ok "$key=$val" ;;
     esac
   done < "$CONF"
@@ -574,7 +603,7 @@ else
   # an owner cannot tell from the conf whether their second protected branch needs a
   # stamp. Silence about a rule that IS in force is the "looks installed" failure
   # this script exists to catch, so say what the derivation came to.
-  if ! grep -qE '^[[:space:]]*NOTE_GATED_BRANCHES[[:space:]]*=' "$CONF"; then
+  if ! [[ -n "$(read_conf NOTE_GATED_BRANCHES "$CONF")" ]]; then
     _prot=$(read_conf PROTECTED_BRANCHES "$CONF")
     _pronly=$(read_conf PR_ONLY_BRANCHES "$CONF")
     if [[ -z "$_prot" || "$_prot" == "off" || "$_prot" == "none" ]]; then

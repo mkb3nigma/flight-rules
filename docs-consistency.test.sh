@@ -721,6 +721,25 @@ chk "origin out of reach" "origin's dev could not be read"
 rm -rf "$MF.origin"
 rm -rf "$MF"
 
+echo "hooks/conf.example lists every key doctor knows, and every opt-in rule:"
+# install.sh writes the template as a project's first conf, so a key it leaves out is one
+# a person never sees, and an opt-in rule it leaves out is one they never learn of (owner,
+# 2026-11-17: a pointer alone was easy to miss).
+TPL=hooks/conf.example
+KNOWN_KEYS=$(sed -n "s/^KNOWN='\(.*\)'$/\1/p" hooks/flight-rules-doctor.sh | tr ' ' '\n' | sort)
+TPL_KEYS=$(sed -n 's/^# \([A-Z_][A-Z_]*\)=.*/\1/p' "$TPL" | sort)
+[ -n "$KNOWN_KEYS" ] && [ -n "$TPL_KEYS" ] || bad "read no keys — doctor's KNOWN line or the template's '# KEY=' lines moved"
+[ "$KNOWN_KEYS" = "$TPL_KEYS" ] && ok "the same $(wc -l <<<"$KNOWN_KEYS" | tr -d ' ') keys" \
+  || bad "the template and doctor's KNOWN differ: $(diff <(printf '%s\n' "$KNOWN_KEYS") <(printf '%s\n' "$TPL_KEYS") | grep '^[<>]' | tr '\n' ' ')"
+[ -z "$(grep -vE '^(#.*)?$' "$TPL")" ] && ok "…every line a comment or blank, so it sets nothing" \
+  || bad "the template sets a value: $(grep -vE '^(#.*)?$' "$TPL" | head -2 | tr '\n' ' ')"
+N=0
+for f in rules/opt-in/*.md; do
+  [ -f "$f" ] || continue; N=$((N+1)); n=$(basename "$f" .md)
+  grep -qE "^#   $n — " "$TPL" && ok "…lists the opt-in rule $n" || bad "the template's Available list lacks the opt-in rule $n"
+done
+[ "$N" -gt 0 ] || bad "found no rules/opt-in/*.md — the check above read nothing"
+
 echo "Every mutation mutant's anchor occurs exactly once:"
 # A hook edit that moved an anchor and not its mutant passed every suite, and surfaced
 # only hours into the release's mutation run, unstamped (0.29.0 release review, R-2). In

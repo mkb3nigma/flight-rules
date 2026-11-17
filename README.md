@@ -43,7 +43,7 @@ flowchart TB
 
 ```
 MISSION.md What flight-rules is for — the questions every change to it answers
-rules/     Principles a project's CLAUDE.md / AGENTS.md should point at; rules/opt-in/ only where it names one
+rules/     Principles a project's CLAUDE.md / AGENTS.md should point at; rules/opt-in/ only where the project names one, in its conf or there
 skills/    Invocable workflows — see the catalog below
 hooks/     Enforcement templates — git merge-gate hooks + agent commit/secret guards
 .claude-plugin/   Claude Code marketplace + plugin manifests
@@ -72,8 +72,9 @@ read there, and `flight-rules-doctor` prints each move (CHANGELOG → 0.29.0 →
 ## Rules
 
 Always-on principles a project's rules entry point points at. A rule in `rules/opt-in/`
-applies only where the entry point names its file; the file's first lines give the line
-to add.
+applies only where a project names it: in `.flight-rules/conf`, `OPT_IN_RULES=<name>`,
+which the session-start hook injects; or, for an assistant without the hook, in the
+entry point. The conf a first install writes lists the ones there are.
 
 | Rule | Governs |
 |---|---|
@@ -112,7 +113,9 @@ changes to fold in. It lives in this repo's `.claude/skills/` and does not ship.
 
 Then start a new session in the project. The first one shows a `flight-rules doctor`
 message with the command that installs the git hooks (the merge gate and the secret
-scan) into `.flight-rules/hooks/`; run it and commit `.flight-rules/hooks/`. A plugin cannot do this step
+scan) into `.flight-rules/hooks/`, and, in a project with no conf, writes
+`.flight-rules/conf` with every setting commented out at its default; run it and commit
+both. A plugin cannot do this step
 itself: the hooks are the project's own committed files, and Claude Code has no install
 event for a plugin to act on. Every other clone needs them wired once, because git config is
 per clone: its first session's doctor message prints the command (the plugin's
@@ -166,7 +169,7 @@ committing: this form also replaces a hook you marked `# flight-rules: adapted`.
 > Project rules extend and override them.
 
 That line does not opt in to anything in `rules/opt-in/`: each rule there applies only
-where the entry point names its file.
+where the project names it (Rules, above).
 
 **Or just point your assistant at it.** No clone, plugin, or marketplace required — give
 your assistant the repo link and ask it to incorporate the rules, or point your project's
