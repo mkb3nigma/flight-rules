@@ -16,7 +16,9 @@ assistant's on any), a protected branch moved without review, work destroyed or 
 rewritten, either on a protected branch. It is one source of truth, consumed by many
 projects and any assistant that reads Markdown. That is the core of the job.
 Beside it sit guides, loaded only when the work calls for one, which cost a project
-that never calls them one skill description.
+that never calls them one skill description; and opt-in rules (`rules/opt-in/`), a way
+of working some projects want and others do not, which apply only where a project's
+rules name one, and nowhere else.
 
 The standard is one; the restraint is not. flight-rules reminds the developer and
 restrains the assistant. A hygiene slip is reminded of, never stopped. A catastrophe is
@@ -47,14 +49,15 @@ stop.
    to the ref reviewed.
 
 3. **Generic, and tool-agnostic.** Everything that ships would belong in any project
-   that adopts it, with any assistant — a thin adapter for one tool included. A
-   project's own flavour lives in that project's `.ai/` (README → Layout); this repo's
+   that adopts it, with any assistant, a thin adapter for one tool included; an opt-in
+   rule meets question 2's own test for one. A project's own flavour lives in that project's `.ai/` (README → Layout); this repo's
    own `AGENTS.md`, `CLAUDE.md` and conf are its extension. Logic in a shipped script that a tool's
    config merely wires is the playbook's; a capability that exists for one tool only is
    one-tool, and question 2 weighs it.
 
 4. **Lightweight.** `engineering-principles.md` is injected into every session of every
-   adopting project; the rest of `rules/` is read on the pointer; a skill loads its
+   adopting project; the rest of `rules/` is read on the pointer, and `rules/opt-in/`
+   only where a project names the file; a skill loads its
    description always and its body when invoked; hooks cost context only when they
    speak, and maintenance always. A `rules/` line goes when its warrant is gone or
    another line covers it (`AGENTS.md` → *How a rule gets in*, point 3); a refusal goes
@@ -104,7 +107,10 @@ locally, the commit message of the change itself.
 2. **Would every adopting project want it, with any assistant?** Asked of what ships:
    this repo's own `AGENTS.md`, `CLAUDE.md`, `MISSION.md`, conf and CI do not, and answer it so. If
    the honest answer names one project, it belongs in that project's extension; one
-   tool, it ships only as the thin adapter principle 3 allows. A change that ships also
+   tool, it ships only as the thin adapter principle 3 allows. For an opt-in rule the
+   question is narrower: would more than one project want it as written — no project's
+   names or values in it — and does a project that does not name it lose nothing? A
+   change that ships also
    says, under its CHANGELOG entry's *Upgrading*, what an adopter already on the
    previous release must do, or that nothing is needed; and an update never silently
    undoes what an adopter set — a hook copy newer than its own, a conf value they chose:

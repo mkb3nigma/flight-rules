@@ -99,11 +99,10 @@ the personas on Opus.
 
 ## How to report here
 
-In this repo, a reply that reports work or asks for a decision runs **Situation** (what
-is true now), **Background** (what the reader needs to judge it), **Assessment** (what
-you found, with the evidence), **Recommendation** (what you would do), decisions last
-(owner, 2026-10-30); a short answer needs no headings. `engineering-principles.md` §7
-is the shipped part of it.
+Replies follow `rules/opt-in/communication-style-sbar.md`: Situation, Background,
+Assessment, Recommendation, decisions last, in plain language (owner, 2026-10-30; plain
+language added 2026-11-17). This repo opts in to it; `engineering-principles.md` §7 is
+what the session-start hook gives every adopter where it is wired.
 
 ## The skills run here too
 
