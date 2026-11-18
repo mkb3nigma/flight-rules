@@ -133,8 +133,8 @@ message prints the sync command with `--stale-only`: it replaces only copies ide
 to an older release, and leaves a hook you changed alone and names it. To have the sync run on its own,
 set `HOOK_SYNC=auto` in `.flight-rules/conf` (see [Parameters](#parameters)). A
 project with no conf writes the commented default with
-`bash <plugin>/hooks/git/install.sh --conf`; a conf switches on the session-start
-summary and the open-branch limit. Each release's
+`bash <plugin>/hooks/git/install.sh --conf`. A conf turns on the open-branch warning:
+the day's first session warns at the limit. Each release's
 [CHANGELOG](CHANGELOG.md) entry starts with anything the update needs from you.
 
 **Codex and Antigravity (skills and principles, by plugin):** both install this plugin as

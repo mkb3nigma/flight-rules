@@ -82,6 +82,14 @@ done
 # flight-rules' conf template, hooks/conf.example: beside --from's directory, else beside
 # this script's. A project's own copy of this script has none beside it.
 TPL="${FROM:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}/../conf.example"
+# What a conf changes, said by both writers: the open-branch warning, which session-start
+# gives only where there is a conf. Not doctor's ❌ lines: those show daily wherever the
+# hooks are wired, conf or none, and both writers run there (review, 2026-11-18). No
+# default is spelled here; the conf says it.
+conf_effect() {
+    echo "   A conf turns on the open-branch warning: the day's first session warns at"
+    echo "   OPEN_BRANCH_LIMIT open branches (the conf says how many, and how to turn it off)."
+}
 
 # --conf: the template as the conf, for a project a first install did not give one: it
 # installed before first installs wrote one, or deleted it. Only a first install writes
@@ -95,13 +103,19 @@ if [ "$CONF_ONLY" -eq 1 ]; then
         [ -f "$TPL" ] && echo "   Every key and opt-in rule, each at its default with what it does: $(shq "$TPL")"
         exit 0
     done
-    [ -f "$TPL" ] || { echo "❌ no conf template at $(shq "$TPL"): run the plugin's install.sh --conf, not a project's copy"; exit 1; }
+    if [ ! -f "$TPL" ]; then
+        if [ -n "$FROM" ]; then
+            echo "❌ no conf template at $(shq "$TPL"): --from names the plugin's hooks/git, beside its hooks/conf.example"
+        else
+            echo "❌ no conf template at $(shq "$TPL"): run the plugin's install.sh --conf, not a project's copy"
+        fi
+        exit 1
+    fi
     mkdir -p "$REPO_ROOT/.flight-rules" && cp "$TPL" "$REPO_ROOT/.flight-rules/conf" \
         || { echo "❌ could not write $REPO_ROOT/.flight-rules/conf from $TPL"; exit 1; }
     echo "✅ wrote .flight-rules/conf: every setting at its default, commented out, with what each"
     echo "   does and the opt-in rules you can name. Change what you want, then commit it."
-    echo "   A conf marks the project as using flight-rules: each session shows doctor's summary,"
-    echo "   and warns at OPEN_BRANCH_LIMIT open branches (5; off turns it off)."
+    conf_effect
     exit 0
 fi
 
@@ -543,6 +557,7 @@ echo "   core.hooksPath = $(git config --local core.hooksPath)"
 if [ "$CONF_WRITTEN" -eq 1 ]; then
     echo "   wrote .flight-rules/conf: every setting at its default, commented out, with what each"
     echo "   does and the opt-in rules you can name. Change what you want, then commit it."
+    conf_effect
 fi
 echo ""
 echo "   $ACTIVE:"
