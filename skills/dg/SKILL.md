@@ -234,6 +234,20 @@ defends; Gilfoyle tears it apart. You get both takes, then a merged verdict.
    different order. The 0.25.0 release review went straight from the debate to fixes:
    the verdict reached only the PR body, and the comic was never offered (2026-10-17).
 
+   **What holds up a merge**, where the subject is a change: a critical or important
+   finding is fixed before it merges unless the person rules otherwise, as is a defect
+   a fix itself brings in, whatever its severity, and each fix's own diff gets one
+   `/dg`. A minor finding is the person's to decide — fix it now, or file it in the
+   tracker — so each goes under `## Decisions waiting` (a group may share one item),
+   and none is fixed or filed unasked. A part of the change drawing a critical or
+   important finding in three reviews running is a decision too: one more round, or
+   cut it into its own issue. Where the personas dispute a severity, the higher holds
+   until the person rules. Why: with every finding fixed, each round reviewed the last
+   round's fixes and found new ones there (0.27.0 release, five rounds, 2026-10-24);
+   minor fixes from round 3 on added 124 net lines to a release meant to cut lines
+   (0.28.0, 2026-10-31); and a part drawing important findings five reviews running
+   ended only when it was cut from the release (0.29.0, 2026-11-15).
+
 6. **Comic strip, first** — two settings in the conf (`.flight-rules/conf`, or
    `.ai/flight-rules.conf` where that is absent), read like every
    other key there (unset, no conf, or any other value: the default — `flight-rules-doctor.sh`
