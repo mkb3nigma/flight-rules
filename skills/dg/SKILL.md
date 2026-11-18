@@ -252,14 +252,15 @@ defends; Gilfoyle tears it apart. You get both takes, then a merged verdict.
    commit (the last, where there are several) names, for each finding fixed, its
    part (a feature, a step, a subsystem) and which run in a row found it, the first
    review being run one. Whoever runs a review of one verdict's fixes names it a fix
-   review, with each part's run number from the fix commit; a review not so named is run
-   one. A fix review's Recommended Actions give its own number for each finding it lists.
-   From run three on, one more run or cutting the part into its own issue is asked, not
-   fixed. Why: with every finding fixed, each run found new ones in the last run's fixes
-   (0.27.0, five runs, 2026-10-25/26); minor fixes from the third run on added 124 net
-   lines to a release meant to cut lines (0.28.0, 2026-10-30/31, testimony); and a
-   lighter re-check of fixes, tried for 0.29.0 and cut before it shipped, drew a
-   Medium-or-worse finding five passes in a row (acc9370, 2026-11-15).
+   review, each part one run past the one its fix commit names (run two where it names
+   none); a review not so named is run one. A fix review's Recommended Actions give its
+   own number for each finding it lists. From run three on, one more run or cutting the
+   part into its own issue is asked, not fixed. Why: with every finding fixed, each run
+   found new ones in the last run's fixes (0.27.0, five runs, 2026-10-25/26); minor fixes
+   from the third run on added 124 net lines to a release meant to cut lines (0.28.0,
+   2026-10-30/31, testimony); and a lighter re-check of fixes, tried for 0.29.0 and cut
+   before it shipped, drew a Medium-or-worse finding five passes in a row (acc9370,
+   2026-11-15).
 
 6. **Comic strip, first** — two settings in the conf (`.flight-rules/conf`, or
    `.ai/flight-rules.conf` where that is absent), read like every
