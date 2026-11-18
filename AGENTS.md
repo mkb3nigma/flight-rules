@@ -75,9 +75,10 @@ dispositions in the PR body, with the release's added and net lines by class —
 question 3's count, each file in the first class it matches: tests = `**/*.test.sh`;
 hooks = `hooks/**` minus `*.md`, `*.json`; CI = `.github/**`; session-reaching = `rules/**`, `skills/**` (a body and the files beside it, read on its pointer as `rules/` is),
 `.ai/skills/**`, `.claude/skills/**`, `MISSION.md`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`; other = the rest, the five summing to `--numstat`'s total —
-and the five questions asked of each subsystem; a critical finding is the owner's call; a finding applied
-arrives through a branch merged to `dev`, then 2a again on the new tip and `/dg` on the
-fix's own diff), then — last, on the final head, once 2b has nothing left to apply —
+and the five questions asked of each subsystem; a critical finding is the owner's call
+and a minor is asked (`/dg` step 5); the findings applied arrive through a branch merged
+to `dev`, then 2a again on the new tip and `/dg` on the fixes' combined diff), then —
+last, on the final head, once 2b has nothing left to apply —
 `mutation/run.sh -j 4` from a worktree of it (it stops unless that is the tip of local
 `dev` with origin's in it, and runs the suites on Linux first, in Docker's newest Ubuntu
 LTS, stopping unless they pass), and the stamp it writes pushed
@@ -159,7 +160,7 @@ checked harder than code. Each added or widened item must pass all four, in the 
    eleven earned principles at that release).
 4. **Survives adversarial review** — `/dg` on the diff, preferring a reviewer from a
    different model family than the author (the skill says why), with the verdict in
-   the PR body and each finding's disposition, applied or declined with a reason.
+   the PR body and each finding's disposition: applied, filed, or declined with a reason.
 
 `pre-merge-check` item 18 asks for 1–3 on any diff to a rules file (item 18 and
 `.ai/skills/pre-merge-check/EXTENSIONS.md` list them). A deletion or
