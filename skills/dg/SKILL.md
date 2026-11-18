@@ -249,13 +249,13 @@ defends; Gilfoyle tears it apart. You get both takes, then a merged verdict.
    difference would handle it differently, the graver view holds and the dispute is a
    decision too. One verdict's fixes are reviewed together, in one `/dg` run (one whole
    `/dg`, its rounds and subsystem passes inside it) on their combined diff. A fix
-   commit (the last, where there are several) names, for each finding it fixes, its
+   commit (the last, where there are several) names, for each finding fixed, its
    part (a feature, a step, a subsystem) and which run in a row found it, the first
    review being run one; a fix review's Recommended Actions give its own number for
-   each. A review is a fix review when its caller says so or a commit message in its
-   range applies an earlier verdict's findings; it reads the count from those messages
-   and asks where none shows, never assuming one. From run three on, one more run or
-   cutting the part into its own issue is asked, not fixed. Why: with every finding
+   each. A review is a fix review when its caller says so or every commit in its range,
+   merges aside, applies an earlier verdict's findings; it reads the count from those
+   messages and asks where none shows, never assuming one. From run three on, one more
+   run or cutting the part into its own issue is asked, not fixed. Why: with every finding
    fixed, each run found new ones in the last run's fixes (0.27.0, five runs,
    2026-10-25/26); minor fixes from the third run on added 124 net lines to a release
    meant to cut lines (0.28.0, 2026-10-30/31, testimony); and a lighter re-check of
@@ -341,7 +341,7 @@ place a long verdict turns back into paragraphs.
 ### Pre-review-only (neither persona raised independently)
 ### Dependency scan
 ### Recommended Actions
-A1. <the action>   (a fix review: `<part> — run <n>` for each finding fixed)
+A1. <the action>   (a fix review: `<part> — run <n>` for each finding it lists)
 
 ## Decisions waiting (<n>)
 D1. **<the decision>** — what it is, why it came up, the evidence, what each option
