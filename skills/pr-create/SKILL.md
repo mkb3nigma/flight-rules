@@ -94,7 +94,7 @@ gh pr create \
 
 <RELEASE PRs ONLY — delete this section otherwise; on a release PR delete this line:>
 ## Adversarial review
-<the /dg verdict on origin/main...<sha> — its header lines, then the verdict through Recommended Actions with every heading one level down, no banter — naming both shas, and each finding's disposition: applied (branch/commit), filed (#N) or declined (reason), and where the owner decided it (every critical, every minor asked, an important not fixed) the owner's call, quoted>
+<the /dg verdict on origin/main...<sha> — its header lines, then the verdict through Recommended Actions with every heading one level down, no banter — naming both shas, and each finding's disposition: applied (branch/commit), filed (#N) or declined (reason), and where the owner decided it (every item under Decisions waiting, and an important not fixed) the owner's call, quoted>
 <ONLY if DG_COMIC_PR is always, or ask and the owner said yes — delete this line otherwise:>
 ### Comic
 <the ASCII comic from /dg, its fence and banter score included>
