@@ -131,8 +131,10 @@ only when one starts. After `/reload-plugins` instead, your next prompt says the
 is on the new version and that a new session is what loads its rules and runs the checks. If a git hook is behind the new release, that session's doctor
 message prints the sync command with `--stale-only`: it replaces only copies identical
 to an older release, and leaves a hook you changed alone and names it. To have the sync run on its own,
-set `HOOK_SYNC=auto` in `.flight-rules/conf` (see [Parameters](#parameters)). Each
-release's
+set `HOOK_SYNC=auto` in `.flight-rules/conf` (see [Parameters](#parameters)). A
+project with no conf writes the commented default with
+`bash <plugin>/hooks/git/install.sh --conf`. A conf turns on the open-branch warning:
+the day's first session warns at the limit. Each release's
 [CHANGELOG](CHANGELOG.md) entry starts with anything the update needs from you.
 
 **Codex and Antigravity (skills and principles, by plugin):** both install this plugin as

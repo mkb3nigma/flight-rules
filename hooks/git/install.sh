@@ -9,6 +9,7 @@
 #   … --from <dir> --stale-only --check-only                # …on a protected branch
 #   … --from <dir> --stale-only --this-checkout             # a worktree's own copy
 #   … --from <dir> --this-checkout                          # …replacing what differs
+#   bash <flight-rules>/hooks/git/install.sh --conf          # the conf, and nothing else
 #
 # A plugin update refreshes the agent hooks but cannot touch these: they are the
 # project's own committed files (AppliHawk, 2026-10-12: four hooks stayed at 0.22.0
@@ -33,7 +34,9 @@
 # own install.sh is left alone. A first install names the hooks git will stop running
 # where it read them before (.git/hooks, a global core.hooksPath), and carries on.
 # A first install, one that puts the hooks in from nothing, also writes the conf from
-# ../conf.example (the template beside hooks/git/) when there is none.
+# ../conf.example (the template beside hooks/git/) when there is none. A project that
+# installed before that, or chose no conf then, writes it with --conf, which does that
+# and nothing else.
 
 set -euo pipefail
 # An exported CDPATH holding `.` makes cd print where it went, so a $(cd … && pwd -P)
@@ -60,19 +63,61 @@ shq() {
 REPO_ROOT=$(git rev-parse --show-toplevel)
 HOOKS='pre-merge-commit post-merge commit-msg pre-rebase reference-transaction pre-commit pre-push'
 
-FROM=""; STALE_ONLY=0; CHECK_ONLY=0; THIS_CHECKOUT=0
+FROM=""; STALE_ONLY=0; CHECK_ONLY=0; THIS_CHECKOUT=0; CONF_ONLY=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --from) [ $# -ge 2 ] || { echo "❌ --from needs a directory"; exit 1; }; FROM="$2"; shift 2 ;;
         --stale-only) STALE_ONLY=1; shift ;;
         --check-only) CHECK_ONLY=1; shift ;;
         --this-checkout) THIS_CHECKOUT=1; shift ;;
-        *) echo "❌ unknown argument: $1 (usage: install.sh [--from <dir> [--stale-only [--check-only]] [--this-checkout]])"; exit 1 ;;
+        --conf) CONF_ONLY=1; shift ;;
+        *) echo "❌ unknown argument: $1 (usage: install.sh [--from <dir> [--stale-only [--check-only]] [--this-checkout]], or install.sh [--from <dir>] --conf)"; exit 1 ;;
     esac
 done
 [ "$STALE_ONLY" -eq 1 ] && [ -z "$FROM" ] && { echo "❌ --stale-only needs --from <dir>"; exit 1; }
 [ "$CHECK_ONLY" -eq 1 ] && [ "$STALE_ONLY" -eq 0 ] && { echo "❌ --check-only needs --stale-only"; exit 1; }
 [ "$THIS_CHECKOUT" -eq 1 ] && [ -z "$FROM" ] && { echo "❌ --this-checkout needs --from <dir>"; exit 1; }
+[ "$CONF_ONLY" -eq 1 ] && [ $((STALE_ONLY + THIS_CHECKOUT)) -gt 0 ] && { echo "❌ --conf writes the conf and nothing else: it takes only --from"; exit 1; }
+
+# flight-rules' conf template, hooks/conf.example: beside --from's directory, else beside
+# this script's. A project's own copy of this script has none beside it.
+TPL="${FROM:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}/../conf.example"
+# What a conf changes, said by both writers: the open-branch warning, which session-start
+# gives only where there is a conf. Not doctor's ❌ lines: those show daily wherever the
+# hooks are wired, conf or none, and both writers run there (review, 2026-11-18). No
+# default is spelled here; the conf says it.
+conf_effect() {
+    echo "   A conf turns on the open-branch warning: the day's first session warns at"
+    echo "   OPEN_BRANCH_LIMIT open branches (the conf says how many, and how to turn it off)."
+}
+
+# --conf: the template as the conf, for a project a first install did not give one: it
+# installed before first installs wrote one, or deleted it. Only a first install writes
+# one unasked, since a conf switches on the open-branch limit (below); here the person
+# asked for it. Never over a conf at either path: doctor's hand-run cp, which this
+# replaces, overwrote one and missed the old path.
+if [ "$CONF_ONLY" -eq 1 ]; then
+    for _c in .flight-rules/conf .ai/flight-rules.conf; do
+        [ -e "$REPO_ROOT/$_c" ] || continue
+        echo "✅ $_c is already there: nothing written."
+        [ -f "$TPL" ] && echo "   Every key and opt-in rule, each at its default with what it does: $(shq "$TPL")"
+        exit 0
+    done
+    if [ ! -f "$TPL" ]; then
+        if [ -n "$FROM" ]; then
+            echo "❌ no conf template at $(shq "$TPL"): --from names the plugin's hooks/git, beside its hooks/conf.example"
+        else
+            echo "❌ no conf template at $(shq "$TPL"): run the plugin's install.sh --conf, not a project's copy"
+        fi
+        exit 1
+    fi
+    mkdir -p "$REPO_ROOT/.flight-rules" && cp "$TPL" "$REPO_ROOT/.flight-rules/conf" \
+        || { echo "❌ could not write $REPO_ROOT/.flight-rules/conf from $TPL"; exit 1; }
+    echo "✅ wrote .flight-rules/conf: every setting at its default, commented out, with what each"
+    echo "   does and the opt-in rules you can name. Change what you want, then commit it."
+    conf_effect
+    exit 0
+fi
 
 # The directory git runs hooks from. LOCAL config only: the global one can name a
 # directory outside every repo (~/.githooks), and a sync that followed it wrote seven
@@ -500,10 +545,9 @@ git config merge.ff false
 # copy in a missing hook; never over a conf at either path.
 CONF_WRITTEN=0
 if [ "$STALE_ONLY" -eq 0 ] && [ "$FIRST_INSTALL" -eq 1 ] && [ ! -e "$REPO_ROOT/.flight-rules/conf" ] && [ ! -e "$REPO_ROOT/.ai/flight-rules.conf" ]; then
-    _tpl="${FROM:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}/../conf.example"
-    if [ -f "$_tpl" ]; then
-        mkdir -p "$REPO_ROOT/.flight-rules" && cp "$_tpl" "$REPO_ROOT/.flight-rules/conf" \
-            || { echo "❌ could not write $REPO_ROOT/.flight-rules/conf from $_tpl"; exit 1; }
+    if [ -f "$TPL" ]; then
+        mkdir -p "$REPO_ROOT/.flight-rules" && cp "$TPL" "$REPO_ROOT/.flight-rules/conf" \
+            || { echo "❌ could not write $REPO_ROOT/.flight-rules/conf from $TPL"; exit 1; }
         CONF_WRITTEN=1
     fi
 fi
@@ -513,6 +557,7 @@ echo "   core.hooksPath = $(git config --local core.hooksPath)"
 if [ "$CONF_WRITTEN" -eq 1 ]; then
     echo "   wrote .flight-rules/conf: every setting at its default, commented out, with what each"
     echo "   does and the opt-in rules you can name. Change what you want, then commit it."
+    conf_effect
 fi
 echo ""
 echo "   $ACTIVE:"

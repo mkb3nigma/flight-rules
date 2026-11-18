@@ -902,7 +902,7 @@ mkempty() { local d; d=$(tmpd); git -C "$d" init -q -b main || die "git init fai
 has_conf() { [ -e "$1/.flight-rules/conf" ] && echo written || echo none; }
 E=$(mkempty); P=$(withtpl)
 OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")
-say "$(head -1 <<<"$OUT"):$(grep -c 'wrote .flight-rules/conf' <<<"$OUT")" "0:1" "a first install: exit 0, and says it wrote the conf"
+say "$(head -1 <<<"$OUT"):$(grep -c 'wrote .flight-rules/conf' <<<"$OUT"):$(grep -c 'A conf turns on the open-branch warning' <<<"$OUT")" "0:1:1" "a first install: exit 0, says it wrote the conf, and what a conf changes"
 say "$(same "$E/.flight-rules/conf" "$TPL")" same "…the template as it is"
 OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")
 say "$(head -1 <<<"$OUT"):$(grep -c 'wrote .flight-rules/conf' <<<"$OUT")" "0:0" "…and a re-run, the hooks now there, exits 0 and writes nothing more"
@@ -923,5 +923,33 @@ E=$(mkempty); P=$(withtpl); mkdir -p "$E/.ai"; printf 'INTEGRATION_BRANCH=dev\n'
 say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$E")" "0:none" "a first install beside the pre-0.29.0 conf, .ai/flight-rules.conf: exit 0, and no second conf to hide it"
 E=$(mkempty); P=$(mkplugin)
 say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$E")" "0:none" "a first install from a source with no template beside it: exit 0, and no conf"
+
+echo "--conf writes the template as the conf where there is none, and nothing else (owner, 2026-11-18):"
+D=$(mkrepo); P=$(withtpl); git -C "$D" config --unset core.hooksPath; HS=$(sums "$D/.flight-rules/hooks")
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --conf)
+say "$(head -1 <<<"$OUT"):$(grep -c 'wrote .flight-rules/conf' <<<"$OUT")" "0:1" "an installed project with no conf: exit 0, and says it wrote the conf"
+say "$(same "$D/.flight-rules/conf" "$TPL")" same "…the template as it is"
+say "$(grep -c 'A conf turns on the open-branch warning' <<<"$OUT"):$(grep -c 'OPEN_BRANCH_LIMIT' <<<"$OUT")" "1:1" "…and says what a conf changes"
+say "$(git -C "$D" config --local core.hooksPath || echo unset):$([ "$(sums "$D/.flight-rules/hooks")" = "$HS" ] && echo kept || echo changed)" "unset:kept" "…and nothing else: no hook wired or copied"
+printf 'INTEGRATION_BRANCH=dev\n' >> "$D/.flight-rules/conf"; OWN=$(cksum < "$D/.flight-rules/conf")
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --conf)
+say "$(head -1 <<<"$OUT"):$(grep -c 'already there' <<<"$OUT"):$(grep -cF "$P/hooks/git/../conf.example" <<<"$OUT")" "0:1:1" "run again on the owner's conf: exit 0, says it is there, and names the template"
+say "$(cksum < "$D/.flight-rules/conf")" "$OWN" "…and the conf is left exactly as it was"
+E=$(mkempty); P=$(withtpl); mkdir -p "$E/.ai"; printf 'INTEGRATION_BRANCH=dev\n' > "$E/.ai/flight-rules.conf"
+say "$(rc "$E" "$P/hooks/git/install.sh" --conf):$(has_conf "$E")" "0:none" "a project on the pre-0.29.0 conf, .ai/flight-rules.conf: exit 0, and no second conf to hide it"
+E=$(mkempty); P=$(withtpl)
+say "$(rc "$E" "$P/hooks/git/install.sh" --conf):$(has_conf "$E")" "0:written" "no --from: the template beside the script, written: exit 0"
+say "$(same "$E/.flight-rules/conf" "$TPL"):$([ -e "$E/.flight-rules/hooks" ] && echo hooks || echo none):$(git -C "$E" config --local core.hooksPath || echo unset)" "same:none:unset" "…the template as it is, and on a project with no hooks yet, none installed"
+D=$(mkrepo)
+OUT=$(run "$D" .flight-rules/hooks/install.sh --conf)
+say "$(head -1 <<<"$OUT"):$(has_conf "$D"):$(grep -c "the plugin's install.sh --conf" <<<"$OUT")" "1:none:1" "a project's own copy, with no template beside it: exit 1, no conf, and says which install.sh to run"
+D=$(mkrepo); P=$(withtpl)
+say "$(rc "$D" .flight-rules/hooks/install.sh --from "$P/hooks/git" --conf):$(same "$D/.flight-rules/conf" "$P/hooks/conf.example")" "0:same" "a project's own copy with --from: exit 0, and --from's template, not one beside the script"
+E=$(mkempty); P=$(mkplugin)
+OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git" --conf)
+say "$(head -1 <<<"$OUT"):$(has_conf "$E"):$(grep -c -- "--from names the plugin's hooks/git" <<<"$OUT"):$(grep -c "a project's copy" <<<"$OUT")" "1:none:1:0" "a --from with no template: exit 1, no conf, and the --from named as the cause"
+E=$(mkempty); P=$(withtpl)
+say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only --conf):$(has_conf "$E")" "1:none" "--conf with --stale-only: exit 1, and nothing written"
+say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git" --this-checkout --conf):$(has_conf "$E")" "1:none" "--conf with --this-checkout: exit 1, and nothing written"
 
 finish
