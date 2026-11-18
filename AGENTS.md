@@ -76,9 +76,10 @@ question 3's count, each file in the first class it matches: tests = `**/*.test.
 hooks = `hooks/**` minus `*.md`, `*.json`; CI = `.github/**`; session-reaching = `rules/**`, `skills/**` (a body and the files beside it, read on its pointer as `rules/` is),
 `.ai/skills/**`, `.claude/skills/**`, `MISSION.md`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`; other = the rest, the five summing to `--numstat`'s total —
 and the five questions asked of each subsystem; a critical finding is the owner's call
-and a minor is asked (`/dg` step 5); the findings applied arrive through a branch merged
-to `dev`, then 2a again on the new tip and `/dg` on the fixes' combined diff), then —
-last, on the final head, once 2b has nothing left to apply —
+and a minor that is not a fix's regression is asked (`/dg` step 5); the findings applied
+arrive through a branch merged to `dev`, then 2a again on the new tip and `/dg` on the
+fixes' combined diff), then — last, on the final head, once 2b has nothing left to
+apply —
 `mutation/run.sh -j 4` from a worktree of it (it stops unless that is the tip of local
 `dev` with origin's in it, and runs the suites on Linux first, in Docker's newest Ubuntu
 LTS, stopping unless they pass), and the stamp it writes pushed

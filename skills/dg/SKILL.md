@@ -36,7 +36,7 @@ defends; Gilfoyle tears it apart. You get both takes, then a merged verdict.
    (staged and unstaged) plus every file `git ls-files --others --exclude-standard`
    lists, read in full — a new file nobody has added yet is in no diff — else stop and
    say so. Extract round count if present (default 5). A range too large for one pass (read `--stat` first) is reviewed by subsystem,
-   one run each, and the verdicts are merged — a subsystem left out is named as such,
+   one pass each, and the verdicts are merged — a subsystem left out is named as such,
    never silently skipped.
 
    **Dependency scan** — when the subject is code, audit its dependency files for known
@@ -243,20 +243,22 @@ defends; Gilfoyle tears it apart. You get both takes, then a merged verdict.
    project tracks work (one issue may carry several), or decline it with the reason.
    Each goes under `## Decisions waiting` (a group may share one item), as does a
    critical a calling workflow makes the person's (`pr-create` 2b); none is fixed,
-   filed or declined unasked, and one left unanswered holds the merge until it is.
-   Where reviewers still grade a finding differently at the verdict, and the grades
-   would handle it differently, the higher holds and the dispute is a decision too.
-   One verdict's fixes are reviewed together, in one `/dg` run (one whole `/dg`, its
-   rounds and subsystem passes inside it) on their combined diff. The fix commit names,
-   for each finding fixed by default, its part (a feature, a step, a subsystem) and its
-   run in a row, the first review being run one, and the fix review's Recommended
-   Actions repeat it; a count no commit or verdict shows is asked, not assumed one.
-   From three on, one more run or cutting the part into its own issue is asked, not
-   fixed. Why: with every finding fixed, each run found new ones in the last run's
-   fixes (0.27.0, five runs, 2026-10-25/26); minor fixes from the third run on added
-   124 net lines to a release meant to cut lines (0.28.0, 2026-10-30/31, testimony);
-   and a check added in 0.29.0 (a lighter re-check of fixes) drew important findings
-   five runs in a row until it was cut (acc9370, 2026-11-15).
+   filed or declined unasked, and one left unanswered holds the assistant's merge until
+   it is answered. Where reviewers still differ at the verdict on a finding's grade, or
+   on whether it holds — a pre-review finding both personas rejected included — and the
+   difference would handle it differently, the graver view holds and the dispute is a
+   decision too. One verdict's fixes are reviewed together, in one `/dg` run (one whole
+   `/dg`, its rounds and subsystem passes inside it) on their combined diff. A fix
+   commit (the last, where there are several) names, for each finding fixed by default,
+   its part (a feature, a step, a subsystem) and which run in a row found it, the first
+   review being run one; a fix review's Recommended Actions give its own number for
+   each, and on a fix review a count no commit or verdict shows is asked, not assumed
+   one. From run three on, one more run or cutting the part into its own issue is
+   asked, not fixed. Why: with every finding fixed, each run found new ones in the last
+   run's fixes (0.27.0, five runs, 2026-10-25/26); minor fixes from the third run on
+   added 124 net lines to a release meant to cut lines (0.28.0, 2026-10-30/31,
+   testimony); and a lighter re-check of fixes, tried for 0.29.0 and cut before it
+   shipped, drew a Medium-or-worse finding five passes in a row (acc9370, 2026-11-15).
 
 6. **Comic strip, first** — two settings in the conf (`.flight-rules/conf`, or
    `.ai/flight-rules.conf` where that is absent), read like every
