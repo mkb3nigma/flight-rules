@@ -234,19 +234,24 @@ defends; Gilfoyle tears it apart. You get both takes, then a merged verdict.
    different order. The 0.25.0 release review went straight from the debate to fixes:
    the verdict reached only the PR body, and the comic was never offered (2026-10-17).
 
-   **What holds up a merge**, where the subject is a change: a critical or important
-   finding is fixed before it merges unless the person rules otherwise, as is a defect
-   a fix itself brings in, whatever its severity, and each fix's own diff gets one
-   `/dg`. A minor finding is the person's to decide — fix it now, or file it in the
-   tracker — so each goes under `## Decisions waiting` (a group may share one item),
-   and none is fixed or filed unasked. A part of the change drawing a critical or
-   important finding in three reviews running is a decision too: one more round, or
-   cut it into its own issue. Where the personas dispute a severity, the higher holds
-   until the person rules. Why: with every finding fixed, each round reviewed the last
-   round's fixes and found new ones there (0.27.0 release, five rounds, 2026-10-24);
-   minor fixes from round 3 on added 124 net lines to a release meant to cut lines
-   (0.28.0, 2026-10-31); and a part drawing important findings five reviews running
-   ended only when it was cut from the release (0.29.0, 2026-11-15).
+   **What holds up a merge**, where the subject is a diff or a range, once the person
+   has replied, for each finding the verdict upholds: a critical or important one is
+   fixed before the merge (a release: before its PR's) unless the person rules
+   otherwise, and so is a regression a fix brings in — what worked before it and not
+   after — whatever its severity. Any other minor, one on a fix's diff included, is
+   the person's: fix it now, file it where the project tracks work (one issue may carry
+   several), or decline it with the reason. Each goes under `## Decisions waiting` (a
+   group may share one item), and none is fixed, filed or declined unasked. Where two
+   reviewers grade a finding differently, the higher holds and the dispute is a
+   decision too. One verdict's fixes are reviewed together, in one `/dg` run on their
+   combined diff, whose verdict names, for each finding fixed by default, its part (a
+   feature, a step, a subsystem) and how many runs in a row that part has drawn one,
+   counted from the earlier verdicts or the fix commits that record them; at three, one
+   more run or cutting the part into its own issue is asked, not fixed. Why: with every
+   finding fixed, each run found new ones in the last run's fixes (0.27.0, five runs,
+   2026-10-25/26); minor fixes from the third run on added 124 net lines to a release
+   meant to cut lines (0.28.0, 2026-10-30/31, testimony); and the light check drew new
+   findings five runs in a row until it was cut (0.29.0, 2026-11-15).
 
 6. **Comic strip, first** — two settings in the conf (`.flight-rules/conf`, or
    `.ai/flight-rules.conf` where that is absent), read like every
