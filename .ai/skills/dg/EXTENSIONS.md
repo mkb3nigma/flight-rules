@@ -12,9 +12,9 @@ persona's — carries `MISSION.md` → *The five questions* verbatim, and:
 - **For the change as a whole**: its answer to each question that applies, and which do
   not and why (`MISSION.md` → *The five questions* says which apply). A change that
   leaves a question that applies to it unanswered is a finding, whatever else is right
-  about it. An assistant may apply a finding in the `Mission` column but not decline
-  one: a change that cannot answer goes to the owner (`MISSION.md` → *How this file
-  changes*).
+  about it. An assistant may apply a `Mission` finding that `/dg` step 5 has it fix,
+  but not decline one: a change that cannot answer goes to the owner (`MISSION.md` →
+  *How this file changes*).
 - **For each finding that proposes a refusal or a check**: the failure tagged
   *accident* or *deliberate* (question 1); the legitimate everyday shape the proposal
   would newly refuse, or "none" (question 4). A deliberate-only failure is recorded, not

@@ -58,11 +58,13 @@ is the one review with every piece in view at once.
    section's end. Where the project runs it, the `release review` workflow checks the section is there, holds text
    other than the template's placeholders, and holds a `### Verdict`, outside a code
    fence, with text under it that is not a heading — the header lines alone are not a
-   verdict, nor is a bare heading — and re-checks on every body edit. The assistant may decline a minor or important finding with its reason, where the
-   owner reads it; a **critical** finding is the owner's to disposition — stop and
-   ask. A finding applied arrives like any change, through a branch merged into
-   `{INTEGRATION_BRANCH}`; then 2a runs again on the new tip, and `/dg` on the fix's
-   own diff only — the rest was reviewed, and that is the exit.
+   verdict, nor is a bare heading — and re-checks on every body edit. An important finding, or a
+   regression a fix brings in, is fixed unless the owner rules otherwise, and any other
+   minor is the owner's to fix, file or decline (`/dg` step 5, *What holds up a
+   merge*); a **critical** finding is the owner's to disposition —
+   stop and ask. A finding applied arrives like any change, through a branch merged into
+   `{INTEGRATION_BRANCH}`; then 2a runs again on the new tip, and `/dg` on the fixes'
+   combined diff only — the rest was reviewed; `/dg` step 5 says when that ends.
 
    The same reasoning as 2a, for review instead of tests (the warrant is under
    *Why* above): each branch was checked as a piece, and the release diff is the

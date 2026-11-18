@@ -36,7 +36,7 @@ defends; Gilfoyle tears it apart. You get both takes, then a merged verdict.
    (staged and unstaged) plus every file `git ls-files --others --exclude-standard`
    lists, read in full — a new file nobody has added yet is in no diff — else stop and
    say so. Extract round count if present (default 5). A range too large for one pass (read `--stat` first) is reviewed by subsystem,
-   one run each, and the verdicts are merged — a subsystem left out is named as such,
+   one pass each, and the verdicts are merged — a subsystem left out is named as such,
    never silently skipped.
 
    **Dependency scan** — when the subject is code, audit its dependency files for known
@@ -234,6 +234,34 @@ defends; Gilfoyle tears it apart. You get both takes, then a merged verdict.
    different order. The 0.25.0 release review went straight from the debate to fixes:
    the verdict reached only the PR body, and the comic was never offered (2026-10-17).
 
+   **What holds up a merge**, where the subject is a diff or a range: for each finding
+   the verdict lists, unless every reviewer who raised it withdrew it, a critical or
+   important one is fixed, once the person has replied, before the merge (a release:
+   before its PR's) unless the person rules otherwise, and so is a regression a fix
+   brings in — what worked before it and not after — whatever its severity. Any other
+   minor, one on a fix's diff included, is the person's: fix it now, file it where the
+   project tracks work (one issue may carry several), or decline it with the reason.
+   Each goes under `## Decisions waiting` (a group may share one item), as does a
+   critical a calling workflow makes the person's (`pr-create` 2b); none is fixed,
+   filed or declined unasked, and one left unanswered holds the assistant's merge until
+   it is answered. Where reviewers still differ at the verdict on a finding's grade, or
+   on whether it holds — a pre-review finding both personas rejected included — and the
+   difference would handle it differently, the graver view holds and the dispute is a
+   decision too. One verdict's fixes are reviewed together, in one `/dg` run (one whole
+   `/dg`, its rounds and subsystem passes inside it) on their combined diff. A fix
+   commit (the last, where there are several) names, for each finding fixed, its
+   part (a feature, a step, a subsystem) and which run in a row found it, the first
+   review being run one. Whoever runs a review of one verdict's fixes names it a fix
+   review, each part one run past the one its fix commit names (run two where it names
+   none); a review not so named is run one. A fix review's Recommended Actions give its
+   own number for each finding it lists. From run three on, one more run or cutting the
+   part into its own issue is asked, not fixed. Why: with every finding fixed, each run
+   found new ones in the last run's fixes (0.27.0, five runs, 2026-10-25/26); minor fixes
+   from the third run on added 124 net lines to a release meant to cut lines (0.28.0,
+   2026-10-30/31, testimony); and a lighter re-check of fixes, tried for 0.29.0 and cut
+   before it shipped, drew a Medium-or-worse finding five passes in a row (acc9370,
+   2026-11-15).
+
 6. **Comic strip, first** — two settings in the conf (`.flight-rules/conf`, or
    `.ai/flight-rules.conf` where that is absent), read like every
    other key there (unset, no conf, or any other value: the default — `flight-rules-doctor.sh`
@@ -313,7 +341,7 @@ place a long verdict turns back into paragraphs.
 ### Pre-review-only (neither persona raised independently)
 ### Dependency scan
 ### Recommended Actions
-A1. <the action>
+A1. <the action>   (a fix review: `<part> — run <n>` for each finding it lists)
 
 ## Decisions waiting (<n>)
 D1. **<the decision>** — what it is, why it came up, the evidence, what each option
