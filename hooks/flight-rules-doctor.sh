@@ -492,7 +492,7 @@ if [[ -z "$_wtd" && -n "$_adopted" ]]; then
 fi
 KNOWN='PROTECTED_BRANCHES PR_ONLY_BRANCHES NOTE_GATED_BRANCHES INTEGRATION_BRANCH WORKTREE_DIR MERGE_NEEDS_INSTRUCTION HOOK_SYNC OPEN_BRANCH_LIMIT DG_COMIC DG_COMIC_PR DG_WAIT_MINUTES OPT_IN_RULES'
 if [[ ! -f "$CONF" ]]; then
-  warn "$CONF absent — every hook and skill is on its built-in default (fine for main-only trunk; otherwise create it). A first install writes it from flight-rules' template, every setting commented out at its default; or copy it yourself: mkdir -p .flight-rules && cp $(shq "$(dirname "$GIT_HOOKS_SRC")/conf.example") .flight-rules/conf"
+  warn "$CONF absent — every hook and skill is on its built-in default (fine for main-only trunk; otherwise create it). A first install writes it from flight-rules' template, every setting commented out at its default; to write it now, and nothing else: bash $(shq "$GIT_HOOKS_SRC/install.sh") --conf"
 else
   ok "$CONF present"
   while IFS= read -r line; do

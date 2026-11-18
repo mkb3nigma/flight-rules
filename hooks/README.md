@@ -67,9 +67,11 @@ WORKTREE_DIR=.worktrees
 A first `install.sh` writes it from `hooks/conf.example` when the project has none: every
 key commented out at its default, with what it does and the opt-in rules there are, so
 the settings are in view where they are set. Uncomment a key to change it. A key left
-commented keeps tracking flight-rules' default. The daily sync never writes it, and
-nothing overwrites a conf; `docs-consistency.test.sh` keeps the template listing every
-key doctor knows and every opt-in rule.
+commented keeps tracking flight-rules' default. A project installed before that, or
+with no conf, writes it with `bash <plugin>/hooks/git/install.sh --conf`, which does
+nothing else. The daily sync never writes it, and nothing overwrites a conf;
+`docs-consistency.test.sh` keeps the template listing every key doctor knows and every
+opt-in rule.
 
 The file is parsed as **data** (matched with `sed`, never `source`d), so a cloned
 repository cannot execute code through it. `#` comments, blank lines, spaces around
@@ -405,10 +407,14 @@ the same checks in that tool's hook protocol; the point of keeping them in
   off wherever it read hooks before — a global `core.hooksPath`, else `.git/hooks/` — so
   a first install names each executable hook there that will stop running, with the way
   to keep it, and carries on: nothing there is moved or changed. Running them in place
-  of displacing them is #111. Without `--stale-only`, a project with no conf (at
-  either path) also gets `.flight-rules/conf`, written from `../conf.example`: a
-  conf is what tells `session-start.sh` a project uses flight-rules, and a person
-  running this has chosen to.
+  of displacing them is #111. A first install — one that puts the hooks in from
+  nothing — in a project with no conf (at either path) also gets `.flight-rules/conf`,
+  written from `../conf.example`. Nothing else writes one unasked: a conf is what tells
+  `session-start.sh` a project uses flight-rules, and switches on the open-branch
+  limit, so a clone, an update or a re-run that wrote one changed a project that had
+  chosen none. `--conf` writes it and does nothing else: never over a conf at either
+  path, where it names the template instead, and from the template beside `--from`'s
+  directory or its own, failing when there is none there (a project's own copy).
   **After a plugin update**, `bash <plugin>/hooks/git/install.sh --from <plugin>/hooks/git`
   copies the seven hooks and itself into the project first, then installs as usual —
   the update refreshes the agent hooks but cannot touch these, which are the

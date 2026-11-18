@@ -805,14 +805,15 @@ rm -rf "$D"
 D=$(mkrepo); rm "$D/.flight-rules/conf"
 say "$(rc "$D")" "0" "no conf at all is a warning only"
 say "$(has "$D" "⚠️  .flight-rules/conf absent")" "0" "…named as one"
-say "$(has "$D" "mkdir -p .flight-rules && cp $H/conf.example .flight-rules/conf")" "0" "…with the command that writes the template in"
+say "$(has "$D" "bash $H/git/install.sh --conf")" "0" "…with the command that writes the template in"
 rm -rf "$D"
 # …and that command runs, as printed, where it is printed: a project with no .flight-rules/
-# yet. A cp alone failed there; the fixture's folder hid it (review, 2026-11-17).
+# yet. A cp alone failed there; the fixture's folder hid it (review, 2026-11-17). It
+# writes the conf and nothing else: no hooks wired (owner, 2026-11-18).
 D=$(mkrepo); rm -rf "$D/.flight-rules"; git -C "$D" config --unset core.hooksPath
-CMD=$(run "$D" | sed -n 's/.*or copy it yourself: //p')
+CMD=$(run "$D" | sed -n 's/.*to write it now, and nothing else: //p')
 [ -n "$CMD" ] || die "doctor printed no copy command for an absent conf"
-(cd "$D" && eval "$CMD") >/dev/null 2>&1; say "$?:$(cmp -s "$D/.flight-rules/conf" "$H/conf.example" && echo same || echo differs)" "0:same" "…and it runs as printed with no .flight-rules/ yet"
+(cd "$D" && eval "$CMD") >/dev/null 2>&1; say "$?:$(cmp -s "$D/.flight-rules/conf" "$H/conf.example" && echo same || echo differs):$(git -C "$D" config --local core.hooksPath || echo unset)" "0:same:unset" "…and it runs as printed with no .flight-rules/ yet, wiring no hooks"
 rm -rf "$D"
 
 echo "The template, and OPT_IN_RULES (owner, 2026-11-17):"
