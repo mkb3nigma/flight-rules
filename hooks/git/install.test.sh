@@ -147,7 +147,7 @@ rm -rf "$(dirname "$D")" "$P" "$S"
 # …and a path with a non-ASCII letter and a quote, under a UTF-8 locale. printf %q in
 # macOS bash 3.2 split the ß and left a raw byte: the line on screen was not UTF-8 and
 # named another path (fix review, 2026-10-24). shq keeps the bytes, in '…'.
-U8=$(locale -a 2>/dev/null | grep -iE '^(en_US|C)\.utf-?8$' | head -1); U8=${U8:-en_US.UTF-8}
+U8=$(utf8_locale)
 D0=$(mkrepo); P=$(mkplugin); D="$(tmpd)/Straße it's"; mv "$D0" "$D" || die "could not rename the fixture"
 printf '#!/bin/sh\nnpx lint-staged\n' > "$D/.flight-rules/hooks/pre-commit"
 OUT=$(LC_ALL=$U8 run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")

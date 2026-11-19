@@ -427,7 +427,7 @@ rm -rf "$D"
 # The plugin under a path with ß and a quote, under a UTF-8 locale: printf %q in macOS
 # bash 3.2 split the ß and left a raw byte, so the command on screen was not UTF-8 and
 # named a path that does not exist (fix review, 2026-10-24). shq keeps the bytes.
-U8=$(locale -a 2>/dev/null | grep -iE '^(en_US|C)\.utf-?8$' | head -1); U8=${U8:-en_US.UTF-8}
+U8=$(utf8_locale)
 L="$(tmpd)/Straße it's"; mkdir -p "$L/hooks" && cp -R "$H/git" "$L/hooks/" && cp "$DOCTOR" "$L/hooks/" || die "could not lay out the ß plugin"
 D=$(mkrepo); mkcache "$D" commit-msg
 cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"

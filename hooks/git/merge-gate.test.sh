@@ -411,9 +411,7 @@ mkdir -p "$HB/shim"; { printf '#!/bin/sh\n'
 # A UTF-8 locale the machine has: named en_US.UTF-8 where none is installed, ps fell back
 # to C and printed ß as ??, and the two processes named by path went unlisted (Ubuntu
 # 26.04 container, 0.29.0).
-U8=$(locale -a 2>/dev/null | grep -ixE 'en_US\.utf-?8' | head -1 || true)
-[ -n "$U8" ] || U8=$(locale -a 2>/dev/null | grep -ixE 'C\.utf-?8' | head -1 || true)
-[ -n "$U8" ] || die "no UTF-8 locale installed to run the hostile-names case under"
+U8=$(utf8_locale)
 OUT=$(cd "$HR" && PATH="$HB/shim:$PATH" LC_ALL="$U8" FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-verify --no-edit fix/q 2>&1); RC=$?
 kill $HS $HS2 $HS3 2>/dev/null
 say "$RC" "0" "a merge with a hostile branch name and a quoted worktree path lands"

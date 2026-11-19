@@ -24,5 +24,19 @@ die() { printf '  ❌ harness: %s\n' "$1" >&2; kill -s TERM "$MAINPID"; exit 2; 
 # git reports as /private/var/….
 tmpd() { local d; d=$(mktemp -d) && (cd "$d" && pwd -P); }
 
+# utf8_locale: a UTF-8 locale this machine has, for a case that means something only under
+# one — en_US first, then C.UTF-8, then any. Named without checking, a missing one ran the
+# case under C, where it passed against the bug it tests; looking for two names only, the
+# suite stopped on a machine with another (#175). None at all stops the suite, saying why.
+utf8_locale() {
+  local all re l
+  all=$(locale -a 2>/dev/null) || all=""
+  for re in 'en_US\.utf-?8' 'C\.utf-?8' '.*\.utf-?8'; do
+    l=$(printf '%s\n' "$all" | grep -ixE "$re" | head -1 || true)
+    [ -n "$l" ] && { printf '%s' "$l"; return 0; }
+  done
+  die "no UTF-8 locale installed (locale -a lists none): the UTF-8 cases cannot run"
+}
+
 # The last line of every suite: the count, and its exit status.
 finish() { echo; echo "$PASS passed, $FAIL failed"; [ "$FAIL" -eq 0 ]; }
