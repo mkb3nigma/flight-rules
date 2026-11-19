@@ -46,11 +46,18 @@ PROTECTED_RE="${PROTECTED_RE:-^(main|master|dev|develop|development|staging|stag
 case "$PROTECTED_RE" in off|none) PROTECTED_RE='^$' ;; esac
 # A pattern grep cannot read fails closed (below): every branch is kept. It is named
 # once, in the hook's own words; unprobed, grep printed its own error after every merge
-# and the note said "none to delete ✓", which hid the cause (#176).
+# and the note said "none to delete ✓", which hid the cause (#176). Unreadable is exit 2
+# or anything on stderr: GNU grep only warns on a glob-shaped `*-prod` (exit 1) and then
+# matches it literally, where BSD grep refuses it — so Linux and macOS read it alike.
+# unreadable <pattern>: 0 when grep refuses it or says anything about it.
+unreadable() {
+  local e
+  e=$(printf '' | grep -E -e "$1" 2>&1 >/dev/null)
+  [[ $? -eq 2 || -n "$e" ]]
+}
 BAD_KEY=""; BAD_PATTERN=""
-if [[ "$PROTECTED_RE" != '^$' ]]; then
-  printf '' | grep -E -e "$PROTECTED_RE" >/dev/null 2>&1
-  [[ $? -eq 2 ]] && { BAD_KEY=PROTECTED_BRANCHES; BAD_PATTERN=$PROTECTED_RE; PROTECTED_RE='.'; }
+if [[ "$PROTECTED_RE" != '^$' ]] && unreadable "$PROTECTED_RE"; then
+  BAD_KEY=PROTECTED_BRANCHES; BAD_PATTERN=$PROTECTED_RE; PROTECTED_RE='.'
 fi
 # A PR-only branch is protected here too, whatever PROTECTED_BRANCHES names: the ref
 # gate keeps main PR-only by default, and a project that left main out of
@@ -61,8 +68,7 @@ fi
 _pro="${FLIGHT_RULES_PR_ONLY_BRANCHES:-$(_conf PR_ONLY_BRANCHES)}"; _pro="${_pro:-^main\$}"
 case "$_pro" in off|none) ;; *)
   if [[ "$PROTECTED_RE" != '^$' ]]; then
-    printf '' | grep -E -e "$_pro" >/dev/null 2>&1
-    if [[ $? -eq 2 ]]; then
+    if unreadable "$_pro"; then
       [[ -n "$BAD_KEY" ]] || { BAD_KEY=PR_ONLY_BRANCHES; BAD_PATTERN=$_pro; }
       PROTECTED_RE='.'
     else PROTECTED_RE="($PROTECTED_RE)|($_pro)"; fi
@@ -421,7 +427,8 @@ fi
 # and what earlier merges left as one count line. Re-listing every earlier worktree and
 # branch on every merge, and the whole note on every pull, was noise that hid the new
 # line (hooks review H21, 2026-10-28; MISSION.md principle 5). A pull, a fast-forward or
-# a back-merge of a protected branch prints nothing; the file has everything. At most 40 lines.
+# a back-merge of a protected branch prints nothing but the line naming a pattern that
+# does not compile (below); the file has everything. At most 40 lines.
 PRINT=""
 if is_feature_merge; then
   # Read back from the note, not worked out again: the process list is read once.

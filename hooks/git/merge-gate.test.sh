@@ -1786,25 +1786,29 @@ rm -rf "$PQ"
 
 echo "A PROTECTED_BRANCHES grep cannot read is named in the hook's own words, not grep's (#176):"
 # Unprobed, the merged-branch list's grep printed its own error after every merge
-# (GNU "Unmatched ( or \(", BSD "parentheses not balanced") and the note said "none to
-# delete ✓". It still fails closed: nothing is offered.
-PQ=$(tmpd); QQ="$PQ/repo"
-git init -q -b main "$QQ" || die "git init failed"
-git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
-mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^(dev\nINTEGRATION_BRANCH=dev\n' > "$QQ/.flight-rules/conf"
-cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
-echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
-git -C "$QQ" branch dev && git -C "$QQ" branch old/x || die "could not branch"
-git -C "$QQ" checkout -q -b fix/q dev && echo q > "$QQ/q" && git -C "$QQ" add -A && git -C "$QQ" commit -qm "fix: q" || die "could not commit on fix/q"
-git -C "$QQ" checkout -q dev
-OUT=$(cd "$QQ" && git merge --no-edit fix/q 2>&1); RC=$?
-NOTE=$(cat "$QQ/.claude/post-merge-note.md" 2>/dev/null)
-say "$RC" "0" "a feature merge into dev lands"
-say "$(grep -ciE 'unmatched|parenthes|grep:' <<<"$OUT")" "0" "…with no error of grep's own"
-say "$(grep -c "PROTECTED_BRANCHES '^(dev' is not a pattern grep -E can read" <<<"$OUT")" "1" "…the pattern named once on screen"
-say "$(grep -c "PROTECTED_BRANCHES '^(dev' is not a pattern grep -E can read" <<<"$NOTE")" "1" "…and once in the note"
-say "$(grep -cE 'git branch -d|none to delete|none stale' <<<"$NOTE")" "0" "…which offers nothing and claims nothing clean"
-rm -rf "$PQ"
+# (GNU "Unmatched ( or \\(", BSD "parentheses not balanced") and the note said "none to
+# delete ✓". It still fails closed: nothing is offered. *-prod is what GNU grep only
+# warns about ("* at start of expression", exit 1) and BSD grep refuses: both read it
+# as unreadable, so the case passes alike on Linux and macOS (review of #176, P2).
+for pat in '^(dev' '*-prod'; do
+  PQ=$(tmpd); QQ="$PQ/repo"
+  git init -q -b main "$QQ" || die "git init failed"
+  git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
+  mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=%s\nINTEGRATION_BRANCH=dev\n' "$pat" > "$QQ/.flight-rules/conf"
+  cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+  echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
+  git -C "$QQ" branch dev && git -C "$QQ" branch old/x || die "could not branch"
+  git -C "$QQ" checkout -q -b fix/q dev && echo q > "$QQ/q" && git -C "$QQ" add -A && git -C "$QQ" commit -qm "fix: q" || die "could not commit on fix/q"
+  git -C "$QQ" checkout -q dev
+  OUT=$(cd "$QQ" && git merge --no-edit fix/q 2>&1); RC=$?
+  NOTE=$(cat "$QQ/.claude/post-merge-note.md" 2>/dev/null)
+  say "$RC" "0" "PROTECTED_BRANCHES=$pat: a feature merge into dev lands"
+  say "$(grep -ciE 'unmatched|parenthes|grep:' <<<"$OUT")" "0" "…with no error or warning of grep's own"
+  say "$(grep -cF "PROTECTED_BRANCHES '$pat' is not a pattern grep -E can read" <<<"$OUT")" "1" "…the pattern named once on screen"
+  say "$(grep -cF "PROTECTED_BRANCHES '$pat' is not a pattern grep -E can read" <<<"$NOTE")" "1" "…and once in the note"
+  say "$(grep -cE 'git branch -d|none to delete|none stale' <<<"$NOTE")" "0" "…which offers nothing and claims nothing clean"
+  rm -rf "$PQ"
+done
 
 echo "A note counts only with its evidence: the tree it checked, and what ran (#107):"
 # An assistant wrote bare passed: notes by hand 12 times, mostly into merge commands

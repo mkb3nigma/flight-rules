@@ -28,8 +28,9 @@ locally with no PR, its commit messages.
 ## Checks (adapt the stack-specific ones to the project's `{TEST_COMMANDS}`)
 
 0. **Destination merged in** — `git merge-base --is-ancestor <dest> HEAD` must exit 0;
-   on 1 (`git log --oneline HEAD..<dest>` lists what is missing) or any other status,
-   STOP (results on a stale branch are unreliable) and tell the user to merge first.
+   on 1 (`git log --oneline HEAD..<dest>` lists what is missing), STOP (results on a
+   stale branch are unreliable) and tell the user to merge first; on any other status,
+   STOP and report git's error.
    Judge by the exit status, never by counting output: `… | wc -l` exits 0 whatever it
    counts, and a branch six commits behind was stamped that way (2026-11-17).
 1. **Backend/primary test suite** — run it; show the summary line.

@@ -531,7 +531,7 @@ scan_case "diff.external hiding a password"  deny "mkdir -p src && git config di
 # --text hands the scan a binary file's raw bytes. Under a UTF-8 locale macOS grep skips a
 # line holding an invalid byte (Codex, /dg), and tr stops at the first one — "Illegal
 # byte sequence" — so nothing after it was scanned at all.
-LC_ALL=en_US.UTF-8 scan_case "a key after an invalid byte, UTF-8 locale" deny "echo '*.bin -diff' > .gitattributes && printf '\377\n%s\377\n' \"\$AKIA\" > k.bin && git add k.bin"
+LC_ALL=$(utf8_locale) scan_case "a key after an invalid byte, UTF-8 locale" deny "echo '*.bin -diff' > .gitattributes && printf '\377\n%s\377\n' \"\$AKIA\" > k.bin && git add k.bin"
 # Removing a .env is the one change let through, as in the git pre-commit hook: deleting
 # or untracking it is how a leak is cleaned up, and was refused because the name list
 # carried no --diff-filter. Editing one already tracked is still refused (owner's call,
@@ -1445,7 +1445,7 @@ echo "The paren splitter stays linear on a long command:"
 # killed lets the command through unchecked. 2026-10-05.
 eval "$(sed -n '/^command_segments() {/,/^}/p;/^command_segments_marked() {/,/^}/p' "$HOOK")"
 BIG=$(for i in $(seq 1 1000); do printf 'x%d = f(g(%d), h(%d))\n' "$i" "$i" "$i"; done)
-SECONDS=0; NSEG=$(LC_ALL=en_US.UTF-8 command_segments_marked "$BIG" | grep -c '^[()]$'); T=$SECONDS
+SECONDS=0; NSEG=$(LC_ALL=$(utf8_locale) command_segments_marked "$BIG" | grep -c '^[()]$'); T=$SECONDS
 if [[ $NSEG -eq 6000 && $T -le 30 ]]; then PASS=$((PASS+1)); printf '  ✅ %s bytes, %s parens, %ss\n' "${#BIG}" "$NSEG" "$T"
 else FAIL=$((FAIL+1)); printf '  ❌ %s bytes: %s parens (want 6000) in %ss (want ≤30)\n' "${#BIG}" "$NSEG" "$T"; fi
 echo "An unresolvable cd target: the SECRET half is fixed, the branch half is not:"
