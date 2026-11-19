@@ -235,6 +235,15 @@ if [ "$RC" -ne 0 ] && grep -qF 'PR_ONLY_BRANCHES DOES NOT COMPILE' <<<"$OUT" && 
 else
     FAIL=$((FAIL+1)); printf '  ❌ …refused naming the pattern (rc=%s)\n%s\n' "$RC" "$OUT"
 fi
+# A pattern bash's regcomp refuses does not compile here either, as commit-msg and the
+# agent guard read it: GNU grep took `*-prod` and `{1` literally and matched no branch,
+# so on Linux main moved; `(?:` BSD grep matches, so on macOS the refusal did not name
+# the pattern (#176).
+for pat in '*-prod' '^main-{1' '^(?:main)$'; do
+    D2=$(make_repo "PR_ONLY_BRANCHES=$pat" armed); off_main "$D2"
+    OUT=$(git -C "$D2" branch -f main "$(git -C "$D2" rev-parse feature/x)" 2>&1); RC=$?
+    say "$([ "$RC" -ne 0 ] && echo refused)$(escaped "$D2" && echo moved)$(grep -c 'PR_ONLY_BRANCHES DOES NOT COMPILE' <<<"$OUT")" "refused1" "PR_ONLY_BRANCHES $pat: main is refused, naming the pattern"
+done
 # Every branch with an upstream, not only the one the pattern meant: feature/x, pushed.
 git -C "$D" checkout -q feature/x; git -C "$D" push -q origin feature/x 2>/dev/null || die "could not push feature/x"
 git -C "$D" fetch -q origin
@@ -546,6 +555,12 @@ OUT=$(FLIGHT_RULES_PROTECTED_BRANCHES=off git -C "$D" commit -q --allow-empty -m
 say "$RC$(moved "$OUT" dev)" "00" "PROTECTED_BRANCHES=off: silent"
 OUT=$(FLIGHT_RULES_PROTECTED_BRANCHES='^(main|dev' git -C "$D" commit -q --allow-empty -m "chore: broken" 2>&1); RC=$?
 say "$RC$(moved "$OUT" dev)$(grep -c 'is not a pattern that compiles, so every branch is taken as protected' <<<"$OUT")" "011" "a protected pattern that does not compile: warned, and says so"
+# …and one only bash's regcomp refuses: GNU grep matched no branch, so on Linux this was
+# silent; BSD grep matches `(?:dev)`, so on macOS it did not say why (#176).
+for pat in '*-prod' '^(?:dev)$'; do
+    OUT=$(FLIGHT_RULES_PROTECTED_BRANCHES=$pat git -C "$D" commit -q --allow-empty -m "chore: broken" 2>&1); RC=$?
+    say "$RC$(moved "$OUT" dev)$(grep -c 'is not a pattern that compiles, so every branch is taken as protected' <<<"$OUT")" "011" "…$pat too"
+done
 git -C "$D" checkout -q feature/x; git -C "$D" push -q origin feature/x 2>/dev/null
 OUT=$(git -C "$D" commit -q --allow-empty -m "feature: more" 2>&1); RC=$?
 say "$RC$(moved "$OUT" feature/x)" "00" "a commit on a branch that is not protected: silent"
@@ -678,6 +693,12 @@ say "$RC$(grep -c 'flight-rules: this push' <<<"$OUT")$(git -C "$D" rev-parse or
 git -C "$D" commit -q --allow-empty -m "feature: y4"
 OUT=$(FLIGHT_RULES_PROTECTED_BRANCHES='^(main|dev' git -C "$D" push origin HEAD:dev 2>&1); RC=$?
 say "$RC$(pushed "$OUT" 1 dev)$(grep -c 'is not a pattern that compiles, so every branch is taken as protected' <<<"$OUT")" "011" "a protected pattern that does not compile: warned, and says so"
+# …and one only bash's regcomp refuses, as the ref gate reads it (#176).
+for pat in '*-prod' '^(?:dev)$'; do
+    git -C "$D" commit -q --allow-empty -m "feature: y5"
+    OUT=$(FLIGHT_RULES_PROTECTED_BRANCHES=$pat git -C "$D" push origin HEAD:dev 2>&1); RC=$?
+    say "$RC$(pushed "$OUT" 1 dev)$(grep -c 'is not a pattern that compiles, so every branch is taken as protected' <<<"$OUT")" "011" "…$pat too"
+done
 OUT=$(git -C "$D" push origin --delete dev 2>&1); RC=$?
 say "$RC$(grep -c 'flight-rules:' <<<"$OUT")$(git -C "$D" ls-remote origin dev | wc -l | tr -d ' ')" "000" "deleting dev on the remote: not checked"
 D=$(make_repo default); cp "$(dirname "$HOOK_SRC")/pre-push" "$D/../hooks/pre-push"

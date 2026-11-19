@@ -1769,7 +1769,7 @@ for pro in "" "PR_ONLY_BRANCHES=^main\$" "PR_ONLY_BRANCHES=^MAIN\$" "PR_ONLY_BRA
   say "$(grep -c 'git branch -d old/x' "$QQ/.claude/post-merge-note.md" 2>/dev/null)" "$_want" "…listing old/x$([ $_want = 0 ] && echo ' not: every branch is kept until the pattern is fixed')"
   say "$(grep -c 'git branch -d main' "$QQ/.claude/post-merge-note.md" 2>/dev/null)" "0" "…and not main"
   say "$(grep -c 'Post-merge to' <<<"$OUT")" "0" "…and the back-merge of main prints no cleanup"
-  say "$(grep -c "PR_ONLY_BRANCHES .* is not a pattern grep -E can read" <<<"$OUT")" "$((1 - _want))" "…$([ $_want = 0 ] && echo 'and names the pattern, once' || echo 'and no pattern warning')"
+  say "$(grep -c "PR_ONLY_BRANCHES .* is not a pattern that compiles" <<<"$OUT")" "$((1 - _want))" "…$([ $_want = 0 ] && echo 'and names the pattern, once' || echo 'and no pattern warning')"
   rm -rf "$PQ"
 done
 
@@ -1784,14 +1784,23 @@ git -C "$QQ" checkout -q dev && (cd "$QQ" && git merge -q --no-edit main >/dev/n
 say "$(grep -c 'git branch -d main' "$QQ/.claude/post-merge-note.md" 2>/dev/null)" "1" "PR_ONLY_BRANCHES=off: main, protected by nothing, is listed"
 rm -rf "$PQ"
 
-echo "A PROTECTED_BRANCHES grep cannot read is named in the hook's own words, not grep's (#176):"
+echo "A PROTECTED_BRANCHES that does not compile is named in the hook's own words, not grep's (#176):"
 # Unprobed, the merged-branch list's grep printed its own error after every merge
 # (GNU "Unmatched ( or \\(", BSD "parentheses not balanced") and the note said "none to
-# delete ✓". It still fails closed: nothing is offered. *-prod is what GNU grep only
-# warns about ("* at start of expression", exit 1) and BSD grep refuses: both read it
-# as unreadable, so the case passes alike on Linux and macOS (review of #176, P2).
-for pat in '^(dev' '*-prod'; do
-  PQ=$(tmpd); QQ="$PQ/repo"
+# delete ✓". It still fails closed: nothing is offered. The hook reads a pattern as
+# commit-msg and the agent guard do, grep -E and bash's regcomp: GNU grep takes `*-prod`
+# and `{1` literally, where regcomp refuses them; `(?:` both BSD and GNU grep accept, so
+# it holds the regcomp half on macOS too. The last case is a healthy pattern under a grep
+# that warns on every call, as an old GNU grep does with GREP_OPTIONS set: a warning that
+# says nothing about the pattern must not mark it broken (#176 fix review, E1).
+G=$(command -v grep)
+for pat in '^(dev' '*-prod' '^release-{1' '^(?:main)$' 'noisy:^(main|dev)$'; do
+  PQ=$(tmpd); QQ="$PQ/repo"; P=$PATH; bad=1
+  case "$pat" in noisy:*)
+    pat=${pat#noisy:}; bad=0; mkdir "$PQ/bin"
+    printf '#!/bin/sh\necho "grep: warning: GREP_OPTIONS is deprecated; please use an alias or script" >&2\nexec %s "$@"\n' "$G" > "$PQ/bin/grep"
+    chmod +x "$PQ/bin/grep"; P="$PQ/bin:$PATH" ;;
+  esac
   git init -q -b main "$QQ" || die "git init failed"
   git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
   mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=%s\nINTEGRATION_BRANCH=dev\n' "$pat" > "$QQ/.flight-rules/conf"
@@ -1800,13 +1809,19 @@ for pat in '^(dev' '*-prod'; do
   git -C "$QQ" branch dev && git -C "$QQ" branch old/x || die "could not branch"
   git -C "$QQ" checkout -q -b fix/q dev && echo q > "$QQ/q" && git -C "$QQ" add -A && git -C "$QQ" commit -qm "fix: q" || die "could not commit on fix/q"
   git -C "$QQ" checkout -q dev
-  OUT=$(cd "$QQ" && git merge --no-edit fix/q 2>&1); RC=$?
+  OUT=$(cd "$QQ" && PATH=$P git merge --no-edit fix/q 2>&1); RC=$?
   NOTE=$(cat "$QQ/.claude/post-merge-note.md" 2>/dev/null)
-  say "$RC" "0" "PROTECTED_BRANCHES=$pat: a feature merge into dev lands"
-  say "$(grep -ciE 'unmatched|parenthes|grep:' <<<"$OUT")" "0" "…with no error or warning of grep's own"
-  say "$(grep -cF "PROTECTED_BRANCHES '$pat' is not a pattern grep -E can read" <<<"$OUT")" "1" "…the pattern named once on screen"
-  say "$(grep -cF "PROTECTED_BRANCHES '$pat' is not a pattern grep -E can read" <<<"$NOTE")" "1" "…and once in the note"
-  say "$(grep -cE 'git branch -d|none to delete|none stale' <<<"$NOTE")" "0" "…which offers nothing and claims nothing clean"
+  if [ "$bad" = 1 ]; then
+    say "$RC" "0" "PROTECTED_BRANCHES=$pat: a feature merge into dev lands"
+    say "$(grep -ciE 'unmatched|parenthes|grep:' <<<"$OUT")" "0" "…with no error or warning of grep's own"
+    say "$(grep -cF "PROTECTED_BRANCHES '$pat' is not a pattern that compiles" <<<"$OUT")" "1" "…the pattern named once on screen"
+    say "$(grep -cF "PROTECTED_BRANCHES '$pat' is not a pattern that compiles" <<<"$NOTE")" "1" "…and once in the note"
+    say "$(grep -cE 'git branch -d|none to delete|none stale' <<<"$NOTE")" "0" "…which offers nothing and claims nothing clean"
+  else
+    say "$RC" "0" "PROTECTED_BRANCHES=$pat under a grep that warns on every call: the merge lands"
+    say "$(grep -c 'is not a pattern that compiles' <<<"$OUT$NOTE")" "0" "…the pattern is not named broken"
+    say "$(grep -cF 'git branch -d old/x' <<<"$NOTE")" "1" "…and old/x is offered for deletion"
+  fi
   rm -rf "$PQ"
 done
 

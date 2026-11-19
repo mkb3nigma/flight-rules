@@ -122,6 +122,19 @@ go_ahead_rows() {
 # (0.29.0 release review, M2, each one run in ref-gate.test.sh). Read from what the
 # operation left in this worktree's git dir, and only for the branch checked out here,
 # which is the one it moves.
+# match_rc <subject> <pattern>: grep -qiE's status — 0 a match, 1 none — and 2 when
+# the pattern does not compile, to grep or to bash's regcomp, which commit-msg,
+# pre-merge-commit and the agent guard read with. GNU grep takes a glob-shaped `*-prod`
+# or an unclosed `{1` literally and matches no branch, where regcomp refuses it on Linux
+# and macOS alike; read by grep alone, it protected nothing on Linux (#176).
+match_rc() {
+    local r=0
+    [[ x =~ $2 ]] 2>/dev/null || r=$?
+    [ "$r" -eq 2 ] && return 2
+    r=0; printf '%s' "$1" | grep -qiE -e "$2" 2>/dev/null || r=$?
+    return "$r"
+}
+
 git_path() { git rev-parse --git-path "$1" 2>/dev/null; }
 same_command() {
     local d
@@ -183,7 +196,7 @@ broken_box() {
 # commits would be all it said.
 warn_direct() {
     local m=0 cur up b
-    printf '%s' "$short" | grep -qiE -e "${PROT_RE:-$DEFAULT_PROTECTED}" 2>/dev/null || m=$?
+    match_rc "$short" "${PROT_RE:-$DEFAULT_PROTECTED}" || m=$?
     [ "$m" -eq 1 ] && return 0
     cur=$(git rev-parse -q --verify "$ref" 2>/dev/null) || return 0
     # A no-op update would pass the reflog test below too; this only saves the git calls.
@@ -262,11 +275,11 @@ while read -r _old new ref; do
     [ "$PROT_RE" = none ] && PROT_RE=off
     [ "$PROT_RE" = "off" ] && continue
 
-    # A pattern that does not compile matches every branch, not none: grep exits 2
-    # for it, which read as "no match" and let the move through (#103). -i, as the
+    # A pattern that does not compile matches every branch, not none: grep's exit 2
+    # read as "no match" and let the move through (#103); match_rc returns 2 for it. -i, as the
     # agent guard matches; -e, or a pattern starting with `-` is read as an option
     # (#103 review).
-    _rc=1; [ "$PR_ONLY_RE" = off ] || { _rc=0; printf '%s' "$short" | grep -qiE -e "$PR_ONLY_RE" 2>/dev/null || _rc=$?; }
+    _rc=1; [ "$PR_ONLY_RE" = off ] || { _rc=0; match_rc "$short" "$PR_ONLY_RE" || _rc=$?; }
     [ "$_rc" -eq 1 ] && { warn_direct; continue; }
 
     # A ref that does not exist yet is being CREATED (clone, `git branch <new>`),
