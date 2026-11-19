@@ -1768,9 +1768,11 @@ for pro in "" "PR_ONLY_BRANCHES=^main\$" "PR_ONLY_BRANCHES=^MAIN\$" "PR_ONLY_BRA
   say "$([ -f "$QQ/.claude/post-merge-note.md" ] && echo written)" "written" "${pro:-PR_ONLY_BRANCHES unset}: the note is written"
   say "$(grep -c 'git branch -d old/x' "$QQ/.claude/post-merge-note.md" 2>/dev/null)" "$_want" "…listing old/x$([ $_want = 0 ] && echo ' not: every branch is kept until the pattern is fixed')"
   say "$(grep -c 'git branch -d main' "$QQ/.claude/post-merge-note.md" 2>/dev/null)" "0" "…and not main"
-  say "$(grep -c 'Post-merge to' <<<"$OUT")" "0" "…and the back-merge of main prints nothing"
+  say "$(grep -c 'Post-merge to' <<<"$OUT")" "0" "…and the back-merge of main prints no cleanup"
+  say "$(grep -c "PR_ONLY_BRANCHES .* is not a pattern grep -E can read" <<<"$OUT")" "$((1 - _want))" "…$([ $_want = 0 ] && echo 'and names the pattern, once' || echo 'and no pattern warning')"
   rm -rf "$PQ"
 done
+
 PQ=$(tmpd); QQ="$PQ/repo"
 git init -q -b main "$QQ" || die "git init failed"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
@@ -1780,6 +1782,28 @@ echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base";
 echo h > "$QQ/h"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "fix: hotfix" || die "could not move main"
 git -C "$QQ" checkout -q dev && (cd "$QQ" && git merge -q --no-edit main >/dev/null 2>&1) || die "could not merge main"
 say "$(grep -c 'git branch -d main' "$QQ/.claude/post-merge-note.md" 2>/dev/null)" "1" "PR_ONLY_BRANCHES=off: main, protected by nothing, is listed"
+rm -rf "$PQ"
+
+echo "A PROTECTED_BRANCHES grep cannot read is named in the hook's own words, not grep's (#176):"
+# Unprobed, the merged-branch list's grep printed its own error after every merge
+# (GNU "Unmatched ( or \(", BSD "parentheses not balanced") and the note said "none to
+# delete ✓". It still fails closed: nothing is offered.
+PQ=$(tmpd); QQ="$PQ/repo"
+git init -q -b main "$QQ" || die "git init failed"
+git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
+mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^(dev\nINTEGRATION_BRANCH=dev\n' > "$QQ/.flight-rules/conf"
+cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
+git -C "$QQ" branch dev && git -C "$QQ" branch old/x || die "could not branch"
+git -C "$QQ" checkout -q -b fix/q dev && echo q > "$QQ/q" && git -C "$QQ" add -A && git -C "$QQ" commit -qm "fix: q" || die "could not commit on fix/q"
+git -C "$QQ" checkout -q dev
+OUT=$(cd "$QQ" && git merge --no-edit fix/q 2>&1); RC=$?
+NOTE=$(cat "$QQ/.claude/post-merge-note.md" 2>/dev/null)
+say "$RC" "0" "a feature merge into dev lands"
+say "$(grep -ciE 'unmatched|parenthes|grep:' <<<"$OUT")" "0" "…with no error of grep's own"
+say "$(grep -c "PROTECTED_BRANCHES '^(dev' is not a pattern grep -E can read" <<<"$OUT")" "1" "…the pattern named once on screen"
+say "$(grep -c "PROTECTED_BRANCHES '^(dev' is not a pattern grep -E can read" <<<"$NOTE")" "1" "…and once in the note"
+say "$(grep -cE 'git branch -d|none to delete|none stale' <<<"$NOTE")" "0" "…which offers nothing and claims nothing clean"
 rm -rf "$PQ"
 
 echo "A note counts only with its evidence: the tree it checked, and what ran (#107):"
