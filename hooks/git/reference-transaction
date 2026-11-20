@@ -116,6 +116,18 @@ go_ahead_rows() {
     for c in "$@"; do box_row "  FLIGHT_RULES_GO_AHEAD=1 $c"; done
     box_row ""
 }
+# match_rc <subject> <pattern>: grep -qiE's status — 0 a match, 1 none — and 2 when
+# the pattern does not compile, to grep or to bash's regcomp, which commit-msg,
+# pre-merge-commit and the agent guard read with. GNU grep takes a glob-shaped `*-prod`
+# or an unclosed `{1` literally and matches no branch, where regcomp refuses it on Linux
+# and macOS alike; read by grep alone, it protected nothing on Linux (#176).
+match_rc() {
+    local r=0
+    [[ x =~ $2 ]] 2>/dev/null || r=$?
+    [ "$r" -eq 2 ] && return 2
+    r=0; printf '%s' "$1" | grep -qiE -e "$2" 2>/dev/null || r=$?
+    return "$r"
+}
 # same_command <ref>: the command(s) that go ahead with what this refusal stopped, one
 # per line. A refused cherry-pick, revert, `git am` or merge is left half-done, and
 # running it again fails on the unfinished one; what lands it is what finishes it
@@ -147,9 +159,17 @@ same_command() {
 # command that gets past the gate it broke from where this refusal leaves you — the one
 # that finishes or repeats what was refused, never a second `git merge`, which an
 # unfinished merge refuses (#103 review; #100 was the same mistake). The route is for a
-# branch the pattern does not mean; on one it does, the pattern meant refuses as well.
-# <key> <value> <what> <branch> <command>
+# branch the pattern does not mean; on one it does, the pattern meant refuses as well,
+# and the go-ahead row is the way through, as on every other stop (MISSION.md,
+# principle 5); unprinted, that stop showed none (#176 fix review, W4). The commands are
+# same_command's, as the PR-only box prints them: a literal `<the same command>` sent a
+# half-done cherry-pick or revert to repeat itself, which git refuses, and the lines
+# below the box said `revert --continue` where one revert leaves nothing to continue
+# (#176 fix review, X1, X2).
+# <key> <value> <what> <branch> <command>…, run in turn
 broken_box() {
+    local c each="this command"
+    [ $# -gt 5 ] && each="each command, in turn"
     echo ""
     box_top
     box_row "⛔  $1 DOES NOT COMPILE — $3 BLOCKED" 1
@@ -162,11 +182,14 @@ broken_box() {
     box_row "The project owner fixes it in $(conf_shown), on a"
     box_row "branch, or in FLIGHT_RULES_$1. Until that fix"
     box_row "has landed, and if $4 is not a branch it means,"
-    box_row "give the pattern meant in front of this command:"
-    box_row "  FLIGHT_RULES_$1='<pattern>' \\"
-    box_row "    $5"
+    box_row "give the pattern meant in front of $each:"
+    for c in "${@:5}"; do
+        box_row "  FLIGHT_RULES_$1='<pattern>' \\"
+        box_row "    $c"
+    done
     box_row "keeping any other FLIGHT_RULES_ setting it carried."
     box_row ""
+    go_ahead_rows "${@:5}"
     box_bot
     echo ""
 }
@@ -183,7 +206,7 @@ broken_box() {
 # commits would be all it said.
 warn_direct() {
     local m=0 cur up b
-    printf '%s' "$short" | grep -qiE -e "${PROT_RE:-$DEFAULT_PROTECTED}" 2>/dev/null || m=$?
+    match_rc "$short" "${PROT_RE:-$DEFAULT_PROTECTED}" || m=$?
     [ "$m" -eq 1 ] && return 0
     cur=$(git rev-parse -q --verify "$ref" 2>/dev/null) || return 0
     # A no-op update would pass the reflog test below too; this only saves the git calls.
@@ -262,11 +285,11 @@ while read -r _old new ref; do
     [ "$PROT_RE" = none ] && PROT_RE=off
     [ "$PROT_RE" = "off" ] && continue
 
-    # A pattern that does not compile matches every branch, not none: grep exits 2
-    # for it, which read as "no match" and let the move through (#103). -i, as the
+    # A pattern that does not compile matches every branch, not none: grep's exit 2
+    # read as "no match" and let the move through (#103); match_rc returns 2 for it. -i, as the
     # agent guard matches; -e, or a pattern starting with `-` is read as an option
     # (#103 review).
-    _rc=1; [ "$PR_ONLY_RE" = off ] || { _rc=0; printf '%s' "$short" | grep -qiE -e "$PR_ONLY_RE" 2>/dev/null || _rc=$?; }
+    _rc=1; [ "$PR_ONLY_RE" = off ] || { _rc=0; match_rc "$short" "$PR_ONLY_RE" || _rc=$?; }
     [ "$_rc" -eq 1 ] && { warn_direct; continue; }
 
     # A ref that does not exist yet is being CREATED (clone, `git branch <new>`),
@@ -303,15 +326,14 @@ while read -r _old new ref; do
     fi
     if [ "$_rc" -ne 0 ]; then
         {
-            broken_box PR_ONLY_BRANCHES "$PR_ONLY_RE" "REF MOVE" "$short" "<the same command>"
+            _same=() _c=""
+            while IFS= read -r _c; do _same+=("$_c"); done < <(same_command "$ref")
+            broken_box PR_ONLY_BRANCHES "$PR_ONLY_RE" "REF MOVE" "$short" "${_same[@]}"
             echo "Refused: this would move $short to a commit not on origin/$short."
-            # A refused cherry-pick, revert or am stays in progress, and running it again
-            # fails there; its --continue is what finishes it (#103 review).
-            echo "A cherry-pick, revert or am it stopped is still in progress: give the"
-            echo "pattern to its --continue (git cherry-pick --continue, …) instead."
-            # A refused merge too: a second `git merge` fails with "You have not
-            # concluded your merge" (0.27.0 release review, as #100 found in commit-msg).
-            echo "So is a merge it stopped: give the pattern to git commit --no-edit."
+            # A refused cherry-pick, revert, am or merge stays in progress, and running it
+            # again fails there; the commands in the box finish it (#103 review).
+            [ "${_same[0]}" = "<the same command>" ] \
+                || echo "What it refused is still in progress: the commands above finish it."
         } >&2
         exit 1
     fi

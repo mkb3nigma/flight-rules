@@ -411,9 +411,7 @@ mkdir -p "$HB/shim"; { printf '#!/bin/sh\n'
 # A UTF-8 locale the machine has: named en_US.UTF-8 where none is installed, ps fell back
 # to C and printed ß as ??, and the two processes named by path went unlisted (Ubuntu
 # 26.04 container, 0.29.0).
-U8=$(locale -a 2>/dev/null | grep -ixE 'en_US\.utf-?8' | head -1 || true)
-[ -n "$U8" ] || U8=$(locale -a 2>/dev/null | grep -ixE 'C\.utf-?8' | head -1 || true)
-[ -n "$U8" ] || die "no UTF-8 locale installed to run the hostile-names case under"
+U8=$(utf8_locale)
 OUT=$(cd "$HR" && PATH="$HB/shim:$PATH" LC_ALL="$U8" FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-verify --no-edit fix/q 2>&1); RC=$?
 kill $HS $HS2 $HS3 2>/dev/null
 say "$RC" "0" "a merge with a hostile branch name and a quoted worktree path lands"
@@ -735,6 +733,7 @@ say "$(route "$OUT" PR_ONLY_BRANCHES | tail -1)" "git commit --no-edit" "…prin
 # The route is for a branch the pattern does not mean: following it on main lands a
 # local merge there (#103 review).
 say "$(grep -cF 'if dev is not a branch it means' <<<"$OUT")" "1" "…for a branch the pattern does not mean"
+say "$(grep -c '^║   FLIGHT_RULES_GO_AHEAD=1 git commit --no-edit  *║$' <<<"$OUT")" "1" "…and the command that goes ahead, for one it does (W4)"
 # Run from where the refusal leaves you, the merge still in progress: `git merge` again
 # fails there ("You have not concluded your merge"), as #100's did, and an abort before
 # it is what hid that (#103 review).
@@ -751,6 +750,7 @@ git -C "$D" checkout -q feature/r
 OUT=$(cd "$D" && git rebase main 2>&1); RC=$?
 say "$RC" "1" "PR_ONLY_BRANCHES that does not compile: a rebase is refused"
 say "$(grep -c 'PR_ONLY_BRANCHES DOES NOT COMPILE — REBASE BLOCKED' <<<"$OUT")" "1" "…by the broken-pattern box"
+say "$(grep -c '^║   FLIGHT_RULES_GO_AHEAD=1 <the same command>  *║$' <<<"$OUT")" "1" "…which prints the command that goes ahead (W4)"
 say "$(grep -c 'invalid regular expression' <<<"$OUT")" "0" "…and no warning of bash's own before it (bash 5.3)"
 git -C "$D" rebase --abort 2>/dev/null
 rm -rf "$D"
@@ -763,6 +763,7 @@ git -C "$D" merge --squash --ff feature/s >/dev/null 2>&1
 OUT=$(cd "$D" && git commit -m "squash" 2>&1); RC=$?
 say "$RC" "1" "PR_ONLY_BRANCHES that does not compile: a squash merge's commit is refused"
 say "$(grep -c 'PR_ONLY_BRANCHES DOES NOT COMPILE — SQUASH MERGE BLOCKED' <<<"$OUT")" "1" "…by the broken-pattern box"
+say "$(grep -c '^║   FLIGHT_RULES_GO_AHEAD=1 git commit <same arguments>  *║$' <<<"$OUT")" "1" "…which prints the command that goes ahead (W4)"
 say "$(grep -c 'invalid regular expression' <<<"$OUT")" "0" "…and no warning of bash's own before it (bash 5.3)"
 rm -rf "$D"
 
@@ -1412,6 +1413,7 @@ for a in refs/heads/dev heads/dev; do
 done
 rb 'PROTECTED_BRANCHES=^(dev' feature/r;             say "$RC" "1" "a PROTECTED_BRANCHES that does not compile refuses every rebase"
 say "$(grep -c 'PROTECTED_BRANCHES DOES NOT COMPILE — REBASE BLOCKED' <<<"$OUT")" "1" "…by the broken-pattern box"
+say "$(grep -c '^║   FLIGHT_RULES_GO_AHEAD=1 <the same command>  *║$' <<<"$OUT")" "1" "…which prints the command that goes ahead (W4)"
 say "$(grep -c 'invalid regular expression' <<<"$OUT")" "0" "…and no warning of bash's own before it (bash 5.3)"
 
 echo "pull.rebase=true: a dev that is only behind still pulls; one with commits of its own is refused (#118):"
@@ -1770,9 +1772,11 @@ for pro in "" "PR_ONLY_BRANCHES=^main\$" "PR_ONLY_BRANCHES=^MAIN\$" "PR_ONLY_BRA
   say "$([ -f "$QQ/.claude/post-merge-note.md" ] && echo written)" "written" "${pro:-PR_ONLY_BRANCHES unset}: the note is written"
   say "$(grep -c 'git branch -d old/x' "$QQ/.claude/post-merge-note.md" 2>/dev/null)" "$_want" "…listing old/x$([ $_want = 0 ] && echo ' not: every branch is kept until the pattern is fixed')"
   say "$(grep -c 'git branch -d main' "$QQ/.claude/post-merge-note.md" 2>/dev/null)" "0" "…and not main"
-  say "$(grep -c 'Post-merge to' <<<"$OUT")" "0" "…and the back-merge of main prints nothing"
+  say "$(grep -c 'Post-merge to' <<<"$OUT")" "0" "…and the back-merge of main prints no cleanup"
+  say "$(grep -c "PR_ONLY_BRANCHES .* is not a pattern that compiles" <<<"$OUT")" "$((1 - _want))" "…$([ $_want = 0 ] && echo 'and names the pattern, once' || echo 'and no pattern warning')"
   rm -rf "$PQ"
 done
+
 PQ=$(tmpd); QQ="$PQ/repo"
 git init -q -b main "$QQ" || die "git init failed"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
@@ -1783,6 +1787,48 @@ echo h > "$QQ/h"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "fix: hotfix" || 
 git -C "$QQ" checkout -q dev && (cd "$QQ" && git merge -q --no-edit main >/dev/null 2>&1) || die "could not merge main"
 say "$(grep -c 'git branch -d main' "$QQ/.claude/post-merge-note.md" 2>/dev/null)" "1" "PR_ONLY_BRANCHES=off: main, protected by nothing, is listed"
 rm -rf "$PQ"
+
+echo "A PROTECTED_BRANCHES that does not compile is named in the hook's own words, not grep's (#176):"
+# Unprobed, the merged-branch list's grep printed its own error after every merge
+# (GNU "Unmatched ( or \\(", BSD "parentheses not balanced") and the note said "none to
+# delete ✓". It still fails closed: nothing is offered. The hook reads a pattern as
+# commit-msg and the agent guard do, grep -E and bash's regcomp: GNU grep takes `*-prod`
+# and `{1` literally, where regcomp refuses them; `(?:` both BSD and GNU grep accept, so
+# it holds the regcomp half on macOS too. The last case is a healthy pattern under a grep
+# that warns on every call, as an old GNU grep does with GREP_OPTIONS set: a warning that
+# says nothing about the pattern must not mark it broken (#176 fix review, E1).
+G=$(command -v grep)
+for pat in '^(dev' '*-prod' '^release-{1' '^(?:main)$' 'noisy:^(main|dev)$'; do
+  PQ=$(tmpd); QQ="$PQ/repo"; P=$PATH; bad=1
+  case "$pat" in noisy:*)
+    pat=${pat#noisy:}; bad=0; mkdir "$PQ/bin"
+    printf '#!/bin/sh\n: > %s/ran\necho "grep: warning: GREP_OPTIONS is deprecated; please use an alias or script" >&2\nexec %s "$@"\n' "$PQ" "$G" > "$PQ/bin/grep"
+    chmod +x "$PQ/bin/grep"; P="$PQ/bin:$PATH" ;;
+  esac
+  git init -q -b main "$QQ" || die "git init failed"
+  git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
+  mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=%s\nINTEGRATION_BRANCH=dev\n' "$pat" > "$QQ/.flight-rules/conf"
+  cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+  echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
+  git -C "$QQ" branch dev && git -C "$QQ" branch old/x || die "could not branch"
+  git -C "$QQ" checkout -q -b fix/q dev && echo q > "$QQ/q" && git -C "$QQ" add -A && git -C "$QQ" commit -qm "fix: q" || die "could not commit on fix/q"
+  git -C "$QQ" checkout -q dev
+  OUT=$(cd "$QQ" && PATH=$P git merge --no-edit fix/q 2>&1); RC=$?
+  NOTE=$(cat "$QQ/.claude/post-merge-note.md" 2>/dev/null)
+  if [ "$bad" = 1 ]; then
+    say "$RC" "0" "PROTECTED_BRANCHES=$pat: a feature merge into dev lands"
+    say "$(grep -ciE 'unmatched|parenthes|grep:' <<<"$OUT")" "0" "…with no error or warning of grep's own"
+    say "$(grep -cF "PROTECTED_BRANCHES '$pat' is not a pattern that compiles" <<<"$OUT")" "1" "…the pattern named once on screen"
+    say "$(grep -cF "PROTECTED_BRANCHES '$pat' is not a pattern that compiles" <<<"$NOTE")" "1" "…and once in the note"
+    say "$(grep -cE 'git branch -d|none to delete|none stale' <<<"$NOTE")" "0" "…which offers nothing and claims nothing clean"
+  else
+    say "$RC" "0" "PROTECTED_BRANCHES=$pat under a grep that warns on every call: the merge lands"
+    say "$([ -e "$PQ/ran" ] && echo yes || echo no)" "yes" "…and the hook ran that grep, not the system's"
+    say "$(grep -c 'is not a pattern that compiles' <<<"$OUT$NOTE")" "0" "…the pattern is not named broken"
+    say "$(grep -cF 'git branch -d old/x' <<<"$NOTE")" "1" "…and old/x is offered for deletion"
+  fi
+  rm -rf "$PQ"
+done
 
 echo "A note counts only with its evidence: the tree it checked, and what ran (#107):"
 # An assistant wrote bare passed: notes by hand 12 times, mostly into merge commands

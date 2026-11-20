@@ -59,9 +59,22 @@ PROT_RE="${PROT_RE:-$DEFAULT_PROTECTED}"
 PR_ONLY_RE="${FLIGHT_RULES_PR_ONLY_BRANCHES:-$(read_conf_at_head PR_ONLY_BRANCHES "$CONF_PATH")}"
 PR_ONLY_RE="${PR_ONLY_RE:-$DEFAULT_PR_ONLY}"
 
+# match_rc <subject> <pattern>: grep -qiE's status — 0 a match, 1 none — and 2 when
+# the pattern does not compile, to grep or to bash's regcomp, which commit-msg,
+# pre-merge-commit and the agent guard read with. GNU grep takes a glob-shaped `*-prod`
+# or an unclosed `{1` literally and matches no branch, where regcomp refuses it on Linux
+# and macOS alike; read by grep alone, it protected nothing on Linux (#176).
+match_rc() {
+    local r=0
+    [[ x =~ $2 ]] 2>/dev/null || r=$?
+    [ "$r" -eq 2 ] && return 2
+    r=0; printf '%s' "$1" | grep -qiE -e "$2" 2>/dev/null || r=$?
+    return "$r"
+}
+
 # The remote's PR-only branches, as this clone last fetched them, each as ^<ref>: a ref
 # name holds no space or glob character, so the list is split on whitespace. Only a
-# pattern that matches counts: one that does not compile excludes nothing, and says
+# pattern that matches counts: one grep cannot read excludes nothing, and says
 # more, not less. A remote given as a URL has no refs/remotes/ here. One grep over the
 # list, not one per ref: with 2,000 refs that cost 3.9s a push (#144 fix review, H-2).
 # awk, not lstrip: a remote's name may hold a slash.
@@ -81,7 +94,7 @@ IN=$(cat)
     case "$rref" in refs/heads/*) br="${rref#refs/heads/}" ;; *) continue ;; esac
     [ "$lsha" != "$ZERO" ] && [ "$rsha" != "$ZERO" ] || continue   # a deletion; a new branch
     # A pattern that does not compile matches every branch, as the ref gate reads it.
-    m=0; printf '%s' "$br" | grep -qiE -e "$PROT_RE" 2>/dev/null || m=$?
+    m=0; match_rc "$br" "$PROT_RE" || m=$?
     [ "$m" -eq 1 ] && continue
     {
         if ! git cat-file -e "$rsha^{commit}" 2>/dev/null; then

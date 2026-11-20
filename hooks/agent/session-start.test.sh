@@ -632,7 +632,7 @@ U=$(tmpd)/"Stra ße"; mkdir -p "$U" && cp -R "$T/." "$U/" || die "could not lay 
 rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*   # the day's run was spent above
 # A UTF-8 locale, as the install and doctor cases pin: under C, %q left the ß alone and
 # the case passed against the bug (fourth review, G1).
-U8=$(locale -a 2>/dev/null | grep -iE '^(en_US|C)\.utf-?8$' | head -1); U8=${U8:-en_US.UTF-8}
+U8=$(utf8_locale)
 OUT=$( { (cd "$D" && LC_ALL=$U8 HOME="$D/fakehome" bash "$U/hooks/agent/session-start.sh" 2>&1); echo "rc=$?"; } | ctx)
 CMD=$(grep -E '^  bash .*--stale-only$' <<<"$OUT" | head -1)
 say "$(grep -cE '^  bash .*--stale-only$' <<<"$OUT")" "1" "a plugin path with ß and a space: the sync command is printed"

@@ -235,6 +235,25 @@ if [ "$RC" -ne 0 ] && grep -qF 'PR_ONLY_BRANCHES DOES NOT COMPILE' <<<"$OUT" && 
 else
     FAIL=$((FAIL+1)); printf '  ❌ …refused naming the pattern (rc=%s)\n%s\n' "$RC" "$OUT"
 fi
+# On main, a branch the pattern means, the pattern meant is refused as well: the go-ahead
+# row is the way through, and it was not printed (#176 fix review, W4).
+say "$(grep -c '^║   FLIGHT_RULES_GO_AHEAD=1 <the same command>  *║$' <<<"$OUT")" "1" "…and the box prints the command that goes ahead"
+# A branch -f leaves nothing in progress, so the line saying so stays out; printed
+# always, it would send a person after an operation that is not there (#176 fix
+# review, Y2). The refusal above is over this same run.
+say "$(grep -c 'still in progress' <<<"$OUT")" "0" "…and does not say anything is still in progress"
+OUT=$(FLIGHT_RULES_GO_AHEAD=1 git -C "$D" branch -f main "$(git -C "$D" rev-parse feature/x)" 2>&1); RC=$?
+say "$RC$(git -C "$D" rev-parse main)" "0$(git -C "$D" rev-parse feature/x)" "…which moves main"
+git -C "$D" branch -f main origin/main || die "could not put main back"
+# A pattern bash's regcomp refuses does not compile here either, as commit-msg and the
+# agent guard read it: GNU grep took `*-prod` and `{1` literally and matched no branch,
+# so on Linux main moved; `(?:` BSD grep matches, so on macOS the refusal did not name
+# the pattern (#176).
+for pat in '*-prod' '^main-{1' '^(?:main)$'; do
+    D2=$(make_repo "PR_ONLY_BRANCHES=$pat" armed); off_main "$D2"
+    OUT=$(git -C "$D2" branch -f main "$(git -C "$D2" rev-parse feature/x)" 2>&1); RC=$?
+    say "$([ "$RC" -ne 0 ] && echo refused)$(escaped "$D2" && echo moved)$(grep -c 'PR_ONLY_BRANCHES DOES NOT COMPILE' <<<"$OUT")" "refused1" "PR_ONLY_BRANCHES $pat: main is refused, naming the pattern"
+done
 # Every branch with an upstream, not only the one the pattern meant: feature/x, pushed.
 git -C "$D" checkout -q feature/x; git -C "$D" push -q origin feature/x 2>/dev/null || die "could not push feature/x"
 git -C "$D" fetch -q origin
@@ -276,7 +295,7 @@ git -C "$D" commit -qm "feature: p" >/dev/null 2>&1 || die "could not commit on 
 git -C "$D" checkout -q feature/x
 OUT=$(git -C "$D" cherry-pick pick 2>&1); RC=$?
 say "$([ "$RC" -ne 0 ] && git -C "$D" rev-parse feature/x)" "$AHEAD" "…a cherry-pick onto it is refused"
-say "$(grep -c 'git cherry-pick --continue' <<<"$OUT")" "1" "…naming its --continue"
+say "$(grep -A1 -F "FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' \\" <<<"$OUT" | grep -c 'git cherry-pick --continue')" "1" "…naming its --continue, with the pattern meant"
 FLIGHT_RULES_PR_ONLY_BRANCHES='^main$' GIT_EDITOR=true git -C "$D" cherry-pick --continue >/dev/null 2>&1
 say "$?" "0" "…which, with the pattern meant, lands it"
 say "$(git -C "$D" rev-parse feature/x^)" "$AHEAD" "…on feature/x"
@@ -289,7 +308,7 @@ git -C "$D" checkout -q feature/x
 OUT=$(git -C "$D" merge --no-ff mrg -m "merge mrg" 2>&1); RC=$?
 say "$([ "$RC" -ne 0 ] && git -C "$D" rev-parse feature/x)" "$AHEAD" "…a merge into it is refused"
 [ -f "$(git -C "$D" rev-parse --absolute-git-dir)/MERGE_HEAD" ] || die "the refused merge left no MERGE_HEAD: the case below tests nothing"
-say "$(grep -c 'So is a merge it stopped: give the pattern to git commit --no-edit' <<<"$OUT")" "1" "…naming the commit that concludes it"
+say "$(grep -A1 -F "FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' \\" <<<"$OUT" | grep -c 'git commit --no-edit')$(grep -c 'What it refused is still in progress' <<<"$OUT")" "11" "…naming the commit that concludes it, and saying it is in progress"
 FLIGHT_RULES_PR_ONLY_BRANCHES='^main$' git -C "$D" merge --no-ff mrg -m "merge mrg" >/dev/null 2>&1
 say "$?" "128" "…as the same command again fails"
 FLIGHT_RULES_PR_ONLY_BRANCHES='^main$' git -C "$D" commit --no-edit >/dev/null 2>&1
@@ -546,6 +565,12 @@ OUT=$(FLIGHT_RULES_PROTECTED_BRANCHES=off git -C "$D" commit -q --allow-empty -m
 say "$RC$(moved "$OUT" dev)" "00" "PROTECTED_BRANCHES=off: silent"
 OUT=$(FLIGHT_RULES_PROTECTED_BRANCHES='^(main|dev' git -C "$D" commit -q --allow-empty -m "chore: broken" 2>&1); RC=$?
 say "$RC$(moved "$OUT" dev)$(grep -c 'is not a pattern that compiles, so every branch is taken as protected' <<<"$OUT")" "011" "a protected pattern that does not compile: warned, and says so"
+# …and one only bash's regcomp refuses: GNU grep matched no branch, so on Linux this was
+# silent; BSD grep matches `(?:dev)`, so on macOS it did not say why (#176).
+for pat in '*-prod' '^(?:dev)$'; do
+    OUT=$(FLIGHT_RULES_PROTECTED_BRANCHES=$pat git -C "$D" commit -q --allow-empty -m "chore: broken" 2>&1); RC=$?
+    say "$RC$(moved "$OUT" dev)$(grep -c 'is not a pattern that compiles, so every branch is taken as protected' <<<"$OUT")" "011" "…$pat too"
+done
 git -C "$D" checkout -q feature/x; git -C "$D" push -q origin feature/x 2>/dev/null
 OUT=$(git -C "$D" commit -q --allow-empty -m "feature: more" 2>&1); RC=$?
 say "$RC$(moved "$OUT" feature/x)" "00" "a commit on a branch that is not protected: silent"
@@ -678,6 +703,12 @@ say "$RC$(grep -c 'flight-rules: this push' <<<"$OUT")$(git -C "$D" rev-parse or
 git -C "$D" commit -q --allow-empty -m "feature: y4"
 OUT=$(FLIGHT_RULES_PROTECTED_BRANCHES='^(main|dev' git -C "$D" push origin HEAD:dev 2>&1); RC=$?
 say "$RC$(pushed "$OUT" 1 dev)$(grep -c 'is not a pattern that compiles, so every branch is taken as protected' <<<"$OUT")" "011" "a protected pattern that does not compile: warned, and says so"
+# …and one only bash's regcomp refuses, as the ref gate reads it (#176).
+for pat in '*-prod' '^(?:dev)$'; do
+    git -C "$D" commit -q --allow-empty -m "feature: y5"
+    OUT=$(FLIGHT_RULES_PROTECTED_BRANCHES=$pat git -C "$D" push origin HEAD:dev 2>&1); RC=$?
+    say "$RC$(pushed "$OUT" 1 dev)$(grep -c 'is not a pattern that compiles, so every branch is taken as protected' <<<"$OUT")" "011" "…$pat too"
+done
 OUT=$(git -C "$D" push origin --delete dev 2>&1); RC=$?
 say "$RC$(grep -c 'flight-rules:' <<<"$OUT")$(git -C "$D" ls-remote origin dev | wc -l | tr -d ' ')" "000" "deleting dev on the remote: not checked"
 D=$(make_repo default); cp "$(dirname "$HOOK_SRC")/pre-push" "$D/../hooks/pre-push"
@@ -799,14 +830,20 @@ rm -rf "$(dirname "$D")"
 # again fails on it; the box prints the one that finishes it (0.29.0 release review, M2).
 # finishes <desc> <expected first printed command> <expected subject on main> <command…>
 # FINISH_SETUP, if set, runs in the repo first; main may move there, before the refusal.
+# FINISH_CONF, if set, is the conf in place of the default.
 finishes() {
     local desc="$1" want="$2" subj="$3" D BEFORE OUT RC printed; shift 3
-    D=$(make_repo default)
+    D=$(make_repo "${FINISH_CONF:-default}")
     (cd "$D" && ${FINISH_SETUP:-true}) >/dev/null 2>&1 || die "setup for '$desc' failed"
     BEFORE=$(git -C "$D" rev-parse main)
     OUT=$(cd "$D" && "$@" 2>&1); RC=$?
     say "$([ "$RC" -ne 0 ] && echo refused)$(git -C "$D" rev-parse main)$(grep -c "^║   FLIGHT_RULES_GO_AHEAD=1 $want  *║$" <<<"$OUT")" "refused${BEFORE}1" "$desc: refused, and the box prints $want"
     printed=$(sed -n 's/^║   FLIGHT_RULES_GO_AHEAD=1 \(.*[^ ]\)  *║$/\1/p' <<<"$OUT")
+    # The broken-pattern box prints the pattern meant before each command, in turn, as
+    # the go-ahead rows do: every one of them, not the first alone (#176 fix review, Y1).
+    if [ -n "${FINISH_CONF:-}" ]; then
+        say "$(grep -A1 -F "FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' \\" <<<"$OUT" | sed -n 's/^║     \(.*[^ ]\)  *║$/\1/p')" "$printed" "…and the pattern row comes before each of them"
+    fi
     RC=0
     while IFS= read -r c; do
         # shellcheck disable=SC2086 # the printed command, word-split as a person types it
@@ -840,6 +877,16 @@ full_set() {
     chmod +x "$(git config core.hooksPath)"/*
 }
 FINISH_SETUP=full_set finishes "a merge, with every hook installed" "git commit --no-edit" "Merge branch 'feature/x'" git merge --no-edit feature/x
+# The same from the box for a PR_ONLY_BRANCHES that does not compile, on main, a branch
+# it means: that box printed `<the same command>`, which git refuses with the operation
+# still in progress (#176 fix review, X1).
+echo "…and from the box for a PR_ONLY_BRANCHES that does not compile (#176):"
+FINISH_CONF='PR_ONLY_BRANCHES=^(main' finishes "broken pattern, a cherry-pick of one commit" "git cherry-pick --continue" "feature: x" git cherry-pick feature/x
+FINISH_CONF='PR_ONLY_BRANCHES=^(main' finishes "broken pattern, a cherry-pick of two" "git cherry-pick --continue" "feature: y" range_pick
+FINISH_CONF='PR_ONLY_BRANCHES=^(main' finishes "broken pattern, a revert of one commit" "git commit --no-edit" 'Revert "chore: second"' git revert --no-edit HEAD
+FINISH_CONF='PR_ONLY_BRANCHES=^(main' finishes "broken pattern, a revert of two" "git commit --no-edit" 'Revert "chore: base"' git revert --no-edit HEAD HEAD~1
+FINISH_CONF='PR_ONLY_BRANCHES=^(main' finishes "broken pattern, a git am" "git am --continue" "feature: x" am_patch
+FINISH_CONF='PR_ONLY_BRANCHES=^(main' finishes "broken pattern, a merge" "git commit --no-edit" "Merge branch 'feature/x'" git merge --no-edit feature/x
 # Stopped on a conflict first, resolved, and refused at `--continue` (#161, R4). A side
 # branch off main~1 adds s.txt, which main holds with other content: picking it is an
 # add/add conflict and reverting it a modify/delete one, main and origin unmoved. A box

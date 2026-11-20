@@ -110,7 +110,9 @@ go_ahead_rows() {
 # command that gets past the gate it broke from where this refusal leaves you — the one
 # that finishes or repeats what was refused, never a second `git merge`, which an
 # unfinished merge refuses (#103 review; #100 was the same mistake). The route is for a
-# branch the pattern does not mean; on one it does, the pattern meant refuses as well.
+# branch the pattern does not mean; on one it does, the pattern meant refuses as well,
+# and the go-ahead row is the way through, as on every other stop (MISSION.md,
+# principle 5); unprinted, that stop showed none (#176 fix review, W4).
 # <key> <value> <what> <branch> <command>
 broken_box() {
     echo ""
@@ -130,6 +132,7 @@ broken_box() {
     box_row "    $5"
     box_row "keeping any other FLIGHT_RULES_ setting it carried."
     box_row ""
+    go_ahead_rows "$5"
     box_bot
     echo ""
 }

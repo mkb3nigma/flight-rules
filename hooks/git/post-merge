@@ -44,17 +44,39 @@ INTEGRATION_BRANCH="${INTEGRATION_BRANCH:-main}"  # project parameter: {INTEGRAT
 PROTECTED_RE="${FLIGHT_RULES_PROTECTED_BRANCHES:-$(_conf PROTECTED_BRANCHES)}"
 PROTECTED_RE="${PROTECTED_RE:-^(main|master|dev|develop|development|staging|stage|qa|uat|prod|production)$|^release(/|$)}"
 case "$PROTECTED_RE" in off|none) PROTECTED_RE='^$' ;; esac
+# A pattern that does not compile fails closed (below): every branch is kept. It is
+# named once, in the hook's own words; unprobed, grep printed its own error after every
+# merge and the note said "none to delete ✓", which hid the cause (#176).
+# unreadable <pattern>: 0 when grep -E refuses it (exit 2) or bash's regcomp does — the
+# reading commit-msg, pre-merge-commit, the ref gate, pre-push and the agent guard use.
+# GNU grep takes a glob-shaped `*-prod` or an unclosed `{1` literally (3.8 and later
+# warn, older ones say nothing), where regcomp refuses it on Linux and macOS alike.
+# Stderr is not read: an old GNU grep's GREP_OPTIONS notice says nothing about the
+# pattern, and read as one it named the default broken (#176 fix review, E1).
+unreadable() {
+  printf '' | grep -E -e "$1" >/dev/null 2>&1
+  [[ $? -eq 2 ]] && return 0
+  local r=0
+  [[ x =~ $1 ]] 2>/dev/null || r=$?
+  [[ $r -eq 2 ]]
+}
+BAD_KEY=""; BAD_PATTERN=""
+if [[ "$PROTECTED_RE" != '^$' ]] && unreadable "$PROTECTED_RE"; then
+  BAD_KEY=PROTECTED_BRANCHES; BAD_PATTERN=$PROTECTED_RE; PROTECTED_RE='.'
+fi
 # A PR-only branch is protected here too, whatever PROTECTED_BRANCHES names: the ref
 # gate keeps main PR-only by default, and a project that left main out of
 # PROTECTED_BRANCHES had it offered for deletion, marked just merged, after merging main
 # in (#128). With the policy off, nothing is PR-only, as the ref gate reads it. A pattern
-# grep cannot read fails closed, as the ref gate reads one: every branch is kept, and
+# that does not compile fails closed, as the ref gate reads one: every branch is kept, and
 # none is offered for deletion until it is fixed (security review of #128).
 _pro="${FLIGHT_RULES_PR_ONLY_BRANCHES:-$(_conf PR_ONLY_BRANCHES)}"; _pro="${_pro:-^main\$}"
 case "$_pro" in off|none) ;; *)
   if [[ "$PROTECTED_RE" != '^$' ]]; then
-    printf '' | grep -E -e "$_pro" >/dev/null 2>&1
-    if [[ $? -eq 2 ]]; then PROTECTED_RE='.'; else PROTECTED_RE="($PROTECTED_RE)|($_pro)"; fi
+    if unreadable "$_pro"; then
+      [[ -n "$BAD_KEY" ]] || { BAD_KEY=PR_ONLY_BRANCHES; BAD_PATTERN=$_pro; }
+      PROTECTED_RE='.'
+    else PROTECTED_RE="($PROTECTED_RE)|($_pro)"; fi
   fi ;;
 esac
 NOTE_PATH='.claude/post-merge-note.md'  # where the note is written (and printed; no
@@ -75,6 +97,8 @@ shq() {
     *) printf '%s' "$1" ;;
   esac
 }
+BAD_LINE=""
+[[ -n "$BAD_KEY" ]] && BAD_LINE="⚠ $BAD_KEY $(shq "$BAD_PATTERN") is not a pattern that compiles: every branch is kept as protected, and no worktree or branch is listed for cleanup until it is fixed."
 
 CURRENT_BRANCH=$(git branch --show-current 2>/dev/null)
 [[ "$CURRENT_BRANCH" != "$INTEGRATION_BRANCH" ]] && exit 0
@@ -85,7 +109,8 @@ NOTE_FILE="$REPO_ROOT/$NOTE_PATH"
 # A feature merge is only a topic branch actually merged IN: a merge commit whose
 # second parent is NOT the tip of a protected branch. Skip fast-forwards (no merge
 # commit, or one made elsewhere) and back-merges of a protected branch into the integration branch (routine
-# reconcile/maintenance) — those print nothing.
+# reconcile/maintenance) — those print no cleanup block; a pattern that does not
+# compile is still named (below).
 _merged_in=$(git rev-parse -q --verify 'HEAD^2' 2>/dev/null || echo "")
 is_feature_merge() {
   [[ -z "$_merged_in" ]] && return 1            # fast-forward / not a merge commit
@@ -346,6 +371,7 @@ fi
   # its backticks: pasted, `name` is a command substitution.
   echo "## Post-merge to $(shq "$INTEGRATION_BRANCH"): $(shq "$MERGED_BRANCH")"
   echo ""
+  [[ -n "$BAD_LINE" ]] && { echo "$BAD_LINE"; echo ""; }
 
   if [[ ${#STALE_WORKTREES[@]} -gt 0 ]]; then
     echo "### ⚠ Worktrees still present (remove after confirming work is merged):"
@@ -373,7 +399,7 @@ fi
       # followed: `x';touch${IFS}PWNED;'` is a valid branch (fix review, 2026-10-24, Q2).
       printf '  git worktree remove %s\n' "$(shq "$rel")"
     done
-  else
+  elif [[ -z "$BAD_LINE" ]]; then
     echo "### Worktrees: none stale ✓"
   fi
 
@@ -396,7 +422,7 @@ fi
         [[ -n "$branch" ]] && note_branch "$branch"
       done <<< "$PREVIOUSLY_MERGED"
     fi
-  else
+  elif [[ -z "$BAD_LINE" ]]; then
     echo "### Branches: none to delete ✓"
   fi
 } > "$NOTE_FILE"
@@ -407,7 +433,8 @@ fi
 # and what earlier merges left as one count line. Re-listing every earlier worktree and
 # branch on every merge, and the whole note on every pull, was noise that hid the new
 # line (hooks review H21, 2026-10-28; MISSION.md principle 5). A pull, a fast-forward or
-# a back-merge of a protected branch prints nothing; the file has everything. At most 40 lines.
+# a back-merge of a protected branch prints nothing but the line naming a pattern that
+# does not compile (below); the file has everything. At most 40 lines.
 PRINT=""
 if is_feature_merge; then
   # Read back from the note, not worked out again: the process list is read once.
@@ -429,6 +456,9 @@ if is_feature_merge; then
   fi
   [[ -n "$PRINT" ]] && PRINT="## Post-merge to $(shq "$INTEGRATION_BRANCH"): $(shq "$MERGED_BRANCH")"$'\n'"$PRINT"
 fi
+# A pattern that cannot be read is said on every merge, feature or not, until it is
+# fixed: it is a fault in the conf, not a healthy run (#176).
+[[ -n "$BAD_LINE" ]] && PRINT="$BAD_LINE"$'\n'"$PRINT"
 if [[ -n "$PRINT" ]]; then
   echo ""
   _n=$(printf '%s' "$PRINT" | wc -l | tr -d ' ')
