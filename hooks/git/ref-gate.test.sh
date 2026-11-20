@@ -238,6 +238,10 @@ fi
 # On main, a branch the pattern means, the pattern meant is refused as well: the go-ahead
 # row is the way through, and it was not printed (#176 fix review, W4).
 say "$(grep -c '^║   FLIGHT_RULES_GO_AHEAD=1 <the same command>  *║$' <<<"$OUT")" "1" "…and the box prints the command that goes ahead"
+# A branch -f leaves nothing in progress, so the line saying so stays out; printed
+# always, it would send a person after an operation that is not there (#176 fix
+# review, Y2). The refusal above is over this same run.
+say "$(grep -c 'still in progress' <<<"$OUT")" "0" "…and does not say anything is still in progress"
 OUT=$(FLIGHT_RULES_GO_AHEAD=1 git -C "$D" branch -f main "$(git -C "$D" rev-parse feature/x)" 2>&1); RC=$?
 say "$RC$(git -C "$D" rev-parse main)" "0$(git -C "$D" rev-parse feature/x)" "…which moves main"
 git -C "$D" branch -f main origin/main || die "could not put main back"
@@ -835,6 +839,11 @@ finishes() {
     OUT=$(cd "$D" && "$@" 2>&1); RC=$?
     say "$([ "$RC" -ne 0 ] && echo refused)$(git -C "$D" rev-parse main)$(grep -c "^║   FLIGHT_RULES_GO_AHEAD=1 $want  *║$" <<<"$OUT")" "refused${BEFORE}1" "$desc: refused, and the box prints $want"
     printed=$(sed -n 's/^║   FLIGHT_RULES_GO_AHEAD=1 \(.*[^ ]\)  *║$/\1/p' <<<"$OUT")
+    # The broken-pattern box prints the pattern meant before each command, in turn, as
+    # the go-ahead rows do: every one of them, not the first alone (#176 fix review, Y1).
+    if [ -n "${FINISH_CONF:-}" ]; then
+        say "$(grep -A1 -F "FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' \\" <<<"$OUT" | sed -n 's/^║     \(.*[^ ]\)  *║$/\1/p')" "$printed" "…and the pattern row comes before each of them"
+    fi
     RC=0
     while IFS= read -r c; do
         # shellcheck disable=SC2086 # the printed command, word-split as a person types it

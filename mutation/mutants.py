@@ -617,6 +617,8 @@ mut('M58', PMC, '    go_ahead_rows "$5"\n    box_bot', '    box_bot', 'merge-gat
 mut('M59', CM, '    go_ahead_rows "$5"\n    box_bot', '    box_bot', 'merge-gate', what="commit-msg's broken-pattern stop prints no go-ahead (#176 fix review, W4)")
 mut('M60', PR, '    go_ahead_rows "$5"\n    box_bot', '    box_bot', 'merge-gate', what="pre-rebase's broken-pattern stop prints no go-ahead (#176 fix review, W4)")
 mut('M61', RT, '"$short" "${_same[@]}"', '"$short" "<the same command>"', 'ref-gate', what="the ref gate's broken-pattern box sends a half-done cherry-pick, revert or am to repeat itself, which git refuses (#176 fix review, X1)")
+mut('M62', RT, '    for c in "${@:5}"; do', '    for c in "$5"; do', 'ref-gate', what="the ref gate's broken-pattern box gives the pattern meant for the first command only (#176 fix review, Y1)")
+mut('M63', RT, '[ "${_same[0]}" = "<the same command>" ] \\', 'false \\', 'ref-gate', what="the ref gate says an operation is still in progress after a refused branch -f, which leaves none (#176 fix review, Y2)")
 mut('M10', PM, 'grep -vxF "$JUST_MERGED"', 'grep -vF "$JUST_MERGED"', 'merge-gate')
 mut('M11', PM, '  git rev-parse -q --verify "$up^{commit}" >/dev/null 2>&1 || return 0', '  :', 'merge-gate')
 mut('M12', PM, '  git merge-base --is-ancestor "refs/heads/$1" "$up" 2>/dev/null && return 0', '  :', 'merge-gate')
