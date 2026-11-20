@@ -291,7 +291,7 @@ git -C "$D" commit -qm "feature: p" >/dev/null 2>&1 || die "could not commit on 
 git -C "$D" checkout -q feature/x
 OUT=$(git -C "$D" cherry-pick pick 2>&1); RC=$?
 say "$([ "$RC" -ne 0 ] && git -C "$D" rev-parse feature/x)" "$AHEAD" "…a cherry-pick onto it is refused"
-say "$(grep -c 'git cherry-pick --continue' <<<"$OUT")" "1" "…naming its --continue"
+say "$(grep -A1 -F "FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' \\" <<<"$OUT" | grep -c 'git cherry-pick --continue')" "1" "…naming its --continue, with the pattern meant"
 FLIGHT_RULES_PR_ONLY_BRANCHES='^main$' GIT_EDITOR=true git -C "$D" cherry-pick --continue >/dev/null 2>&1
 say "$?" "0" "…which, with the pattern meant, lands it"
 say "$(git -C "$D" rev-parse feature/x^)" "$AHEAD" "…on feature/x"
@@ -304,7 +304,7 @@ git -C "$D" checkout -q feature/x
 OUT=$(git -C "$D" merge --no-ff mrg -m "merge mrg" 2>&1); RC=$?
 say "$([ "$RC" -ne 0 ] && git -C "$D" rev-parse feature/x)" "$AHEAD" "…a merge into it is refused"
 [ -f "$(git -C "$D" rev-parse --absolute-git-dir)/MERGE_HEAD" ] || die "the refused merge left no MERGE_HEAD: the case below tests nothing"
-say "$(grep -c 'So is a merge it stopped: give the pattern to git commit --no-edit' <<<"$OUT")" "1" "…naming the commit that concludes it"
+say "$(grep -A1 -F "FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' \\" <<<"$OUT" | grep -c 'git commit --no-edit')$(grep -c 'What it refused is still in progress' <<<"$OUT")" "11" "…naming the commit that concludes it, and saying it is in progress"
 FLIGHT_RULES_PR_ONLY_BRANCHES='^main$' git -C "$D" merge --no-ff mrg -m "merge mrg" >/dev/null 2>&1
 say "$?" "128" "…as the same command again fails"
 FLIGHT_RULES_PR_ONLY_BRANCHES='^main$' git -C "$D" commit --no-edit >/dev/null 2>&1
@@ -826,9 +826,10 @@ rm -rf "$(dirname "$D")"
 # again fails on it; the box prints the one that finishes it (0.29.0 release review, M2).
 # finishes <desc> <expected first printed command> <expected subject on main> <command…>
 # FINISH_SETUP, if set, runs in the repo first; main may move there, before the refusal.
+# FINISH_CONF, if set, is the conf in place of the default.
 finishes() {
     local desc="$1" want="$2" subj="$3" D BEFORE OUT RC printed; shift 3
-    D=$(make_repo default)
+    D=$(make_repo "${FINISH_CONF:-default}")
     (cd "$D" && ${FINISH_SETUP:-true}) >/dev/null 2>&1 || die "setup for '$desc' failed"
     BEFORE=$(git -C "$D" rev-parse main)
     OUT=$(cd "$D" && "$@" 2>&1); RC=$?
@@ -867,6 +868,16 @@ full_set() {
     chmod +x "$(git config core.hooksPath)"/*
 }
 FINISH_SETUP=full_set finishes "a merge, with every hook installed" "git commit --no-edit" "Merge branch 'feature/x'" git merge --no-edit feature/x
+# The same from the box for a PR_ONLY_BRANCHES that does not compile, on main, a branch
+# it means: that box printed `<the same command>`, which git refuses with the operation
+# still in progress (#176 fix review, X1).
+echo "…and from the box for a PR_ONLY_BRANCHES that does not compile (#176):"
+FINISH_CONF='PR_ONLY_BRANCHES=^(main' finishes "broken pattern, a cherry-pick of one commit" "git cherry-pick --continue" "feature: x" git cherry-pick feature/x
+FINISH_CONF='PR_ONLY_BRANCHES=^(main' finishes "broken pattern, a cherry-pick of two" "git cherry-pick --continue" "feature: y" range_pick
+FINISH_CONF='PR_ONLY_BRANCHES=^(main' finishes "broken pattern, a revert of one commit" "git commit --no-edit" 'Revert "chore: second"' git revert --no-edit HEAD
+FINISH_CONF='PR_ONLY_BRANCHES=^(main' finishes "broken pattern, a revert of two" "git commit --no-edit" 'Revert "chore: base"' git revert --no-edit HEAD HEAD~1
+FINISH_CONF='PR_ONLY_BRANCHES=^(main' finishes "broken pattern, a git am" "git am --continue" "feature: x" am_patch
+FINISH_CONF='PR_ONLY_BRANCHES=^(main' finishes "broken pattern, a merge" "git commit --no-edit" "Merge branch 'feature/x'" git merge --no-edit feature/x
 # Stopped on a conflict first, resolved, and refused at `--continue` (#161, R4). A side
 # branch off main~1 adds s.txt, which main holds with other content: picking it is an
 # add/add conflict and reverting it a modify/delete one, main and origin unmoved. A box

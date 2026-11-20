@@ -161,9 +161,15 @@ same_command() {
 # unfinished merge refuses (#103 review; #100 was the same mistake). The route is for a
 # branch the pattern does not mean; on one it does, the pattern meant refuses as well,
 # and the go-ahead row is the way through, as on every other stop (MISSION.md,
-# principle 5); unprinted, that stop showed none (#176 fix review, W4).
-# <key> <value> <what> <branch> <command>
+# principle 5); unprinted, that stop showed none (#176 fix review, W4). The commands are
+# same_command's, as the PR-only box prints them: a literal `<the same command>` sent a
+# half-done cherry-pick or revert to repeat itself, which git refuses, and the lines
+# below the box said `revert --continue` where one revert leaves nothing to continue
+# (#176 fix review, X1, X2).
+# <key> <value> <what> <branch> <command>…, run in turn
 broken_box() {
+    local c each="this command"
+    [ $# -gt 5 ] && each="each command, in turn"
     echo ""
     box_top
     box_row "⛔  $1 DOES NOT COMPILE — $3 BLOCKED" 1
@@ -176,12 +182,14 @@ broken_box() {
     box_row "The project owner fixes it in $(conf_shown), on a"
     box_row "branch, or in FLIGHT_RULES_$1. Until that fix"
     box_row "has landed, and if $4 is not a branch it means,"
-    box_row "give the pattern meant in front of this command:"
-    box_row "  FLIGHT_RULES_$1='<pattern>' \\"
-    box_row "    $5"
+    box_row "give the pattern meant in front of $each:"
+    for c in "${@:5}"; do
+        box_row "  FLIGHT_RULES_$1='<pattern>' \\"
+        box_row "    $c"
+    done
     box_row "keeping any other FLIGHT_RULES_ setting it carried."
     box_row ""
-    go_ahead_rows "$5"
+    go_ahead_rows "${@:5}"
     box_bot
     echo ""
 }
@@ -318,15 +326,14 @@ while read -r _old new ref; do
     fi
     if [ "$_rc" -ne 0 ]; then
         {
-            broken_box PR_ONLY_BRANCHES "$PR_ONLY_RE" "REF MOVE" "$short" "<the same command>"
+            _same=() _c=""
+            while IFS= read -r _c; do _same+=("$_c"); done < <(same_command "$ref")
+            broken_box PR_ONLY_BRANCHES "$PR_ONLY_RE" "REF MOVE" "$short" "${_same[@]}"
             echo "Refused: this would move $short to a commit not on origin/$short."
-            # A refused cherry-pick, revert or am stays in progress, and running it again
-            # fails there; its --continue is what finishes it (#103 review).
-            echo "A cherry-pick, revert or am it stopped is still in progress: give the"
-            echo "pattern to its --continue (git cherry-pick --continue, …) instead."
-            # A refused merge too: a second `git merge` fails with "You have not
-            # concluded your merge" (0.27.0 release review, as #100 found in commit-msg).
-            echo "So is a merge it stopped: give the pattern to git commit --no-edit."
+            # A refused cherry-pick, revert, am or merge stays in progress, and running it
+            # again fails there; the commands in the box finish it (#103 review).
+            [ "${_same[0]}" = "<the same command>" ] \
+                || echo "What it refused is still in progress: the commands above finish it."
         } >&2
         exit 1
     fi
