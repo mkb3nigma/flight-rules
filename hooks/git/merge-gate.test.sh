@@ -733,6 +733,7 @@ say "$(route "$OUT" PR_ONLY_BRANCHES | tail -1)" "git commit --no-edit" "…prin
 # The route is for a branch the pattern does not mean: following it on main lands a
 # local merge there (#103 review).
 say "$(grep -cF 'if dev is not a branch it means' <<<"$OUT")" "1" "…for a branch the pattern does not mean"
+say "$(grep -c '^║   FLIGHT_RULES_GO_AHEAD=1 git commit --no-edit  *║$' <<<"$OUT")" "1" "…and the command that goes ahead, for one it does (W4)"
 # Run from where the refusal leaves you, the merge still in progress: `git merge` again
 # fails there ("You have not concluded your merge"), as #100's did, and an abort before
 # it is what hid that (#103 review).
@@ -749,6 +750,7 @@ git -C "$D" checkout -q feature/r
 OUT=$(cd "$D" && git rebase main 2>&1); RC=$?
 say "$RC" "1" "PR_ONLY_BRANCHES that does not compile: a rebase is refused"
 say "$(grep -c 'PR_ONLY_BRANCHES DOES NOT COMPILE — REBASE BLOCKED' <<<"$OUT")" "1" "…by the broken-pattern box"
+say "$(grep -c '^║   FLIGHT_RULES_GO_AHEAD=1 <the same command>  *║$' <<<"$OUT")" "1" "…which prints the command that goes ahead (W4)"
 say "$(grep -c 'invalid regular expression' <<<"$OUT")" "0" "…and no warning of bash's own before it (bash 5.3)"
 git -C "$D" rebase --abort 2>/dev/null
 rm -rf "$D"
@@ -761,6 +763,7 @@ git -C "$D" merge --squash --ff feature/s >/dev/null 2>&1
 OUT=$(cd "$D" && git commit -m "squash" 2>&1); RC=$?
 say "$RC" "1" "PR_ONLY_BRANCHES that does not compile: a squash merge's commit is refused"
 say "$(grep -c 'PR_ONLY_BRANCHES DOES NOT COMPILE — SQUASH MERGE BLOCKED' <<<"$OUT")" "1" "…by the broken-pattern box"
+say "$(grep -c '^║   FLIGHT_RULES_GO_AHEAD=1 git commit <same arguments>  *║$' <<<"$OUT")" "1" "…which prints the command that goes ahead (W4)"
 say "$(grep -c 'invalid regular expression' <<<"$OUT")" "0" "…and no warning of bash's own before it (bash 5.3)"
 rm -rf "$D"
 
@@ -1410,6 +1413,7 @@ for a in refs/heads/dev heads/dev; do
 done
 rb 'PROTECTED_BRANCHES=^(dev' feature/r;             say "$RC" "1" "a PROTECTED_BRANCHES that does not compile refuses every rebase"
 say "$(grep -c 'PROTECTED_BRANCHES DOES NOT COMPILE — REBASE BLOCKED' <<<"$OUT")" "1" "…by the broken-pattern box"
+say "$(grep -c '^║   FLIGHT_RULES_GO_AHEAD=1 <the same command>  *║$' <<<"$OUT")" "1" "…which prints the command that goes ahead (W4)"
 say "$(grep -c 'invalid regular expression' <<<"$OUT")" "0" "…and no warning of bash's own before it (bash 5.3)"
 
 echo "pull.rebase=true: a dev that is only behind still pulls; one with commits of its own is refused (#118):"

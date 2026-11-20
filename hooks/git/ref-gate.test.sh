@@ -235,6 +235,12 @@ if [ "$RC" -ne 0 ] && grep -qF 'PR_ONLY_BRANCHES DOES NOT COMPILE' <<<"$OUT" && 
 else
     FAIL=$((FAIL+1)); printf '  ❌ …refused naming the pattern (rc=%s)\n%s\n' "$RC" "$OUT"
 fi
+# On main, a branch the pattern means, the pattern meant is refused as well: the go-ahead
+# row is the way through, and it was not printed (#176 fix review, W4).
+say "$(grep -c '^║   FLIGHT_RULES_GO_AHEAD=1 <the same command>  *║$' <<<"$OUT")" "1" "…and the box prints the command that goes ahead"
+OUT=$(FLIGHT_RULES_GO_AHEAD=1 git -C "$D" branch -f main "$(git -C "$D" rev-parse feature/x)" 2>&1); RC=$?
+say "$RC$(git -C "$D" rev-parse main)" "0$(git -C "$D" rev-parse feature/x)" "…which moves main"
+git -C "$D" branch -f main origin/main || die "could not put main back"
 # A pattern bash's regcomp refuses does not compile here either, as commit-msg and the
 # agent guard read it: GNU grep took `*-prod` and `{1` literally and matched no branch,
 # so on Linux main moved; `(?:` BSD grep matches, so on macOS the refusal did not name
