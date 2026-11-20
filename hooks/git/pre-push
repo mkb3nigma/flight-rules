@@ -74,7 +74,7 @@ match_rc() {
 
 # The remote's PR-only branches, as this clone last fetched them, each as ^<ref>: a ref
 # name holds no space or glob character, so the list is split on whitespace. Only a
-# pattern that matches counts: one that does not compile excludes nothing, and says
+# pattern that matches counts: one grep cannot read excludes nothing, and says
 # more, not less. A remote given as a URL has no refs/remotes/ here. One grep over the
 # list, not one per ref: with 2,000 refs that cost 3.9s a push (#144 fix review, H-2).
 # awk, not lstrip: a remote's name may hold a slash.

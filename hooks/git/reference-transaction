@@ -116,12 +116,6 @@ go_ahead_rows() {
     for c in "$@"; do box_row "  FLIGHT_RULES_GO_AHEAD=1 $c"; done
     box_row ""
 }
-# same_command <ref>: the command(s) that go ahead with what this refusal stopped, one
-# per line. A refused cherry-pick, revert, `git am` or merge is left half-done, and
-# running it again fails on the unfinished one; what lands it is what finishes it
-# (0.29.0 release review, M2, each one run in ref-gate.test.sh). Read from what the
-# operation left in this worktree's git dir, and only for the branch checked out here,
-# which is the one it moves.
 # match_rc <subject> <pattern>: grep -qiE's status — 0 a match, 1 none — and 2 when
 # the pattern does not compile, to grep or to bash's regcomp, which commit-msg,
 # pre-merge-commit and the agent guard read with. GNU grep takes a glob-shaped `*-prod`
@@ -134,7 +128,12 @@ match_rc() {
     r=0; printf '%s' "$1" | grep -qiE -e "$2" 2>/dev/null || r=$?
     return "$r"
 }
-
+# same_command <ref>: the command(s) that go ahead with what this refusal stopped, one
+# per line. A refused cherry-pick, revert, `git am` or merge is left half-done, and
+# running it again fails on the unfinished one; what lands it is what finishes it
+# (0.29.0 release review, M2, each one run in ref-gate.test.sh). Read from what the
+# operation left in this worktree's git dir, and only for the branch checked out here,
+# which is the one it moves.
 git_path() { git rev-parse --git-path "$1" 2>/dev/null; }
 same_command() {
     local d

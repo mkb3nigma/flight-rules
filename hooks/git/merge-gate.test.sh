@@ -1798,7 +1798,7 @@ for pat in '^(dev' '*-prod' '^release-{1' '^(?:main)$' 'noisy:^(main|dev)$'; do
   PQ=$(tmpd); QQ="$PQ/repo"; P=$PATH; bad=1
   case "$pat" in noisy:*)
     pat=${pat#noisy:}; bad=0; mkdir "$PQ/bin"
-    printf '#!/bin/sh\necho "grep: warning: GREP_OPTIONS is deprecated; please use an alias or script" >&2\nexec %s "$@"\n' "$G" > "$PQ/bin/grep"
+    printf '#!/bin/sh\n: > %s/ran\necho "grep: warning: GREP_OPTIONS is deprecated; please use an alias or script" >&2\nexec %s "$@"\n' "$PQ" "$G" > "$PQ/bin/grep"
     chmod +x "$PQ/bin/grep"; P="$PQ/bin:$PATH" ;;
   esac
   git init -q -b main "$QQ" || die "git init failed"
@@ -1819,6 +1819,7 @@ for pat in '^(dev' '*-prod' '^release-{1' '^(?:main)$' 'noisy:^(main|dev)$'; do
     say "$(grep -cE 'git branch -d|none to delete|none stale' <<<"$NOTE")" "0" "…which offers nothing and claims nothing clean"
   else
     say "$RC" "0" "PROTECTED_BRANCHES=$pat under a grep that warns on every call: the merge lands"
+    say "$([ -e "$PQ/ran" ] && echo yes || echo no)" "yes" "…and the hook ran that grep, not the system's"
     say "$(grep -c 'is not a pattern that compiles' <<<"$OUT$NOTE")" "0" "…the pattern is not named broken"
     say "$(grep -cF 'git branch -d old/x' <<<"$NOTE")" "1" "…and old/x is offered for deletion"
   fi
