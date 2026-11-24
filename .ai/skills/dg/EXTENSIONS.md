@@ -32,3 +32,24 @@ persona's — carries `MISSION.md` → *The five questions* verbatim, and:
 
 The verdict's register carries a `Mission` column for the change and for each such
 finding: the question it fails, or `—`.
+
+## Pre-reviewers, this repo
+
+Step 2's pre-reviewers here, each started when reachable, in the same turn as the personas
+(`AGENTS.md` → *Which model does what*). A quota or a failure in one is step 2's warning;
+the others still run. `skills/dg/pre-review-cli.md` says what each command must do.
+
+- **Codex**: `cat <brief> <subject> | codex exec -s read-only -c
+  model_reasoning_effort=high -o "$out" - 2>"$err"`. The model that ran is the `model:`
+  line in `$err`.
+- **Antigravity (Gemini)**: the prompt goes in as an argument, not on stdin. From an empty
+  `mktemp -d` folder, `agy -p "$(cat <brief> <subject>)" --effort high --sandbox
+  --output-format json --print-timeout 900s > "$out" 2>"$err"`, the brief telling it to
+  use no tools. `.response` is the final message the completion check reads. The JSON
+  names no model: the run's log does, `~/.gemini/antigravity-cli/log/cli-*.log`
+  ("Resolving model …").
+- **Fable**, a subagent, where Codex is not reachable or fails (`AGENTS.md`).
+
+Why written here: on 2026-11-24 Codex was out of quota, and three `/dg` runs on a git
+hook (#182) fell back to Fable alone without trying `agy`, which was installed; none had
+a cross-family read until the owner asked.
