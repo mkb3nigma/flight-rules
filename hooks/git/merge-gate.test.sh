@@ -559,6 +559,58 @@ git -C "$D" log -1 --pretty=%B | grep -q '^Merge-authorisation: explicit'
 say "$?" "0" "…with the authorisation recorded"
 git -C "$D" merge --abort 2>/dev/null; rm -rf "$D"
 
+echo "A stamped branch that lacks dev's tip is warned of, not stopped (#182):"
+# The note tests the branch's tip. A branch stamped before dev moved on — or stamped
+# while behind, which the hook cannot tell apart — merges to a result nothing tested.
+# Warned, never refused (owner, 2026-11-24). Each run's output is read, so a hook that
+# died before deciding fails the silent cases too.
+dev_moves() {  # dev_moves <repo> <n>: n ordinary commits on dev, which feature/x lacks
+  local i=1
+  while [ "$i" -le "$2" ]; do
+    echo "$i" > "$1/d$i.txt"; git -C "$1" add -A >/dev/null 2>&1
+    git -C "$1" commit -qm "chore: dev moves on $i" >/dev/null 2>&1 || die "could not move dev in $1"
+    i=$((i+1))
+  done
+}
+lacks() { grep -c "^⚠️  feature/x lacks $2 that dev has" <<<"$1"; }
+
+D=$(mkauth); dev_moves "$D" 1
+OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-edit feature/x 2>&1); RC=$?
+say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")" "01" "a branch stamped before dev moved on: the merge lands"
+say "$(git -C "$D" rev-parse dev^2 2>/dev/null)" "$(git -C "$D" rev-parse feature/x)" "…as a merge of feature/x"
+say "$(lacks "$OUT" '1 commit')" "1" "…with a warning that names the one commit it lacks"
+say "$(grep -c 'then merge it back' <<<"$OUT")" "1" "…and the route"
+rm -rf "$D"
+
+D=$(mkauth); dev_moves "$D" 2
+OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-edit feature/x 2>&1); RC=$?
+say "$RC$(lacks "$OUT" '2 commits')" "01" "…two commits behind: lands, the warning counts both"
+rm -rf "$D"
+
+# Unauthorised: the warning shows above the refusal, where it can change the person's
+# mind before they finish the merge; the finish prints it again.
+D=$(mkauth); dev_moves "$D" 1
+OUT=$(git -C "$D" merge --no-edit feature/x 2>&1); RC=$?
+say "$([ "$RC" -ne 0 ] && echo refused)$(grep -c 'WHO ASKED FOR THIS MERGE' <<<"$OUT")$(lacks "$OUT" '1 commit')" "refused11" "…behind and unauthorised: refused for that, and warned of both"
+git -C "$D" merge --abort 2>/dev/null; rm -rf "$D"
+
+# Silent where nothing is missing: a branch that holds dev's tip.
+D=$(mkauth)
+OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-edit feature/x 2>&1); RC=$?
+say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")$(grep -c 'lacks' <<<"$OUT")" "010" "a branch that holds dev's tip: the merge lands, and nothing is warned"
+rm -rf "$D"
+
+# A back-merge of main never holds dev's tip, and needs no warning: it exits as exempt
+# before the note is read.
+D=$(mkauth); dev_moves "$D" 1
+git -C "$D" checkout -q main 2>/dev/null
+echo m > "$D/m.txt"; git -C "$D" add -A >/dev/null 2>&1
+git -C "$D" commit -qm "fix: on main" >/dev/null 2>&1 || die "could not commit on main in $D"
+git -C "$D" checkout -q dev 2>/dev/null
+OUT=$(git -C "$D" merge --no-edit main 2>&1); RC=$?
+say "$RC$(grep -c 'Back-merge of PR-only branch main' <<<"$OUT")$(grep -c 'lacks' <<<"$OUT")" "010" "a back-merge of main into a dev it lacks: exempt, and nothing is warned"
+rm -rf "$D"
+
 D=$(mkauth)
 FLIGHT_RULES_MERGE_AUTHORISED=1 git -C "$D" merge --no-edit feature/x >/dev/null 2>&1
 git -C "$D" log -1 --pretty=%B | grep -q '^Merge-authorisation: explicit'

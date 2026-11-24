@@ -402,6 +402,26 @@ if [ -n "$NOTE_PASSED" ] && [ "$CLEAN" -ne 1 ] && [ "$CLEAN" -ne 3 ]; then
         echo "   nothing checked that this merge commits only what the note checked: a"
         echo "   conflict resolved in it lands untested."
     fi
+    # The note checked the branch's tip, not what this merge makes of it. A branch that
+    # lacks commits the destination has — stamped while behind (a `| wc -l` that cannot
+    # fail, 2026-11-17, #181), or stamped before the destination moved on — merges to a
+    # result nothing tested. Warned, not stopped (owner, 2026-11-24, #182): the route is
+    # AGENTS.md's, merge the destination into the branch, test and stamp it there, merge
+    # back. Silent when the branch holds the destination's tip. The back-merge and
+    # own-upstream exemptions exit above, so a merge of main into dev never gets here.
+    _ab=0; git merge-base --is-ancestor HEAD "$MERGE_SHA" 2>/dev/null || _ab=$?
+    if [ "$_ab" -eq 1 ]; then
+        _n=$(git rev-list --count "$MERGE_SHA..HEAD" 2>/dev/null) || _n=""
+        case "$_n" in 1) _n="1 commit" ;; ''|*[!0-9]*) _n="commits" ;; *) _n="$_n commits" ;; esac
+        echo "⚠️  $MERGE_BRANCH lacks $_n that $CURRENT_BRANCH has, so its pre-merge-check"
+        echo "   note tested the branch, not what this merge makes. Warned, not stopped:"
+        echo "   once it lands, run the tests on $CURRENT_BRANCH. Next time, merge"
+        echo "   $CURRENT_BRANCH into the branch, test and stamp it there, then merge it back."
+    elif [ "$_ab" -ne 0 ]; then
+        echo "⚠️  git could not tell whether $MERGE_BRANCH holds $CURRENT_BRANCH's latest commit"
+        echo "   ($(git_error merge-base --is-ancestor HEAD "$MERGE_SHA")), so nothing checked"
+        echo "   that its pre-merge-check note tested what this merge makes."
+    fi
     # The note proves a check ran. It does NOT prove anyone asked for this merge:
     # the agent writes the note itself, so a stamped merge that nobody requested
     # used to print a green tick and land silently (measured 2026-09-10 — the
