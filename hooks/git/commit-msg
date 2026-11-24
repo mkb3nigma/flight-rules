@@ -417,8 +417,10 @@ if [ -n "$NOTE_PASSED" ] && [ "$CLEAN" -ne 1 ] && [ "$CLEAN" -ne 3 ]; then
     # destination commit that changed no file. Only where git confirmed this is its clean
     # merge (CLEAN=0): on a git too old to tell, a conflict resolved by taking the branch's
     # side gives that same tree while dropping the destination's changes, and this warning
-    # is the only hint of it (/dg of a9adda9, V1 and V4; owner, 2026-11-24).
-    if [ "$_ab" -ne 0 ] && [ "$CLEAN" -eq 0 ] && [ "$(git write-tree 2>/dev/null)" = "$_nt" ]; then
+    # is the only hint of it (/dg of a9adda9, V1 and V4; owner, 2026-11-24). Only where git
+    # answered "lacks it": a git that could not answer is always said, equal trees or not —
+    # its failure is the loud kind (engineering-principles.md §2; fix review, W2; owner).
+    if [ "$_ab" -eq 1 ] && [ "$CLEAN" -eq 0 ] && [ "$(git write-tree 2>/dev/null)" = "$_nt" ]; then
         _ab=0
     fi
     # BEHIND holds what the warning says, printed by behind_warn where the merge's fate is
@@ -434,9 +436,11 @@ if [ -n "$NOTE_PASSED" ] && [ "$CLEAN" -ne 1 ] && [ "$CLEAN" -ne 3 ]; then
     behind_warn() {
         [ -n "$BEHIND" ] || return 0
         if [ "$BEHIND" = "?" ]; then
+            # Worded to hold whatever the trees show: said even where this merge commits
+            # the tested tree, so it claims nothing about what was tested.
             echo "⚠️  git could not tell whether $MERGE_BRANCH holds $CURRENT_BRANCH's latest commit"
-            echo "   ($BEHIND_ERR), so nothing checked that its pre-merge-check note tested"
-            echo "   what this merge makes."
+            echo "   ($BEHIND_ERR). If it does not, its pre-merge-check note tested the"
+            echo "   branch, not what this merge makes."
             return 0
         fi
         echo "⚠️  $MERGE_BRANCH lacks $BEHIND that $CURRENT_BRANCH has, so its pre-merge-check"

@@ -272,6 +272,8 @@ the same checks in that tool's hook protocol; the point of keeping them in
   advice, since no hook can run a project's tests. Silent when the branch holds the tip,
   and when git confirmed the merge is its clean merge and it commits exactly the tree the
   note tested (the same branch merged again, a destination commit that changed no file).
+  Where git cannot answer whether the branch holds the tip, that is always said, with
+  git's own line, equal trees or not.
   On git older than 2.38, which cannot confirm that, equal trees are still warned: a
   conflict resolved by taking the branch's side gives the same tree while dropping the
   destination's changes. On git 2.38 or later the exemptions above never reach it.

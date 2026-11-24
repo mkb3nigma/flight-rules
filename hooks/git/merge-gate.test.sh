@@ -1736,7 +1736,15 @@ chmod +x "$ABGIT/git"
 D=$(mkauth); dev_moves "$D" 1
 OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 GIT_EXEC_PATH="$ABGIT" git merge --no-edit feature/x 2>&1); RC=$?
 say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")" "01" "git cannot tell whether the branch holds dev's tip: the merge lands"
-say "$(grep -c "git could not tell whether feature/x holds dev's latest commit" <<<"$OUT")$(grep -c 'fatal: simulated object store error' <<<"$OUT")" "11" "…saying so, with git's own line"
+say "$(grep -c "git could not tell whether feature/x holds dev's latest commit" <<<"$OUT")$(grep -c 'fatal: simulated object store error' <<<"$OUT")$(grep -c 'lacks' <<<"$OUT")" "110" "…saying so, with git's own line, and no \"lacks\" line it cannot back (fix review, W1)"
+rm -rf "$D"
+# The same, where the merge commits exactly the tested tree: still said, equal trees or
+# not — a git that could not answer is the loud kind (fix review, W2; owner, 2026-11-24).
+D=$(mkauth)
+git -C "$D" commit -q --allow-empty -m "chore: nothing changed" >/dev/null 2>&1 || die "could not add an empty commit in $D"
+OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 GIT_EXEC_PATH="$ABGIT" git merge --no-edit feature/x 2>&1); RC=$?
+say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")" "01" "git cannot tell, and the merge commits the tested tree: it lands"
+say "$(grep -c "git could not tell whether feature/x holds dev's latest commit" <<<"$OUT")$(grep -c 'lacks' <<<"$OUT")" "10" "…still saying git could not tell, and nothing more"
 rm -rf "$D" "$ABGIT"
 
 echo "A git 2.38 or later that fails to work it out: refused, with git's error (0.28.0 fix review):"
