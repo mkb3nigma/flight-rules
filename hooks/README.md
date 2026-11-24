@@ -263,6 +263,13 @@ the same checks in that tool's hook protocol; the point of keeping them in
   error and printing both ways on: fix the cause and finish the merge, which checks
   again, or take the merge to a branch. It quotes git's first line, which under a
   `GIT_TRACE*` variable can be a trace line; the merge is refused either way.
+  A passing note on a branch that **lacks the destination's tip** — stamped while
+  behind, or before the destination moved on — is warned of, not stopped (#182): the
+  note tested the branch, not what the merge makes, so the warning names how many
+  commits it lacks and the route (merge the destination into the branch, test and stamp
+  it there, merge back). Silent when the branch holds the tip; the exemptions above never
+  reach it. `pre-merge-check` item 0 asks the same at stamping time; only this sees a
+  destination that moved after the stamp.
   Two things get through by design, each reached only on purpose: a commit written by
   hand into `refs/remotes/origin/<x>` — a forged ref (#122); and, under a `PR_ONLY_BRANCHES`
   typed in another case (`^MAIN$`), a branch made in that case (`MAIN`) passes as a
