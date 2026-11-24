@@ -573,18 +573,22 @@ dev_moves() {  # dev_moves <repo> <n>: n ordinary commits on dev, which feature/
   done
 }
 lacks() { grep -c "^⚠️  feature/x lacks $2 that dev has" <<<"$1"; }
+# The warning says only what git answered and what the note tested, never what the merge
+# makes: on equal trees that claim was false (fix review, run 3, X1). Every behind case
+# counts it, beside a line the hook printed in the same run.
+makes() { grep -c 'what this merge makes' <<<"$1"; }
 
 D=$(mkauth); dev_moves "$D" 1
 OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-edit feature/x 2>&1); RC=$?
 say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")" "01" "a branch stamped before dev moved on: the merge lands"
 say "$(git -C "$D" rev-parse dev^2 2>/dev/null)" "$(git -C "$D" rev-parse feature/x)" "…as a merge of feature/x"
-say "$(lacks "$OUT" '1 commit')" "1" "…with a warning that names the one commit it lacks"
+say "$(lacks "$OUT" '1 commit')$(grep -c "note tested feature/x's tip, without it\.$" <<<"$OUT")$(makes "$OUT")" "110" "…with a warning that names the one commit it lacks, and what the note tested"
 say "$(grep -c 'It lands as it is: run the tests on dev' <<<"$OUT")$(grep -c 'To test it before it lands' <<<"$OUT")" "10" "…and, as it lands, says to run the tests, not to abort"
 rm -rf "$D"
 
 D=$(mkauth); dev_moves "$D" 2
 OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-edit feature/x 2>&1); RC=$?
-say "$RC$(lacks "$OUT" '2 commits')" "01" "…two commits behind: lands, the warning counts both"
+say "$RC$(lacks "$OUT" '2 commits')$(grep -c "note tested feature/x's tip, without them\.$" <<<"$OUT")$(makes "$OUT")" "0110" "…two commits behind: lands, the warning counts both"
 rm -rf "$D"
 
 # Unauthorised: the warning shows above the refusal, where it can change the person's
@@ -594,7 +598,7 @@ OUT=$(git -C "$D" merge --no-edit feature/x 2>&1); RC=$?
 say "$([ "$RC" -ne 0 ] && echo refused)$(grep -c 'WHO ASKED FOR THIS MERGE' <<<"$OUT")$(lacks "$OUT" '1 commit')" "refused11" "…behind and unauthorised: refused for that, and warned of both"
 # Above a refusal the route is still open, and the warning says so: it does not tell the
 # person the merge lands, nor to test after it (/dg of a9adda9, V3).
-say "$(grep -c 'To test it before it lands: git merge --abort, merge dev into' <<<"$OUT")$(grep -c 'It lands as it is' <<<"$OUT")" "10" "…offering the route now, before it lands"
+say "$(grep -c 'To test it before it lands: git merge --abort, merge dev into' <<<"$OUT")$(grep -c 'It lands as it is' <<<"$OUT")$(grep -c "note tested feature/x's tip, without it\.$" <<<"$OUT")$(makes "$OUT")" "1010" "…offering the route now, before it lands"
 say "$(awk '/feature\/x lacks/ {w=NR} /WHO ASKED FOR THIS MERGE/ {b=NR} END {print (w && b && w < b) ? "above" : "not above"}' <<<"$OUT")" "above" "…printed above the box"
 git -C "$D" merge --abort 2>/dev/null; rm -rf "$D"
 
@@ -1723,6 +1727,7 @@ git -C "$D" commit -q --allow-empty -m "chore: nothing changed" >/dev/null 2>&1 
 OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 GIT_EXEC_PATH="$OLDGIT" git merge --no-edit feature/x 2>&1); RC=$?
 say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")" "01" "git 2.37, dev moved by a commit that changed no file: lands"
 say "$(grep -c 'needs git 2.38' <<<"$OUT")$(lacks "$OUT" '1 commit')" "11" "…warned of as unchecked, and as behind: equal trees are not trusted there"
+say "$(grep -c "note tested feature/x's tip, without it\.$" <<<"$OUT")$(makes "$OUT")" "10" "…saying what the note tested, not what this merge makes, which equal trees make false (X1)"
 rm -rf "$D" "$OLDGIT"
 # A git that cannot tell whether the branch holds dev's tip: said, with git's own line,
 # and the merge lands. The stand-in fails only that question.
@@ -1736,7 +1741,7 @@ chmod +x "$ABGIT/git"
 D=$(mkauth); dev_moves "$D" 1
 OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 GIT_EXEC_PATH="$ABGIT" git merge --no-edit feature/x 2>&1); RC=$?
 say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")" "01" "git cannot tell whether the branch holds dev's tip: the merge lands"
-say "$(grep -c "git could not tell whether feature/x holds dev's latest commit" <<<"$OUT")$(grep -c 'fatal: simulated object store error' <<<"$OUT")$(grep -c 'lacks' <<<"$OUT")" "110" "…saying so, with git's own line, and no \"lacks\" line it cannot back (fix review, W1)"
+say "$(grep -c "git could not tell whether feature/x holds dev's latest commit" <<<"$OUT")$(grep -c 'fatal: simulated object store error' <<<"$OUT")$(grep -c 'lacks' <<<"$OUT")$(makes "$OUT")" "1100" "…saying so, with git's own line, and no \"lacks\" line it cannot back (fix review, W1)"
 rm -rf "$D"
 # The same, where the merge commits exactly the tested tree: still said, equal trees or
 # not — a git that could not answer is the loud kind (fix review, W2; owner, 2026-11-24).
@@ -1744,7 +1749,7 @@ D=$(mkauth)
 git -C "$D" commit -q --allow-empty -m "chore: nothing changed" >/dev/null 2>&1 || die "could not add an empty commit in $D"
 OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 GIT_EXEC_PATH="$ABGIT" git merge --no-edit feature/x 2>&1); RC=$?
 say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")" "01" "git cannot tell, and the merge commits the tested tree: it lands"
-say "$(grep -c "git could not tell whether feature/x holds dev's latest commit" <<<"$OUT")$(grep -c 'lacks' <<<"$OUT")" "10" "…still saying git could not tell, and nothing more"
+say "$(grep -c "git could not tell whether feature/x holds dev's latest commit" <<<"$OUT")$(grep -c "note tested feature/x's tip\.$" <<<"$OUT")$(grep -c 'lacks' <<<"$OUT")$(makes "$OUT")" "1100" "…still saying git could not tell, and what the note tested, nothing more (X1)"
 rm -rf "$D" "$ABGIT"
 
 echo "A git 2.38 or later that fails to work it out: refused, with git's error (0.28.0 fix review):"

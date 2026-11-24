@@ -404,13 +404,14 @@ if [ -n "$NOTE_PASSED" ] && [ "$CLEAN" -ne 1 ] && [ "$CLEAN" -ne 3 ]; then
     fi
     # The note checked the branch's tip, not what this merge makes of it. A branch that
     # lacks commits the destination has — stamped while behind (a `| wc -l` that cannot
-    # fail, 2026-11-17, #181), or stamped before the destination moved on — merges to a
+    # fail, 2026-11-17, #181), or stamped before the destination moved on — can merge to a
     # result nothing tested. Warned, not stopped (owner, 2026-11-24, #182): the route is
     # AGENTS.md's, merge the destination into the branch, test and stamp it there, merge
-    # back. Silent when the branch holds the destination's tip. On git 2.38 or later the
-    # back-merge and own-upstream exemptions exit above, so a merge of main into dev never
-    # gets here; on an older git they fall through, and one gets here only with a passing
-    # note on main's tip.
+    # back. Silent when the branch holds the destination's tip. A merge the back-merge or
+    # own-upstream exemption above lets through never gets here; one they pass over (a
+    # local main that origin/main lacks; either, on a git older than 2.38) gets here only
+    # with a passing note put by hand on the incoming tip, which no printed route does
+    # (fix review, run 3, X3).
     _ab=0; git merge-base --is-ancestor HEAD "$MERGE_SHA" 2>/dev/null || _ab=$?
     # A merge that commits exactly the tree the note tested lands nothing untested,
     # whatever the ancestry says: the same branch merged again after a follow-up commit, a
@@ -433,18 +434,20 @@ if [ -n "$NOTE_PASSED" ] && [ "$CLEAN" -ne 1 ] && [ "$CLEAN" -ne 3 ]; then
         BEHIND="?"; BEHIND_ERR=$(git_error merge-base --is-ancestor HEAD "$MERGE_SHA")
     fi
     # behind_warn now|landed. "run the tests" is advice: no hook can run a project's tests.
+    # Both lines say only what git answered and what the note tested, never what the merge
+    # makes: that depends on the trees, which the lines are printed without regard to
+    # (equal on git older than 2.38, or where git could not tell) (fix review, run 3, X1;
+    # owner, 2026-11-24).
     behind_warn() {
         [ -n "$BEHIND" ] || return 0
         if [ "$BEHIND" = "?" ]; then
-            # Worded to hold whatever the trees show: said even where this merge commits
-            # the tested tree, so it claims nothing about what was tested.
             echo "⚠️  git could not tell whether $MERGE_BRANCH holds $CURRENT_BRANCH's latest commit"
-            echo "   ($BEHIND_ERR). If it does not, its pre-merge-check note tested the"
-            echo "   branch, not what this merge makes."
+            echo "   ($BEHIND_ERR): its pre-merge-check note tested $MERGE_BRANCH's tip."
             return 0
         fi
-        echo "⚠️  $MERGE_BRANCH lacks $BEHIND that $CURRENT_BRANCH has, so its pre-merge-check"
-        echo "   note tested the branch, not what this merge makes."
+        case "$BEHIND" in "1 commit") _them=it ;; *) _them=them ;; esac
+        echo "⚠️  $MERGE_BRANCH lacks $BEHIND that $CURRENT_BRANCH has: its pre-merge-check"
+        echo "   note tested $MERGE_BRANCH's tip, without $_them."
         if [ "$1" = now ]; then
             echo "   To test it before it lands: git merge --abort, merge $CURRENT_BRANCH into"
             echo "   the branch, test and stamp it there, then merge it back."

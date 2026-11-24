@@ -265,20 +265,21 @@ the same checks in that tool's hook protocol; the point of keeping them in
   `GIT_TRACE*` variable can be a trace line; the merge is refused either way.
   A passing note on a branch that **lacks the destination's tip** — stamped while
   behind, or before the destination moved on — is warned of, not stopped (#182): the
-  note tested the branch, not what the merge makes, so the warning names how many
-  commits it lacks and the route. Above the "who asked" refusal the route is still open
+  note tested the branch's tip without those commits, so the warning names how many it
+  lacks and the route. It says only what git answered and what the note tested, never
+  what the merge makes. Above the "who asked" refusal the route is still open
   (`git merge --abort`, merge the destination into the branch, test and stamp it there,
   merge back); once the merge lands, it says to run the tests on the destination —
   advice, since no hook can run a project's tests. Silent when the branch holds the tip,
   and when git confirmed the merge is its clean merge and it commits exactly the tree the
   note tested (the same branch merged again, a destination commit that changed no file).
-  Where git cannot answer whether the branch holds the tip, that is always said, with
-  git's own line, equal trees or not.
-  On git older than 2.38, which cannot confirm that, equal trees are still warned: a
-  conflict resolved by taking the branch's side gives the same tree while dropping the
-  destination's changes. On git 2.38 or later the exemptions above never reach it.
-  `pre-merge-check` item 0 asks the same at stamping time; only this sees a destination
-  that moved after the stamp.
+  On git older than 2.38, which cannot confirm the clean merge, equal trees are still
+  warned: a conflict resolved by taking the branch's side gives the same tree while
+  dropping the destination's changes. Where git cannot answer whether the branch holds
+  the tip, that is always said, with git's own line, equal trees or not. The exemptions
+  above reach it only with a passing note put by hand on the incoming tip, which no
+  printed route does. `pre-merge-check` item 0 asks the same at stamping time; only this
+  sees a destination that moved after the stamp.
   Two things get through by design, each reached only on purpose: a commit written by
   hand into `refs/remotes/origin/<x>` — a forged ref (#122); and, under a `PR_ONLY_BRANCHES`
   typed in another case (`^MAIN$`), a branch made in that case (`MAIN`) passes as a
