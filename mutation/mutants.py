@@ -477,6 +477,8 @@ mut('C89', CM, '    if [ "$_ab" -eq 1 ] && [ "$CLEAN" -eq 0 ] && [ "$(git write-
 mut('C90', CM, '        echo "   note tested $MERGE_BRANCH\'s tip, without $_them."', '        :', 'merge-gate', what='behind: what the note tested, unsaid')
 mut('C91', CM, '            echo "   ($BEHIND_ERR): its pre-merge-check note tested $MERGE_BRANCH\'s tip."', '            :', 'merge-gate', what='could-not-tell: git\'s line and what the note tested, unsaid')
 mut('C92', CM, '"1 commit") _them=it', '"1 commit") _them=them', 'merge-gate', what='behind: one commit called them')
+mut('C93', CM, '            \'\'|*[!0-9]*) BEHIND="commits"; BEHIND_ERR=$(git_error rev-list --count "$MERGE_SHA..HEAD") ;;', '            \'\'|*[!0-9]*) BEHIND="commits" ;;', 'merge-gate', what='behind: an uncounted lack, why unsaid')
+mut('C94', CM, '        [ -z "$BEHIND_ERR" ] || echo "   git could not count them ($BEHIND_ERR)."', '        :', 'merge-gate', what='behind: git\'s count error, unprinted')
 mut('C62', CM, 'NEEDS_INSTRUCTION=$(read_conf_at_head MERGE_NEEDS_INSTRUCTION "$CONF_PATH")', 'NEEDS_INSTRUCTION=""', 'merge-gate secret-scan')
 mut('C45', CM, 'NEEDS_INSTRUCTION="${NEEDS_INSTRUCTION:-on}"', 'NEEDS_INSTRUCTION="${NEEDS_INSTRUCTION:-off}"', 'merge-gate secret-scan')
 mut('C46', CM, '[ "$AUTHORISED" = "0" ] && AUTHORISED=""', ':', 'merge-gate secret-scan')

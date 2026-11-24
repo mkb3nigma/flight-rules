@@ -429,7 +429,13 @@ if [ -n "$NOTE_PASSED" ] && [ "$CLEAN" -ne 1 ] && [ "$CLEAN" -ne 3 ]; then
     BEHIND=""; BEHIND_ERR=""
     if [ "$_ab" -eq 1 ]; then
         BEHIND=$(git rev-list --count "$MERGE_SHA..HEAD" 2>/dev/null) || BEHIND=""
-        case "$BEHIND" in 1) BEHIND="1 commit" ;; ''|*[!0-9]*) BEHIND="commits" ;; *) BEHIND="$BEHIND commits" ;; esac
+        # A count git could not give drops only the number: git already answered that the
+        # branch lacks the tip. It is said, with git's own line (agy pre-review, A1, A8).
+        case "$BEHIND" in
+            1) BEHIND="1 commit" ;;
+            ''|*[!0-9]*) BEHIND="commits"; BEHIND_ERR=$(git_error rev-list --count "$MERGE_SHA..HEAD") ;;
+            *) BEHIND="$BEHIND commits" ;;
+        esac
     elif [ "$_ab" -ne 0 ]; then
         BEHIND="?"; BEHIND_ERR=$(git_error merge-base --is-ancestor HEAD "$MERGE_SHA")
     fi
@@ -448,6 +454,7 @@ if [ -n "$NOTE_PASSED" ] && [ "$CLEAN" -ne 1 ] && [ "$CLEAN" -ne 3 ]; then
         case "$BEHIND" in "1 commit") _them=it ;; *) _them=them ;; esac
         echo "⚠️  $MERGE_BRANCH lacks $BEHIND that $CURRENT_BRANCH has: its pre-merge-check"
         echo "   note tested $MERGE_BRANCH's tip, without $_them."
+        [ -z "$BEHIND_ERR" ] || echo "   git could not count them ($BEHIND_ERR)."
         if [ "$1" = now ]; then
             echo "   To test it before it lands: git merge --abort, merge $CURRENT_BRANCH into"
             echo "   the branch, test and stamp it there, then merge it back."

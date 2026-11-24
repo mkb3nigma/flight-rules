@@ -1751,6 +1751,20 @@ OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 GIT_EXEC_PATH="$ABGIT" git merg
 say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")" "01" "git cannot tell, and the merge commits the tested tree: it lands"
 say "$(grep -c "git could not tell whether feature/x holds dev's latest commit" <<<"$OUT")$(grep -c "note tested feature/x's tip\.$" <<<"$OUT")$(grep -c 'lacks' <<<"$OUT")$(makes "$OUT")" "1100" "…still saying git could not tell, and what the note tested, nothing more (X1)"
 rm -rf "$D" "$ABGIT"
+# A git that answers "lacks it" but cannot count the commits: the number is dropped and
+# git's own line said; the warning itself stands (agy pre-review, A1, A8).
+CNTGIT=$(tmpd)
+for f in "$(git --exec-path)"/*; do ln -s "$f" "$CNTGIT/" || die "could not link $f"; done
+rm -f "$CNTGIT/git"
+{ echo '#!/bin/sh'
+  echo '[ "$1" = rev-list ] && [ "$2" = --count ] && case "$3" in *..HEAD) echo "fatal: simulated count error" >&2; exit 128 ;; esac'
+  echo "exec \"$REALGIT\" \"\$@\""; } > "$CNTGIT/git"
+chmod +x "$CNTGIT/git"
+D=$(mkauth); dev_moves "$D" 1
+OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 GIT_EXEC_PATH="$CNTGIT" git merge --no-edit feature/x 2>&1); RC=$?
+say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")" "01" "git cannot count what the branch lacks: the merge lands"
+say "$(lacks "$OUT" 'commits')$(grep -c "note tested feature/x's tip, without them\.$" <<<"$OUT")$(grep -c 'git could not count them (fatal: simulated count error)' <<<"$OUT")$(makes "$OUT")" "1110" "…warned of as behind, without a number, and saying why with git's own line"
+rm -rf "$D" "$CNTGIT"
 
 echo "A git 2.38 or later that fails to work it out: refused, with git's error (0.28.0 fix review):"
 ERRGIT=$(tmpd); standin "$ERRGIT" real
