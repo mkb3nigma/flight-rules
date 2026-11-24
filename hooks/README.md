@@ -266,7 +266,8 @@ the same checks in that tool's hook protocol; the point of keeping them in
   A passing note on a branch that **lacks the destination's tip** — stamped while
   behind, or before the destination moved on — is warned of, not stopped (#182): the
   note tested the branch's tip without those commits, so the warning names how many it
-  lacks and the route. It says only what git answered and what the note tested, never
+  lacks (or, where git cannot count them, says so with git's own line) and the route.
+  It says only what git answered and what the note tested, never
   what the merge makes. Above the "who asked" refusal the route is still open
   (`git merge --abort`, merge the destination into the branch, test and stamp it there,
   merge back); once the merge lands, it says to run the tests on the destination —
