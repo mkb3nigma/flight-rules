@@ -407,21 +407,48 @@ if [ -n "$NOTE_PASSED" ] && [ "$CLEAN" -ne 1 ] && [ "$CLEAN" -ne 3 ]; then
     # fail, 2026-11-17, #181), or stamped before the destination moved on — merges to a
     # result nothing tested. Warned, not stopped (owner, 2026-11-24, #182): the route is
     # AGENTS.md's, merge the destination into the branch, test and stamp it there, merge
-    # back. Silent when the branch holds the destination's tip. The back-merge and
-    # own-upstream exemptions exit above, so a merge of main into dev never gets here.
+    # back. Silent when the branch holds the destination's tip. On git 2.38 or later the
+    # back-merge and own-upstream exemptions exit above, so a merge of main into dev never
+    # gets here; on an older git they fall through, and one gets here only with a passing
+    # note on main's tip.
     _ab=0; git merge-base --is-ancestor HEAD "$MERGE_SHA" 2>/dev/null || _ab=$?
-    if [ "$_ab" -eq 1 ]; then
-        _n=$(git rev-list --count "$MERGE_SHA..HEAD" 2>/dev/null) || _n=""
-        case "$_n" in 1) _n="1 commit" ;; ''|*[!0-9]*) _n="commits" ;; *) _n="$_n commits" ;; esac
-        echo "⚠️  $MERGE_BRANCH lacks $_n that $CURRENT_BRANCH has, so its pre-merge-check"
-        echo "   note tested the branch, not what this merge makes. Warned, not stopped:"
-        echo "   once it lands, run the tests on $CURRENT_BRANCH. Next time, merge"
-        echo "   $CURRENT_BRANCH into the branch, test and stamp it there, then merge it back."
-    elif [ "$_ab" -ne 0 ]; then
-        echo "⚠️  git could not tell whether $MERGE_BRANCH holds $CURRENT_BRANCH's latest commit"
-        echo "   ($(git_error merge-base --is-ancestor HEAD "$MERGE_SHA")), so nothing checked"
-        echo "   that its pre-merge-check note tested what this merge makes."
+    # A merge that commits exactly the tree the note tested lands nothing untested,
+    # whatever the ancestry says: the same branch merged again after a follow-up commit, a
+    # destination commit that changed no file. Only where git confirmed this is its clean
+    # merge (CLEAN=0): on a git too old to tell, a conflict resolved by taking the branch's
+    # side gives that same tree while dropping the destination's changes, and this warning
+    # is the only hint of it (/dg of a9adda9, V1 and V4; owner, 2026-11-24).
+    if [ "$_ab" -ne 0 ] && [ "$CLEAN" -eq 0 ] && [ "$(git write-tree 2>/dev/null)" = "$_nt" ]; then
+        _ab=0
     fi
+    # BEHIND holds what the warning says, printed by behind_warn where the merge's fate is
+    # known: above the refusal box, the route is still open; once it lands, it is not.
+    BEHIND=""; BEHIND_ERR=""
+    if [ "$_ab" -eq 1 ]; then
+        BEHIND=$(git rev-list --count "$MERGE_SHA..HEAD" 2>/dev/null) || BEHIND=""
+        case "$BEHIND" in 1) BEHIND="1 commit" ;; ''|*[!0-9]*) BEHIND="commits" ;; *) BEHIND="$BEHIND commits" ;; esac
+    elif [ "$_ab" -ne 0 ]; then
+        BEHIND="?"; BEHIND_ERR=$(git_error merge-base --is-ancestor HEAD "$MERGE_SHA")
+    fi
+    # behind_warn now|landed. "run the tests" is advice: no hook can run a project's tests.
+    behind_warn() {
+        [ -n "$BEHIND" ] || return 0
+        if [ "$BEHIND" = "?" ]; then
+            echo "⚠️  git could not tell whether $MERGE_BRANCH holds $CURRENT_BRANCH's latest commit"
+            echo "   ($BEHIND_ERR), so nothing checked that its pre-merge-check note tested"
+            echo "   what this merge makes."
+            return 0
+        fi
+        echo "⚠️  $MERGE_BRANCH lacks $BEHIND that $CURRENT_BRANCH has, so its pre-merge-check"
+        echo "   note tested the branch, not what this merge makes."
+        if [ "$1" = now ]; then
+            echo "   To test it before it lands: git merge --abort, merge $CURRENT_BRANCH into"
+            echo "   the branch, test and stamp it there, then merge it back."
+        else
+            echo "   It lands as it is: run the tests on $CURRENT_BRANCH (advice; nothing checks"
+            echo "   it). Next time, merge $CURRENT_BRANCH into the branch and stamp it there first."
+        fi
+    }
     # The note proves a check ran. It does NOT prove anyone asked for this merge:
     # the agent writes the note itself, so a stamped merge that nobody requested
     # used to print a green tick and land silently (measured 2026-09-10 — the
@@ -444,6 +471,7 @@ if [ -n "$NOTE_PASSED" ] && [ "$CLEAN" -ne 1 ] && [ "$CLEAN" -ne 3 ]; then
     elif go_ahead "the merge of $MERGE_BRANCH into $CURRENT_BRANCH, with nobody recorded as asking for it"; then
         TRAILER="Merge-authorisation: went ahead (FLIGHT_RULES_GO_AHEAD)"
     else
+        behind_warn now
         echo ""
         box_top
         box_row "❌  WHO ASKED FOR THIS MERGE?" 1
@@ -497,6 +525,7 @@ if [ -n "$NOTE_PASSED" ] && [ "$CLEAN" -ne 1 ] && [ "$CLEAN" -ne 3 ]; then
     if [ -n "${1:-}" ] && [ -f "$1" ] && ! grep -q '^Merge-authorisation:' "$1"; then
         git interpret-trailers --in-place --trailer "$TRAILER" "$1"
     fi
+    behind_warn landed
     echo "✅ Pre-merge check verified for $MERGE_BRANCH → $CURRENT_BRANCH"
     echo "   ${TRAILER}"
     exit 0

@@ -579,7 +579,7 @@ OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-edit feature/x 2
 say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")" "01" "a branch stamped before dev moved on: the merge lands"
 say "$(git -C "$D" rev-parse dev^2 2>/dev/null)" "$(git -C "$D" rev-parse feature/x)" "…as a merge of feature/x"
 say "$(lacks "$OUT" '1 commit')" "1" "…with a warning that names the one commit it lacks"
-say "$(grep -c 'then merge it back' <<<"$OUT")" "1" "…and the route"
+say "$(grep -c 'It lands as it is: run the tests on dev' <<<"$OUT")$(grep -c 'To test it before it lands' <<<"$OUT")" "10" "…and, as it lands, says to run the tests, not to abort"
 rm -rf "$D"
 
 D=$(mkauth); dev_moves "$D" 2
@@ -592,6 +592,10 @@ rm -rf "$D"
 D=$(mkauth); dev_moves "$D" 1
 OUT=$(git -C "$D" merge --no-edit feature/x 2>&1); RC=$?
 say "$([ "$RC" -ne 0 ] && echo refused)$(grep -c 'WHO ASKED FOR THIS MERGE' <<<"$OUT")$(lacks "$OUT" '1 commit')" "refused11" "…behind and unauthorised: refused for that, and warned of both"
+# Above a refusal the route is still open, and the warning says so: it does not tell the
+# person the merge lands, nor to test after it (/dg of a9adda9, V3).
+say "$(grep -c 'To test it before it lands: git merge --abort, merge dev into' <<<"$OUT")$(grep -c 'It lands as it is' <<<"$OUT")" "10" "…offering the route now, before it lands"
+say "$(awk '/feature\/x lacks/ {w=NR} /WHO ASKED FOR THIS MERGE/ {b=NR} END {print (w && b && w < b) ? "above" : "not above"}' <<<"$OUT")" "above" "…printed above the box"
 git -C "$D" merge --abort 2>/dev/null; rm -rf "$D"
 
 # Silent where nothing is missing: a branch that holds dev's tip.
@@ -601,14 +605,35 @@ say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")$(grep -c 'lacks' <<<"$OU
 rm -rf "$D"
 
 # A back-merge of main never holds dev's tip, and needs no warning: it exits as exempt
-# before the note is read.
+# before the note is read. main's tip is stamped, so a warning placed ahead of the
+# exemption would show here; unstamped, this case could not fail (/dg of a9adda9, V6).
 D=$(mkauth); dev_moves "$D" 1
 git -C "$D" checkout -q main 2>/dev/null
 echo m > "$D/m.txt"; git -C "$D" add -A >/dev/null 2>&1
 git -C "$D" commit -qm "fix: on main" >/dev/null 2>&1 || die "could not commit on main in $D"
+stamp "$D" main main >/dev/null 2>&1 || die "could not stamp main in $D"
 git -C "$D" checkout -q dev 2>/dev/null
 OUT=$(git -C "$D" merge --no-edit main 2>&1); RC=$?
 say "$RC$(grep -c 'Back-merge of PR-only branch main' <<<"$OUT")$(grep -c 'lacks' <<<"$OUT")" "010" "a back-merge of main into a dev it lacks: exempt, and nothing is warned"
+rm -rf "$D"
+
+# Silent where the merge commits exactly the tree the note tested, whatever the ancestry
+# (/dg of a9adda9, V1): nothing untested lands, and the warning's claim would be false.
+# The same branch merged again after a follow-up commit: it lacks only its own earlier merge.
+D=$(mkauth)
+(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 git merge -q --no-edit feature/x >/dev/null 2>&1) || die "could not merge feature/x in $D"
+git -C "$D" checkout -q feature/x 2>/dev/null
+echo x2 > "$D/x2.txt"; git -C "$D" add -A >/dev/null 2>&1
+git -C "$D" commit -qm "fix: follow-up" >/dev/null 2>&1 || die "could not add the follow-up in $D"
+stamp "$D" HEAD feature/x >/dev/null 2>&1; git -C "$D" checkout -q dev 2>/dev/null
+OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-edit feature/x 2>&1); RC=$?
+say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")$(grep -c 'lacks' <<<"$OUT")" "010" "the same branch merged again after a follow-up: lands, nothing warned"
+rm -rf "$D"
+# A commit on dev that changed no file.
+D=$(mkauth)
+git -C "$D" commit -q --allow-empty -m "chore: nothing changed" >/dev/null 2>&1 || die "could not add an empty commit in $D"
+OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-edit feature/x 2>&1); RC=$?
+say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")$(grep -c 'lacks' <<<"$OUT")" "010" "dev moved by a commit that changed no file: lands, nothing warned"
 rm -rf "$D"
 
 D=$(mkauth)
@@ -1510,10 +1535,14 @@ OUT=$(cd "$R" && git merge --no-edit origin/dev~1 2>&1); RC=$?
 say "$RC" "1" "a merge of an older origin/dev commit: refused by the note gate"
 say "$(grep -c 'PRE-MERGE CHECK REQUIRED' <<<"$OUT")" "1" "…with its box"
 git -C "$R" merge --abort 2>/dev/null
+# origin/dev's tip stamped: it lacks dev's local merge, so a "lacks dev's tip" warning
+# placed ahead of this exemption would show here (/dg of a9adda9, V6).
+git -C "$R" fetch -q origin && stamp "$R" origin/dev dev >/dev/null 2>&1 || die "could not stamp origin/dev"
 OUT=$(cd "$R" && git pull --no-rebase --no-edit 2>&1); RC=$?
 say "$RC" "0" "the printed route, git pull --no-rebase, lands"
 say "$(git -C "$R" rev-parse -q --verify HEAD^2)" "$(git -C "$R" rev-parse origin/dev)" "…merging origin/dev's tip"
 say "$(grep -c "own upstream, origin/dev" <<<"$OUT")" "1" "…named as dev's own upstream"
+say "$(grep -c 'lacks' <<<"$OUT")" "0" "…and, its tip stamped and lacking dev's merge, not warned of as behind"
 git -C "$U" checkout -q other && git -C "$U" -c user.email=t@t.t -c user.name=t commit -q --allow-empty -m "other two" || die "could not advance other"
 git -C "$R" branch -q --set-upstream-to=origin/other dev 2>/dev/null || { git -C "$R" fetch -q origin && git -C "$R" branch -q --set-upstream-to=origin/other dev; } || die "could not track origin/other"
 OUT=$(cd "$R" && git pull --no-rebase --no-edit 2>&1); RC=$?
@@ -1683,6 +1712,32 @@ say "$RC" "1" "a clean back-merge of main is gated: git cannot tell it is clean"
 say "$(grep -c 'git cannot tell: git merge-tree --write-tree failed here' <<<"$OUT")" "1" "…and the box says that, not that a conflict was resolved"
 say "$(grep -c 'a conflict was resolved here' <<<"$OUT")" "0" "…blaming no one"
 git -C "$d" merge --abort 2>/dev/null; rm -rf "$d" "$OLDGIT"
+
+echo "The behind-dev warning where git cannot confirm, or cannot tell (/dg of a9adda9, V2, V4):"
+# On a git too old to confirm the clean merge, equal trees are still warned of: a conflict
+# resolved by taking the branch's side gives the tested tree while dropping dev's changes
+# (owner, 2026-11-24). Shape: dev moved by a commit that changed no file.
+OLDGIT=$(tmpd); standin "$OLDGIT" 2.37.1
+D=$(mkauth)
+git -C "$D" commit -q --allow-empty -m "chore: nothing changed" >/dev/null 2>&1 || die "could not add an empty commit in $D"
+OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 GIT_EXEC_PATH="$OLDGIT" git merge --no-edit feature/x 2>&1); RC=$?
+say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")" "01" "git 2.37, dev moved by a commit that changed no file: lands"
+say "$(grep -c 'needs git 2.38' <<<"$OUT")$(lacks "$OUT" '1 commit')" "11" "…warned of as unchecked, and as behind: equal trees are not trusted there"
+rm -rf "$D" "$OLDGIT"
+# A git that cannot tell whether the branch holds dev's tip: said, with git's own line,
+# and the merge lands. The stand-in fails only that question.
+ABGIT=$(tmpd)
+for f in "$(git --exec-path)"/*; do ln -s "$f" "$ABGIT/" || die "could not link $f"; done
+rm -f "$ABGIT/git"
+{ echo '#!/bin/sh'
+  echo '[ "$1" = merge-base ] && [ "$2" = --is-ancestor ] && [ "$3" = HEAD ] && { echo "fatal: simulated object store error" >&2; exit 128; }'
+  echo "exec \"$REALGIT\" \"\$@\""; } > "$ABGIT/git"
+chmod +x "$ABGIT/git"
+D=$(mkauth); dev_moves "$D" 1
+OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 GIT_EXEC_PATH="$ABGIT" git merge --no-edit feature/x 2>&1); RC=$?
+say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")" "01" "git cannot tell whether the branch holds dev's tip: the merge lands"
+say "$(grep -c "git could not tell whether feature/x holds dev's latest commit" <<<"$OUT")$(grep -c 'fatal: simulated object store error' <<<"$OUT")" "11" "…saying so, with git's own line"
+rm -rf "$D" "$ABGIT"
 
 echo "A git 2.38 or later that fails to work it out: refused, with git's error (0.28.0 fix review):"
 ERRGIT=$(tmpd); standin "$ERRGIT" real
