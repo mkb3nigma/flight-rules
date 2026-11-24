@@ -45,6 +45,7 @@ derivation), then run `/upstream-check`.
 | [NN/g: User Control and Freedom](https://www.nngroup.com/articles/user-control-and-freedom/) | `skills/ux/principles.md` (UX-P21) | web page | an overlay is taken for a new page and closed with Back; published 2020-11-29, as read 2026-11-13 | 2026-11-13 |
 | [Baymard: Back button expectations](https://baymard.com/blog/back-button-expectations) | `skills/ux/principles.md` (UX-P21) | web page | 59% of e-commerce sites get at least one of 4 Back expectations wrong; published 2020-07-20, as read 2026-11-13 | 2026-11-13 |
 | [pbakaus/impeccable](https://github.com/pbakaus/impeccable) | `skills/ux/audit.md` (the audit's structure, from `skill/reference/audit.md` and `critique.md`; concept only) | git repo | `b4bff1626c344067788c2679f048a20057c7cc5a` | 2026-11-13 |
+| [OWASP Top 10:2025, A03 Software Supply Chain Failures](https://top10.owasp.org/2025/A03_2025-Software_Supply_Chain_Failures/) | `skills/pre-merge-check/SKILL.md` (item 11, the warrant for the dependency audit) | web page | "you are likely vulnerable if … you do not scan for vulnerabilities regularly", as read 2026-11-24 | 2026-11-24 |
 | [mattpocock/skills](https://github.com/mattpocock/skills) | `skills/diagnose/` (structure and several disciplines — see ATTRIBUTIONS) | git repo | `4ae2317ddb22b046e26455e4f9c9b3aaaf62212d` | 2026-11-12 |
 
 > **`v1r3n/dinesh-gilfoyle` baseline review done (2026-10-17).** Its `dg/SKILL.md`,
