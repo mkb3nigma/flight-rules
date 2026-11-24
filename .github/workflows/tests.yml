@@ -54,6 +54,8 @@ jobs:
         run: bash hooks/flight-rules-doctor.test.sh
       - name: Wiring
         run: bash hooks/wiring.test.sh
+      - name: Antigravity pre-review runner (this repo's /dg)
+        run: bash prereview/agy.test.sh
       - name: Skills catalogue is consistent
         run: bash skills/catalogue.test.sh
       - name: Docs, conf and CI agree with each other

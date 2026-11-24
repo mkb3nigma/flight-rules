@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# prereview/agy.sh <brief> <subject> — /dg step 2's Antigravity (agy) pre-review, for this
+# repo only (.ai/skills/dg/EXTENSIONS.md). Not shipped: no adopter runs it.
+#
+# Prints the reviewer's final message on stdout, and "model: <name>" on stderr. Exits 0
+# only when the run counts by step 2's check; 1, with the reason on stderr, when it does
+# not; 2 on a usage error. Each guard is a way a run once counted while reviewing nothing
+# or the wrong thing (the /dg of 9ecbacd, 2026-11-24):
+# - a missing or empty brief or subject is refused: `$(cat …)` once handed agy the brief
+#   alone, which could answer "0 findings" and pass (K6);
+# - the prompt goes on stdin as one stream-json message, never as an argument, which a
+#   release-size diff overflows (1.24 MB against macOS's 1 MB; Linux caps one argument
+#   at 128 KiB) (K5);
+# - the model comes from this run's own --log-file, not a glob over every agy log (K7);
+# - agy's permission mode must be request-review, under which a headless tool call
+#   errors and writes nothing, and any tool step fails the run: --sandbox restricts the
+#   terminal only, and --mode plan registers the same tools (probed 2026-11-24) (K8).
+# Which model runs is agy's own setting, the owner's choice; this script names none.
+set -euo pipefail
+
+die()  { echo "agy-prereview: $*" >&2; exit 1; }
+[ $# -eq 2 ] || { echo "usage: prereview/agy.sh <brief> <subject>" >&2; exit 2; }
+for f in "$1" "$2"; do
+  [ -f "$f" ] && [ -r "$f" ] && [ -s "$f" ] \
+    || { echo "agy-prereview: $f is missing, unreadable or empty — nothing to review" >&2; exit 2; }
+done
+brief=$1; subject=$2   # read below before agy runs anywhere else, so relative paths hold
+command -v agy >/dev/null 2>&1 || die "agy is not installed"
+command -v python3 >/dev/null 2>&1 || die "python3 is needed to write and read agy's stream-json"
+
+# An explicit template: macOS mktemp -d does not always honour TMPDIR.
+work=$(mktemp -d "${TMPDIR:-/tmp}/agy-prereview.XXXXXX") || die "mktemp failed"
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/cwd"   # agy's workspace: empty, nothing of ours in it
+
+python3 -I - "$brief" "$subject" > "$work/in.jsonl" <<'PY' || die "could not build the prompt"
+import json, sys
+text = open(sys.argv[1], encoding="utf-8").read() + "\n\n" + open(sys.argv[2], encoding="utf-8").read()
+print(json.dumps({"event": "user", "message": {"content": text}}))
+PY
+
+# An inner limit under /dg's DG_WAIT_MINUTES (default 15), as step 4 asks.
+rc=0
+(cd "$work/cwd" && agy --input-format stream-json --output-format stream-json \
+    --effort high --sandbox --print-timeout "${AGY_PRINT_TIMEOUT:-840s}" \
+    --log-file "$work/agy.log" --print= \
+    < "$work/in.jsonl" > "$work/out.jsonl" 2> "$work/err.txt") || rc=$?
+
+model=$(grep -o 'Resolving model [^ ]*' "$work/agy.log" 2>/dev/null | head -1 | cut -d' ' -f3) || true
+echo "model: ${model:-unreported}" >&2
+[ "$rc" -eq 0 ] || die "agy exited $rc: $(head -1 "$work/err.txt" 2>/dev/null || true)"
+
+# The verdict on the run: exit 0 counts. Its message on stderr, the reply on stdout.
+python3 -I - "$work/out.jsonl" <<'PY' || exit 1
+import json, re, sys
+perm, tools, result = None, 0, None
+for line in open(sys.argv[1], encoding="utf-8"):
+    try:
+        e = json.loads(line)
+    except ValueError:
+        continue
+    ev = e.get("event")
+    if ev == "init":
+        perm = e["init"].get("permission_mode")
+    elif ev == "step_update" and e["step_update"].get("step_type") == "tool":
+        tools += 1
+    elif ev == "result":
+        result = e["result"]
+def fail(why):
+    print("agy-prereview: " + why, file=sys.stderr)
+    sys.exit(1)
+if result is None:
+    fail("agy printed no result")
+if perm != "request-review":
+    fail("agy's permission mode is %r, not request-review: a tool call could have run" % perm)
+if tools:
+    fail("the reviewer reached for a tool (%d tool step(s)); the brief says to use none" % tools)
+if result.get("status") != "SUCCESS":
+    fail("agy's status is %r: %s" % (result.get("status"), result.get("error") or "no error given"))
+reply = result.get("response") or ""
+lines = [l for l in reply.splitlines() if l.strip()]
+if not lines or not re.fullmatch(r"PRE-REVIEW COMPLETE: [0-9]+ findings", lines[-1].strip()):
+    fail("the reply does not end with the completion line: the run does not count")
+sys.stdout.write(reply)
+PY

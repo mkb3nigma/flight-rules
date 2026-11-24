@@ -22,7 +22,7 @@ file is for every assistant; `CLAUDE.md` and `GEMINI.md` import it.
 | `{NOTE_GATED_BRANCHES}` | `dev` — a local merge needs a `pre-merge-check` note on the branch being merged |
 | `{INTEGRATION_BRANCH}` | `dev` — work integrates here; `main` is the released state |
 | `{WORKTREE_DIR}` | `.flight-rules/worktrees/` (git-ignored) |
-| `{TEST_COMMANDS}` | `hooks/agent/pre-commit-check.test.sh`, `hooks/agent/session-start.test.sh`, `hooks/git/merge-gate.test.sh`, `hooks/git/ref-gate.test.sh`, `hooks/git/secret-scan.test.sh`, `hooks/git/install.test.sh`, `hooks/flight-rules-doctor.test.sh`, `hooks/wiring.test.sh`, `skills/catalogue.test.sh`, `docs-consistency.test.sh` — no arguments, no network |
+| `{TEST_COMMANDS}` | `hooks/agent/pre-commit-check.test.sh`, `hooks/agent/session-start.test.sh`, `hooks/git/merge-gate.test.sh`, `hooks/git/ref-gate.test.sh`, `hooks/git/secret-scan.test.sh`, `hooks/git/install.test.sh`, `hooks/flight-rules-doctor.test.sh`, `hooks/wiring.test.sh`, `prereview/agy.test.sh`, `skills/catalogue.test.sh`, `docs-consistency.test.sh` — no arguments, no network |
 
 Every change: `/feature-start <prefix>/<slug>` — `git fetch origin`, origin pulled into
 local `dev`, the open-branch count (`OPEN_BRANCH_LIMIT`, asked at the limit), then `git
@@ -93,7 +93,8 @@ a protected branch, which `pr-create`'s constraint names as its only exception.
 `rules/multi-ai-setup.md` principle 6 applies here: the top tier of each family plans,
 designs and reviews, and hands implementation to the tier below through an issue that
 carries the plan (owner, 2026-11-11). At the time of writing that is Fable for
-Anthropic, Sol for OpenAI and Argon for Google; the owner can override it for any task.
+Anthropic, Sol for OpenAI and Gemini 4 Hydrogen for Google (owner, 2026-11-24: Argon is not
+offered; `agy models` lists Hydrogen); the owner can override it for any task.
 In `/dg` (step 3 says which part runs where): the pre-review on Codex where wired (Sol
 when its config names it), and on Fable where Codex is not wired or fails; where Codex
 reports a model below the top tier, Fable runs too, both runs are kept and the header

@@ -35,20 +35,26 @@ finding: the question it fails, or `—`.
 
 ## Pre-reviewers, this repo
 
-Step 2's pre-reviewers here, each started when reachable, in the same turn as the personas
-(`AGENTS.md` → *Which model does what*). A quota or a failure in one is step 2's warning;
-the others still run. `skills/dg/pre-review-cli.md` says what each command must do.
+Step 2's pre-reviewers here, each started when reachable, in the same turn as the personas;
+which run, and when Fable runs beside them, is `AGENTS.md` → *Which model does what*. A
+quota or a failure in one is step 2's warning; the others still run. Give each the brief
+and the subject as files, both checked non-empty first: a missing subject once let a
+reviewer answer "0 findings" about nothing and pass step 2's check (/dg of 9ecbacd, K6).
 
-- **Codex**: `cat <brief> <subject> | codex exec -s read-only -c
+- **Codex**: with `out=$(mktemp) err=$(mktemp)` fresh each run, `[ -s <brief> ] && [ -s
+  <subject> ] && cat <brief> <subject> | codex exec -s read-only -c
   model_reasoning_effort=high -o "$out" - 2>"$err"`. The model that ran is the `model:`
   line in `$err`.
-- **Antigravity (Gemini)**: the prompt goes in as an argument, not on stdin. From an empty
-  `mktemp -d` folder, `agy -p "$(cat <brief> <subject>)" --effort high --sandbox
-  --output-format json --print-timeout 900s > "$out" 2>"$err"`, the brief telling it to
-  use no tools. `.response` is the final message the completion check reads. The JSON
-  names no model: the run's log does, `~/.gemini/antigravity-cli/log/cli-*.log`
-  ("Resolving model …").
-- **Fable**, a subagent, where Codex is not reachable or fails (`AGENTS.md`).
+- **Antigravity**: `prereview/agy.sh <brief> <subject>`. It refuses an empty or missing
+  file, sends the prompt on stdin (a release-size diff overflows one argument), runs from
+  an empty folder it removes, reads the model from that run's own log, and fails the run
+  when agy's permission mode is not `request-review` or the reviewer reached for a tool.
+  Exit 0 means the run counts: the reply is on stdout, `model: <name>` on stderr. Which
+  model agy runs is agy's own setting, the owner's choice; the header names the one that
+  ran, and marks it `not cross-family` if it is a Claude model and `below the top tier`
+  if it is not `AGENTS.md`'s Google tier.
+- **Fable**, a subagent: where `AGENTS.md` says so — Codex not wired or failed, or Codex
+  reporting a model below the top tier.
 
 Why written here: on 2026-11-24 Codex was out of quota, and three `/dg` runs on a git
 hook (#182) fell back to Fable alone without trying `agy`, which was installed; none had
