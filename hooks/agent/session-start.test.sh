@@ -44,7 +44,7 @@ mkrepo() {
   git -C "$d" config merge.ff false
   mkdir -p "$d/.flight-rules/hooks" "$d/.flight-rules/worktrees"
   cp "$H/../git/pre-merge-commit" "$H/../git/commit-msg" "$H/../git/pre-rebase" \
-     "$H/../git/post-merge" "$H/../git/reference-transaction" "$H/../git/pre-commit" "$H/../git/pre-push" "$d/.flight-rules/hooks/"
+     "$H/../git/post-merge" "$H/../git/reference-transaction" "$H/../git/pre-commit" "$H/../git/pre-push" "$H/../git/flight-rules-chain.sh" "$d/.flight-rules/hooks/"
   chmod +x "$d"/.flight-rules/hooks/*
   git -C "$d" config core.hooksPath .flight-rules/hooks
   printf 'INTEGRATION_BRANCH=trunk\nWORKTREE_DIR=.flight-rules/worktrees\nPROTECTED_BRANCHES=^trunk$\n' \

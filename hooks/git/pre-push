@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+[ "${FLIGHT_RULES_OWN_CHECK:-}" = pre-push ] || . "${0%"${0##*/}"}./flight-rules-chain.sh" || exit 1; unset FLIGHT_RULES_OWN_CHECK
 # pre-push hook — says when a push puts commits on a protected branch that no merge
 # brought in. It warns; it never refuses (#144).
 #

@@ -17,7 +17,7 @@ mkrepo() {
   # expect for other reasons — the 2026-09-11 shape where a suite silently tested the
   # wrong copy. So it is checked, not assumed.
   cp "$H/git/pre-merge-commit" "$H/git/commit-msg" "$H/git/pre-rebase" "$H/git/post-merge" \
-     "$H/git/reference-transaction" "$H/git/pre-commit" "$H/git/pre-push" "$d/.flight-rules/hooks/" || die "could not copy the git hooks from $H/git"
+     "$H/git/reference-transaction" "$H/git/pre-commit" "$H/git/pre-push" "$H/git/flight-rules-chain.sh" "$d/.flight-rules/hooks/" || die "could not copy the git hooks from $H/git"
   chmod +x "$d"/.flight-rules/hooks/*
   git -C "$d" config core.hooksPath .flight-rules/hooks
   git -C "$d" config merge.ff false

@@ -500,7 +500,7 @@ DVCONF=$'PR_ONLY_BRANCHES=^main$\nPROTECTED_BRANCHES=^(main|dev)$'
 # "unpushed"), checked out; DV_CONF in place of DVCONF, "none" for no conf. The pre-push hook is wired beside the ref gate.
 dvrepo() {
     local d; d=$(make_repo "${DV_CONF:-$DVCONF}")
-    cp "$(dirname "$HOOK_SRC")/pre-push" "$d/../hooks/pre-push" && chmod +x "$d/../hooks/pre-push" \
+    cp "$(dirname "$HOOK_SRC")/pre-push" "$(dirname "$HOOK_SRC")/flight-rules-chain.sh" "$d/../hooks/" && chmod +x "$d/../hooks/pre-push" \
         || die "could not wire pre-push in $d"
     git -C "$d" branch -q dev main || die "no dev in $d"
     if [ "${1:-}" != unpushed ]; then
@@ -711,7 +711,7 @@ for pat in '*-prod' '^(?:dev)$'; do
 done
 OUT=$(git -C "$D" push origin --delete dev 2>&1); RC=$?
 say "$RC$(grep -c 'flight-rules:' <<<"$OUT")$(git -C "$D" ls-remote origin dev | wc -l | tr -d ' ')" "000" "deleting dev on the remote: not checked"
-D=$(make_repo default); cp "$(dirname "$HOOK_SRC")/pre-push" "$D/../hooks/pre-push"
+D=$(make_repo default); cp "$(dirname "$HOOK_SRC")/pre-push" "$(dirname "$HOOK_SRC")/flight-rules-chain.sh" "$D/../hooks/"
 git -C "$D" branch -q dev main; git -C "$D" push -q origin dev 2>/dev/null; git -C "$D" checkout -q dev
 git -C "$D" commit -q --allow-empty -m "chore: conf" 2>/dev/null
 OUT=$(git -C "$D" push origin dev 2>&1); RC=$?
@@ -773,7 +773,7 @@ echo "The conf where it lived before 0.29.0, .ai/flight-rules.conf, is read unti
 D=$(make_repo none bare); mkdir -p "$D/.ai"; printf 'PR_ONLY_BRANCHES=off\nPROTECTED_BRANCHES=off\n' > "$D/.ai/flight-rules.conf"
 git -C "$D" add -A; git -C "$D" commit -qm "chore: old conf" >/dev/null || die "could not commit the old conf"
 git -C "$D" push -q origin main 2>/dev/null || die "could not push the old conf"
-mkdir -p "$D/../hooks"; cp "$HOOK_SRC" "$(dirname "$HOOK_SRC")/pre-push" "$D/../hooks/" && chmod +x "$D"/../hooks/* || die "could not wire the hooks in $D"
+mkdir -p "$D/../hooks"; cp "$HOOK_SRC" "$(dirname "$HOOK_SRC")/pre-push" "$(dirname "$HOOK_SRC")/flight-rules-chain.sh" "$D/../hooks/" && chmod +x "$D"/../hooks/* || die "could not wire the hooks in $D"
 git -C "$D" config core.hooksPath "$D/../hooks"
 echo x > "$D/x"; git -C "$D" add -A
 OUT=$(git -C "$D" commit -m "chore: direct" 2>&1); RC=$?
@@ -874,6 +874,7 @@ full_set() {
     for h in pre-merge-commit commit-msg pre-rebase post-merge pre-commit pre-push; do
         cp "$(dirname "$HOOK_SRC")/$h" "$(git config core.hooksPath)/" || return 1
     done
+    cp "$(dirname "$HOOK_SRC")/flight-rules-chain.sh" "$(git config core.hooksPath)/" || return 1
     chmod +x "$(git config core.hooksPath)"/*
 }
 FINISH_SETUP=full_set finishes "a merge, with every hook installed" "git commit --no-edit" "Merge branch 'feature/x'" git merge --no-edit feature/x

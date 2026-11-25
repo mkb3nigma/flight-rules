@@ -170,4 +170,121 @@ for L in L1 L2 off; do
 done
 say "$(PATH="$T/stub:$PATH" git config --show-scope --get-regexp x >/dev/null 2>&1; echo $?)" "129" "…the stub does refuse --show-scope"
 
+# ── flight-rules' own hooks, as shipped ──────────────────────────────────────────────
+SIX='pre-merge-commit post-merge commit-msg pre-rebase pre-commit pre-push'
+NOHOOKS=(-c core.hooksPath=/dev/null)
+# mkreal <name>: a repo on feat/x with a bare origin holding main, flight-rules' six
+# chained hooks and the chain file in .flight-rules/hooks, and the chain on (default).
+mkreal() {
+  local d h; d=$(mk "$1")
+  git init -q --bare "$T/$1.git" || die "git init --bare failed in $T/$1.git"
+  [ "$(git -C "$T/$1.git" rev-parse --absolute-git-dir)" = "$T/$1.git" ] || die "$T/$1.git is not a repository of its own"
+  git -C "$d" remote add origin "$T/$1.git" && git -C "$d" "${NOHOOKS[@]}" push -q origin main || die "could not push main from $d"
+  git -C "$d" checkout -qb feat/x || die "no feat/x in $d"
+  mkdir -p "$d/.flight-rules/hooks" || die "could not make $d/.flight-rules/hooks"
+  for h in $SIX flight-rules-chain.sh; do cp "$H/$h" "$d/.flight-rules/hooks/" || die "could not copy $h into $d"; done
+  chmod +x "$d"/.flight-rules/hooks/*
+  git -C "$d" config core.hooksPath .flight-rules/hooks; git -C "$d" config merge.ff false
+  git -C "$d" config flight-rules.projectHooks default
+  printf '%s' "$d"
+}
+# run_in <dir> <command…> → $RC, $ERR (stderr), the log cleared first.
+run_in() { local d="$1"; shift; : > "$LOG"; ERR=$(cd "$d" && "$@" 2>&1 >/dev/null); RC=$?; }
+# quiet_commit <dir> <file>: a commit made with no hook running, to set a case up.
+quiet_commit() { echo "q$RANDOM" >> "$1/$2" && git -C "$1" add "$2" && git -C "$1" "${NOHOOKS[@]}" commit -qm "feat: $2" || die "could not commit $2 in $1"; }
+# fire <dir> <hook>: the git command that makes git run <hook>, set up quietly first.
+fire() {
+  local d="$1" b="side$RANDOM"
+  case "$2" in
+    pre-commit|commit-msg) echo "x$RANDOM" >> "$d/a"; run_in "$d" git commit -qam "feat: c" ;;
+    pre-merge-commit|post-merge)
+      git -C "$d" "${NOHOOKS[@]}" checkout -qb "$b" && quiet_commit "$d" "$b" && git -C "$d" "${NOHOOKS[@]}" checkout -q feat/x \
+        || die "could not set up a merge in $d"
+      run_in "$d" git merge -q --no-edit "$b" ;;
+    pre-rebase)
+      git -C "$d" "${NOHOOKS[@]}" checkout -q main && quiet_commit "$d" m && git -C "$d" "${NOHOOKS[@]}" checkout -q feat/x \
+        && quiet_commit "$d" f || die "could not set up a rebase in $d"
+      run_in "$d" git rebase -q main ;;
+    pre-push) quiet_commit "$d" p; run_in "$d" git push -q origin feat/x ;;
+    *) die "no command fires $2" ;;
+  esac
+}
+
+echo "T4 — the project's hook refuses: the command is refused; after post-merge, whose status git ignores, it is not:"
+for h in $SIX; do
+  D=$(mkreal "t4$h"); proj_hook "$D/.git/hooks/$h" p 3; fire "$D" "$h"
+  if [ "$h" = post-merge ]; then
+    say "$RC/$(nran p "$h")" "0/1" "$h: the project's ran and exited 3, the merge stands (exit 0)"
+  else
+    say "$([ "$RC" -ne 0 ] && echo refused || echo "exit $RC")/$(nran p "$h")" "refused/1" "$h: the project's ran and exited 3, the command is refused"
+  fi
+done
+
+echo "T5 — flight-rules' own check refuses: the project's hook does not run, and the refusal is the command's:"
+D=$(mkreal t5pc); proj_hook "$D/.git/hooks/pre-commit" p
+printf -- '-----BEGIN RSA %s KEY-----\nabc\n' PRIVATE > "$D/k.pem"; git -C "$D" add k.pem
+run_in "$D" git commit -qm "feat: k"
+say "$([ "$RC" -ne 0 ] && echo refused)/$(nran p pre-commit)/$(grep -c 'commit refused' <<<"$ERR")" "refused/0/1" "pre-commit, a staged private key: refused by the scan, the project's pre-commit ran 0 times"
+D=$(mkreal t5pm); proj_hook "$D/.git/hooks/pre-merge-commit" p; quiet_commit "$D" f
+git -C "$D" "${NOHOOKS[@]}" checkout -q main || die "no main in $D"
+run_in "$D" git merge --no-edit feat/x
+say "$([ "$RC" -ne 0 ] && echo refused)/$(nran p pre-merge-commit)/$(grep -c 'LOCAL MERGE BLOCKED' <<<"$ERR")" "refused/0/1" "pre-merge-commit, a merge into PR-only main: refused, the project's ran 0 times"
+D=$(mkreal t5pr); proj_hook "$D/.git/hooks/pre-rebase" p; quiet_commit "$D" f
+git -C "$D" "${NOHOOKS[@]}" checkout -q main && quiet_commit "$D" m || die "could not set up main in $D"
+run_in "$D" git rebase -q feat/x
+say "$([ "$RC" -ne 0 ] && echo refused)/$(nran p pre-rebase)/$(grep -c 'REBASE BLOCKED' <<<"$ERR")" "refused/0/1" "pre-rebase, a rebase of main: refused, the project's ran 0 times"
+D=$(mkreal t5cm); proj_hook "$D/.git/hooks/commit-msg" p; quiet_commit "$D" f
+git -C "$D" "${NOHOOKS[@]}" checkout -qb dev main || die "no dev in $D"
+run_in "$D" git merge --no-edit feat/x
+say "$([ "$RC" -ne 0 ] && echo refused)/$(nran p commit-msg)/$(grep -c 'pre-merge-check' <<<"$ERR" | sed 's/^[1-9][0-9]*$/named/')" "refused/0/named" "commit-msg, a merge into note-gated dev with no note: refused, the project's ran 0 times"
+
+echo "T6 — FLIGHT_RULES_GO_AHEAD=1 goes past the scan only: the project's pre-commit still runs:"
+D=$(mkreal t6); proj_hook "$D/.git/hooks/pre-commit" p
+printf -- '-----BEGIN RSA %s KEY-----\nabc\n' PRIVATE > "$D/k.pem"; git -C "$D" add k.pem
+run_in "$D" env FLIGHT_RULES_GO_AHEAD=1 git commit -qm "feat: k"
+say "$RC/$(nran p pre-commit)/$(grep -c 'going ahead past a stop' <<<"$ERR")" "0/1/1" "the commit goes ahead, said so, and the project's pre-commit ran"
+D=$(mkreal t6b); proj_hook "$D/.git/hooks/pre-commit" p 3
+printf -- '-----BEGIN RSA %s KEY-----\nabc\n' PRIVATE > "$D/k.pem"; git -C "$D" add k.pem
+run_in "$D" env FLIGHT_RULES_GO_AHEAD=1 git commit -qm "feat: k"
+say "$([ "$RC" -ne 0 ] && echo refused)/$(nran p pre-commit)" "refused/1" "…and its refusal still refuses the commit"
+
+echo "T7 — post-merge: the project's runs whatever flight-rules' did, and the first failure is the status:"
+D=$(mk t7); arm "$D" post-merge; proj_hook "$D/.git/hooks/post-merge" p 5; git -C "$D" config flight-rules.projectHooks default
+git -C "$D" "${NOHOOKS[@]}" checkout -qb s && quiet_commit "$D" s && git -C "$D" "${NOHOOKS[@]}" checkout -q main || die "could not set up t7"
+git -C "$D" config merge.ff false
+: > "$LOG"; (cd "$D" && FAKE_OWN_RC=4 .flight-rules/hooks/post-merge 0 </dev/null); RC=$?
+say "$RC/$(nown post-merge)/$(nran p post-merge)" "4/1/1" "flight-rules' exits 4: the project's still runs; the status is flight-rules' 4"
+: > "$LOG"; (cd "$D" && .flight-rules/hooks/post-merge 0 </dev/null); RC=$?
+say "$RC/$(nown post-merge)/$(nran p post-merge)" "5/1/1" "flight-rules' passes, the project's exits 5: the status is 5"
+run_in "$D" git merge -q --no-edit s
+say "$RC/$(nown post-merge)/$(nran p post-merge)" "0/1/1" "…and through a real merge, git ignores it: exit 0, both ran"
+
+echo "T8 — pre-push: the project's hook gets the same lines git gave, two refs and none:"
+D=$(mkreal t8); proj_hook "$D/.git/hooks/pre-push" p
+git -C "$D" config --unset core.hooksPath   # the baseline: flight-rules not installed
+quiet_commit "$D" p1; git -C "$D" "${NOHOOKS[@]}" branch -q feat/y || die "no feat/y"
+run_in "$D" git push -q origin feat/x feat/y; b2=$(line p pre-push)
+run_in "$D" git push -q origin --delete feat/y; b0=$(line p pre-push)
+git -C "$D" config core.hooksPath .flight-rules/hooks
+git -C "$D" "${NOHOOKS[@]}" push -q origin --delete feat/x || die "could not reset origin in $D"
+run_in "$D" git push -q origin feat/x feat/y; a2=$(line p pre-push)
+say "$RC/$(nran p pre-push)" "0/1" "two refs: the push goes ahead and the project's pre-push ran once"
+say "$a2" "$b2" "…given the same arguments and the same two lines (checksum) as without flight-rules"
+say "$(sed 's/.*stdin=//; s/ .*//' <<<"$a2" | cut -d: -f2 | sed 's/^[1-9][0-9]*$/some/')" "some" "…which were not empty"
+run_in "$D" git push -q origin --delete feat/y; a0=$(line p pre-push)
+say "$RC/$(nran p pre-push)" "0/1" "a delete: the push goes ahead and the project's pre-push ran once"
+say "$a0" "$b0" "…given what it was given without flight-rules"
+
+echo "T9 — order: flight-rules' scan, then pre-commit.local, then the project's pre-commit:"
+D=$(mkreal t9); proj_hook "$D/.git/hooks/pre-commit" p; proj_hook "$D/.flight-rules/hooks/pre-commit.local" local
+fire "$D" pre-commit
+say "$RC/$(grep '^RAN' "$LOG" | cut -d' ' -f2 | tr '\n' ' ')" "0/local p " "exit 0; pre-commit.local ran, then the project's"
+say "$(grep '^RAN p ' "$LOG" | grep -c 'LC_ALL=unset')" "1" "…and the project's did not see the scan's LC_ALL=C (pre-commit.local runs inside the scan, as before)"
+
+echo "T17 — the prologue is the same line in each chained hook, and reference-transaction has none:"
+for h in $SIX; do say "$(sed -n 2p "$H/$h")" "$(prologue "$h")" "$h: line 2 is the prologue, naming $h"; done
+say "$(grep -c 'flight-rules-chain.sh' "$H/reference-transaction")" "0" "reference-transaction does not chain (owner, 2026-11-25, D2)"
+say "$(grep -lF 'flight-rules-chain.sh' "$H"/* | grep -v '\.test\.sh$' | sed 's|.*/||' | sort | tr '\n' ' ')" \
+    "$(printf '%s\n' $SIX flight-rules-chain.sh | sort | tr '\n' ' ')" "…and no other shipped file names the chain file"
+
 finish

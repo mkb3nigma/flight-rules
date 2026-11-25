@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+[ "${FLIGHT_RULES_OWN_CHECK:-}" = pre-merge-commit ] || . "${0%"${0##*/}"}./flight-rules-chain.sh" || exit 1; unset FLIGHT_RULES_OWN_CHECK
 # pre-merge-commit hook — the merge gate. Two mechanisms:
 #
 #  1. PR-ONLY branches (default: main). Blocked from ANY local merge — they move
