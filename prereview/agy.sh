@@ -6,23 +6,26 @@
 # only when the run counts by step 2's check; 1, with the reason on stderr, when it does
 # not; 2 on a usage error. Each guard is a way a run once counted while reviewing nothing
 # or the wrong thing (the /dg of 9ecbacd, 2026-11-24):
-# - a missing or empty brief or subject is refused: `$(cat …)` once handed agy the brief
-#   alone, which could answer "0 findings" and pass (K6);
+# - a missing, empty or blank brief or subject is refused: `$(cat …)` once handed agy the
+#   brief alone, which could answer "0 findings" and pass (K6);
 # - the prompt goes on stdin as one stream-json message, never as an argument, which a
 #   release-size diff overflows (1.24 MB against macOS's 1 MB; Linux caps one argument
 #   at 128 KiB) (K5);
 # - the model comes from this run's own --log-file, not a glob over every agy log (K7);
 # - agy's permission mode must be request-review, under which a headless tool call
 #   errors and writes nothing, and any tool step fails the run: --sandbox restricts the
-#   terminal only, and --mode plan registers the same tools (probed 2026-11-24) (K8).
+#   terminal only, and --mode plan registers the same tools (probed 2026-11-24) (K8). So
+#   the prompt itself ends by saying to use none: a reviewer not told would lose the run
+#   (fix review of 80f0230, L1).
 # Which model runs is agy's own setting, the owner's choice; this script names none.
 set -euo pipefail
 
 die()  { echo "agy-prereview: $*" >&2; exit 1; }
 [ $# -eq 2 ] || { echo "usage: prereview/agy.sh <brief> <subject>" >&2; exit 2; }
+# Blank counts as empty: an empty diff written with echo is one newline (L6).
 for f in "$1" "$2"; do
-  [ -f "$f" ] && [ -r "$f" ] && [ -s "$f" ] \
-    || { echo "agy-prereview: $f is missing, unreadable or empty — nothing to review" >&2; exit 2; }
+  [ -f "$f" ] && [ -r "$f" ] && LC_ALL=C grep -q '[^[:space:]]' "$f" \
+    || { echo "agy-prereview: $f is missing, unreadable, empty or blank — nothing to review" >&2; exit 2; }
 done
 brief=$1; subject=$2   # read below before agy runs anywhere else, so relative paths hold
 command -v agy >/dev/null 2>&1 || die "agy is not installed"
@@ -35,7 +38,10 @@ mkdir "$work/cwd"   # agy's workspace: empty, nothing of ours in it
 
 python3 -I - "$brief" "$subject" > "$work/in.jsonl" <<'PY' || die "could not build the prompt"
 import json, sys
-text = open(sys.argv[1], encoding="utf-8").read() + "\n\n" + open(sys.argv[2], encoding="utf-8").read()
+NO_TOOLS = ("Review from the text above alone. Use no tools: no file reads, no terminal, "
+            "no search. A tool call makes this run not count.")
+text = (open(sys.argv[1], encoding="utf-8").read() + "\n\n"
+        + open(sys.argv[2], encoding="utf-8").read() + "\n\n" + NO_TOOLS + "\n")
 print(json.dumps({"event": "user", "message": {"content": text}}))
 PY
 
@@ -74,7 +80,7 @@ if result is None:
 if perm != "request-review":
     fail("agy's permission mode is %r, not request-review: a tool call could have run" % perm)
 if tools:
-    fail("the reviewer reached for a tool (%d tool step(s)); the brief says to use none" % tools)
+    fail("the reviewer reached for a tool (%d tool step(s)); the prompt says to use none" % tools)
 if result.get("status") != "SUCCESS":
     fail("agy's status is %r: %s" % (result.get("status"), result.get("error") or "no error given"))
 reply = result.get("response") or ""
