@@ -32,6 +32,7 @@ SUITES = {
     'ref-gate': 'hooks/git/ref-gate.test.sh',
     'secret-scan': 'hooks/git/secret-scan.test.sh',
     'install': 'hooks/git/install.test.sh',
+    'chain': 'hooks/git/chain.test.sh',
     'flight-rules-doctor': 'hooks/flight-rules-doctor.test.sh',
     'wiring': 'hooks/wiring.test.sh',
     'catalogue': 'skills/catalogue.test.sh',
@@ -52,6 +53,8 @@ PC = 'hooks/git/pre-commit'
 PP = 'hooks/git/pre-push'
 INS = 'hooks/git/install.sh'
 DOC = 'hooks/flight-rules-doctor.sh'
+CHN = 'hooks/git/flight-rules-chain.sh'
+PRW = 'hooks/git/post-rewrite'
 RR = '.github/workflows/release-review.yml'
 
 M = []
@@ -1086,6 +1089,42 @@ mut('D169', DOC, '[[ -f "$_od/$_n.md" ]] || { _bad="$_bad $_n"; continue; }', ':
 mut('D170', DOC, '        val=$(read_conf OPT_IN_RULES "$CONF" || true)', '        :', 'flight-rules-doctor', what='doctor: OPT_IN_RULES read otherwise than the hook reads it')
 mut('D171', DOC, '[[ -f .flight-rules/hooks/session-start-rules.sh && ! -f ".ai/rules/opt-in/$_n.md" ]] && _uncopied="$_uncopied $_n"', ':', 'flight-rules-doctor', what='doctor: ✅ while the hand-wired hook lacks the copy')
 mut('D172', DOC, '        if [[ "$key" == NOTE_GATED_BRANCHES && -z "$val" ]]; then', '        if false; then', 'flight-rules-doctor', what='doctor: an empty NOTE_GATED_BRANCHES a false ❌')
+
+
+# ---- #111: install adds, never displaces — the chain, its install and its doctor rows.
+mut('CH01', CHN, '  th="$t/$name"', '  return 0; th="$t/$name"', 'chain', what='chain: the project\'s hook never runs')
+mut('CH02', CHN, '[ "$name" = post-merge ] || [ "$rc" -eq 0 ] || exit "$rc"', ':', 'chain', what='chain: the project\'s hook runs after flight-rules\' check refused')
+mut('CH03', CHN, '[ "$name" != pre-push ] || { IN=$(cat); fed=1; }', ':', 'chain', what='chain: pre-push\'s lines reach only flight-rules\' check')
+mut('CH04', CHN, '"$n" -ge 5', '"$n" -ge 9', 'chain', what='chain: a hook that calls back runs more than five rounds')
+mut('CH05', CHN, "    ''|off) return 0 ;;\n    default)", "    '') return 0 ;;\n    default)", 'chain', what='chain: off is read as a folder')
+mut('CH06', CHN, '[ -n "$eff" ] && [ "$(cd -P "$eff" 2>/dev/null && pwd -P)" = "$me" ] || return 0', ':', 'chain', what='chain: a manager in front, calling flight-rules\' hook, is chained back to')
+mut('CH07', CHN, '  ! [ "$th" -ef "$hook" ] || return 0', '  :', 'chain', what='chain: flight-rules\' own folder, or a link to its hook, is chained to')
+mut('CH09', CHN, '[ "$name" = post-merge ] || [ "$rc" -eq 0 ]', '[ "$rc" -eq 0 ]', 'chain', what='chain: post-merge stops at a failing check, though git ignores its status')
+mut('CH10', CHN, '  exit "$rc2"', '  exit 0', 'chain', what='chain: the project\'s hook refusing does not refuse the command')
+mut('CH11', CHN, 'outer=$(git config --global --path core.hooksPath 2>/dev/null || git config --system --path core.hooksPath 2>/dev/null) || outer=""', 'outer=""', 'chain', what='chain: a git without --show-scope misses a global folder')
+mut('CH12', CHN, '  _frc_feed "$th" "$@" || rc2=$?', '  FLIGHT_RULES_OWN_CHECK=x LC_ALL=C _frc_feed "$th" "$@" || rc2=$?', 'chain', what='chain: flight-rules\' own settings reach the project\'s hook')
+mut('CH13', CHN, 'exec "$th" "$@"; fi', 'exec "$th"; fi', 'chain', what='chain: a pass-through drops git\'s arguments')
+mut('CH14', PC, '[ "${FLIGHT_RULES_OWN_CHECK:-}" = pre-commit ] || . "${0%"${0##*/}"}./flight-rules-chain.sh" || exit 1; unset FLIGHT_RULES_OWN_CHECK\n', '', 'chain', what='chain: pre-commit runs no project pre-commit')
+mut('CH15', PRW, '. "${0%"${0##*/}"}./flight-rules-chain.sh" || exit 1', 'exit 0', 'chain', what='chain: the post-rewrite pass-through runs nothing')
+mut('I129', INS, '                _aside="$dst.orig"; printf \'   mv -n %s %s\\n\' "$(shq "$dst")" "$(shq "$_aside")"\n                REFUSED=1', '                _aside="$dst.orig"; printf \'   mv -n %s %s\\n\' "$(shq "$dst")" "$(shq "$_aside")"', 'install', what='install: the sync updates hooks under a chain file that is not flight-rules\'')
+mut('I130', INS, '            echo "   $h: unreadable — could not check it, and every hook sources it"\n            REFUSED=1', '            echo "   $h: unreadable — could not check it, and every hook sources it"', 'install', what='install: the sync updates hooks under an unreadable chain file')
+mut('I131', INS, '    echo "   Every hook here sources it as its first line, and fails without it."\n    exit 1', '    echo "   Every hook here sources it as its first line, and fails without it."', 'install', what='install: wires hooks whose chain file is missing')
+mut('I132', INS, 'FILES="$HOOKS $CHAIN $PASSTHRU install.sh"', 'FILES="$HOOKS $CHAIN install.sh"', 'install', what='install: the pass-throughs never arrive')
+mut('I133', INS, '                echo "   $h: not flight-rules\' — your project\'s own, which git runs from here; left alone"\n                LEFT=$((LEFT+1))', '                TO_COPY="$TO_COPY $h"', 'install', what='install: the sync overwrites a project\'s own hook under a pass-through\'s name')
+mut('I134', INS, '    local d="$1" r f\n    r=$(resolved "$d")', '    local d="$1" r f; return 0\n    r=$(resolved "$d")', 'install', what='install: writes into a project\'s or a manager\'s hooks folder')
+mut('I135', INS, '        git config flight-rules.projectHooks "$_want"; _key="$_want"', '        _key="$_want"', 'install', what='install: a new install leaves the project\'s hooks unrun')
+mut('I136', INS, '    [ "$STALE_ONLY" -eq 0 ] || exit 0\n', '', 'install', what='install: the sync writes into a folder that is not flight-rules\'')
+mut('I137', INS, '    if [ -z "$_key" ] || { [ "$_key" = default ] && [ "$_want" != default ]; }; then', '    if true; then', 'install', what='install: a key a person set is overwritten')
+mut('I138', INS, '                if [ "$_m" -ne 0 ] && [ -z "$_v" ]; then\n                    if [ "$_m" -ne 1 ]', '                if false; then\n                    if [ "$_m" -ne 1 ]', 'install', what='install: a project\'s own hook replaced without a word')
+mut('S122', SS, '      [ -f "$_f" ] && [ -x "$_f" ] && [ "${_f%.sample}" = "$_f" ] || continue\n      exit 0', '      :', 'session-start', what='session start: the project\'s own hooks folder reported as flight-rules\' changes')
+mut('D173', DOC, '  [[ -n "$_frd" ]] && ! ours_folder "$HOOKS_DIR"\n}', '  false\n}', 'flight-rules-doctor', what='doctor: a manager\'s folder draws a ❌ per hook and a cp into it')
+mut('D174', DOC, '          if [[ -n "$_run$_none$_rt" ]]; then\n            _tw=""', '          if false; then\n            _tw=""', 'flight-rules-doctor', what='doctor: hooks unrun since the install, unnamed')
+mut('D175', DOC, '            if [[ "$_key" == /* || -z "$_mc"', '            if true || [[ "$_key" == /* || -z "$_mc"', 'flight-rules-doctor', what='doctor: a worktree without husky\'s folder warned daily')
+mut('D176', DOC, '      if [[ -n "$_src" && ! -f "$HOOKS_DIR/$CHAIN" ]]; then', '      if false; then', 'flight-rules-doctor', what='doctor: a missing chain file, which fails every hook, unsaid')
+mut('D177', DOC, '[[ -x "$HOOKS_DIR/$h.local" ]] && _twice="$_twice $h"', ':', 'flight-rules-doctor', what='doctor: a hook run twice, unsaid')
+mut('D178', DOC, '      if [[ -n "$_miss" ]]; then', '      if false; then', 'flight-rules-doctor', what='doctor: missing pass-throughs unsaid')
+mut('D179', DOC, '|| _nochain="; it has no', '|| :; : _nochain="; it has no', 'flight-rules-doctor', what='doctor: an adapted hook without the chain line is not said to run no project hook')
+mut('D180', DOC, '          bad "$h is the flight-rules $_ver copy — this flight-rules is ${SRC_VERSION:-newer}, so the copy here is behind the one you installed"', '          :', 'flight-rules-doctor', what='doctor: a behind pass-through unsaid')
 
 
 def _check_data():

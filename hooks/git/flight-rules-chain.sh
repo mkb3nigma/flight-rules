@@ -80,8 +80,8 @@ _frc() {
   # Run by something other than git — a manager's hook calling this one by path: the
   # caller is the project's hook, so there is nothing to chain back to.
   [ -n "$eff" ] && [ "$(cd -P "$eff" 2>/dev/null && pwd -P)" = "$me" ] || return 0
-  # The folder is flight-rules' own, or the hook is a link to this one.
-  [ "$(cd -P "$t" && pwd -P)" != "$me" ] && ! [ "$th" -ef "$hook" ] || return 0
+  # The folder is flight-rules' own, or the hook is a link to this one: the same file.
+  ! [ "$th" -ef "$hook" ] || return 0
   n=${FLIGHT_RULES_CHAIN_DEPTH:-0}; case "$n" in ''|*[!0-9]*) n=0 ;; esac
   if [ "$n" -ge 5 ]; then
     echo "flight-rules: $th not run — it leads back to flight-rules' own $name (a loop). \`git config flight-rules.projectHooks off\` stops chaining in this clone." >&2

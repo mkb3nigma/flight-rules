@@ -50,6 +50,8 @@ jobs:
         run: bash hooks/git/secret-scan.test.sh
       - name: Hook install and sync
         run: bash hooks/git/install.test.sh
+      - name: The project's own hooks, run after flight-rules'
+        run: bash hooks/git/chain.test.sh
       - name: Doctor
         run: bash hooks/flight-rules-doctor.test.sh
       - name: Wiring
