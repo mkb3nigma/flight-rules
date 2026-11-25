@@ -257,17 +257,25 @@ sync_route() {
   # Already cut, from an earlier day's notice: the route again would fail at its first
   # line, every day until the merge (/dg of 6455659, D2, Y4, F3). Not merged yet, it is
   # the one to merge; merged and still here (hand-wired, the name never changes), the one
-  # to remove — from the project's top, as the route runs (fix review run 2, Y2).
+  # to remove — from the project's top, as the route runs (fix review run 2, Y2), and its
+  # worktree first: git will not delete a branch a worktree holds (fix review run 3, V1).
   if git rev-parse -q --verify "refs/heads/$br" >/dev/null 2>&1; then
     if ! git merge-base --is-ancestor "refs/heads/$br" "refs/heads/$1" 2>/dev/null; then
-      echo "$br, made to update them, is not merged into \"$1\" yet: merge it the way this project merges into it. If it was merged another way (squashed, or upstream and not yet pulled) or is abandoned, delete it and the next session prints the route again:"
-      printf '  cd %s && git branch -D %s\n' "$(shq "$PROJECT_ROOT")" "$(shq "$br")"   # shq: it is pasted
+      # Merged upstream, a pull brings the copies and this notice goes; squash-merged here,
+      # they are current and it never prints. Only an abandoned one is deleted: deleted
+      # instead of pulled, the next route cut a second branch (fix review run 3, V2).
+      echo "$br, made to update them, is not merged into \"$1\" yet: merge it the way this project merges into it. If it was merged upstream, pull \"$1\" and this notice goes. If it is abandoned, delete it, and the next session prints the route again:"
+      printf '  cd %s &&\n' "$(shq "$PROJECT_ROOT")"   # shq: it is pasted
+      [ ! -d "$wt" ] || printf '  git worktree remove %s &&\n' "$(shq "$wt")"
+      printf '  git branch -D %s\n' "$(shq "$br")"
       return 0
     fi
     # Its worktree holding the update uncommitted (the chain stopped at the commit — a
     # signing failure, the project's own pre-commit.local): the step left is the commit,
     # not the removal, which refuses a dirty worktree anyway (fix review run 2, Fable F2).
-    if [ -d "$wt" ] && [ -n "$(git -C "$wt" status --porcelain 2>/dev/null)" ]; then
+    # Only the folder the commit takes: a stray file elsewhere is not the update (fix
+    # review run 3, V3).
+    if [ -d "$wt" ] && [ -n "$(git -C "$wt" status --porcelain -- "${rel:-.}" 2>/dev/null)" ]; then
       echo "$br, made to update them, has the update uncommitted in its worktree. Commit it there, then merge it into \"$1\" the way this project merges into it:"
       printf '  cd %s && git add %s && git commit -m %s\n' "$(shq "$wt")" "$(shq "${rel:--A}")" "$(shq "$msg")"   # shq: it is pasted
       return 0

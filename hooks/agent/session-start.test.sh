@@ -508,9 +508,13 @@ say "$(git -C "$D" status --porcelain -- . ':!fakehome' | grep -c .)" "0" "…an
 rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
 J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
 say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -cF 'chore/flight-rules-hooks-9.9.9, made to update them, is not merged into "trunk" yet: merge it the way this project merges into it.')" "11" "…the next session says the branch waits to merge"
-# Merged another way (squashed, or upstream) or abandoned, it never becomes an ancestor:
-# the way out is printed, from the project's top (fix review run 2, Dinesh D1).
-say "$(usr <<<"$J" | grep -cxF "  cd $(shq "$D") && git branch -D chore/flight-rules-hooks-9.9.9")" "1" "…with the delete, for one squashed, merged upstream or abandoned"
+# Abandoned, it never becomes an ancestor: the way out is printed, from the project's top
+# (fix review run 2, Dinesh D1); merged upstream, the pull (fix review run 3, V2). Its
+# worktree is gone here, so no removal line; with it, below.
+DEL=$(usr <<<"$J" | awk '/is not merged into "trunk" yet/ { on = 1; next } on && /^  / { print substr($0, 3); next } on { exit }')
+say "$DEL" "cd $(shq "$D") &&
+git branch -D chore/flight-rules-hooks-9.9.9" "…with the delete, for one abandoned"
+say "$(usr <<<"$J" | grep -cF 'If it was merged upstream, pull "trunk" and this notice goes. If it is abandoned, delete it')" "1" "…and the pull, for one merged upstream"
 say "$(usr <<<"$J" | grep -c 'git worktree add')" "0" "…and prints no route"
 # An older version's branch that never merged does not hold this version's route back:
 # it may be abandoned, and merging it would bring older hooks (fix review run 2, Y3). It
@@ -579,7 +583,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 # …and hooks outside the checkout, which install.sh refuses: it says it could not check,
 # with install.sh's reason, and prints no route (fix review run 2, Fable F3a).
-X=$(tmpd); cp "$M"/.flight-rules/hooks/* "$X/"; git -C "$M" config core.hooksPath "$X"; rm -f "$M"/fakehome/.claude/hooks/.worktree-check-*
+X=$(tmpd); for f in "$M"/.flight-rules/hooks/*; do [ ! -f "$f" ] || cp "$f" "$X/"; done; git -C "$M" config core.hooksPath "$X"; rm -f "$M"/fakehome/.claude/hooks/.worktree-check-*
 J=$( (cd "$M" && HOME="$M/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
 say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -c 'could not check the git hooks (a merge is in progress, on "trunk", a protected branch)')$(usr <<<"$J" | grep -c 'git worktree add')" "110" "…hooks outside the checkout: says it could not check them, no route"
 rm -rf "$M" "$X"
@@ -609,6 +613,26 @@ RM=$(usr <<<"$J" | awk '/holds nothing "trunk" lacks/ { on = 1; next } on && /^ 
 say "$(sed -n 2p <<<"$RM")" "git worktree remove $(shq "$KW") &&" "a merged branch with its clean worktree: the worktree is removed first"
 (cd / && bash -c "$RM") >/dev/null 2>&1; RC=$?
 say "$RC$([ -d "$KW" ] && echo kept)$(git -C "$K" rev-parse -q --verify refs/heads/chore/flight-rules-hooks-9.9.9 >/dev/null && echo kept)" "0" "…and, pasted, both go"
+# A stray file in that worktree, outside the hooks folder, is not the update: it is still
+# the removal that is printed, not a commit that would fail (fix review run 3, V3).
+git -C "$K" worktree add -q "$KW" -b chore/flight-rules-hooks-9.9.9 trunk >/dev/null 2>&1 || die "could not add the worktree again"
+printf 'note\n' > "$KW/stray.txt"; rm -f "$K"/fakehome/.claude/hooks/.worktree-check-*
+J=$( (cd "$K" && HOME="$K/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(usr <<<"$J" | grep -c 'holds nothing "trunk" lacks')$(usr <<<"$J" | grep -c 'has the update uncommitted')" "10" "…a stray file outside the hooks folder in it: still the removal, not a commit"
+git -C "$K" worktree remove --force "$KW" >/dev/null 2>&1; git -C "$K" branch -D chore/flight-rules-hooks-9.9.9 >/dev/null 2>&1
+# Not merged, its worktree still there — the state the route leaves: the delete removes
+# the worktree first, and, pasted from outside, both go. Git refuses -D on a branch a
+# worktree holds, and the test that removed the worktree first hid it (fix review run 3, V1).
+git -C "$K" worktree add -q "$KW" -b chore/flight-rules-hooks-9.9.9 trunk >/dev/null 2>&1 || die "could not add the unmerged worktree"
+printf 'x\n' > "$KW/abandoned.txt"; git -C "$KW" add abandoned.txt >/dev/null; git -C "$KW" commit -qm "chore: abandoned" --no-verify
+rm -f "$K"/fakehome/.claude/hooks/.worktree-check-*
+J=$( (cd "$K" && HOME="$K/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+DEL=$(usr <<<"$J" | awk '/is not merged into "trunk" yet/ { on = 1; next } on && /^  / { print substr($0, 3); next } on { exit }')
+say "$DEL" "cd $(shq "$K") &&
+git worktree remove $(shq "$KW") &&
+git branch -D chore/flight-rules-hooks-9.9.9" "an unmerged branch with its worktree: the delete removes the worktree first"
+(cd / && bash -c "$DEL") >/dev/null 2>&1; RC=$?
+say "$RC$([ -d "$KW" ] && echo kept)$(git -C "$K" rev-parse -q --verify refs/heads/chore/flight-rules-hooks-9.9.9 >/dev/null && echo kept)" "0" "…and, pasted from outside the project, both go"
 # core.hooksPath spelled through a link: resolved, the commit still names the hooks
 # folder, not everything (Fable F3d).
 LK=$(tmpd); ln -s "$K" "$LK/link"; git -C "$K" config core.hooksPath "$LK/link/.flight-rules/hooks"
