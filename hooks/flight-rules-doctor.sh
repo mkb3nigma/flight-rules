@@ -108,6 +108,10 @@ hook_marker() {
     # review, 2026-10-21). install.sh's hook_marker holds the same table; keep them in
     # step (install.test.sh compares them).
     install.sh)             printf 'committed git hooks into git' ;;
+    # The file six hooks source, and the pass-throughs (#111).
+    flight-rules-chain.sh)  printf 'flight-rules.projectHooks' ;;
+    applypatch-msg|pre-applypatch|post-applypatch|prepare-commit-msg|post-commit|post-checkout|post-rewrite|pre-auto-gc)
+                            printf 'flight-rules pass-through' ;;
     *)                      printf 'flight-rules' ;;
   esac
 }

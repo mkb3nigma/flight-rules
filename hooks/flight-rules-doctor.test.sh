@@ -18,6 +18,9 @@ mkrepo() {
   # wrong copy. So it is checked, not assumed.
   cp "$H/git/pre-merge-commit" "$H/git/commit-msg" "$H/git/pre-rebase" "$H/git/post-merge" \
      "$H/git/reference-transaction" "$H/git/pre-commit" "$H/git/pre-push" "$H/git/flight-rules-chain.sh" "$d/.flight-rules/hooks/" || die "could not copy the git hooks from $H/git"
+  for h in applypatch-msg pre-applypatch post-applypatch prepare-commit-msg post-commit post-checkout post-rewrite pre-auto-gc; do
+    cp "$H/git/$h" "$d/.flight-rules/hooks/" || die "could not copy $h from $H/git"
+  done
   chmod +x "$d"/.flight-rules/hooks/*
   git -C "$d" config core.hooksPath .flight-rules/hooks
   git -C "$d" config merge.ff false

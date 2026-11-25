@@ -9,13 +9,18 @@ H="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../test-lib.sh" || exit 2
 
 HOOKS='pre-merge-commit post-merge commit-msg pre-rebase reference-transaction pre-commit pre-push'
+# What else install.sh puts beside them (#111): the chain file six of them source, and
+# the pass-throughs for names flight-rules has no check for.
+CHAIN=flight-rules-chain.sh
+PASSTHRU='applypatch-msg pre-applypatch post-applypatch prepare-commit-msg post-commit post-checkout post-rewrite pre-auto-gc'
+FILES="$HOOKS $CHAIN $PASSTHRU install.sh"
 
 # A "plugin" directory laid out as the cache has it: <root>/hooks/git/* and
 # <root>/.claude-plugin/plugin.json, so install.sh can name the version it syncs from.
 mkplugin() {
   local t; t=$(tmpd)
   mkdir -p "$t/hooks/git" "$t/.claude-plugin"
-  for h in $HOOKS install.sh; do cp "$H/$h" "$t/hooks/git/$h" || die "could not copy $h into the fake plugin"; done
+  for h in $FILES; do cp "$H/$h" "$t/hooks/git/$h" || die "could not copy $h into the fake plugin"; done
   printf '{ "name": "flight-rules", "version": "9.9.9" }\n' > "$t/.claude-plugin/plugin.json"
   printf '%s' "$t"
 }
@@ -27,14 +32,14 @@ mkrepo() {
   git -C "$d" init -q -b main || die "git init failed in $d"
   git -C "$d" config user.email t@t.t; git -C "$d" config user.name t
   mkdir -p "$d/.flight-rules/hooks" "$d/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git"
-  for h in $HOOKS install.sh; do
+  for h in $FILES; do
     cp "$H/$h" "$d/.flight-rules/hooks/$h" || die "could not copy $h into the fixture"
     { cat "$H/$h"; echo "# flight-rules 0.0.1"; } > "$d/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/$h"
   done
   chmod +x "$d"/.flight-rules/hooks/*
   git -C "$d" config core.hooksPath .flight-rules/hooks
   git -C "$d" config merge.ff false
-  for h in $HOOKS; do [ -x "$d/.flight-rules/hooks/$h" ] || die "$h missing or not executable in the fixture"; done
+  for h in $HOOKS $PASSTHRU; do [ -x "$d/.flight-rules/hooks/$h" ] || die "$h missing or not executable in the fixture"; done
   printf '%s' "$d"
 }
 # make_stale <repo> <hook>: the project's copy becomes the cached 0.0.1 one.
@@ -79,6 +84,49 @@ say "$(grep -c 'synced pre-commit (flight-rules 9.9.9)' <<<"$OUT")" "1" "says it
 say "$([ -x "$D/.flight-rules/hooks/pre-commit" ] && echo yes)" "yes" "pre-commit is there and executable"
 say "$(same "$D/.flight-rules/hooks/pre-commit" "$P/hooks/git/pre-commit")" "same" "…and is the source's copy"
 say "$(grep -c 'updated in .*commit them' <<<"$OUT")" "1" "…and the owner is told to commit the result"
+rm -rf "$D" "$P"
+
+echo "The chain file and the pass-throughs travel with the hooks (#111):"
+# Each has a marker row, so a project's file under its name can be told from flight-rules'.
+for h in $CHAIN $PASSTHRU; do
+  m=$(eval "$(sed -n '/^hook_marker() {/,/^}/p' "$H/install.sh")"; hook_marker "$h") || m=""
+  say "$([ -n "$m" ] && grep -qF -- "$m" "$H/$h" && echo marked)" "marked" "$h: install.sh has a marker for it, and the shipped file carries it"
+done
+# A folder as 0.29.0 left it has none of the nine: the sync copies each in.
+D=$(mkrepo); P=$(mkplugin); for h in $CHAIN $PASSTHRU; do rm "$D/.flight-rules/hooks/$h"; done
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only --check-only)
+say "$(head -1 <<<"$OUT")/$(grep -c ': missing$' <<<"$OUT")/$(ls "$D/.flight-rules/hooks" | grep -c "$CHAIN")" "3/9/0" "--check-only: behind (exit 3), the nine named missing, nothing written"
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only)
+say "$(head -1 <<<"$OUT")" "0" "--stale-only: exit 0"
+n=0; for h in $CHAIN $PASSTHRU; do [ "$(same "$D/.flight-rules/hooks/$h" "$P/hooks/git/$h")" = same ] && n=$((n+1)); done
+say "$n/$(grep -c '^   synced ' <<<"$OUT")" "9/9" "…the nine copied in, each said"
+say "$(for h in $PASSTHRU; do [ -x "$D/.flight-rules/hooks/$h" ] || echo "$h"; done)" "" "…the pass-throughs executable"
+rm -rf "$D" "$P"
+# A hook with the prologue fails without the chain file, so a run that cannot put it in
+# place writes nothing (V2): neither a file of that name that is not flight-rules', nor
+# one it cannot read. The stale commit-msg beside it is not updated either.
+D=$(mkrepo); P=$(mkplugin); make_stale "$D" commit-msg
+printf '#!/bin/sh\n# our own script\n' > "$D/.flight-rules/hooks/$CHAIN"; BEFORE=$(sums "$D/.flight-rules/hooks")
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only)
+say "$(head -1 <<<"$OUT")" "1" "--stale-only, a $CHAIN that is not flight-rules': exit 1"
+say "$(grep -c "$CHAIN: not flight-rules'" <<<"$OUT")/$(grep -c 'Nothing was written' <<<"$OUT")" "1/1" "…named, and said to have written nothing"
+say "$(grep -cE "^   mv -n .*/$CHAIN .*/$CHAIN\.orig$" <<<"$OUT")" "1" "…with the line that sets it aside"
+say "$(sums "$D/.flight-rules/hooks")" "$BEFORE" "…and nothing written, the stale commit-msg included"
+rm -rf "$D" "$P"
+D=$(mkrepo); P=$(mkplugin); make_stale "$D" commit-msg; BEFORE=$(sums "$D/.flight-rules/hooks"); chmod 000 "$D/.flight-rules/hooks/$CHAIN"
+if [ -r "$D/.flight-rules/hooks/$CHAIN" ]; then
+    echo "  ⏭️  an unreadable $CHAIN: skipped — running as root, a mode-000 file is readable"
+else
+    OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only); chmod 644 "$D/.flight-rules/hooks/$CHAIN"
+    say "$(head -1 <<<"$OUT")/$(grep -c "$CHAIN: unreadable" <<<"$OUT")/$(grep -c 'Nothing was written' <<<"$OUT")" "1/1/1" "--stale-only, an unreadable $CHAIN: exit 1, named, nothing written"
+    say "$(sums "$D/.flight-rules/hooks")" "$BEFORE" "…and nothing written"
+fi
+chmod 644 "$D/.flight-rules/hooks/$CHAIN"; rm -rf "$D" "$P"
+# A project's own post-checkout where a pass-through goes: git runs it from here already.
+D=$(mkrepo); P=$(mkplugin); printf '#!/bin/sh\necho ours\n' > "$D/.flight-rules/hooks/post-checkout"; OWN=$(cksum < "$D/.flight-rules/hooks/post-checkout")
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only)
+say "$(head -1 <<<"$OUT")/$(cksum < "$D/.flight-rules/hooks/post-checkout")" "0/$OWN" "--stale-only, the project's own post-checkout in flight-rules' folder: exit 0, left as it was"
+say "$(grep -cxF "   post-checkout: not flight-rules' — your project's own, which git runs from here; left alone" <<<"$OUT")" "1" "…and said so"
 rm -rf "$D" "$P"
 
 echo "--from --stale-only: provably stale replaced, adapted left alone, current untouched:"
@@ -657,22 +705,22 @@ rm -rf "$D" "$P"
 
 echo "The marker table is one table, and an unknown slot fails safe (#97 review, G8, D12):"
 DOC="$H/../flight-rules-doctor.sh"; [ -f "$DOC" ] || die "no flight-rules-doctor.sh beside $H"
-for h in $HOOKS install.sh; do
+for h in $FILES; do
   a=$(eval "$(sed -n '/^hook_marker() {/,/^}/p' "$H/install.sh")"; hook_marker "$h")
   b=$(eval "$(sed -n '/^hook_marker() {/,/^}/p' "$DOC")"; hook_marker "$h")
   say "$a" "$b" "$h: install.sh's marker ('$a') is doctor's"
 done
 # A slot added to HOOKS with no row: the empty pattern matched any file, and a project's
-# own hook there was replaced. Here a copy of install.sh that also syncs post-checkout.
+# own hook there was replaced. Here a copy of install.sh that also syncs post-index-change.
 D=$(mkrepo); P=$(mkplugin)
-sed 's/^HOOKS=.pre-merge-commit /HOOKS='"'"'post-checkout pre-merge-commit /' "$H/install.sh" > "$P/hooks/git/install.sh"
-grep -q "^HOOKS='post-checkout " "$P/hooks/git/install.sh" || die "could not add post-checkout to HOOKS in the copy"
-printf '#!/bin/sh\n# flight-rules post-checkout\n' > "$P/hooks/git/post-checkout"
-printf '#!/bin/sh\ngit lfs post-checkout "$@"\n' > "$D/.flight-rules/hooks/post-checkout"; chmod +x "$D/.flight-rules/hooks/post-checkout"; OWN=$(cksum < "$D/.flight-rules/hooks/post-checkout")
+sed 's/^HOOKS=.pre-merge-commit /HOOKS='"'"'post-index-change pre-merge-commit /' "$H/install.sh" > "$P/hooks/git/install.sh"
+grep -q "^HOOKS='post-index-change " "$P/hooks/git/install.sh" || die "could not add post-index-change to HOOKS in the copy"
+printf '#!/bin/sh\n# flight-rules post-index-change\n' > "$P/hooks/git/post-index-change"
+printf '#!/bin/sh\ngit lfs post-index-change "$@"\n' > "$D/.flight-rules/hooks/post-index-change"; chmod +x "$D/.flight-rules/hooks/post-index-change"; OWN=$(cksum < "$D/.flight-rules/hooks/post-index-change")
 OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
 say "$(head -1 <<<"$OUT")" "1" "a project's hook in a slot with no marker row: exit 1"
-say "$(grep -c "is not flight-rules' post-checkout (no marker known for it)" <<<"$OUT")" "1" "…refused, said to have no marker"
-say "$(cksum < "$D/.flight-rules/hooks/post-checkout")" "$OWN" "…and left as it was"
+say "$(grep -c "is not flight-rules' post-index-change (no marker known for it)" <<<"$OUT")" "1" "…refused, said to have no marker"
+say "$(cksum < "$D/.flight-rules/hooks/post-index-change")" "$OWN" "…and left as it was"
 rm -rf "$D" "$P"
 # A project's own reference-transaction using `merge-base --is-ancestor`: the old marker
 # took it for flight-rules' and replaced it.
@@ -794,6 +842,10 @@ rm "$D/.flight-rules/hooks/pre-push"
 OUT=$(run "$D" .flight-rules/hooks/install.sh)
 say "$(head -1 <<<"$OUT")$(grep -c 'pre-push is missing' <<<"$OUT")$(grep -c 'Without it nothing says when a push puts commits no merge brought in on a protected branch.' <<<"$OUT")" "111" "install.sh refuses when pre-push is missing, and says what it loses"
 cp "$H/pre-push" "$D/.flight-rules/hooks/" || die "could not copy pre-push"
+rm "$D/.flight-rules/hooks/flight-rules-chain.sh"
+OUT=$(run "$D" .flight-rules/hooks/install.sh)
+say "$(head -1 <<<"$OUT")$(grep -c 'flight-rules-chain.sh is missing' <<<"$OUT")$(grep -c 'fails without it' <<<"$OUT")" "111" "install.sh refuses when the chain file the hooks source is missing, and says why"
+cp "$H/flight-rules-chain.sh" "$D/.flight-rules/hooks/" || die "could not copy the chain file"
 mkdir -p "$D/.flight-rules/hooks/agent"; touch "$D/.flight-rules/hooks/README.md"
 OUT=$(run "$D" .flight-rules/hooks/install.sh)
 say "$(head -1 <<<"$OUT")" "0" "install.sh exits 0 with an agent/ subdirectory and a README beside the hooks"

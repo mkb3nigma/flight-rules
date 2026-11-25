@@ -44,7 +44,8 @@ mkrepo() {
   git -C "$d" config merge.ff false
   mkdir -p "$d/.flight-rules/hooks" "$d/.flight-rules/worktrees"
   cp "$H/../git/pre-merge-commit" "$H/../git/commit-msg" "$H/../git/pre-rebase" \
-     "$H/../git/post-merge" "$H/../git/reference-transaction" "$H/../git/pre-commit" "$H/../git/pre-push" "$H/../git/flight-rules-chain.sh" "$d/.flight-rules/hooks/"
+     "$H/../git/post-merge" "$H/../git/reference-transaction" "$H/../git/pre-commit" "$H/../git/pre-push" "$H/../git/flight-rules-chain.sh" "$d/.flight-rules/hooks/" \
+     && for h in applypatch-msg pre-applypatch post-applypatch prepare-commit-msg post-commit post-checkout post-rewrite pre-auto-gc; do cp "$H/../git/$h" "$d/.flight-rules/hooks/" || die "could not copy $h"; done
   chmod +x "$d"/.flight-rules/hooks/*
   git -C "$d" config core.hooksPath .flight-rules/hooks
   printf 'INTEGRATION_BRANCH=trunk\nWORKTREE_DIR=.flight-rules/worktrees\nPROTECTED_BRANCHES=^trunk$\n' \
@@ -246,8 +247,7 @@ echo "HOOK_SYNC=auto brings a provably stale git hook up to date; anything else 
 mkplugin() {
   local t; t=$(tmpd); mkdir -p "$t/.claude-plugin" "$t/hooks/agent" "$t/hooks/git"
   cp "$HOOK" "$t/hooks/agent/" && cp "$H/../flight-rules-doctor.sh" "$t/hooks/" \
-    && cp "$H"/../git/pre-merge-commit "$H"/../git/commit-msg "$H"/../git/pre-rebase "$H"/../git/post-merge \
-          "$H"/../git/reference-transaction "$H"/../git/pre-commit "$H"/../git/pre-push "$H"/../git/install.sh "$t/hooks/git/" \
+    && cp "$H"/../git/* "$t/hooks/git/" && rm "$t"/hooks/git/*.test.sh \
     || die "could not lay out the fake plugin"
   printf '{ "name": "flight-rules", "version": "9.9.9" }\n' > "$t/.claude-plugin/plugin.json"
   printf '%s' "$t"
@@ -453,12 +453,12 @@ say "$(usr <<<"$J" | grep -c 'could not fully check')" "0" "…and not that the 
 # status.showUntrackedFiles=no hid an untracked file there — a hook the sync copied in
 # (group A fix review, F12).
 git -C "$D" config status.branch false; git -C "$D" checkout -q -- .flight-rules/hooks/post-merge
-git -C "$D" config status.showUntrackedFiles no; : > "$D/.flight-rules/hooks/post-checkout"
+git -C "$D" config status.showUntrackedFiles no; : > "$D/.flight-rules/hooks/lint"
 rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
 J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?" )
 say "$(grep -c '^rc=0$' <<<"$J")" "1" "status.showUntrackedFiles=no: session-start exits 0"
 say "$(usr <<<"$J" | grep -c 'git hooks have uncommitted changes')" "1" "…still says the hooks directory has changes"
-say "$(usr <<<"$J" | grep -c '?? .flight-rules/hooks/post-checkout')" "1" "…naming the untracked file"
+say "$(usr <<<"$J" | grep -c '?? .flight-rules/hooks/lint')" "1" "…naming the untracked file"
 rm -rf "$D"
 # On a protected branch nothing is written: the diff could not be committed there, and
 # `git restore` was refused as discarding work, so it blocked the merge that would land

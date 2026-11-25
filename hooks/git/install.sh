@@ -62,6 +62,12 @@ shq() {
 
 REPO_ROOT=$(git rev-parse --show-toplevel)
 HOOKS='pre-merge-commit post-merge commit-msg pre-rebase reference-transaction pre-commit pre-push'
+# Beside them (#111): the file six of them source as their first line, which runs the
+# project's own hook of the same name, and a pass-through for each name git runs that
+# flight-rules has no check for, so the project's hook of that name still runs.
+CHAIN=flight-rules-chain.sh
+PASSTHRU='applypatch-msg pre-applypatch post-applypatch prepare-commit-msg post-commit post-checkout post-rewrite pre-auto-gc'
+FILES="$HOOKS $CHAIN $PASSTHRU install.sh"
 
 FROM=""; STALE_ONLY=0; CHECK_ONLY=0; THIS_CHECKOUT=0; CONF_ONLY=0
 while [ $# -gt 0 ]; do
@@ -220,6 +226,9 @@ hook_marker() {
         pre-commit)                  printf 'PRIVATE KEY' ;;
         pre-push)                    printf 'pre-push.local' ;;
         install.sh)                  printf 'committed git hooks into git' ;;
+        flight-rules-chain.sh)       printf 'flight-rules.projectHooks' ;;
+        applypatch-msg|pre-applypatch|post-applypatch|prepare-commit-msg|post-commit|post-checkout|post-rewrite|pre-auto-gc)
+                                     printf 'flight-rules pass-through' ;;
         *)                           return 1 ;;
     esac
 }
@@ -230,7 +239,7 @@ SYNCED=0; LEFT=0; MAIN=""; ACTIVE="Active hooks"
 if [ -n "$FROM" ]; then
     [ -d "$FROM" ] || { echo "❌ --from $FROM is not a directory"; exit 1; }
     FROM=$(cd -P "$FROM" && pwd -P)
-    for h in $HOOKS install.sh; do
+    for h in $FILES; do
         [ -f "$FROM/$h" ] || { echo "❌ $FROM/$h is missing — not a complete flight-rules hooks/git/"; exit 1; }
     done
     # `|| true`: under set -e with pipefail, a source with no plugin.json beside it
@@ -316,7 +325,7 @@ if [ -n "$FROM" ]; then
     # could not be committed (#99): the comparison runs, and what is behind is named.
     NOWRITE=0; { [ -n "${MAIN:-}" ] || [ "$CHECK_ONLY" -eq 1 ]; } && NOWRITE=1
     TO_COPY=""; DOWN=""; FOREIGN=""; REFUSED=0; ACT=updating; [ "$NOWRITE" -eq 1 ] && ACT=stale
-    for h in $HOOKS install.sh; do
+    for h in $FILES; do
         src="$FROM/$h"; dst="$HOOKS_DIR/$h"
         if [ ! -f "$dst" ]; then
             # A missing install.sh is not put back unattended: nothing needs it to run
@@ -332,6 +341,12 @@ if [ -n "$FROM" ]; then
         # A file this script cannot read is one it could not check — not stale, not
         # differing, not the project's own (third review, E3: an unreadable install.sh
         # was told to mark itself adapted, while doctor called it unreadable).
+        # The chain file is all or nothing (V2 of #111's plan): the hooks this run updates
+        # source it, and left as it is, a file that is not flight-rules' would be what
+        # every one of them runs. So nothing is written; doctor's check says the same.
+        elif [ "$STALE_ONLY" -eq 1 ] && [ ! -r "$dst" ] && [ "$h" = "$CHAIN" ]; then
+            echo "   $h: unreadable — could not check it, and every hook sources it"
+            REFUSED=1
         elif [ "$STALE_ONLY" -eq 1 ] && [ ! -r "$dst" ]; then
             echo "   $h: unreadable — could not check it; left alone"
             LEFT=$((LEFT+1))
@@ -370,6 +385,16 @@ if [ -n "$FROM" ]; then
             elif { [ "$h" = pre-commit ] || [ "$h" = pre-push ]; } \
                  && { grep -qF -e "$(hook_marker "$h")" "$dst"; [ "$?" -eq 1 ]; }; then
                 echo "   $h: not flight-rules' $h — left alone. If it is your project's own, rename it $h.local (flight-rules' $h runs it after its own check) and run this again"
+                LEFT=$((LEFT+1))
+            elif [ "$h" = "$CHAIN" ] && { grep -qF -e "$(hook_marker "$h")" "$dst"; [ "$?" -eq 1 ]; }; then
+                echo "   $h: not flight-rules' — every hook sources it, so it is not left in place under them. Set it aside, then run this again:"
+                _aside="$dst.orig"; printf '   mv -n %s %s\n' "$(shq "$dst")" "$(shq "$_aside")"
+                REFUSED=1
+            # A project's own hook under a pass-through's name, in flight-rules' folder:
+            # git runs it from there already, so it needs no pass-through.
+            elif case " $PASSTHRU " in *" $h "*) true ;; *) false ;; esac \
+                 && { grep -qF -e "$(hook_marker "$h")" "$dst"; [ "$?" -eq 1 ]; }; then
+                echo "   $h: not flight-rules' — your project's own, which git runs from here; left alone"
                 LEFT=$((LEFT+1))
             else
                 echo "   $h: differs from every flight-rules release in the plugin cache — left alone (adapted here? diff it against $src, and add a line '# flight-rules: adapted' if so)"
@@ -478,6 +503,13 @@ for required in $HOOKS; do
     fi
     chmod +x "$HOOKS_DIR/$required"
 done
+# Only where a hook here sources it: a folder of hooks from before 0.30.0 runs without it.
+if [ ! -f "$HOOKS_DIR/$CHAIN" ] && (cd "$HOOKS_DIR" && grep -qF "$CHAIN" $HOOKS); then
+    echo "❌ $HOOKS_DIR/$CHAIN is missing — copy it in before installing."
+    echo "   Every hook here sources it as its first line, and fails without it."
+    exit 1
+fi
+for f in $PASSTHRU; do if [ -f "$HOOKS_DIR/$f" ]; then chmod +x "$HOOKS_DIR/$f"; fi; done
 [ -f "$HOOKS_DIR/install.sh" ] && chmod +x "$HOOKS_DIR/install.sh"
 
 # Point git at the hooks directory — once. A path already set is left exactly as it
