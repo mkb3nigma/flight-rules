@@ -31,8 +31,10 @@
 # as a downgrade), except one that is not
 # flight-rules' at all (a linter's pre-commit, the project's own commit-msg): that is
 # refused, nothing is written, and the rename that keeps it is printed. A project's
-# own install.sh is left alone. A first install names the hooks git will stop running
-# where it read them before (.git/hooks, a global core.hooksPath), and carries on.
+# own install.sh is left alone. Where this run sets core.hooksPath, it records where git
+# read hooks before (.git/hooks, a global core.hooksPath, or a local one naming a folder
+# that is not flight-rules', which is left as it was) in flight-rules.projectHooks, and
+# names the hooks there that keep running after flight-rules' own checks (#111).
 # A first install, one that puts the hooks in from nothing, also writes the conf from
 # ../conf.example (the template beside hooks/git/) when there is none. A project that
 # installed before that, or chose no conf then, writes it with --conf, which does that
@@ -232,6 +234,46 @@ hook_marker() {
         *)                           return 1 ;;
     esac
 }
+
+# A local core.hooksPath that names a folder of the project's own hooks, or a hook
+# manager's (.githooks, husky's .husky/_), is not where flight-rules' hooks go: installed
+# into it they took the hooks' places, and 0.29.0 refused such a folder or, in the sync,
+# wrote into .husky/_ (#111, probes 2026-11-25). A folder is flight-rules' when it is
+# .flight-rules/hooks or .ai/hooks, holds flight-rules' pre-merge-commit, or holds
+# nothing git would run (one not made yet included: it is made below, as before).
+# Kept in step with doctor's and session-start.sh's test of the same.
+ours_folder() {
+    local d="$1" r f
+    r=$(resolved "$d")
+    if [ "$r" = "$(resolved "$REPO_ROOT/.flight-rules/hooks")" ] || [ "$r" = "$(resolved "$REPO_ROOT/.ai/hooks")" ]; then return 0; fi
+    [ -d "$d" ] || return 0
+    if [ -f "$d/pre-merge-commit" ] && grep -qF -e "$(hook_marker pre-merge-commit)" "$d/pre-merge-commit" 2>/dev/null; then return 0; fi
+    for f in "$d"/*; do
+        [ -f "$f" ] && [ -x "$f" ] || continue
+        case "${f##*/}" in *.sample) continue ;; esac
+        return 1
+    done
+    return 0
+}
+# Such a folder is left as it is, and stays the project's: a full install puts flight-
+# rules' hooks in .flight-rules/hooks, points core.hooksPath there, and records the old
+# value as flight-rules.projectHooks, so the project's hooks run after flight-rules' own
+# checks. The sync writes nothing and says nothing: it never sets core.hooksPath, and
+# doctor's ❌ on the same run prints the command (as for the folder moved in 0.29.0).
+DISPLACED=""
+if [ "$PATH_IS_SET" -eq 1 ] && [ "$CONF_ONLY" -eq 0 ] && ! ours_folder "$HOOKS_DIR"; then
+    [ "$STALE_ONLY" -eq 0 ] || exit 0
+    if [ "$THIS_CHECKOUT" -eq 1 ]; then
+        echo "❌ core.hooksPath=$HOOKS_PATH is not flight-rules' folder — it holds other hooks and no flight-rules ones, so there is nothing here to update. To put flight-rules' hooks in front of it:"
+        printf '   bash %s --from %s\n' "$(shq "$FROM/install.sh")" "$(shq "$FROM")"
+        exit 1
+    fi
+    DISPLACED=$(git config --local core.hooksPath)
+    HOOKS_DIR="$REPO_ROOT/.flight-rules/hooks"
+    [ -d "$HOOKS_DIR" ] || [ ! -d "$REPO_ROOT/.ai/hooks" ] || HOOKS_DIR="$REPO_ROOT/.ai/hooks"   # as for no path set (#153)
+    PATH_IS_SET=0
+    FIRST_INSTALL=0; [ -e "$HOOKS_DIR/pre-merge-commit" ] || FIRST_INSTALL=1
+fi
 
 # MAIN here, not only on the --stale-only path: it is read on every path below, and one
 # exported by the caller made a plain install a silent no-op (#93 batch review, B1).
@@ -516,46 +558,68 @@ for f in $PASSTHRU; do if [ -f "$HOOKS_DIR/$f" ]; then chmod +x "$HOOKS_DIR/$f";
 # is: rewriting it absolute from a worktree put the worktree's path into the SHARED
 # repo config, and when the worktree was removed git ran no hooks in any checkout
 # (review, 2026-10-12). A fresh install writes a path relative to the repo root when
-# the directory is inside it, so every worktree resolves its own copy.
+# the directory is inside it, so every worktree resolves its own copy. The one rewrite
+# is a folder that is not flight-rules' (DISPLACED, above).
 #
 # Setting it moves git off wherever it read hooks before — a global or system
-# core.hooksPath, else the repository's own hooks/ — and the project's hooks there stop
-# running, with nothing said: a commit-msg in .git/hooks ran before the install and not
-# after (probe, 2026-10-24). Named, never refused: running them from flight-rules' hooks
-# in place of displacing them is #111. Only executable files git would run; a fresh
-# `git init`'s *.sample files are none.
-# --show-scope is git 2.26+; an older git refuses the option (129), and reading that as
-# "no global value" named .git/hooks, which git was not running (fix review, D7). There,
-# the global value, else the system one, as git itself prefers them.
+# core.hooksPath, else the repository's own hooks/ — and the project's hooks there
+# stopped running, with nothing said: a commit-msg in .git/hooks ran before the install
+# and not after (probe, 2026-10-24). So the same moment records where they are, in
+# flight-rules.projectHooks, and flight-rules' hooks run them after their own checks
+# (flight-rules-chain.sh, #111): `default` re-reads git's own place each time a hook
+# runs. Only here, where this run sets core.hooksPath: a clone wired before 0.30.0 runs
+# nothing new until a person sets the key (owner, 2026-11-25, D1); doctor names its hooks.
+# A key a person set is kept, but for `default` over a displaced folder.
 if [ "$PATH_IS_SET" -eq 0 ]; then
-    _sc=0; _scope=$(git config --show-scope --path --get-all core.hooksPath 2>/dev/null) || _sc=$?
-    if [ "$_sc" -le 1 ]; then
-        _old=$(printf '%s\n' "$_scope" \
-            | awk -F'\t' '$1!="local" && $1!="worktree" && NF>1 {v=substr($0, length($1)+2)} END {print v}' || true)
-    else
-        _old=$(git config --global --path core.hooksPath 2>/dev/null || git config --system --path core.hooksPath 2>/dev/null || true)
+    _want=default; [ -z "$DISPLACED" ] || _want="$DISPLACED"
+    _key=$(git config --local flight-rules.projectHooks 2>/dev/null || true)
+    if [ -z "$_key" ] || { [ "$_key" = default ] && [ "$_want" != default ]; }; then
+        git config flight-rules.projectHooks "$_want"; _key="$_want"
+    elif [ "$_key" != "$_want" ]; then
+        echo "   flight-rules.projectHooks=$_key is kept, as it was set before this install; it would have been $_want. To change it:"
+        printf '   git config flight-rules.projectHooks %s\n' "$(shq "$_want")"
     fi
-    if [ -n "$_old" ]; then
-        case "$_old" in /*) ;; *) _old="$REPO_ROOT/$_old" ;; esac
-    else
-        _old=$(cd -P "$(git rev-parse --git-common-dir)" && pwd -P) && _old="$_old/hooks" || _old=""
+    if inside_repo "$HOOKS_DIR"; then _rel="${HOOKS_DIR#"$REPO_ROOT"/}"; else _rel="$HOOKS_DIR"; fi
+    if [ -n "$DISPLACED" ]; then
+        echo "⚠️ core.hooksPath was $DISPLACED, which holds your project's own hooks (or a hook manager's): flight-rules' are not put there, and it is left as it was."
+        echo "   flight-rules' hooks are in $_rel, core.hooksPath now names it, and flight-rules.projectHooks=$_key runs the hooks of that folder after flight-rules' own checks. To undo:"
+        printf '   git config core.hooksPath %s\n' "$(shq "$DISPLACED")"
+        echo "   A hook manager that sets core.hooksPath on each install (husky does) takes it back: run this install after the manager's, in the same setup script."
     fi
-    _pc=""; _ours=""; _theirs=""
-    if [ -d "$_old" ] && [ "$(cd -P "$_old" && pwd -P)" != "$(cd -P "$HOOKS_DIR" && pwd -P)" ]; then
+    # Where the key leads: `default` as the chain reads it — --show-scope is git 2.26+; an
+    # older git refuses the option (129), and reading that as "no global value" named
+    # .git/hooks, which git was not running (fix review, D7). There, the global value,
+    # else the system one, as git itself prefers them. `off` names what is not run.
+    case "$_key" in
+        default|off)
+            _sc=0; _scope=$(git config --show-scope --path --get-all core.hooksPath 2>/dev/null) || _sc=$?
+            if [ "$_sc" -le 1 ]; then
+                _old=$(printf '%s\n' "$_scope" \
+                    | awk -F'\t' '$1!="local" && $1!="worktree" && NF>1 {v=substr($0, length($1)+2)} END {print v}' || true)
+            else
+                _old=$(git config --global --path core.hooksPath 2>/dev/null || git config --system --path core.hooksPath 2>/dev/null || true)
+            fi
+            if [ -z "$_old" ]; then _old=$(cd -P "$(git rev-parse --git-common-dir)" && pwd -P) && _old="$_old/hooks" || _old=""; fi ;;
+        *)  _old=$(git config --local --path flight-rules.projectHooks 2>/dev/null || true) ;;
+    esac
+    case "$_old" in ''|/*) ;; *) _old="$REPO_ROOT/$_old" ;; esac
+    _run=""; _none=""; _rt=""
+    if [ -n "$_old" ] && [ -d "$_old" ] && [ "$(cd -P "$_old" && pwd -P)" != "$(resolved "$HOOKS_DIR")" ]; then
         for f in "$_old"/*; do
             [ -f "$f" ] && [ -x "$f" ] || continue
-            case "${f##*/}" in *.sample) continue ;; esac
-            case "${f##*/}" in pre-commit|pre-push) _pc="$_pc ${f##*/}"; continue ;; esac
-            case " $HOOKS " in *" ${f##*/} "*) _ours="$_ours ${f##*/}" ;; *) _theirs="$_theirs ${f##*/}" ;; esac
+            case "${f##*/}" in *.sample) continue ;; reference-transaction) _rt=1; continue ;; esac
+            case " $HOOKS $PASSTHRU " in *" ${f##*/} "*) _run="$_run ${f##*/}" ;; *) _none="$_none ${f##*/}" ;; esac
         done
     fi
-    if [ -n "$_pc$_ours$_theirs" ]; then
-        echo "⚠️ git runs these hooks from $_old today, and stops once core.hooksPath points at $HOOKS_DIR:$_pc$_ours$_theirs"
-        echo "   They are not moved or changed. To keep one running:"
-        [ -z "$_theirs" ] || echo "   -$_theirs: copy it into $HOOKS_DIR under the same name."
-        for f in $_pc; do echo "   - $f: copy it in as $f.local; flight-rules' $f runs it after its own check."; done
-        [ -z "$_ours" ] || echo "   -$_ours: flight-rules' runs no other, so merge it into flight-rules' copy by hand."
-        echo "   Running them where they are, in place of displacing them, is #111."
+    if [ "$_key" = off ]; then
+        [ -z "$_run$_none$_rt" ] || echo "   flight-rules.projectHooks=off: git no longer runs these from $_old:$_run$_none${_rt:+ reference-transaction}. To run them after flight-rules' own checks: git config flight-rules.projectHooks default"
+    else
+        [ -z "$_run" ] || echo "   These keep running, after flight-rules' own checks, from $_old:$_run"
+        # A name with no file in flight-rules' folder is one git never runs. The pass-
+        # throughs are one file, so a copy under the new name runs it.
+        [ -z "$_none" ] || echo "   Not run:$_none — flight-rules has no hook of that name for git to run it from. To run one, copy a pass-through under its name, then commit it: cp $(shq "$_rel/post-commit") $(shq "$_rel")/<name>"
+        # reference-transaction is not chained (owner, 2026-11-25, D2).
+        [ -z "$_rt" ] || echo "   Not run: reference-transaction — flight-rules' own runs no other: it fires several times for every ref a command moves, and chaining it would slow every commit."
     fi
     if inside_repo "$HOOKS_DIR"; then
         git config core.hooksPath "${HOOKS_DIR#"$REPO_ROOT"/}"

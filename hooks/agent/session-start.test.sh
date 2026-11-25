@@ -312,6 +312,16 @@ say "$(ctx <<<"$J" | grep -c '^rc=0$')" "1" "core.hooksPath=.ai/hooks, nothing m
 say "$(cmp -s "$D/.ai/hooks/commit-msg" "$T/hooks/git/commit-msg" && echo same)" "same" "…the stale copy in .ai/hooks is updated"
 say "$(ctx <<<"$J" | grep -c 'synced commit-msg (flight-rules 9.9.9)')" "1" "…and the sync says so"
 rm -rf "$D"
+# T45 (#111): core.hooksPath taken back by the project's own folder (a hook manager's
+# install does this): not flight-rules' to sync, nor its changes to report.
+D=$(mkrepo); stale "$D" commit-msg; printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$D/.flight-rules/conf"
+mkdir -p "$D/.githooks" && printf '#!/bin/sh\nexit 0\n' > "$D/.githooks/commit-msg" && chmod +x "$D/.githooks/commit-msg" || die "could not lay out .githooks"
+git -C "$D" config core.hooksPath .githooks; B1=$( (cd "$D/.githooks" && cksum *) ); B2=$(cksum < "$D/.flight-rules/hooks/commit-msg")
+J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(ctx <<<"$J" | grep -c '^rc=0$')" "1" "T45: core.hooksPath=.githooks, the project's own, auto: the hook exits 0"
+say "$(ctx <<<"$J" | grep -c '🔁\|flight-rules HOOK_SYNC=auto\|uncommitted changes')" "0" "…the sync says nothing, and reports no changes in the project's folder"
+say "$( (cd "$D/.githooks" && cksum *) )|$(cksum < "$D/.flight-rules/hooks/commit-msg")" "$B1|$B2" "…and writes nothing, in either folder"
+rm -rf "$D"
 # A headless session syncs (the clone is protected at once) but its notice reaches no
 # screen, and the next attended session found the hooks current and said nothing of the
 # uncommitted diff (final release /dg, 2026-10-17). It now says so, on screen.
