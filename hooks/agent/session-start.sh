@@ -228,6 +228,38 @@ in_progress() {
   [ -f "$(git rev-parse --git-path sequencer/todo 2>/dev/null)" ] && { echo "cherry-pick or revert"; return; }
   [ -f "$(git rev-parse --git-path BISECT_LOG 2>/dev/null)" ] && echo bisect
 }
+# The whole route, for a person to run where the sync cannot write (#179, owner
+# 2026-11-25). In the worktree workflow the main checkout rests on the protected
+# integration branch, so `auto` never wrote there, and one line — "run this in a worktree
+# on a branch, then commit and merge it" — left AppliHawk's copies three releases behind
+# while the notice showed daily (2026-11-09 to 11-17). It prints, never runs: making the
+# branch or worktree for the developer is what principle 5 rules out. The paths are this
+# plugin version's, said so: a command copied from an older notice named a release the
+# cache may no longer hold. Base: the branch this checkout is on. No merge command: a note
+# gate, a PR-only branch and a plain merge differ, and the project's rules say which.
+# <base branch> <hooks folder, absolute>
+sync_route() {
+  local name wt rel
+  name="flight-rules-hooks${PLUGIN_VERSION:+-$PLUGIN_VERSION}"
+  wt="$WORKTREE_DIR"; [ "${wt#/}" != "$wt" ] || wt="$PROJECT_ROOT/$wt"; wt="${wt%/}/$name"
+  # The folder the commit takes, as the worktree has it: relative to the top. One this
+  # checkout cannot name relatively (outside it) takes everything the run changed there.
+  rel=${2#"$PROJECT_ROOT"/}; [ "$rel" != "$2" ] || rel=""
+  if [ -n "$PLUGIN_VERSION" ]; then
+    echo "To update them (the paths are flight-rules $PLUGIN_VERSION's; after a plugin update, use the ones printed then):"
+  else
+    echo "To update them:"
+  fi
+  printf '  git worktree add %s -b %s %s\n' "$(shq "$wt")" "$(shq "chore/$name")" "$(shq "$1")"   # shq: it is pasted
+  printf '  cd %s\n' "$(shq "$wt")"
+  printf '  bash %s --from %s --stale-only --this-checkout\n' "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"
+  if [ -n "$rel" ]; then
+    printf '  git add %s && git commit -m %s\n' "$(shq "$rel")" "$(shq "chore: flight-rules git hooks${PLUGIN_VERSION:+ $PLUGIN_VERSION}")"
+  else
+    printf '  git add -A && git commit -m %s\n' "$(shq "chore: flight-rules git hooks${PLUGIN_VERSION:+ $PLUGIN_VERSION}")"
+  fi
+  echo "Then merge chore/$name into \"$1\" the way this project merges into it."
+}
 SYNC_MSG=$(
 if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
    && [ -n "$(git config --local core.hooksPath 2>/dev/null)" ]; then
@@ -293,7 +325,11 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     elif [ -z "$_br" ] && [ "$_prot" != off ] && [ "$_prot" != none ]; then
       _where=", on a detached HEAD whose branch could not be read"
     fi
-    if [ -n "$_where" ]; then
+    if [ -n "$_where" ] && [ -n "$_br" ]; then
+      echo "⏸️ flight-rules HOOK_SYNC=auto skipped the git hooks: a $OP is in progress$_where. Once it is finished:"
+      sync_route "$_br" "$_ohp"
+    elif [ -n "$_where" ]; then
+      # No branch to cut the route from: the one line, as before.
       echo "⏸️ flight-rules HOOK_SYNC=auto skipped the git hooks: a $OP is in progress$_where. Once it is finished, run this in a worktree on a branch, then commit and merge it:"
       printf '  bash %s --from %s --stale-only --this-checkout\n' "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"   # shq: it is pasted
     else
@@ -323,13 +359,12 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     if [ -n "$_bad" ]; then
       echo "⏸️ flight-rules HOOK_SYNC=auto did not update the git hooks: PROTECTED_BRANCHES ($_prot) is not a pattern bash can read, so \"$_br\" is taken as protected. It is the project owner's to fix, in $CONF_REL (or FLIGHT_RULES_PROTECTED_BRANCHES); an assistant does not edit it. Behind or missing:"
     else
-      echo "⏸️ flight-rules HOOK_SYNC=auto did not update the git hooks: this checkout is on \"$_br\", a protected branch, where the change could not be committed. Behind or missing:"
+      echo "⏸️ flight-rules HOOK_SYNC=auto cannot update the git hooks here: this checkout is on \"$_br\", a protected branch, where the change could not be committed. While it stays on one, \`auto\` only reports, and these copies change when a person runs the commands below. Behind or missing:"
     fi
     echo "$_behind"
     # --this-checkout: from a worktree whose git runs the hooks from this checkout, the
     # plain form refused and sent the user back here (#99 review, 2026-10-21).
-    echo "To update them, run this in a worktree on a branch, then commit and merge it:"
-    printf '  bash %s --from %s --stale-only --this-checkout\n' "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"   # shq: it is pasted
+    sync_route "$_br" "$_ohp"
     [ -z "$_left" ] || { echo "Left alone (the command does not touch these):"; echo "$_left"; }
     echo ""
   elif [ "$SYNC_RC" -ne 0 ]; then
