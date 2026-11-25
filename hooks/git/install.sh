@@ -30,8 +30,8 @@
 # that already ran today says nothing until then, so the two can trade copies daily.
 # Without --stale-only every differing hook is replaced (a newer release's copy named
 # as a downgrade), one that is not flight-rules' at all (a linter's pre-commit, the
-# project's own commit-msg) included: it is named as it is replaced, with how to run it
-# from a folder of its own. A project's own install.sh is left alone. The sync writes
+# project's own commit-msg) included: it is moved aside to <hook>.orig and named, with
+# how to run it from a folder of its own. A project's own install.sh is left alone. The sync writes
 # nothing while flight-rules-chain.sh cannot be put in place; a full install replaces it. Where this run sets core.hooksPath, it records where git
 # read hooks before (.git/hooks, a global core.hooksPath, or a local one naming a folder
 # that is not flight-rules', which is left as it was) in flight-rules.projectHooks, and
@@ -446,7 +446,8 @@ if [ -n "$FROM" ]; then
                 LEFT=$((LEFT+1))
             fi
         # A full install replaces every file that differs, a project's own under one of
-        # flight-rules' names included, and says so (owner, 2026-11-25, D4 of #111). It
+        # flight-rules' names included — moved aside to <hook>.orig — and says so
+        # (owner, 2026-11-25, D4 of #111). It
         # refused one from #97 on, since replacing it dropped what it ran; with the
         # project's hooks run from a folder of their own (flight-rules.projectHooks),
         # flight-rules' folder holds none of them, and the refusal cost a blocked
@@ -499,13 +500,22 @@ if [ -n "$FROM" ]; then
     trap 'rm -f "$HOOKS_DIR"/.*.sync.$$' EXIT
     for h in $TO_COPY; do
         cp "$FROM/$h" "$HOOKS_DIR/.$h.sync.$$" || { echo "❌ could not write $h into $HOOKS_DIR"; exit 1; }
-        mv -f "$HOOKS_DIR/.$h.sync.$$" "$HOOKS_DIR/$h" || { echo "❌ could not replace $h in $HOOKS_DIR"; exit 1; }
         _why=$(printf '%s' "$FOREIGN" | sed -n "s/^ *$h=//p")
+        # A file that is not flight-rules' is moved aside, not overwritten: one never
+        # committed had no other copy (owner, 2026-11-25, D4 of #111). The first free
+        # name, so an earlier .orig is not overwritten either; git runs neither.
+        _kept=""
+        if [ -n "$_why" ]; then
+            _kept="$h.orig"; _n=0
+            while [ -e "$HOOKS_DIR/$_kept" ] || [ -L "$HOOKS_DIR/$_kept" ]; do _n=$((_n+1)); _kept="$h.orig.$_n"; done
+            mv "$HOOKS_DIR/$h" "$HOOKS_DIR/$_kept" || { echo "❌ could not move $h aside to $_kept in $HOOKS_DIR — it was not replaced"; exit 1; }
+        fi
+        mv -f "$HOOKS_DIR/.$h.sync.$$" "$HOOKS_DIR/$h" || { echo "❌ could not replace $h in $HOOKS_DIR${_kept:+ (the file that was there is $_kept)}"; exit 1; }
         case " $DOWN " in
             *" $h="*) _dv=${DOWN#* "$h"=}; _dv=${_dv%% *}
                       echo "   $h: replaced the flight-rules $_dv copy with older $FROM_VERSION — a downgrade, as asked" ;;
             *)        if [ -n "$_why" ]; then
-                          echo "   $h: replaced — $_why. If it was your project's own hook, it no longer runs from here: put it in a folder of its own (git has it, if it was committed) and name that folder, so flight-rules' $h runs it after its own check:"
+                          echo "   $h: replaced — $_why. It is kept beside it as $_kept, which git does not run. If it was your project's own hook, move it to a folder of its own as $h and name that folder, so flight-rules' $h runs it after its own check:"
                           echo "     git config flight-rules.projectHooks <that folder>"
                       else
                           echo "   synced $h${FROM_VERSION:+ (flight-rules $FROM_VERSION)}"

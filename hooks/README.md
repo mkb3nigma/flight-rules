@@ -474,10 +474,11 @@ the same checks in that tool's hook protocol; the point of keeping them in
   which doctor names instead; without the flag
   every differing hook is replaced — a newer release's copy too, named as a downgrade —
   and one that is not flight-rules' at all (no marker, and no release's copy: a linter's
-  `pre-commit`, the project's own `commit-msg`) is replaced too, and named as it is,
-  with the setting that runs it from a folder of its own (owner, 2026-11-25; #97 had it
-  refused, which blocked the install over `.githooks/` and husky's folder). One that
-  was committed is still in git; one that never was is gone. The project's own
+  `pre-commit`, the project's own `commit-msg`) is replaced too, kept beside it as
+  `<hook>.orig` (git does not run it), and named as it is, with the setting that runs it
+  from a folder of its own (owner, 2026-11-25; #97 had it refused, which blocked the
+  install over `.githooks/` and husky's folder). An earlier `.orig` is not overwritten:
+  the next is `<hook>.orig.1`. The project's own
   `install.sh` is left alone. A copy that fails
   is an exit, never a "synced" line. `flight-rules-doctor.sh` prints the command
   whenever a hook is missing or behind, or the project's `install.sh` is behind,

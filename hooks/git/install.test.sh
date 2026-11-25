@@ -171,10 +171,18 @@ say "$(same "$D/.flight-rules/hooks/commit-msg" "$P/hooks/git/commit-msg")" "sam
 make_stale "$D" commit-msg
 OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
 say "$(head -1 <<<"$OUT")" "0" "a full install exits 0"
-say "$(grep -c "^   pre-commit: replaced — it had no 'PRIVATE KEY' in it, so it was not flight-rules'. If it was your project's own hook" <<<"$OUT")" "1" "…names the pre-commit it replaced, and why"
+say "$(grep -c "^   pre-commit: replaced — it had no 'PRIVATE KEY' in it, so it was not flight-rules'. It is kept beside it as pre-commit.orig, which git does not run. If it was your project's own hook" <<<"$OUT")" "1" "…names the pre-commit it replaced, and why"
 say "$(grep -cxF '     git config flight-rules.projectHooks <that folder>' <<<"$OUT")" "1" "…with the setting that runs it from a folder of its own"
 say "$(same "$D/.flight-rules/hooks/pre-commit" "$P/hooks/git/pre-commit")$(same "$D/.flight-rules/hooks/commit-msg" "$P/hooks/git/commit-msg")" "samesame" "…both pre-commit and the stale commit-msg are the source's"
 say "$(grep -c 'synced pre-commit' <<<"$OUT")" "0" "…the replaced one not called synced"
+# Moved aside, not overwritten: never committed, it had no other copy (D4 of #111).
+say "$(grep -c 'lint-staged' "$D/.flight-rules/hooks/pre-commit.orig" 2>/dev/null)$(grep -c 'It is kept beside it as pre-commit.orig, which git does not run' <<<"$OUT")" "11" "…and keeps the project's file as pre-commit.orig, saying so"
+say "$(sed -n '/:$/,$p' <<<"$OUT" | grep -c '^     pre-commit\.orig$')" "0" "…which is not listed as a hook git runs"
+# Again, over a second file of its own: the first .orig stays, the second takes the next name.
+make_stale "$D" commit-msg; printf '#!/bin/sh\nnpx eslint .\n' > "$D/.flight-rules/hooks/pre-commit"
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+say "$(head -1 <<<"$OUT")$(grep -c 'lint-staged' "$D/.flight-rules/hooks/pre-commit.orig")$(grep -c 'eslint' "$D/.flight-rules/hooks/pre-commit.orig.1" 2>/dev/null)" "011" "a second full install over another file of its own: the first .orig kept, the new one pre-commit.orig.1"
+say "$(grep -c 'It is kept beside it as pre-commit.orig.1,' <<<"$OUT")$(same "$D/.flight-rules/hooks/pre-commit" "$P/hooks/git/pre-commit")" "1same" "…named, and pre-commit is the source's"
 rm -rf "$D" "$P"
 
 # A printed mv is pasted, so its paths are quoted for the shell. In '…' a path holding a
@@ -221,6 +229,7 @@ say "$(grep -c "^   commit-msg: replaced — it had no 'pre-merge-check' in it" 
 say "$(grep -c "^   post-merge: replaced — it had no 'post-merge-note' in it" <<<"$OUT")" "1" "…post-merge named too"
 say "$(grep -c 'synced reference-transaction' <<<"$OUT")" "1" "…the stale reference-transaction synced on the same run"
 say "$(same "$D/.flight-rules/hooks/commit-msg" "$P/hooks/git/commit-msg")$(same "$D/.flight-rules/hooks/post-merge" "$P/hooks/git/post-merge")$(same "$D/.flight-rules/hooks/reference-transaction" "$P/hooks/git/reference-transaction")" "samesamesame" "…every one then the source's"
+say "$(grep -c commitlint "$D/.flight-rules/hooks/commit-msg.orig" 2>/dev/null)$(grep -c 'npm install' "$D/.flight-rules/hooks/post-merge.orig" 2>/dev/null)$(ls "$D/.flight-rules/hooks" | grep -c '^reference-transaction\.orig')" "110" "…the two not flight-rules' kept as .orig, the stale release copy not"
 rm -rf "$D" "$P"
 # The project's own install.sh is left alone and said so, as --stale-only leaves it:
 # nothing runs it, so it is not worth refusing every full install over.
@@ -676,6 +685,7 @@ say "$(grep -cxF "   pre-commit: not flight-rules' pre-commit — left alone. If
 OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
 say "$(head -1 <<<"$OUT")$(grep -c 'git lfs pre-push' "$D/.flight-rules/hooks/pre-push")" "00" "a full install: exit 0, and it is replaced"
 say "$(grep -c "^   pre-push: replaced — it had no 'pre-push.local' in it" <<<"$OUT")" "1" "…naming it"
+say "$(grep -c 'git lfs pre-push' "$D/.flight-rules/hooks/pre-push.orig" 2>/dev/null)" "1" "…and keeping it as pre-push.orig"
 rm -rf "$D" "$P"
 
 echo "The marker table is one table, and a slot with no row is never replaced unnamed (#97 review, G8, D12):"
