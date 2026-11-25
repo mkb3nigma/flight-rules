@@ -160,8 +160,9 @@ defends; Gilfoyle tears it apart. You get both takes, then a merged verdict.
 
    A project wires the concrete command for whichever CLI it has, in its extensions; this
    file states only the preference. The command names no model, sets effort to `high`,
-   runs read-only with no tools, feeds the brief the way the CLI reads it, keeps the
-   final message and stderr apart, and reports the model that actually ran:
+   runs read-only with no tools, feeds the brief the way the CLI reads it, writes the
+   prompt whole from a brief and a subject checked to hold more than whitespace, keeps
+   the final message and stderr apart, and reports the model that actually ran:
    `pre-review-cli.md` beside this file gives each point's reason and an example from
    each side — read it whenever a wired CLI runs; a review with none never needs it.
 

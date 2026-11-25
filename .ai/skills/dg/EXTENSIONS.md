@@ -32,3 +32,34 @@ persona's — carries `MISSION.md` → *The five questions* verbatim, and:
 
 The verdict's register carries a `Mission` column for the change and for each such
 finding: the question it fails, or `—`.
+
+## Pre-reviewers, this repo
+
+Step 2's pre-reviewers here, each started when reachable, in the same turn as the personas;
+which run, and when Fable runs beside them, is `AGENTS.md` → *Which model does what*. A
+quota or a failure in one is step 2's warning; the others still run. Give each the brief
+and the subject as files, both checked to hold more than whitespace first: a missing
+subject once let a reviewer answer "0 findings" about nothing and pass step 2's check
+(/dg of 9ecbacd, K6).
+
+- **Codex**: `skills/dg/pre-review-cli.md`'s example from Claude Code, as written: it
+  writes the prompt whole from checked files before Codex starts (piped, a `cat` that
+  failed on a folder or an unreadable file once let Codex review the brief alone: fix
+  review of 80f0230, L10). The model that ran is the `model:` line in `$err`.
+- **Antigravity**: `prereview/agy.sh <brief> <subject>`. It refuses a missing, empty or
+  blank file, sends the prompt on stdin (a release-size diff overflows one argument)
+  ending with a line that says to use no tools, runs from an empty folder it removes,
+  reads the model from that run's own log, and fails the run when agy's permission mode
+  is not `request-review` or the reviewer reached for a tool. Exit 0 means the run
+  counts: the reply is on stdout, `model: <name>` on stderr. Which model agy runs is
+  agy's own setting, the owner's choice; the header names the one that ran, as
+  `pre-review-cli.md` marks it: `not cross-family` if it is a Claude model or
+  `unreported`, and `below the top tier` if it is not `AGENTS.md`'s Google tier. The
+  tier is printed as agy's model ID: Gemini 4 Hydrogen (High) as
+  `gemini-4-hydrogen-high`.
+- **Fable**, a subagent: where `AGENTS.md` says so — Codex not wired or failed, or Codex
+  reporting a model below the top tier.
+
+Why written here: on 2026-11-24 Codex was out of quota, and three `/dg` runs on a git
+hook (#182) fell back to Fable alone without trying `agy`, which was installed; none had
+a cross-family read until the owner asked.
