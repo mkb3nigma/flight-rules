@@ -117,6 +117,37 @@ hook_marker() {
 }
 
 # ── 1. Git hooks: path set, directory present, every bare-named hook executable ──
+# What flight-rules ships beside the seven (#111): the file six of them source, which
+# runs the project's own hook of the same name, and the pass-throughs.
+CHAIN=flight-rules-chain.sh
+PASSTHRU='applypatch-msg pre-applypatch post-applypatch prepare-commit-msg post-commit post-checkout post-rewrite pre-auto-gc'
+# ours_folder <dir>: install.sh's, kept in step — flight-rules' folder is .flight-rules/hooks
+# or .ai/hooks, or holds flight-rules' pre-merge-commit, or holds nothing git would run.
+ours_folder() {
+  local d="$1" r c f
+  [[ -d "$d" ]] || return 0
+  r=$(cd -P "$d" && pwd -P)
+  for c in .flight-rules/hooks .ai/hooks; do
+    [[ -d "$ROOT/$c" && "$r" == "$(cd -P "$ROOT/$c" && pwd -P)" ]] && return 0
+  done
+  grep -qF "$(hook_marker pre-merge-commit)" "$d/pre-merge-commit" 2>/dev/null && return 0
+  for f in "$d"/*; do
+    [[ -f "$f" && -x "$f" && "$f" != *.sample ]] && return 1
+  done
+  return 0
+}
+# A local core.hooksPath on a folder that is not flight-rules', in a checkout that has
+# flight-rules' hooks: something took the setting back after the install — a hook
+# manager's own install step does (husky's, on every npm install, probed 2026-11-25).
+# One ❌ with the command, in place of a ❌ per hook calling the manager's stubs stale
+# copies and a cp into its folder (seven of them, probed with husky 9.1.7).
+displaced() {
+  local c
+  [[ -n "$(git config --local core.hooksPath 2>/dev/null)" ]] || return 1
+  _frd=""
+  for c in .flight-rules/hooks .ai/hooks; do [[ -f "$ROOT/$c/pre-merge-commit" ]] && { _frd=$c; break; }; done
+  [[ -n "$_frd" ]] && ! ours_folder "$HOOKS_DIR"
+}
 # --path: git expands a leading ~ in this value. Read raw, ~/x was joined to the repo
 # root and a working gate reported as "does not exist".
 HOOKS_PATH=$(git config --path core.hooksPath 2>/dev/null || true)
@@ -149,8 +180,9 @@ if [[ -z "$HOOKS_PATH" ]]; then
   else
     bad "core.hooksPath is not set — the merge gate is not installed (flight-rules' hooks/git/install.sh, or: git config core.hooksPath <dir>)"
   fi
+elif HOOKS_DIR="$HOOKS_PATH"; [[ "$HOOKS_DIR" = /* ]] || HOOKS_DIR="$ROOT/$HOOKS_DIR"; displaced; then
+  bad "$(printf 'core.hooksPath=%s is not flight-rules'"'"' folder, so none of flight-rules'"'"' hooks run here — not the merge gate, not the secret scan. Something set it after the install: a hook manager'"'"'s own install step does (husky'"'"'s, on every npm install). To run both, flight-rules'"'"' hooks first and that folder'"'"'s after them: bash %s   — then add bash %s after the manager'"'"'s step in your project'"'"'s own setup script, so the next run of it does not undo this' "$HOOKS_PATH" "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$_frd/install.sh")")"
 else
-  HOOKS_DIR="$HOOKS_PATH"; [[ "$HOOKS_DIR" = /* ]] || HOOKS_DIR="$ROOT/$HOOKS_DIR"
   # The folder moved in 0.29.0, and git config is per clone: a clone that pulls the move
   # still names the old one (#153). Read as written — `./.ai/hooks`, `.ai/hooks/` — and
   # whether or not the old folder is still there: a stray file keeping it alive, or half
@@ -321,7 +353,13 @@ else
         # The project's own version, said so in the file: not compared with the release,
         # and never replaced by HOOK_SYNC=auto. Without the mark, an adapted hook drew a
         # ⚠️ into every session's context with no way to accept it (review, 2026-10-12).
-        ok "$h adapted here (marked flight-rules: adapted) — not compared with this release; /rules-sync shows its diff against each new one"
+        # One of the six that chain, adapted from a copy before 0.30.0, does not run the
+        # project's hook of its name: said on the line that accepts it (#111).
+        _nochain=""
+        case " pre-merge-commit post-merge commit-msg pre-rebase pre-commit pre-push " in
+          *" $h "*) grep -qF "$CHAIN" "$HOOKS_DIR/$h" 2>/dev/null || _nochain="; it has no $CHAIN line, so it does not run the project's own $h" ;;
+        esac
+        ok "$h adapted here (marked flight-rules: adapted) — not compared with this release; /rules-sync shows its diff against each new one$_nochain"
       elif [[ $_a -ne 1 ]]; then
         warn "$h could not be read (grep exited $_a) — could not check it"
       elif [[ -f "$GIT_HOOKS_SRC/$h" ]] && ! cmp -s "$HOOKS_DIR/$h" "$GIT_HOOKS_SRC/$h"; then
@@ -354,6 +392,43 @@ else
         ok "$h installed and executable"
       fi
     done
+    # The chain file and the pass-throughs (#111). A hook that sources the chain file
+    # fails without it, so every command it gates fails: a ❌, with the cp. A missing
+    # pass-through leaves a project's hook of its name unrun: a ⚠️. Behind a release, each
+    # is named as a hook is, so the update line below is printed. Not in the folder
+    # before 0.29.0, the moved set beside it: the move's ❌ covers it (R1).
+    if [[ -z "$_old_run" ]]; then
+      _src=""
+      if (cd "$HOOKS_DIR" && grep -qF "$CHAIN" pre-merge-commit post-merge commit-msg pre-rebase pre-commit pre-push 2>/dev/null); then _src=1; fi
+      if [[ -n "$_src" && ! -f "$HOOKS_DIR/$CHAIN" ]]; then
+        if [[ -f "$GIT_HOOKS_SRC/$CHAIN" ]]; then
+          bad "$CHAIN missing from $HOOKS_PATH — the hooks there source it as their first line, so each one fails, and every git command it runs for fails with it. On a branch (in a worktree when this checkout is on a protected branch), then commit it: cp $(shq "$GIT_HOOKS_SRC/$CHAIN") $(shq "$HOOKS_PATH/")"
+          NEEDS_SYNC=1
+        else
+          bad "$CHAIN missing from $HOOKS_PATH — the hooks there source it as their first line, so each one fails; copy it in from flight-rules' hooks/git/"
+        fi
+      elif [[ -n "$_src" && ! -r "$HOOKS_DIR/$CHAIN" ]]; then
+        bad "$CHAIN is unreadable — the hooks in $HOOKS_PATH source it as their first line, so each one fails (chmod +r, and commit the mode)"
+      fi
+      _miss=""
+      for h in $CHAIN $PASSTHRU; do
+        [[ "$h" == "$CHAIN" && ! -f "$HOOKS_DIR/$h" ]] && continue
+        if [[ ! -f "$HOOKS_DIR/$h" ]]; then
+          [[ -f "$GIT_HOOKS_SRC/$h" ]] && _miss="$_miss $h"
+        elif [[ "$h" != "$CHAIN" && ! -x "$HOOKS_DIR/$h" ]]; then
+          warn "$h is not executable — git ignores it, so a project's own $h does not run (chmod +x, and commit the mode)"
+        elif [[ -r "$HOOKS_DIR/$h" && -f "$GIT_HOOKS_SRC/$h" ]] && ! cmp -s "$HOOKS_DIR/$h" "$GIT_HOOKS_SRC/$h" \
+             && _ver=$(release_of "$HOOKS_DIR/$h") && [[ "$_ver" != "$SRC_VERSION" ]] && ! newer_than "$_ver" "$SRC_VERSION"; then
+          bad "$h is the flight-rules $_ver copy — this flight-rules is ${SRC_VERSION:-newer}, so the copy here is behind the one you installed"
+          NEEDS_SYNC=1
+        fi
+      done
+      # One line for all of them: a 0.29.0 folder lacks all eight.
+      if [[ -n "$_miss" ]]; then
+        warn "not in $HOOKS_PATH:$_miss — git runs a project's own hook of these names (in .git/hooks, or the folder flight-rules.projectHooks names) only through flight-rules' file of that name. The update line below copies them in"
+        NEEDS_SYNC=1
+      fi
+    fi
     # The sync updates install.sh with the hooks, so a stale copy is named too: 0.26.0
     # changed only it, and under HOOK_SYNC=report nothing said so (#90). A warning, not a
     # problem — it guards nothing, an old copy works as it did, and the commands printed
@@ -435,6 +510,58 @@ else
         bad "$h.local is not executable — $h skips it silently, so your own $h no longer runs (chmod +x)"
       fi
     done
+    # The project's own hooks (#111): flight-rules' hooks run them after their own
+    # checks from where flight-rules.projectHooks says, read as flight-rules-chain.sh
+    # reads it when a hook runs. Quiet when there is nothing to run.
+    if [[ -z "$_old_run" ]]; then
+      _key=$(git config --path flight-rules.projectHooks 2>/dev/null || true)
+      case "$_key" in
+        ''|off|default)
+          # Where git looks with no local core.hooksPath: a global or system one, else
+          # the repository's own hooks/. Each scope by name: --show-scope is git 2.26+.
+          _pt=$(git config --global --path core.hooksPath 2>/dev/null || git config --system --path core.hooksPath 2>/dev/null || true)
+          [[ -n "$_pt" ]] || _pt="$(cd -P "$(git rev-parse --git-common-dir)" 2>/dev/null && pwd -P)/hooks" ;;
+        *) _pt="$_key" ;;
+      esac
+      [[ "$_pt" == /* ]] || _pt="$ROOT/$_pt"
+      _run=""; _none=""; _rt=""; _nox=""; _twice=""
+      if [[ -d "$_pt" && "$(cd -P "$_pt" && pwd -P)" != "$(cd -P "$HOOKS_DIR" && pwd -P)" ]]; then
+        for f in "$_pt"/*; do
+          [[ -f "$f" && "$f" != *.sample ]] || continue
+          h=${f##*/}
+          case " pre-merge-commit post-merge commit-msg pre-rebase pre-commit pre-push $PASSTHRU " in
+            *" $h "*) if [[ -x "$f" ]]; then _run="$_run $h"; [[ -x "$HOOKS_DIR/$h.local" ]] && _twice="$_twice $h"; else _nox="$_nox $h"; fi ;;
+            *) [[ -x "$f" ]] || continue
+               if [[ "$h" == reference-transaction ]]; then _rt=1; else _none="$_none $h"; fi ;;
+          esac
+        done
+      fi
+      case "$_key" in
+        '')
+          if [[ -n "$_run$_none$_rt" ]]; then
+            _tw=""; [[ -z "$_twice" ]] || _tw=". Already copied in as .local beside flight-rules':$_twice — that one would then run twice; remove one"
+            warn "git no longer runs these since flight-rules was installed, from $_pt:$_run$_none${_rt:+ reference-transaction}. To run them after flight-rules' own checks: git config flight-rules.projectHooks default   (to say no, and stop this line: git config flight-rules.projectHooks off)$_tw"
+          fi ;;
+        off) : ;;
+        *)
+          # A recorded folder that is gone runs nothing, as git runs nothing from a
+          # core.hooksPath that names nothing. Not in a linked worktree whose main
+          # checkout has it: husky's .husky/_ lives only where node_modules is.
+          if [[ "$_key" != default && ! -d "$_pt" ]]; then
+            _mc=$(git worktree list --porcelain 2>/dev/null | awk 'NR==1 && /^worktree /{print substr($0,10); exit}')
+            if [[ "$_key" == /* || -z "$_mc" || "$(cd -P "$_mc" 2>/dev/null && pwd -P)" == "$(cd -P "$ROOT" && pwd -P)" || ! -d "$_mc/$_key" ]]; then
+              warn "flight-rules.projectHooks=$_key names a folder that is not there — no project hook runs after flight-rules' own checks. If it moved: git config flight-rules.projectHooks <the folder>; if it is gone for good: git config --unset flight-rules.projectHooks"
+            fi
+          fi
+          [[ -z "$_run" ]] || ok "project hooks: $_pt — run after flight-rules' own checks:$_run"
+          for h in $_none; do
+            warn "$h in $_pt is not run: flight-rules' folder has no $h for git to run it from. To run it, copy a pass-through under its name, on a branch, then commit it: cp $(shq "$HOOKS_PATH/post-commit") $(shq "$HOOKS_PATH/$h")"
+          done
+          [[ -z "$_rt" ]] || warn "reference-transaction in $_pt is not run: flight-rules' own runs no other — it fires several times for every ref a command moves, and chaining it would slow every commit"
+          for h in $_nox; do warn "$h in $_pt is not executable — neither git nor flight-rules' $h runs it (chmod +x)"; done
+          for h in $_twice; do warn "$h runs twice: from $_pt, and as $h.local beside flight-rules' — remove one"; done ;;
+      esac
+    fi
   fi
 fi
 MERGE_FF=$(git config merge.ff 2>/dev/null || true)

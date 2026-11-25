@@ -321,6 +321,7 @@ J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1)
 say "$(ctx <<<"$J" | grep -c '^rc=0$')" "1" "T45: core.hooksPath=.githooks, the project's own, auto: the hook exits 0"
 say "$(ctx <<<"$J" | grep -c '🔁\|flight-rules HOOK_SYNC=auto\|uncommitted changes')" "0" "…the sync says nothing, and reports no changes in the project's folder"
 say "$( (cd "$D/.githooks" && cksum *) )|$(cksum < "$D/.flight-rules/hooks/commit-msg")" "$B1|$B2" "…and writes nothing, in either folder"
+say "$(usr <<<"$J" | grep -c "core.hooksPath=.githooks is not flight-rules' folder")" "1" "…while doctor's one ❌ for it is on screen, with the command"
 rm -rf "$D"
 # A headless session syncs (the clone is protected at once) but its notice reaches no
 # screen, and the next attended session found the hooks current and said nothing of the

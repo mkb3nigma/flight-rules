@@ -1220,4 +1220,117 @@ OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")$(grep -c 'FLIGHT_RULES_GO_AHEAD' <<<"$OUT")" "00" "…and unset: exit 0, and no word of it"
 rm -rf "$D"
 
+
+echo "The project's own hooks, run after flight-rules' (#111):"
+# runp <dir> → "<exit>\n<output>" of --problems-only, the form session-start uses.
+runp() { local d="$1" out rc; out=$(cd "$d" && HOME="$d/fakehome" bash "$DOCTOR" --problems-only 2>&1); rc=$?; printf '%s\n%s' "$rc" "$out"; }
+own() { printf '#!/bin/sh\nexit 0\n' > "$1"; chmod +x "$1"; }
+D=$(mkrepo)
+OUT=$(runp "$D")
+say "$(head -1 <<<"$OUT")/$(grep -c "project hooks\|no longer runs\|not run\|projectHooks" <<<"$OUT")/$(grep -c '^enforcement installed' <<<"$OUT")" "0/0/1" "healthy, the key unset, nothing in .git/hooks: --problems-only exits 0, having run, and says nothing of project hooks"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")/$(grep -c "project hooks\|no longer runs\|not run" <<<"$OUT")/$(grep -c 'merge.ff=false' <<<"$OUT")" "0/0/1" "…and the full report names none of it (it did run: merge.ff is reported)"
+own "$D/.git/hooks/commit-msg"; git -C "$D" config flight-rules.projectHooks default
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")/$(grep -c "✅ project hooks: $(cd -P "$D/.git" && pwd -P)/hooks — run after flight-rules' own checks: commit-msg" <<<"$OUT")" "0/1" "key default, a commit-msg in .git/hooks: exit 0, a ✅ naming it"
+OUT=$(runp "$D")
+say "$(head -1 <<<"$OUT")/$(grep -c "project hooks\|no longer runs\|not run\|projectHooks" <<<"$OUT")/$(grep -c '^enforcement installed' <<<"$OUT")" "0/0/1" "…and --problems-only, having run, says nothing of it"
+git -C "$D" config --unset flight-rules.projectHooks; own "$D/.git/hooks/pre-commit"; own "$D/.flight-rules/hooks/pre-commit.local"
+for mode in run runp; do
+  OUT=$($mode "$D"); W=$(grep 'git no longer runs these since flight-rules was installed' <<<"$OUT")
+  say "$(head -1 <<<"$OUT")/$(grep -c '⚠️' <<<"$W")" "0/1" "$mode: the key unset, hooks in .git/hooks: exit 0, a ⚠️ (owner, 2026-11-25, D1)"
+  say "$(grep -c ' commit-msg' <<<"$W")$(grep -c ' pre-commit' <<<"$W")" "11" "$mode: …naming each"
+  say "$(grep -c 'git config flight-rules.projectHooks default' <<<"$W")$(grep -c 'git config flight-rules.projectHooks off' <<<"$W")" "11" "$mode: …with the line that runs them and the line that says no"
+  say "$(grep -c "Already copied in as .local beside flight-rules': pre-commit" <<<"$W")" "1" "$mode: …and that pre-commit, copied in as pre-commit.local too, would run twice"
+done
+git -C "$D" config flight-rules.projectHooks off
+OUT=$(runp "$D")
+say "$(head -1 <<<"$OUT")/$(grep -c "project hooks\|no longer runs\|not run\|projectHooks" <<<"$OUT")/$(grep -c '^enforcement installed' <<<"$OUT")" "0/0/1" "the key off: --problems-only exits 0, having run, and says nothing of them"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")/$(grep -c "project hooks\|no longer runs\|not run" <<<"$OUT")" "0/0" "…the full report nothing of them either"
+git -C "$D" config flight-rules.projectHooks default
+for mode in run runp; do
+  OUT=$($mode "$D")
+  say "$(grep -c '⚠️  pre-commit runs twice: from .*, and as pre-commit.local' <<<"$OUT")" "1" "$mode: the key on, a hook also in .local: a ⚠️ that it runs twice"
+done
+rm -f "$D/.flight-rules/hooks/pre-commit.local"
+own "$D/.git/hooks/post-index-change"; own "$D/.git/hooks/reference-transaction"; printf '#!/bin/sh\n' > "$D/.git/hooks/post-checkout"
+for mode in run runp; do
+  OUT=$($mode "$D")
+  say "$(head -1 <<<"$OUT")" "0" "$mode: a name with no pass-through, a reference-transaction, a hook not executable: exit 0"
+  say "$(grep -c "⚠️  post-index-change in .* is not run: flight-rules' folder has no post-index-change" <<<"$OUT")$(grep -c "cp .flight-rules/hooks/post-commit .flight-rules/hooks/post-index-change" <<<"$OUT")" "11" "$mode: …the name with no pass-through, with the cp that adds one"
+  say "$(grep -c "⚠️  reference-transaction in .* is not run: flight-rules' own runs no other" <<<"$OUT")" "1" "$mode: …reference-transaction named as not run (D2)"
+  say "$(grep -c "⚠️  post-checkout in .* is not executable" <<<"$OUT")" "1" "$mode: …and the one that is not executable"
+done
+rm -rf "$D"
+# A recorded folder that is gone. From a linked worktree whose main checkout has it — husky's
+# .husky/_ is only where node_modules is — it is not named.
+D=$(mkrepo); git -C "$D" add -A && "${GN[@]}" -C "$D" commit -qm "chore: hooks" || die "could not commit the hooks in $D"
+git -C "$D" config flight-rules.projectHooks .hk
+for mode in run runp; do
+  OUT=$($mode "$D")
+  say "$(head -1 <<<"$OUT")/$(grep -c '⚠️  flight-rules.projectHooks=.hk names a folder that is not there' <<<"$OUT")$(grep -c 'git config --unset flight-rules.projectHooks' <<<"$OUT")" "0/11" "$mode: the key names a folder that is gone: exit 0, a ⚠️ with the line that clears it"
+done
+mkdir -p "$D/.hk"; "${GN[@]}" -C "$D" worktree add -q "$D/wt" -b wtb >/dev/null 2>&1 || die "could not add a worktree to $D"
+OUT=$(cd "$D/wt" && HOME="$D/fakehome" bash "$DOCTOR" --problems-only 2>&1); RC=$?
+say "$RC/$(grep -c 'names a folder that is not there' <<<"$OUT")" "0/0" "…from a linked worktree, the main checkout having it: not named"
+rmdir "$D/.hk"
+OUT=$(cd "$D/wt" && HOME="$D/fakehome" bash "$DOCTOR" --problems-only 2>&1)
+say "$(grep -c 'names a folder that is not there' <<<"$OUT")" "1" "…and named there once the main checkout has it no more"
+rm -rf "$D"
+
+echo "The chain file and the pass-throughs (#111):"
+D=$(mkrepo); rm "$D/.flight-rules/hooks/flight-rules-chain.sh"
+for mode in run runp; do
+  OUT=$($mode "$D")
+  say "$(head -1 <<<"$OUT")/$(grep -c "❌ flight-rules-chain.sh missing from .flight-rules/hooks — the hooks there source it" <<<"$OUT")$(grep -c "cp .*/git/flight-rules-chain.sh .flight-rules/hooks/" <<<"$OUT")" "1/11" "$mode: the chain file missing: exit 1, a ❌ with the cp"
+done
+rm -rf "$D"
+D=$(mkrepo); chmod 000 "$D/.flight-rules/hooks/flight-rules-chain.sh"
+if [ -r "$D/.flight-rules/hooks/flight-rules-chain.sh" ]; then
+  echo "  ⏭️  an unreadable chain file: skipped — running as root, a mode-000 file is readable"
+else
+  OUT=$(run "$D")
+  say "$(head -1 <<<"$OUT")/$(grep -c '❌ flight-rules-chain.sh is unreadable' <<<"$OUT")" "1/1" "the chain file unreadable: exit 1, a ❌"
+fi
+chmod 644 "$D/.flight-rules/hooks/flight-rules-chain.sh"; rm -rf "$D"
+D=$(mkrepo); rm "$D/.flight-rules/hooks/post-checkout" "$D/.flight-rules/hooks/pre-auto-gc"
+for mode in run runp; do
+  OUT=$($mode "$D")
+  say "$(head -1 <<<"$OUT")/$(grep -c '⚠️  not in .flight-rules/hooks: post-checkout pre-auto-gc — git runs' <<<"$OUT")$(grep -c 'to update: bash' <<<"$OUT")" "0/11" "$mode: two pass-throughs missing: exit 0, one ⚠️ naming both, and the update line"
+done
+rm -rf "$D"
+D=$(mkrepo); mkcache "$D" post-commit; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/post-commit" "$D/.flight-rules/hooks/post-commit"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")/$(grep -c '❌ post-commit is the flight-rules 0.0.1 copy' <<<"$OUT")$(grep -c 'to update: bash' <<<"$OUT")" "1/11" "a pass-through an older release's copy: a ❌, behind, and the update line"
+rm -rf "$D"
+D=$(mkrepo); sed '2d' "$H/git/commit-msg" > "$D/.flight-rules/hooks/commit-msg"; echo '# flight-rules: adapted' >> "$D/.flight-rules/hooks/commit-msg"
+OUT=$(run "$D")
+say "$(grep -c "✅ commit-msg adapted here .*; it has no flight-rules-chain.sh line, so it does not run the project's own commit-msg" <<<"$OUT")" "1" "an adapted commit-msg from before 0.30.0: its ✅ says it runs no project hook"
+echo '# flight-rules: adapted' >> "$D/.flight-rules/hooks/pre-push"
+OUT=$(run "$D")
+say "$(grep -c "✅ pre-push adapted here" <<<"$OUT")/$(grep "✅ pre-push adapted here" <<<"$OUT" | grep -c 'does not run')" "1/0" "…one with the line does not"
+rm -rf "$D"
+
+echo "core.hooksPath taken back by a hook manager: one ❌, with the command (#111):"
+# husky 9 sets core.hooksPath=.husky/_ on every npm install (probed, 2026-11-25), and
+# doctor called its fourteen stubs seven stale flight-rules hooks, with a cp into .husky/_.
+D=$(mkrepo); mkdir -p "$D/.husky/_"; printf '#!/usr/bin/env sh\n' > "$D/.husky/_/h"
+for h in pre-commit commit-msg pre-merge-commit post-merge pre-rebase pre-push post-checkout; do printf '#!/usr/bin/env sh\n. "$(dirname "$0")/h"\n' > "$D/.husky/_/$h"; chmod +x "$D/.husky/_/$h"; done
+git -C "$D" config core.hooksPath .husky/_; BEFORE=$( (cd "$D/.husky/_" && cksum *) )
+for mode in run runp; do
+  OUT=$($mode "$D")
+  say "$(head -1 <<<"$OUT")/$(grep -c '❌' <<<"$OUT")" "1/1" "$mode: exit 1, and one ❌"
+  say "$(grep -c "❌ core.hooksPath=.husky/_ is not flight-rules' folder, so none of flight-rules' hooks run here" <<<"$OUT")$(grep -c "bash .flight-rules/hooks/install.sh after the manager's step" <<<"$OUT")" "11" "$mode: …saying so, and what goes in the project's setup script"
+  say "$(grep -c "missing from\|does not look like\|stale copy\|cp " <<<"$OUT")" "0" "$mode: …and no line per hook, and no cp into .husky/_"
+done
+CMD=$(run "$D" | sed -n "s/.*To run both, flight-rules' hooks first and that folder's after them: \(bash [^ ]*\)   — then.*/\1/p")
+say "$(printf '%s' "$CMD" | grep -c "$H/git/install.sh")" "1" "…the command is the plugin's install.sh"
+[ -n "$CMD" ] && (cd "$D" && HOME="$D/fakehome" eval "$CMD" >/dev/null 2>&1); say "$?" "0" "…which runs as printed"
+say "$(git -C "$D" config core.hooksPath)/$(git -C "$D" config flight-rules.projectHooks)" ".flight-rules/hooks/.husky/_" "…and puts flight-rules in front, recording .husky/_"
+say "$( (cd "$D/.husky/_" && cksum *) )" "$BEFORE" "…writing nothing into .husky/_"
+OUT=$(runp "$D")
+say "$(head -1 <<<"$OUT")/$(grep -c '❌' <<<"$OUT")" "0/0" "…and doctor then has no ❌"
+rm -rf "$D"
+
 finish
