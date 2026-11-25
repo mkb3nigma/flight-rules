@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# flight-rules pass-through: git runs hooks from flight-rules' folder only, so this runs the
+# project's own hook of this name, where there is one (flight-rules-chain.sh; hooks/README.md).
+. "${0%"${0##*/}"}./flight-rules-chain.sh" || exit 1

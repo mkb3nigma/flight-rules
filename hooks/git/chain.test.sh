@@ -179,6 +179,8 @@ mkreal() {
   local d h; d=$(mk "$1")
   git init -q --bare "$T/$1.git" || die "git init --bare failed in $T/$1.git"
   [ "$(git -C "$T/$1.git" rev-parse --absolute-git-dir)" = "$T/$1.git" ] || die "$T/$1.git is not a repository of its own"
+  # The remote runs no hooks: a global core.hooksPath (L2) would otherwise fire there on a push.
+  git -C "$T/$1.git" config core.hooksPath /dev/null
   git -C "$d" remote add origin "$T/$1.git" && git -C "$d" "${NOHOOKS[@]}" push -q origin main || die "could not push main from $d"
   git -C "$d" checkout -qb feat/x || die "no feat/x in $d"
   mkdir -p "$d/.flight-rules/hooks" || die "could not make $d/.flight-rules/hooks"
@@ -281,10 +283,109 @@ fire "$D" pre-commit
 say "$RC/$(grep '^RAN' "$LOG" | cut -d' ' -f2 | tr '\n' ' ')" "0/local p " "exit 0; pre-commit.local ran, then the project's"
 say "$(grep '^RAN p ' "$LOG" | grep -c 'LC_ALL=unset')" "1" "…and the project's did not see the scan's LC_ALL=C (pre-commit.local runs inside the scan, as before)"
 
-echo "T17 — the prologue is the same line in each chained hook, and reference-transaction has none:"
+# ── every hook name git runs, in each place a project's hook can live ───────────────
+PASSTHRU='applypatch-msg pre-applypatch post-applypatch prepare-commit-msg post-commit post-checkout post-rewrite pre-auto-gc'
+ALLH="$SIX reference-transaction $PASSTHRU"
+# arm_full <repo>: every file install.sh puts in flight-rules' folder that git runs, as shipped.
+arm_full() {
+  local d="$1" h
+  mkdir -p "$d/.flight-rules/hooks" || die "could not make $d/.flight-rules/hooks"
+  for h in $ALLH flight-rules-chain.sh; do cp "$H/$h" "$d/.flight-rules/hooks/" || die "could not copy $h into $d"; done
+  chmod +x "$d"/.flight-rules/hooks/*
+}
+# drive <dir> <tag>: eight git commands that fire all fifteen names, each set up quietly
+# first and left as it found things, so a second run gives the hooks the same shapes.
+# Each command's status goes into $T/rc.<tag>; the log is kept whole.
+drive() {
+  local d="$1" tag="$2" q=(git -C "$1" "${NOHOOKS[@]}") c
+  : > "$T/rc.$tag"
+  step() { local name="$1"; shift; (cd "$d" && "$@") >/dev/null 2>"$T/err.$tag.$name"; echo "$name $?" >> "$T/rc.$tag"; }
+  echo "c$RANDOM" >> "$d/a"; step commit git commit -qam "feat: c"
+  step amend git commit -q --amend -m "feat: amended"
+  "${q[@]}" checkout -qb s && quiet_commit "$d" s && "${q[@]}" checkout -q feat/x || die "could not set up a merge in $d"
+  step merge git merge -q --no-edit s
+  "${q[@]}" branch -q -D s || die "could not drop s in $d"
+  "${q[@]}" branch -q rbase && "${q[@]}" checkout -qb rb && quiet_commit "$d" rb && "${q[@]}" checkout -q rbase \
+    && quiet_commit "$d" rbase && "${q[@]}" checkout -q rb || die "could not set up a rebase in $d"
+  step rebase git rebase -q rbase
+  "${q[@]}" checkout -q feat/x && "${q[@]}" branch -q -D rb rbase || die "could not drop rb in $d"
+  step checkout git checkout -q -b co
+  "${q[@]}" checkout -q feat/x && "${q[@]}" branch -q -D co || die "could not drop co in $d"
+  "${q[@]}" checkout -qb amsrc && echo p > "$d/pf" && git -C "$d" add pf && "${q[@]}" commit -qm "feat: pf" \
+    && "${q[@]}" format-patch -q -1 --stdout > "$T/p.patch" && "${q[@]}" checkout -q feat/x && "${q[@]}" branch -q -D amsrc \
+    || die "could not set up git am in $d"
+  step am git am -q "$T/p.patch"
+  "${q[@]}" reset -q --hard HEAD~1 || die "could not undo git am in $d"
+  "${q[@]}" push -q origin --delete feat/x >/dev/null 2>&1
+  step push git push -q origin feat/x
+  for c in 1 2; do quiet_commit "$d" "gc$c" && "${q[@]}" repack -q || die "could not make a pack in $d"; done
+  step autogc git -c gc.autoPackLimit=1 -c gc.autoDetach=false gc --auto -q
+}
+# what <log> <hook>: the project hook's runs in <log>, shas and the input's checksum
+# reduced to their shape (two runs make different commits), sorted.
+what() { grep "^RAN p $2 " "$1" | sed -E 's/[0-9a-f]{40}/SHA/g; s/stdin=[0-9]+:/stdin=/' | sort; }
+
+echo "T1-T3 — every name git runs, in every place a project's hook lives (L × H):"
+# L1 .git/hooks; L2 a global core.hooksPath; L3 a recorded folder, relative; L4 the same,
+# absolute; L5 L3 from a linked worktree; L6 key unset; L7 key off.
+for L in L1 L2 L3 L4 L5 L6 L7; do
+  D=$(mkreal "p$L"); W="$D"
+  git -C "$D" config --unset core.hooksPath; git -C "$D" config --unset flight-rules.projectHooks; rm -rf "$D/.flight-rules"
+  case $L in
+    L1) P="$D/.git/hooks"; key=default ;;
+    L2) P="$T/g$L"; git config --global core.hooksPath "$P"; key=default ;;
+    L3) P="$D/.githooks"; git -C "$D" config core.hooksPath .githooks; key=.githooks ;;
+    L4) P="$T/abs$L"; git -C "$D" config core.hooksPath "$P"; key="$P" ;;
+    L5) arm_full "$D"; git -C "$D" add .flight-rules && git -C "$D" "${NOHOOKS[@]}" commit -qm "chore: hooks" \
+          && git -C "$D" "${NOHOOKS[@]}" checkout -q main && git -C "$D" "${NOHOOKS[@]}" worktree add -q "$T/p${L}wt" feat/x \
+          || die "no worktree on feat/x for $L"
+        W="$T/p${L}wt"; P="$W/.githooks"; git -C "$D" config core.hooksPath .githooks; key=.githooks ;;
+    L6) P="$D/.git/hooks"; key="" ;;
+    L7) P="$D/.git/hooks"; key=off ;;
+  esac
+  for h in $ALLH; do proj_hook "$P/$h" p; done
+  # Before: flight-rules not installed. L6 and L7 expect no runs, so need none.
+  : > "$LOG"; case $L in L6|L7) ;; *) drive "$W" before ;; esac; cp "$LOG" "$T/log.before"
+  [ $L = L5 ] || arm_full "$D"
+  git -C "$D" config core.hooksPath .flight-rules/hooks; [ -z "$key" ] || git -C "$D" config flight-rules.projectHooks "$key"
+  : > "$LOG"; : > "$T/trace.$L"; GIT_TRACE="$T/trace.$L" drive "$W" after; cp "$LOG" "$T/log.after"
+  say "$(grep -cv ' 0$' "$T/rc.after")" "0" "$L: all eight commands exit 0$(grep -v ' 0$' "$T/rc.after" | tr '\n' ' ' | sed 's/^./ — failed: &/')"
+  for h in $ALLH; do
+    # flight-rules' own hook ran: git's trace names it, a pass-through's too, which says nothing.
+    fr=$(grep -c "run_command: .*\.flight-rules/hooks/$h\( \|$\)" "$T/trace.$L" | sed 's/^[1-9][0-9]*$/ran/')
+    if [ $L = L6 ] || [ $L = L7 ] || [ $h = reference-transaction ]; then
+      say "$fr/$(grep -c "^RAN p $h " "$T/log.after")" "ran/0" "$L $h: flight-rules' ran, the project's did not"
+    else
+      before=$(what "$T/log.before" "$h"); after=$(what "$T/log.after" "$h")
+      say "$fr/$([ -n "$before" ] && echo fired)/$([ "$after" = "$before" ] && echo same || printf 'differs: %s' "$after")" "ran/fired/same" \
+          "$L $h: flight-rules' ran, then the project's, as often and with what it had before"
+    fi
+  done
+  git config --global --unset core.hooksPath 2>/dev/null
+done
+
+echo "T15 — husky's shape (stubs in .husky/_ that run .husky/<name>), installed before flight-rules:"
+D=$(mkreal t15); git -C "$D" config --unset core.hooksPath; rm -rf "$D/.flight-rules"
+mkdir -p "$D/.husky/_"
+printf '%s\n' '#!/usr/bin/env sh' 'n=$(basename "$0"); s=$(dirname "$(dirname "$0")")/$n' '[ -f "$s" ] || exit 0' 'sh -e "$s" "$@"' > "$D/.husky/_/h"
+for h in $SIX $PASSTHRU; do printf '%s\n' '#!/usr/bin/env sh' '. "$(dirname "$0")/h"' > "$D/.husky/_/$h"; chmod +x "$D/.husky/_/$h"; done
+printf '%s\n' 'echo "RAN p husky-pre-commit" >> "$LOG"' > "$D/.husky/pre-commit"
+printf '%s\n' 'echo "RAN p husky-commit-msg" >> "$LOG"' 'exit "${HUSKY_CM_RC:-0}"' > "$D/.husky/commit-msg"
+arm_full "$D"; git -C "$D" config core.hooksPath .flight-rules/hooks; git -C "$D" config flight-rules.projectHooks .husky/_
+fire "$D" pre-commit
+say "$RC/$(grep -c '^RAN p husky-' "$LOG")" "0/2" "a commit runs husky's pre-commit and commit-msg scripts after flight-rules' checks"
+echo "x$RANDOM" >> "$D/a"; run_in "$D" env HUSKY_CM_RC=1 git commit -qam "feat: c"
+say "$([ "$RC" -ne 0 ] && echo refused)/$(grep -c '^RAN p husky-commit-msg' "$LOG")" "refused/1" "husky's commit-msg failing refuses the commit"
+git -C "$D" reset -q --hard
+printf -- '-----BEGIN RSA %s KEY-----\nabc\n' PRIVATE > "$D/k.pem"; git -C "$D" add k.pem; run_in "$D" git commit -qm "feat: k"
+say "$([ "$RC" -ne 0 ] && echo refused)/$(grep -c '^RAN p husky-' "$LOG")/$(grep -c 'commit refused' <<<"$ERR")" "refused/0/1" "a staged key is refused by flight-rules before any husky script runs"
+
+echo "T17 — the prologue is the same line in each chained hook; the pass-throughs are one file; reference-transaction chains nothing:"
 for h in $SIX; do say "$(sed -n 2p "$H/$h")" "$(prologue "$h")" "$h: line 2 is the prologue, naming $h"; done
+for h in $PASSTHRU; do say "$(cmp -s "$H/$h" "$H/post-checkout" && [ -x "$H/$h" ] && echo same)" "same" "$h: the pass-through, executable"; done
+say "$(tail -1 "$H/post-checkout")" '. "${0%"${0##*/}"}./flight-rules-chain.sh" || exit 1' "…which sources the chain file, failing without it"
 say "$(grep -c 'flight-rules-chain.sh' "$H/reference-transaction")" "0" "reference-transaction does not chain (owner, 2026-11-25, D2)"
-say "$(grep -lF 'flight-rules-chain.sh' "$H"/* | grep -v '\.test\.sh$' | sed 's|.*/||' | sort | tr '\n' ' ')" \
-    "$(printf '%s\n' $SIX flight-rules-chain.sh | sort | tr '\n' ' ')" "…and no other shipped file names the chain file"
+say "$(cd "$H" && ls | grep -v '\.' | sort | tr '\n' ' ')" \
+    "$(printf '%s\n' $ALLH | sort | tr '\n' ' ')" "the git hooks shipped are these fifteen: a new one is added to a list here"
 
 finish
