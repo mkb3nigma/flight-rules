@@ -255,21 +255,34 @@ sync_route() {
     [ -n "$hp" ] && [ "${hp#"$top"/}" != "$hp" ] && { rel=${hp#"$top"/}; break; }
   done
   # Already cut, from an earlier day's notice: the route again would fail at its first
-  # line, every day until the merge (/dg of 6455659, D2, Y4, F3). Any such branch not yet
-  # merged, an older version's included, is the one to merge; this version's, merged and
-  # still here (hand-wired, the name never changes), is the one to remove.
-  w=$(git for-each-ref --format='%(refname)' 'refs/heads/chore/flight-rules-hooks*' 2>/dev/null \
-      | while IFS= read -r r; do git merge-base --is-ancestor "$r" "refs/heads/$1" 2>/dev/null || echo "${r#refs/heads/}"; done | head -1)
-  if [ -n "$w" ]; then
-    echo "$w, made to update them, is not merged into \"$1\" yet: merge it the way this project merges into it."
-    return 0
-  fi
+  # line, every day until the merge (/dg of 6455659, D2, Y4, F3). Not merged yet, it is
+  # the one to merge; merged and still here (hand-wired, the name never changes), the one
+  # to remove — from the project's top, as the route runs (fix review run 2, Y2).
   if git rev-parse -q --verify "refs/heads/$br" >/dev/null 2>&1; then
+    if ! git merge-base --is-ancestor "refs/heads/$br" "refs/heads/$1" 2>/dev/null; then
+      echo "$br, made to update them, is not merged into \"$1\" yet: merge it the way this project merges into it. If it was merged another way (squashed, or upstream and not yet pulled) or is abandoned, delete it and the next session prints the route again:"
+      printf '  cd %s && git branch -D %s\n' "$(shq "$PROJECT_ROOT")" "$(shq "$br")"   # shq: it is pasted
+      return 0
+    fi
+    # Its worktree holding the update uncommitted (the chain stopped at the commit — a
+    # signing failure, the project's own pre-commit.local): the step left is the commit,
+    # not the removal, which refuses a dirty worktree anyway (fix review run 2, Fable F2).
+    if [ -d "$wt" ] && [ -n "$(git -C "$wt" status --porcelain 2>/dev/null)" ]; then
+      echo "$br, made to update them, has the update uncommitted in its worktree. Commit it there, then merge it into \"$1\" the way this project merges into it:"
+      printf '  cd %s && git add %s && git commit -m %s\n' "$(shq "$wt")" "$(shq "${rel:--A}")" "$(shq "$msg")"   # shq: it is pasted
+      return 0
+    fi
     echo "$br, made to update them, holds nothing \"$1\" lacks. Remove it, and the next session prints the route again:"
-    [ ! -d "$wt" ] || printf '  git worktree remove %s &&\n' "$(shq "$wt")"   # shq: it is pasted
+    printf '  cd %s &&\n' "$(shq "$PROJECT_ROOT")"   # shq: it is pasted
+    [ ! -d "$wt" ] || printf '  git worktree remove %s &&\n' "$(shq "$wt")"
     printf '  git branch -d %s\n' "$(shq "$br")"
     return 0
   fi
+  # An older version's branch, never merged, does not hold this route back: it may be
+  # abandoned, and "merge it" would bring older hooks (fix review run 2, Y3). It is named.
+  w=$(git for-each-ref --format='%(refname)' 'refs/heads/chore/flight-rules-hooks*' 2>/dev/null \
+      | while IFS= read -r r; do git merge-base --is-ancestor "$r" "refs/heads/$1" 2>/dev/null || echo "${r#refs/heads/}"; done | head -1)
+  [ -z "$w" ] || echo "$w, from an earlier update, is not merged into \"$1\"; this route replaces it, so it can go once this one merges."
   if [ -n "$PLUGIN_VERSION" ]; then
     echo "To update them, paste this whole; it stops at the first command that fails (the paths are flight-rules $PLUGIN_VERSION's; after a plugin update, use the ones printed then):"
   else
@@ -350,14 +363,25 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     elif [ -z "$_br" ] && [ "$_prot" != off ] && [ "$_prot" != none ]; then
       _where=", on a detached HEAD whose branch could not be read"
     fi
-    if [ -n "$_where" ] && [ -n "$_br" ]; then
+    if [ -n "$_where" ] && [ -n "$_br" ] && [ "$OP" != bisect ]; then
       # Compared first: --check-only writes nothing, so the reason the sync waits mid-op
       # (a write to a tracked file makes --continue refuse) does not hold for it. Printed
       # uncompared, the route sent a project whose copies were all current through a
       # worktree and a branch to "nothing to commit", and one whose hooks lie outside
-      # the checkout to an install that refuses (/dg of 6455659, Y1, F2, C1).
+      # the checkout to an install that refuses (/dg of 6455659, Y1, F2, C1). Not mid-bisect:
+      # the working tree is an old commit there, and its copies read as behind when the
+      # branch's are current (fix review run 2, D2) — that keeps the one line below.
       _mo=$(bash "$GIT_HOOKS_SRC/install.sh" --from "$GIT_HOOKS_SRC" --stale-only --check-only 2>&1); _mrc=$?
-      [ "$_mrc" -ne 0 ] || exit 0   # every copy current: nothing to say
+      if [ "$_mrc" -eq 0 ]; then
+        # Every copy current — but one the check could not read is said, as outside a
+        # merge: silent, it read as current (group A fix review, F4; fix review run 2, Y1).
+        if echo "$_mo" | grep -q 'could not check it'; then
+          echo "⚠️ flight-rules HOOK_SYNC=auto could not check every git hook:"
+          echo "$_mo" | grep 'could not check it' | sed 's/^  //'
+          echo ""
+        fi
+        exit 0
+      fi
       if [ "$_mrc" -ne 3 ]; then
         echo "⚠️ flight-rules HOOK_SYNC=auto could not check the git hooks (a $OP is in progress$_where):"
         echo "$_mo" | sed 's/^/  /'
@@ -369,7 +393,7 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
       echo "Once it is finished:"
       sync_route "$_br" "$_ohp"
     elif [ -n "$_where" ]; then
-      # No branch to cut the route from: the one line, as before.
+      # No branch to cut the route from, or mid-bisect (above): the one line, as before.
       echo "⏸️ flight-rules HOOK_SYNC=auto skipped the git hooks: a $OP is in progress$_where. Once it is finished, run this in a worktree on a branch, then commit and merge it:"
       printf '  bash %s --from %s --stale-only --this-checkout\n' "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"   # shq: it is pasted
     else
