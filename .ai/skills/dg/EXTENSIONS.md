@@ -43,11 +43,13 @@ subject once let a reviewer answer "0 findings" about nothing and pass step 2's 
 (/dg of 9ecbacd, K6).
 
 - **Codex**: with `in=$(mktemp) out=$(mktemp) err=$(mktemp)` fresh each run, `grep -q
-  '[^[:space:]]' <brief> && grep -q '[^[:space:]]' <subject> && cat <brief> <subject>
-  > "$in" && codex exec -s read-only -c model_reasoning_effort=high -o "$out" - < "$in"
-  2>"$err"`. The prompt is written whole before Codex starts: piped, a `cat` that
-  failed on a folder or an unreadable file still let Codex review the brief alone (fix
-  review of 80f0230, L10). The model that ran is the `model:` line in `$err`.
+  '[^[:space:]]' < <brief> && grep -q '[^[:space:]]' < <subject> && { cat < <brief> &&
+  cat < <subject>; } > "$in" && codex exec -s read-only -c model_reasoning_effort=high
+  -o "$out" - < "$in" 2>"$err"`. The prompt is written whole before Codex starts: piped,
+  a `cat` that failed on a folder or an unreadable file still let Codex review the brief
+  alone (fix review of 80f0230, L10). Each file is read through `<`, so no name is taken
+  for an option, or `-` for the caller's stdin (run 3, G1). The model that ran is the
+  `model:` line in `$err`.
 - **Antigravity**: `prereview/agy.sh <brief> <subject>`. It refuses a missing, empty or
   blank file, sends the prompt on stdin (a release-size diff overflows one argument)
   ending with a line that says to use no tools, runs from an empty folder it removes,

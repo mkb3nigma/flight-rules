@@ -22,9 +22,11 @@ set -euo pipefail
 
 die()  { echo "agy-prereview: $*" >&2; exit 1; }
 [ $# -eq 2 ] || { echo "usage: prereview/agy.sh <brief> <subject>" >&2; exit 2; }
-# Blank counts as empty: an empty diff written with echo is one newline (L6).
+# Blank counts as empty: an empty diff written with echo is one newline (L6). grep reads
+# the file on stdin, so a name starting with "-", or "-" itself, is never an option or
+# the caller's stdin (fix review run 3, G1).
 for f in "$1" "$2"; do
-  [ -f "$f" ] && [ -r "$f" ] && LC_ALL=C grep -q '[^[:space:]]' "$f" \
+  [ -f "$f" ] && [ -r "$f" ] && LC_ALL=C grep -q '[^[:space:]]' < "$f" \
     || { echo "agy-prereview: $f is missing, unreadable, empty or blank — nothing to review" >&2; exit 2; }
 done
 brief=$1; subject=$2   # read below before agy runs anywhere else, so relative paths hold

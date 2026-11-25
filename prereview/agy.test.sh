@@ -2,6 +2,8 @@
 # Tests for prereview/agy.sh, against a stub agy on PATH (no network, no real agy).
 # Run: bash prereview/agy.test.sh
 set -uo pipefail
+# The script reads these; a value exported in the caller's shell would change the runs.
+unset AGY_PRINT_TIMEOUT STUB
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 SCRIPT="$HERE/agy.sh"
 PASS=0; FAIL=0
@@ -64,7 +66,8 @@ if c is None:
     print("not one stream-json user message")
 elif not (c.startswith("BRIEF-MARKER") and 0 < c.find("SUBJECT-MARKER")):
     print("brief and subject not in order")
-elif not c.rstrip().endswith("Use no tools: no file reads, no terminal, no search. A tool call makes this run not count."):
+elif not c.rstrip().endswith("Review from the text above alone. Use no tools: no file reads, no terminal, "
+                             "no search. A tool call makes this run not count."):
     print("no closing no-tools line")
 else:
     print("ok")
@@ -90,6 +93,9 @@ say "$RC$( [ "$(wc -c < "$T/stdin")" -gt 2000000 ] && echo big)" "0big" "a 2 MB 
 echo "Relative paths, resolved before agy runs elsewhere (K6):"
 RC=$( (cd "$T/files" && PATH="$T/bin:$PATH" bash "$SCRIPT" brief.md subject.diff > "$T/out" 2> "$T/err"); echo $?)
 say "$RC$(grep -c SUBJECT-MARKER "$T/stdin")" "01" "brief.md and subject.diff given relative to the caller: read, and sent"
+cp "$T/files/brief.md" "$T/files/-brief.md"; cp "$T/files/subject.diff" "$T/files/-"; rm -f "$T/stdin"
+RC=$( (cd "$T/files" && printf ' \n' | PATH="$T/bin:$PATH" bash "$SCRIPT" -brief.md - > "$T/out" 2> "$T/err"); echo $?)
+say "$RC$(grep -c SUBJECT-MARKER "$T/stdin")" "01" "files named -brief.md and - (a blank stdin beside them): read as files, and sent (G1)"
 
 echo "Nothing to review is refused, never sent (K6):"
 rm -f "$T/stdin"
