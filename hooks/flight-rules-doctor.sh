@@ -423,7 +423,7 @@ else
       # from a worktree it sent the user back to that checkout (#99, 2026-10-21).
       # The path is this version's, said so: copied from an older day's report it named
       # a release the cache may no longer hold (#179). Hand-wired, there is no version.
-      _vnote=""; [ -z "$SRC_VERSION" ] || _vnote="the path is flight-rules $SRC_VERSION's; after a plugin update, use the one printed then. "
+      _vnote=""; [ -z "$SRC_VERSION" ] || _vnote="The path is flight-rules $SRC_VERSION's; after a plugin update, use the one printed then. "
       printf '     to update: bash %s --from %s --stale-only --this-checkout   (%sRun it on a branch — in a worktree when this checkout is on a protected branch — then commit and merge it; replaces only copies identical to an older release, and copies in missing ones; a hook that differs is left alone and named — diff it, then mark it '"'"'# flight-rules: adapted'"'"' or re-run without --stale-only to replace every copy that differs, adapted ones included. HOOK_SYNC=auto in %s runs this in the first session each day and after an update, except in a checkout on a protected branch, where it only reports)\n' \
         "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")" "$_vnote" "$CONF"
     fi

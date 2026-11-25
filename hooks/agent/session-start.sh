@@ -239,26 +239,51 @@ in_progress() {
 # gate, a PR-only branch and a plain merge differ, and the project's rules say which.
 # <base branch> <hooks folder, absolute>
 sync_route() {
-  local name wt rel
-  name="flight-rules-hooks${PLUGIN_VERSION:+-$PLUGIN_VERSION}"
+  local name wt rel br msg w hp top
+  name="flight-rules-hooks${PLUGIN_VERSION:+-$PLUGIN_VERSION}"; br="chore/$name"
+  msg="chore: flight-rules git hooks${PLUGIN_VERSION:+ $PLUGIN_VERSION}"
   wt="$WORKTREE_DIR"; [ "${wt#/}" != "$wt" ] || wt="$PROJECT_ROOT/$wt"; wt="${wt%/}/$name"
-  # The folder the commit takes, as the worktree has it: relative to the top. One this
-  # checkout cannot name relatively (outside it) takes everything the run changed there.
-  rel=${2#"$PROJECT_ROOT"/}; [ "$rel" != "$2" ] || rel=""
+  # The folder the commit takes, as the new worktree has it: relative to the top of the
+  # checkout that holds it — this one, or the main checkout, from a linked worktree whose
+  # git runs the main checkout's copy — both resolved, as install.sh's --this-checkout
+  # resolves it (/dg of 6455659, F5). One neither names (an outside folder never reaches
+  # here: install.sh refuses it before the route) takes everything the run changed in
+  # the new worktree, which holds nothing else.
+  hp=$(cd -P "$2" 2>/dev/null && pwd -P); rel=""
+  for top in "$PROJECT_ROOT" "$(git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"; do
+    top=$(cd -P "$top" 2>/dev/null && pwd -P) || continue
+    [ -n "$hp" ] && [ "${hp#"$top"/}" != "$hp" ] && { rel=${hp#"$top"/}; break; }
+  done
+  # Already cut, from an earlier day's notice: the route again would fail at its first
+  # line, every day until the merge (/dg of 6455659, D2, Y4, F3). Any such branch not yet
+  # merged, an older version's included, is the one to merge; this version's, merged and
+  # still here (hand-wired, the name never changes), is the one to remove.
+  w=$(git for-each-ref --format='%(refname)' 'refs/heads/chore/flight-rules-hooks*' 2>/dev/null \
+      | while IFS= read -r r; do git merge-base --is-ancestor "$r" "refs/heads/$1" 2>/dev/null || echo "${r#refs/heads/}"; done | head -1)
+  if [ -n "$w" ]; then
+    echo "$w, made to update them, is not merged into \"$1\" yet: merge it the way this project merges into it."
+    return 0
+  fi
+  if git rev-parse -q --verify "refs/heads/$br" >/dev/null 2>&1; then
+    echo "$br, made to update them, holds nothing \"$1\" lacks. Remove it, and the next session prints the route again:"
+    [ ! -d "$wt" ] || printf '  git worktree remove %s &&\n' "$(shq "$wt")"   # shq: it is pasted
+    printf '  git branch -d %s\n' "$(shq "$br")"
+    return 0
+  fi
   if [ -n "$PLUGIN_VERSION" ]; then
-    echo "To update them (the paths are flight-rules $PLUGIN_VERSION's; after a plugin update, use the ones printed then):"
+    echo "To update them, paste this whole; it stops at the first command that fails (the paths are flight-rules $PLUGIN_VERSION's; after a plugin update, use the ones printed then):"
   else
-    echo "To update them:"
+    echo "To update them, paste this whole; it stops at the first command that fails:"
   fi
-  printf '  git worktree add %s -b %s %s\n' "$(shq "$wt")" "$(shq "chore/$name")" "$(shq "$1")"   # shq: it is pasted
-  printf '  cd %s\n' "$(shq "$wt")"
-  printf '  bash %s --from %s --stale-only --this-checkout\n' "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"
-  if [ -n "$rel" ]; then
-    printf '  git add %s && git commit -m %s\n' "$(shq "$rel")" "$(shq "chore: flight-rules git hooks${PLUGIN_VERSION:+ $PLUGIN_VERSION}")"
-  else
-    printf '  git add -A && git commit -m %s\n' "$(shq "chore: flight-rules git hooks${PLUGIN_VERSION:+ $PLUGIN_VERSION}")"
-  fi
-  echo "Then merge chore/$name into \"$1\" the way this project merges into it."
+  # One && chain from the project's own top: pasted as separate lines, a failed
+  # `worktree add` or `cd` let the install write into this checkout on the protected
+  # branch and the commit land there — the #99 state (/dg of 6455659, F1, Y3).
+  printf '  cd %s &&\n' "$(shq "$PROJECT_ROOT")"   # shq: it is pasted
+  printf '  git worktree add %s -b %s %s &&\n' "$(shq "$wt")" "$(shq "$br")" "$(shq "$1")"
+  printf '  cd %s &&\n' "$(shq "$wt")"
+  printf '  bash %s --from %s --stale-only --this-checkout &&\n' "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"
+  printf '  git add %s && git commit -m %s\n' "$(shq "${rel:--A}")" "$(shq "$msg")"
+  echo "Then merge $br into \"$1\" the way this project merges into it."
 }
 SYNC_MSG=$(
 if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
@@ -326,7 +351,22 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
       _where=", on a detached HEAD whose branch could not be read"
     fi
     if [ -n "$_where" ] && [ -n "$_br" ]; then
-      echo "⏸️ flight-rules HOOK_SYNC=auto skipped the git hooks: a $OP is in progress$_where. Once it is finished:"
+      # Compared first: --check-only writes nothing, so the reason the sync waits mid-op
+      # (a write to a tracked file makes --continue refuse) does not hold for it. Printed
+      # uncompared, the route sent a project whose copies were all current through a
+      # worktree and a branch to "nothing to commit", and one whose hooks lie outside
+      # the checkout to an install that refuses (/dg of 6455659, Y1, F2, C1).
+      _mo=$(bash "$GIT_HOOKS_SRC/install.sh" --from "$GIT_HOOKS_SRC" --stale-only --check-only 2>&1); _mrc=$?
+      [ "$_mrc" -ne 0 ] || exit 0   # every copy current: nothing to say
+      if [ "$_mrc" -ne 3 ]; then
+        echo "⚠️ flight-rules HOOK_SYNC=auto could not check the git hooks (a $OP is in progress$_where):"
+        echo "$_mo" | sed 's/^/  /'
+        echo ""
+        exit 0
+      fi
+      echo "⏸️ flight-rules HOOK_SYNC=auto skipped the git hooks: a $OP is in progress$_where. Behind or missing:"
+      echo "$_mo" | grep -E '^   [a-z.-]+: (missing|.* — stale)$' | sed 's/^  //'
+      echo "Once it is finished:"
       sync_route "$_br" "$_ohp"
     elif [ -n "$_where" ]; then
       # No branch to cut the route from: the one line, as before.

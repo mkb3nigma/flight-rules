@@ -476,33 +476,90 @@ say "$(usr <<<"$J" | grep -c 'cannot update the git hooks here: this checkout is
 # whole route, and says the paths are this version's (owner, 2026-11-25).
 say "$(usr <<<"$J" | grep -c 'While it stays on one, `auto` only reports, and these copies change when a person runs the commands below')" "1" "…and that \`auto\` only reports while the checkout stays on one (#179)"
 say "$(usr <<<"$J" | grep -c 'commit-msg: the flight-rules 0.0.1 copy — stale')" "1" "…naming the stale hook"
-say "$(usr <<<"$J" | grep -c -- '--stale-only --this-checkout$')" "1" "…with the command for a worktree's branch"
-say "$(usr <<<"$J" | grep -cF "To update them (the paths are flight-rules 9.9.9's; after a plugin update, use the ones printed then):")" "1" "…saying the paths are this plugin version's (#179)"
+say "$(usr <<<"$J" | grep -c -- '--stale-only --this-checkout &&$')" "1" "…with the command for a worktree's branch"
+say "$(usr <<<"$J" | grep -cxF "To update them, paste this whole; it stops at the first command that fails (the paths are flight-rules 9.9.9's; after a plugin update, use the ones printed then):")" "1" "…saying the paths are this plugin version's (#179)"
 ROUTE=$(usr <<<"$J" | sed -n '/^To update them/,/^Then merge/p' | sed -n 's/^  //p')
 WT="$D/.flight-rules/worktrees/flight-rules-hooks-9.9.9"
-say "$(sed -n 1p <<<"$ROUTE")" "git worktree add $(shq "$WT") -b chore/flight-rules-hooks-9.9.9 trunk" "…the route: a worktree on a new branch, cut from this checkout's (#179)"
-say "$(sed -n 2p <<<"$ROUTE")" "cd $(shq "$WT")" "…then into it"
-say "$(sed -n 3p <<<"$ROUTE")" "bash $(shq "$T/hooks/git/install.sh") --from $(shq "$T/hooks/git") --stale-only --this-checkout" "…then the update there"
-say "$(sed -n 4p <<<"$ROUTE")" "git add .flight-rules/hooks && git commit -m 'chore: flight-rules git hooks 9.9.9'" "…then the commit of the hooks folder"
-say "$(grep -c . <<<"$ROUTE")" "4" "…four commands"
+say "$(sed -n 1p <<<"$ROUTE")" "cd $(shq "$D") &&" "…the route: from the project's own top (#179; /dg of 6455659, Y3)"
+say "$(sed -n 2p <<<"$ROUTE")" "git worktree add $(shq "$WT") -b chore/flight-rules-hooks-9.9.9 trunk &&" "…a worktree on a new branch, cut from this checkout's"
+say "$(sed -n 3p <<<"$ROUTE")" "cd $(shq "$WT") &&" "…then into it"
+say "$(sed -n 4p <<<"$ROUTE")" "bash $(shq "$T/hooks/git/install.sh") --from $(shq "$T/hooks/git") --stale-only --this-checkout &&" "…then the update there"
+say "$(sed -n 5p <<<"$ROUTE")" "git add .flight-rules/hooks && git commit -m 'chore: flight-rules git hooks 9.9.9'" "…then the commit of the hooks folder"
+say "$(grep -c . <<<"$ROUTE")" "5" "…five commands, one chain"
 say "$(usr <<<"$J" | grep -cxF 'Then merge chore/flight-rules-hooks-9.9.9 into "trunk" the way this project merges into it.')" "1" "…and the merge, in the project's own way"
-# Run as printed, it works: the branch holds the current hook, nothing else moved.
+# Pasted as a person pastes it — plain bash, no -e, from a directory outside the project —
+# it works: the branch holds the current hook, nothing else moved. Under bash -e the
+# test hid that separate lines ran on past a failure (/dg of 6455659, F1).
 TIP=$(git -C "$D" rev-parse trunk)
-(cd "$D" && HOME="$D/fakehome" bash -e -c "$ROUTE") >/dev/null 2>&1; RC=$?
-say "$RC" "0" "…run as printed, the four commands exit 0"
+(cd / && HOME="$D/fakehome" bash -c "$ROUTE") >/dev/null 2>&1; RC=$?
+say "$RC" "0" "…pasted from outside the project, without -e, the chain exits 0"
 say "$(git -C "$D" show chore/flight-rules-hooks-9.9.9:.flight-rules/hooks/commit-msg 2>/dev/null | cksum)" "$(cksum < "$T/hooks/git/commit-msg")" "…the new branch holds the current commit-msg"
 say "$(git -C "$D" diff --name-only trunk chore/flight-rules-hooks-9.9.9 2>&1)" ".flight-rules/hooks/commit-msg" "…and changes nothing else"
 say "$(git -C "$D" rev-parse trunk)$(cksum < "$D/.flight-rules/hooks/commit-msg")" "$TIP$BEFORE" "…while trunk and this checkout's copy are untouched"
 git -C "$D" worktree remove --force "$WT" >/dev/null 2>&1
+# Pasted again once its worktree is gone (the branch waits on review): the worktree line
+# fails, and nothing after it runs. As separate lines, the install wrote this checkout's
+# copy and the commit landed on trunk, a protected branch (/dg of 6455659, F1, critical).
+(cd / && HOME="$D/fakehome" bash -c "$ROUTE") >/dev/null 2>&1; RC=$?
+say "$([ "$RC" -ne 0 ] && echo failed)$(git -C "$D" rev-parse trunk)$(cksum < "$D/.flight-rules/hooks/commit-msg")" "failed$TIP$BEFORE" "…pasted again with the branch already there: it stops, trunk and this checkout's copy untouched"
+say "$(git -C "$D" status --porcelain -- . ':!fakehome' | grep -c .)" "0" "…and nothing is left changed in this checkout (the fixture's fake home aside)"
+# The next session does not print the route again: the branch is cut and waits to merge
+# (/dg of 6455659, D2, Y4, F3).
+rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
+J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -cxF 'chore/flight-rules-hooks-9.9.9, made to update them, is not merged into "trunk" yet: merge it the way this project merges into it.')" "11" "…the next session says the branch waits to merge"
+say "$(usr <<<"$J" | grep -c 'git worktree add')" "0" "…and prints no route"
+# An older version's branch that never merged is the one named, not a second branch.
+git -C "$D" branch -m chore/flight-rules-hooks-9.9.9 chore/flight-rules-hooks-0.0.1
+rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
+J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(usr <<<"$J" | grep -c '^chore/flight-rules-hooks-0.0.1, made to update them, is not merged into "trunk" yet')$(usr <<<"$J" | grep -c 'git worktree add')" "10" "…an older version's unmerged branch is the one named"
+git -C "$D" branch -D chore/flight-rules-hooks-0.0.1 >/dev/null
 say "$(cksum < "$D/.flight-rules/hooks/commit-msg")" "$BEFORE" "…writing nothing"
 say "$(git -C "$D" status --porcelain -- .flight-rules/hooks | grep -c .)" "0" "…so the hooks have no uncommitted change"
 # Hand-wired, there is no plugin version: the names carry none, and the sentence about
-# the version is left out.
+# the version is left out. Such a branch merged and left here (the name never changes) is
+# the one to remove, not a reason to print a route that would collide with it.
 U=$(mkplugin); rm -f "$U/.claude-plugin/plugin.json"; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
 J=$( (cd "$D" && HOME="$D/fakehome" bash "$U/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -cx 'To update them:')" "11" "no plugin version: exits 0, and the route has no version sentence"
-say "$(usr <<<"$J" | grep -c -- '-b chore/flight-rules-hooks trunk$')$(usr <<<"$J" | grep -c "git commit -m 'chore: flight-rules git hooks'$")" "11" "…and its branch and commit carry no version"
+say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -cx 'To update them, paste this whole; it stops at the first command that fails:')" "11" "no plugin version: exits 0, and the route has no version sentence"
+say "$(usr <<<"$J" | grep -c -- '-b chore/flight-rules-hooks trunk &&$')$(usr <<<"$J" | grep -c "git commit -m 'chore: flight-rules git hooks'$")" "11" "…and its branch and commit carry no version"
+git -C "$D" branch chore/flight-rules-hooks trunk; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
+J=$( (cd "$D" && HOME="$D/fakehome" bash "$U/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(usr <<<"$J" | grep -cxF 'chore/flight-rules-hooks, made to update them, holds nothing "trunk" lacks. Remove it, and the next session prints the route again:')$(usr <<<"$J" | grep -cx '  git branch -d chore/flight-rules-hooks')$(usr <<<"$J" | grep -c 'git worktree add')" "110" "…its merged branch left here: says to remove it, and prints no route"
+git -C "$D" branch -d chore/flight-rules-hooks >/dev/null
 rm -rf "$U"
+# An absolute WORKTREE_DIR is used as it is (/dg of 6455659, Y5, G3).
+AW=$(tmpd); printf 'WORKTREE_DIR=%s\n' "$AW" >> "$D/.flight-rules/conf"; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
+J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(usr <<<"$J" | grep -cxF "  git worktree add $(shq "$AW/flight-rules-hooks-9.9.9") -b chore/flight-rules-hooks-9.9.9 trunk &&")" "1" "an absolute WORKTREE_DIR: the route's worktree is under it"
+rm -rf "$AW"
+# From a linked worktree on a protected branch whose git runs the main checkout's copy
+# (an absolute core.hooksPath into it), the commit names the hooks folder as the new
+# worktree has it, resolved against the main checkout as install.sh does (/dg of
+# 6455659, F5): run as printed, the branch holds only the updated hook.
+L=$(mkrepo); stale "$L" commit-msg; printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^(trunk|rel)$\n' >> "$L/.flight-rules/conf"
+git -C "$L" add -A >/dev/null; git -C "$L" commit -qm "chore: stale" --no-verify
+git -C "$L" config core.hooksPath "$L/.flight-rules/hooks"
+LW=$(tmpd); git -C "$L" worktree add -q "$LW/rel" -b rel >/dev/null 2>&1 || die "could not add the linked worktree"
+J=$( (cd "$LW/rel" && HOME="$L/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+ROUTE=$(usr <<<"$J" | sed -n '/^To update them/,/^Then merge/p' | sed -n 's/^  //p')
+say "$(grep -c '^rc=0$' <<<"$J")$(sed -n 5p <<<"$ROUTE")" "1git add .flight-rules/hooks && git commit -m 'chore: flight-rules git hooks 9.9.9'" "a linked worktree running the main checkout's hooks: the route commits the hooks folder"
+(cd / && HOME="$L/fakehome" bash -c "$ROUTE") >/dev/null 2>&1; RC=$?
+say "$RC$(git -C "$L" diff --name-only rel chore/flight-rules-hooks-9.9.9 2>&1)" "0.flight-rules/hooks/commit-msg" "…and, run as printed, its branch holds only the updated hook"
+rm -rf "$L" "$LW"
+# Mid-merge on a protected branch with every copy current: compared first (writing
+# nothing), and nothing is said — no route to a branch with nothing to commit (/dg of
+# 6455659, Y1, F2).
+M=$(mkrepo); printf 'HOOK_SYNC=auto\n' >> "$M/.flight-rules/conf"
+git -C "$M" add -A >/dev/null; git -C "$M" commit -qm "chore: base" --no-verify
+git -C "$M" checkout -qb feature/m; echo m > "$M/f.txt"; git -C "$M" add f.txt; git -C "$M" commit -qm "chore: m" --no-verify
+git -C "$M" checkout -q trunk; echo t > "$M/f.txt"; git -C "$M" add f.txt; git -C "$M" commit -qm "chore: t" --no-verify
+git -C "$M" merge feature/m >/dev/null 2>&1
+[ -f "$(git -C "$M" rev-parse --absolute-git-dir)/MERGE_HEAD" ] || die "the merge did not stop on a conflict"
+J=$( (cd "$M" && HOME="$M/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(grep -c '^rc=0$' <<<"$J")$(grep -c 'HOOK_SYNC' <<<"$J")" "10" "mid-merge on a protected branch, every copy current: exits 0, says nothing about the sync"
+rm -rf "$M"
 cp "$T/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"; git -C "$D" commit -qam "chore: current" --no-verify
 rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
 J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
@@ -618,8 +675,8 @@ say "$(grep -c 'updated git hooks' <<<"$OUT")" "0" "…and syncs nothing"
 rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
 OUT=$(export FLIGHT_RULES_PROTECTED_BRANCHES='^(main|trunk)$'; PRUN)
 say "$(grep -c 'a merge is in progress, on "trunk", a protected branch' <<<"$OUT")" "1" "mid-merge on a protected branch: says so"
-say "$(grep -c '^  git worktree add .* -b chore/flight-rules-hooks-9.9.9 trunk$' <<<"$OUT")" "1" "…with the whole route for once it is finished (#179)"
-say "$(grep -cxF "  bash $(shq "$T/hooks/git/install.sh") --from $(shq "$T/hooks/git") --stale-only --this-checkout" <<<"$OUT")" "1" "…with the command for a worktree on a branch"
+say "$(grep -c '^  git worktree add .* -b chore/flight-rules-hooks-9.9.9 trunk &&$' <<<"$OUT")" "1" "…with the whole route for once it is finished (#179)"
+say "$(grep -cxF "  bash $(shq "$T/hooks/git/install.sh") --from $(shq "$T/hooks/git") --stale-only --this-checkout &&" <<<"$OUT")" "1" "…with the command for a worktree on a branch"
 say "$(grep -cxF "  bash $(shq "$T/hooks/git/install.sh") --from $(shq "$T/hooks/git") --stale-only" <<<"$OUT")" "0" "…and not the plain one"
 # Mid-bisect HEAD is detached, so the current branch reads as none and the plain command
 # came back on a protected branch: the branch is read from git's own state (fix review,
@@ -631,12 +688,12 @@ git -C "$D" bisect start trunk trunk~3 >/dev/null 2>&1 || die "could not start a
 [ -z "$(git -C "$D" branch --show-current)" ] || die "the bisect left HEAD on a branch"
 OUT=$(PRUN)
 say "$(grep -c 'a bisect is in progress, on "trunk", a protected branch' <<<"$OUT")" "1" "mid-bisect on a protected branch, HEAD detached: says so"
-say "$(grep -cxF "  bash $(shq "$T/hooks/git/install.sh") --from $(shq "$T/hooks/git") --stale-only --this-checkout" <<<"$OUT")" "1" "…with the command for a worktree on a branch"
+say "$(grep -cxF "  bash $(shq "$T/hooks/git/install.sh") --from $(shq "$T/hooks/git") --stale-only --this-checkout &&" <<<"$OUT")" "1" "…with the command for a worktree on a branch"
 # A pattern that does not compile is said as such, not as "a protected branch" (G2).
 rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
 OUT=$(export FLIGHT_RULES_PROTECTED_BRANCHES='^(trunk'; PRUN)
 say "$(grep -c 'taken as protected because PROTECTED_BRANCHES (^(trunk) is not a pattern bash can read' <<<"$OUT")" "1" "…a pattern that does not compile: says that is why"
-say "$(grep -c '^  git worktree add .* -b chore/flight-rules-hooks-9.9.9 trunk$' <<<"$OUT")" "1" "…with the whole route, cut from the branch git's state names (#179)"
+say "$(grep -c '^  git worktree add .* -b chore/flight-rules-hooks-9.9.9 trunk &&$' <<<"$OUT")" "1" "…with the whole route, cut from the branch git's state names (#179)"
 # Started from a detached HEAD, there is no branch to read: the worktree form, right
 # from anywhere.
 git -C "$D" bisect reset >/dev/null 2>&1 || die "could not end the bisect"; git -C "$D" checkout -q --detach trunk
@@ -676,19 +733,19 @@ say "$(bash() { printf '%s|' "$@"; }; eval "$CMD")" "$U/hooks/git/install.sh|--f
 # branch with a stale hook.
 rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
 OUT=$( { (cd "$D" && LC_ALL=$U8 FLIGHT_RULES_PROTECTED_BRANCHES='^(main|trunk)$' HOME="$D/fakehome" bash "$U/hooks/agent/session-start.sh" 2>&1); echo "rc=$?"; } | ctx)
-CMD=$(grep -E '^  bash .*--stale-only --this-checkout$' <<<"$OUT" | head -1)
+CMD=$(grep -E '^  bash .*--stale-only --this-checkout &&$' <<<"$OUT" | head -1); CMD=${CMD% &&}
 say "$(bash() { printf '%s|' "$@"; }; eval "$CMD")" "$U/hooks/git/install.sh|--from|$U/hooks/git|--stale-only|--this-checkout|" "…the mid-merge worktree form, pasted, too"
 P2=$(mkrepo); stale "$P2" commit-msg; printf 'HOOK_SYNC=auto\n' >> "$P2/.flight-rules/conf"
 git -C "$P2" add -A >/dev/null; git -C "$P2" commit -qm "chore: stale" --no-verify
-CMD=$( (cd "$P2" && LC_ALL=$U8 HOME="$P2/fakehome" bash "$U/hooks/agent/session-start.sh" 2>&1) | usr | grep -E '^  bash .*--stale-only --this-checkout$' | head -1)
+CMD=$( (cd "$P2" && LC_ALL=$U8 HOME="$P2/fakehome" bash "$U/hooks/agent/session-start.sh" 2>&1) | usr | grep -E '^  bash .*--stale-only --this-checkout &&$' | head -1); CMD=${CMD% &&}
 say "$(bash() { printf '%s|' "$@"; }; eval "$CMD")" "$U/hooks/git/install.sh|--from|$U/hooks/git|--stale-only|--this-checkout|" "…and the protected-branch form"
 # The route's own paths are the project's (#179): a project under ß and a space gets its
 # worktree path whole, in the worktree line and the cd.
 P3=$(tmpd)/"Pro jeß"; mv "$P2" "$P3" || die "could not move the repo under a ß path"; P2=""
 OUT=$( (cd "$P3" && LC_ALL=$U8 HOME="$P3/fakehome" bash "$U/hooks/agent/session-start.sh" 2>&1) | usr)
-CMD=$(grep -E '^  git worktree add ' <<<"$OUT" | head -1)
+CMD=$(grep -E '^  git worktree add ' <<<"$OUT" | head -1); CMD=${CMD% &&}
 say "$(git() { printf '%s|' "$@"; }; eval "$CMD")" "worktree|add|$P3/.flight-rules/worktrees/flight-rules-hooks-9.9.9|-b|chore/flight-rules-hooks-9.9.9|trunk|" "…the route's worktree line, pasted, names the project path whole"
-CMD=$(grep -E '^  cd ' <<<"$OUT" | head -1)
+CMD=$(grep -E '^  cd ' <<<"$OUT" | sed -n 2p); CMD=${CMD% &&}
 say "$(cd() { printf '%s|' "$@"; }; eval "$CMD")" "$P3/.flight-rules/worktrees/flight-rules-hooks-9.9.9|" "…and so does its cd"
 rm -rf "$D" "$(dirname "$P3")" "$(dirname "$U")"
 # Mid-cherry-pick too, not only merge and rebase (release review, 2026-10-12).
