@@ -28,10 +28,10 @@
 # daily check — the first session start of a later day, or after a version change; one
 # that already ran today says nothing until then, so the two can trade copies daily.
 # Without --stale-only every differing hook is replaced (a newer release's copy named
-# as a downgrade), except one that is not
-# flight-rules' at all (a linter's pre-commit, the project's own commit-msg): that is
-# refused, nothing is written, and the rename that keeps it is printed. A project's
-# own install.sh is left alone. Where this run sets core.hooksPath, it records where git
+# as a downgrade), one that is not flight-rules' at all (a linter's pre-commit, the
+# project's own commit-msg) included: it is named as it is replaced, with how to run it
+# from a folder of its own. A project's own install.sh is left alone. The sync writes
+# nothing while flight-rules-chain.sh cannot be put in place; a full install replaces it. Where this run sets core.hooksPath, it records where git
 # read hooks before (.git/hooks, a global core.hooksPath, or a local one naming a folder
 # that is not flight-rules', which is left as it was) in flight-rules.projectHooks, and
 # names the hooks there that keep running after flight-rules' own checks (#111).
@@ -217,8 +217,10 @@ newer_than() {
 # using it was taken for flight-rules' and replaced (#97 review, D12).
 # An unknown name has no marker and returns 1: with none, the empty pattern matched any
 # file, so a project's hook in a slot added to HOOKS without a row here was replaced
-# (#97 review, G8). The caller then trusts only a release's exact copy. Doctor's table
-# falls back to 'flight-rules' instead: it only reports.
+# unnamed (#97 review, G8). The caller then trusts only a release's exact copy. Doctor's
+# table falls back to 'flight-rules' instead: it only reports. Since a full install
+# replaces a file that is not flight-rules' (D4 of #111), the marker decides what the
+# sync leaves alone and what a full install names as it replaces it.
 hook_marker() {
     case "$1" in
         pre-merge-commit|pre-rebase) printf 'PR_ONLY' ;;
@@ -442,59 +444,35 @@ if [ -n "$FROM" ]; then
                 echo "   $h: differs from every flight-rules release in the plugin cache — left alone (adapted here? diff it against $src, and add a line '# flight-rules: adapted' if so)"
                 LEFT=$((LEFT+1))
             fi
-        # A differing file with no marker, and no release's exact copy, is the project's
-        # own. Only pre-commit was checked, so a project's commit-msg or install.sh was
-        # replaced without a word (#97). A hook is refused, all of them named before
-        # anything is written: replacing it drops whatever it ran. The project's own
-        # install.sh is left alone, as --stale-only leaves it: nothing runs it, and
-        # refusing every full install over it would be the price of keeping it. A grep
-        # that errors could not check the file: refused, and said so.
+        # A full install replaces every file that differs, a project's own under one of
+        # flight-rules' names included, and says so (owner, 2026-11-25, D4 of #111). It
+        # refused one from #97 on, since replacing it dropped what it ran; with the
+        # project's hooks run from a folder of their own (flight-rules.projectHooks),
+        # flight-rules' folder holds none of them, and the refusal cost a blocked
+        # install and a hand-merge (0.29.0 probes, S4 and S5). The project's own
+        # install.sh is still left alone: nothing runs it. A file that is neither marked
+        # nor a release's copy is named as it is replaced, with where it can run from.
         else
             _m=1; _mk=$(hook_marker "$h") || _mk=""
-            [ -z "$_mk" ] || { _m=0; grep -qF -e "$_mk" "$dst" || _m=$?; }
+            [ -z "$_mk" ] || { _m=0; grep -qF -e "$_mk" "$dst" 2>/dev/null || _m=$?; }
             _v=$(release_of "$dst") || _v=""
-            if [ "$_m" -eq 0 ] || [ -n "$_v" ]; then
+            if [ "$h" = install.sh ] && [ "$_m" -ne 0 ] && [ -z "$_v" ]; then
+                if [ "$_m" -eq 1 ]; then echo "   install.sh: the project's own, not flight-rules' — left alone"
+                else echo "   install.sh: could not be read (grep exited $_m) — left alone"; fi
+                LEFT=$((LEFT+1))
+            else
                 TO_COPY="$TO_COPY $h"
                 # Asked for by name, a full install from an older release still replaces
                 # a newer one's copy — but says it is a downgrade, not "synced" (fix
                 # review, 2026-10-24: doctor's hint led here and it went by unremarked).
                 if newer_than "$_v" "${FROM_VERSION:-}"; then DOWN="$DOWN $h=$_v"; fi
-            elif [ "$_m" -ne 1 ]; then
-                echo "❌ $dst could not be read (grep exited $_m) — could not check whose it is; not replaced"
-                REFUSED=1
-            elif [ "$h" = install.sh ]; then
-                echo "   install.sh: the project's own, not flight-rules' — left alone"
-                LEFT=$((LEFT+1))
-            else
-                FOREIGN="$FOREIGN $h"
-            fi
-        fi
-    done
-    for h in $FOREIGN; do
-        dst="$HOOKS_DIR/$h"; REFUSED=1
-        # The rename only where its target is free: `mv -n` onto a .orig mergetool left
-        # behind did nothing and exited 0, and the re-run refused with the same message
-        # (#97 review, G7). A line of its own, quoted (shq): it is pasted (0.26.0 fix review).
-        # pre-commit and pre-push run a .local beside them; a project's own (a linter,
-        # git-lfs's pre-push) goes there.
-        if [ "$h" = pre-commit ] || [ "$h" = pre-push ]; then
-            if [ "$h" = pre-commit ]; then _who="a linter? lint-staged?"; _when="after a clean scan"
-            else _who="git-lfs's?"; _when="after its own check"; fi
-            echo "❌ $dst is not flight-rules' $h ($_who) and would be lost."
-            if [ -e "$dst.local" ] || [ -L "$dst.local" ]; then
-                echo "   $dst.local already exists — merge this one into it by hand, then remove this one and re-run: the flight-rules one runs $h.local $_when."
-            else
-                echo "   Rename it first: the flight-rules one runs it $_when."
-                printf '   mv -n %s %s\n' "$(shq "$dst")" "$(shq "$dst.local")"
-            fi
-        else
-            _mk=$(hook_marker "$h") && _mk="no '$_mk' in it" || _mk="no marker known for it"
-            echo "❌ $dst is not flight-rules' $h ($_mk) and would be lost."
-            if [ -e "$dst.orig" ] || [ -L "$dst.orig" ]; then
-                echo "   flight-rules' $h runs no other, so what this one does must be merged into it by hand to keep it. $dst.orig already exists — set this one aside under another name, then re-run."
-            else
-                echo "   flight-rules' $h runs no other, so what this one does must be merged into it by hand to keep it. To set it aside:"
-                printf '   mv -n %s %s\n' "$(shq "$dst")" "$(shq "$dst.orig")"
+                if [ "$_m" -ne 0 ] && [ -z "$_v" ]; then
+                    if [ "$_m" -ne 1 ]; then FOREIGN="$FOREIGN $h=could not be read, so whose it was is not known"
+                    elif [ -n "$_mk" ]; then FOREIGN="$FOREIGN $h=it had no '$_mk' in it, so it was not flight-rules'"
+                    else FOREIGN="$FOREIGN $h=no marker is known for it, so it was not taken for flight-rules'"; fi
+                    FOREIGN="$FOREIGN
+"
+                fi
             fi
         fi
     done
@@ -521,10 +499,16 @@ if [ -n "$FROM" ]; then
     for h in $TO_COPY; do
         cp "$FROM/$h" "$HOOKS_DIR/.$h.sync.$$" || { echo "❌ could not write $h into $HOOKS_DIR"; exit 1; }
         mv -f "$HOOKS_DIR/.$h.sync.$$" "$HOOKS_DIR/$h" || { echo "❌ could not replace $h in $HOOKS_DIR"; exit 1; }
+        _why=$(printf '%s' "$FOREIGN" | sed -n "s/^ *$h=//p")
         case " $DOWN " in
             *" $h="*) _dv=${DOWN#* "$h"=}; _dv=${_dv%% *}
                       echo "   $h: replaced the flight-rules $_dv copy with older $FROM_VERSION — a downgrade, as asked" ;;
-            *)        echo "   synced $h${FROM_VERSION:+ (flight-rules $FROM_VERSION)}" ;;
+            *)        if [ -n "$_why" ]; then
+                          echo "   $h: replaced — $_why. If it was your project's own hook, it no longer runs from here: put it in a folder of its own (git has it, if it was committed) and name that folder, so flight-rules' $h runs it after its own check:"
+                          echo "     git config flight-rules.projectHooks <that folder>"
+                      else
+                          echo "   synced $h${FROM_VERSION:+ (flight-rules $FROM_VERSION)}"
+                      fi ;;
         esac
         SYNCED=$((SYNCED+1))
     done

@@ -159,37 +159,38 @@ say "$(rc "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")" "0" "exit 0"
 say "$(same "$D/.flight-rules/hooks/post-merge" "$P/hooks/git/post-merge")" "same" "post-merge is the source's copy"
 rm -rf "$D" "$P"
 
-echo "A project's own pre-commit is refused, and nothing else is touched either:"
-# AppliHawk's shape with a linter: a blind cp would have replaced it. Refusal has to
-# come before any copy, or the directory is left half updated.
+echo "A project's own pre-commit: the sync leaves it alone, a full install replaces it and says so (owner, 2026-11-25, D4 of #111):"
+# AppliHawk's shape with a linter. From #97 on a full install refused it; with the
+# project's hooks run from a folder of their own, it is replaced, named, with that route.
 D=$(mkrepo); P=$(mkplugin); make_stale "$D" commit-msg
 printf '#!/bin/sh\nnpx lint-staged\n' > "$D/.flight-rules/hooks/pre-commit"
-OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
-say "$(head -1 <<<"$OUT")" "1" "exit 1"
-say "$(grep -c 'pre-commit.local' <<<"$OUT")" "1" "says to rename it pre-commit.local"
-say "$(grep -c 'lint-staged' "$D/.flight-rules/hooks/pre-commit")" "1" "the project's pre-commit is still there"
-say "$(same "$D/.flight-rules/hooks/commit-msg" "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/commit-msg")" "same" "the stale commit-msg was NOT updated on the refused run"
-# --stale-only leaves it alone instead of refusing: it matches no release.
 OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only)
-say "$(head -1 <<<"$OUT")" "0" "--stale-only exits 0 on the same project"
+say "$(head -1 <<<"$OUT")" "0" "--stale-only exits 0"
 say "$(grep -c 'lint-staged' "$D/.flight-rules/hooks/pre-commit")" "1" "…the project's pre-commit is still there"
 say "$(same "$D/.flight-rules/hooks/commit-msg" "$P/hooks/git/commit-msg")" "same" "…and the stale commit-msg IS updated"
+make_stale "$D" commit-msg
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+say "$(head -1 <<<"$OUT")" "0" "a full install exits 0"
+say "$(grep -c "^   pre-commit: replaced — it had no 'PRIVATE KEY' in it, so it was not flight-rules'. If it was your project's own hook" <<<"$OUT")" "1" "…names the pre-commit it replaced, and why"
+say "$(grep -cxF '     git config flight-rules.projectHooks <that folder>' <<<"$OUT")" "1" "…with the setting that runs it from a folder of its own"
+say "$(same "$D/.flight-rules/hooks/pre-commit" "$P/hooks/git/pre-commit")$(same "$D/.flight-rules/hooks/commit-msg" "$P/hooks/git/commit-msg")" "samesame" "…both pre-commit and the stale commit-msg are the source's"
+say "$(grep -c 'synced pre-commit' <<<"$OUT")" "0" "…the replaced one not called synced"
 rm -rf "$D" "$P"
 
-# The rename is printed on a line of its own for pasting, its paths quoted for the
-# shell. In '…' a path holding a quote and `$(…)` ran that command when pasted (0.26.0
-# fix review, W1) — the class the --stale-only command was fixed for one screen away.
+# A printed mv is pasted, so its paths are quoted for the shell. In '…' a path holding a
+# quote and `$(…)` ran that command when pasted (0.26.0 fix review, W1). Since #97's
+# refusal went, the sync's line for a chain file that is not flight-rules' is the one.
 # Each hostile name sits in a directory of its own: under the shared temp directory, two
 # runs at once moved one fixture inside the other and failed for no fault (test sweep).
 D0=$(mkrepo); P=$(mkplugin); D="$(tmpd)/p '\$(touch pwned)' q"; mv "$D0" "$D" || die "could not rename the fixture"
-printf '#!/bin/sh\nnpx lint-staged\n' > "$D/.flight-rules/hooks/pre-commit"
-OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+printf '#!/bin/sh\n# ours\n' > "$D/.flight-rules/hooks/flight-rules-chain.sh"
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only)
 CMD=$(grep -E '^[[:space:]]+mv -n ' <<<"$OUT" | sed 's/^[[:space:]]*//')
-say "$(printf '%s\n' "$CMD" | grep -c .)" "1" "a linter's pre-commit, in a path holding a quote and \$(…): the rename is a line of its own"
+say "$(printf '%s\n' "$CMD" | grep -c .)" "1" "a chain file not flight-rules', in a path holding a quote and \$(…): the mv is a line of its own"
 S=$(tmpd)
 (cd "$S" && bash -c "$CMD") >/dev/null 2>&1; PRC=$?
 say "$PRC" "0" "…which, pasted, exits 0"
-say "$(grep -c 'lint-staged' "$D/.flight-rules/hooks/pre-commit.local" 2>/dev/null)" "1" "…moves the project's pre-commit to pre-commit.local"
+say "$(grep -c '# ours' "$D/.flight-rules/hooks/flight-rules-chain.sh.orig" 2>/dev/null)" "1" "…moves it to flight-rules-chain.sh.orig"
 say "$(ls "$S" | wc -l | tr -d ' ')" "0" "…and runs nothing the path spells out"
 rm -rf "$(dirname "$D")" "$P" "$S"
 # …and a path with a non-ASCII letter and a quote, under a UTF-8 locale. printf %q in
@@ -197,38 +198,29 @@ rm -rf "$(dirname "$D")" "$P" "$S"
 # named another path (fix review, 2026-10-24). shq keeps the bytes, in '…'.
 U8=$(utf8_locale)
 D0=$(mkrepo); P=$(mkplugin); D="$(tmpd)/Straße it's"; mv "$D0" "$D" || die "could not rename the fixture"
-printf '#!/bin/sh\nnpx lint-staged\n' > "$D/.flight-rules/hooks/pre-commit"
-OUT=$(LC_ALL=$U8 run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+printf '#!/bin/sh\n# ours\n' > "$D/.flight-rules/hooks/flight-rules-chain.sh"
+OUT=$(LC_ALL=$U8 run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only)
 CMD=$(grep -E '^[[:space:]]+mv -n ' <<<"$OUT" | sed 's/^[[:space:]]*//')
-say "$(printf '%s\n' "$CMD" | grep -c .)" "1" "a path with ß and a quote: the rename is a line of its own"
+say "$(printf '%s\n' "$CMD" | grep -c .)" "1" "a path with ß and a quote: the mv is a line of its own"
 say "$(printf '%s' "$CMD" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 && echo utf8)" "utf8" "…in valid UTF-8"
 S=$(tmpd)
 (cd "$S" && LC_ALL=$U8 bash -c "$CMD") >/dev/null 2>&1; PRC=$?
 say "$PRC" "0" "…which, pasted, exits 0"
-say "$(grep -c 'lint-staged' "$D/.flight-rules/hooks/pre-commit.local" 2>/dev/null)" "1" "…and moves the file at that exact path"
+say "$(grep -c '# ours' "$D/.flight-rules/hooks/flight-rules-chain.sh.orig" 2>/dev/null)" "1" "…and moves the file at that exact path"
 rm -rf "$(dirname "$D")" "$P" "$S"
 
-echo "Any hook that is not flight-rules' is refused, not only pre-commit (#97):"
-# Only pre-commit was checked: a project's own commit-msg or post-merge was replaced
-# without a word. Every one is named, with the line that sets it aside, before anything
-# is written — the stale hook beside them included.
+echo "Any hook that is not flight-rules' is named as a full install replaces it (#97, then D4 of #111):"
+# Only pre-commit was checked, and a project's own commit-msg or post-merge was replaced
+# without a word (#97). It is still replaced, and now always named.
 D=$(mkrepo); P=$(mkplugin); make_stale "$D" reference-transaction
 printf '#!/bin/sh\nnpx commitlint --edit "$1"\n' > "$D/.flight-rules/hooks/commit-msg"
 printf '#!/bin/sh\nnpm install\n' > "$D/.flight-rules/hooks/post-merge"
-BEFORE=$(sums "$D/.flight-rules/hooks")
 OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
-say "$(head -1 <<<"$OUT")" "1" "a project's own commit-msg and post-merge: exit 1"
-say "$(grep -c "is not flight-rules' commit-msg (no 'pre-merge-check' in it)" <<<"$OUT")" "1" "…commit-msg named, with the marker it lacks"
-say "$(grep -c "is not flight-rules' post-merge (no 'post-merge-note' in it)" <<<"$OUT")" "1" "…post-merge named too"
-say "$(grep -c 'Nothing was written' <<<"$OUT")" "1" "…said to have written nothing"
-say "$(sums "$D/.flight-rules/hooks")" "$BEFORE" "…and writing nothing, the stale reference-transaction included"
-CMDS=$(grep -E '^[[:space:]]+mv -n ' <<<"$OUT" | sed 's/^[[:space:]]*//')
-say "$(printf '%s\n' "$CMDS" | grep -c .)" "2" "…one line each to set it aside"
-(cd "$D" && eval "$CMDS") >/dev/null 2>&1
-OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
-say "$(head -1 <<<"$OUT")" "0" "…which run, let the install through"
-say "$(same "$D/.flight-rules/hooks/commit-msg" "$P/hooks/git/commit-msg")$(same "$D/.flight-rules/hooks/reference-transaction" "$P/hooks/git/reference-transaction")" "samesame" "…every hook then the source's"
-say "$(grep -c commitlint "$D/.flight-rules/hooks/commit-msg.orig" 2>/dev/null)" "1" "…the project's commit-msg kept beside it"
+say "$(head -1 <<<"$OUT")" "0" "a project's own commit-msg and post-merge: exit 0"
+say "$(grep -c "^   commit-msg: replaced — it had no 'pre-merge-check' in it" <<<"$OUT")" "1" "…commit-msg named, with the marker it lacked"
+say "$(grep -c "^   post-merge: replaced — it had no 'post-merge-note' in it" <<<"$OUT")" "1" "…post-merge named too"
+say "$(grep -c 'synced reference-transaction' <<<"$OUT")" "1" "…the stale reference-transaction synced on the same run"
+say "$(same "$D/.flight-rules/hooks/commit-msg" "$P/hooks/git/commit-msg")$(same "$D/.flight-rules/hooks/post-merge" "$P/hooks/git/post-merge")$(same "$D/.flight-rules/hooks/reference-transaction" "$P/hooks/git/reference-transaction")" "samesamesame" "…every one then the source's"
 rm -rf "$D" "$P"
 # The project's own install.sh is left alone and said so, as --stale-only leaves it:
 # nothing runs it, so it is not worth refusing every full install over.
@@ -249,15 +241,15 @@ OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
 say "$(head -1 <<<"$OUT")" "0" "a cached release's copy with no marker: exit 0"
 say "$(same "$D/.flight-rules/hooks/pre-merge-commit" "$P/hooks/git/pre-merge-commit")" "same" "…replaced by the source's"
 rm -rf "$D" "$P"
-# Unreadable, a hook could not be checked: refused, said so, not called the project's.
+# Unreadable, a hook could not be checked: replaced, and said so, not called the project's.
 D=$(mkrepo); P=$(mkplugin); make_adapted "$D" post-merge; chmod 000 "$D/.flight-rules/hooks/post-merge"
 if [ -r "$D/.flight-rules/hooks/post-merge" ]; then
     echo "  ⏭️  an unreadable hook on the full install: skipped — running as root, a mode-000 file is readable"
 else
     OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
-    say "$(head -1 <<<"$OUT")" "1" "an unreadable hook, full install: exit 1"
-    say "$(grep -c 'post-merge could not be read (grep exited 2)' <<<"$OUT")" "1" "…said to be unreadable"
-    say "$(grep -c "is not flight-rules' post-merge" <<<"$OUT")" "0" "…not called the project's own"
+    say "$(head -1 <<<"$OUT")" "0" "an unreadable hook, full install: exit 0"
+    say "$(grep -c '^   post-merge: replaced — could not be read, so whose it was is not known' <<<"$OUT")" "1" "…said to be unreadable as it is replaced"
+    say "$(same "$D/.flight-rules/hooks/post-merge" "$P/hooks/git/post-merge")" "same" "…and now the source's"
 fi
 chmod 644 "$D/.flight-rules/hooks/post-merge"; rm -rf "$D" "$P"
 
@@ -669,41 +661,24 @@ say "$(grep -c 'install.sh: adapted here' <<<"$OUT")" "0" "an edited install.sh 
 say "$(grep -c 'install.sh: differs from every' <<<"$OUT")" "1" "…it is named as matching no release"
 rm -rf "$D" "$P"
 
-echo "A rename onto a name already taken is not offered (#97 review, G7):"
-# mv -n onto a .orig that mergetool left behind did nothing and exited 0, and the re-run
-# refused with the same message.
-D=$(mkrepo); P=$(mkplugin)
-printf '#!/bin/sh\nnpx commitlint --edit "$1"\n' > "$D/.flight-rules/hooks/commit-msg"; echo old > "$D/.flight-rules/hooks/commit-msg.orig"
-printf '#!/bin/sh\nnpx lint-staged\n' > "$D/.flight-rules/hooks/pre-commit"; echo old > "$D/.flight-rules/hooks/pre-commit.local"
-OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
-say "$(head -1 <<<"$OUT")" "1" "a project's commit-msg and pre-commit, .orig and .local both taken: exit 1"
-say "$(grep -c 'commit-msg.orig already exists' <<<"$OUT")" "1" "…says commit-msg.orig already exists"
-say "$(grep -c 'pre-commit.local already exists — merge this one into it by hand' <<<"$OUT")" "1" "…says pre-commit.local already exists, merge by hand"
-say "$(grep -cE '^[[:space:]]+mv -n ' <<<"$OUT")" "0" "…and offers no mv that would do nothing"
-rm -rf "$D" "$P"
-
-echo "A project's own pre-push (git-lfs installs one) is kept as pre-push.local (#144):"
+echo "A project's own pre-push (git-lfs installs one): the sync names pre-push.local, a full install replaces it (#144, D4 of #111):"
+# The daily sync: marking it adapted would keep flight-rules' pre-push out for good, and
+# a linter's pre-commit the same.
 D=$(mkrepo); P=$(mkplugin)
 printf '#!/bin/sh
 git lfs pre-push "$@"
 ' > "$D/.flight-rules/hooks/pre-push"
-OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
-say "$(head -1 <<<"$OUT")$(grep -c 'lfs' "$D/.flight-rules/hooks/pre-push")" "11" "a project's pre-push: exit 1, and it is not replaced"
-say "$(grep -c "is not flight-rules' pre-push (git-lfs's?) and would be lost" <<<"$OUT")" "1" "…naming it"
-say "$(grep -cxF "   mv -n $D/.flight-rules/hooks/pre-push $D/.flight-rules/hooks/pre-push.local" <<<"$OUT")" "1" "…with the rename to pre-push.local"
-# The daily sync: marking it adapted would keep flight-rules' pre-push out for good, and
-# a linter's pre-commit the same.
 printf '#!/bin/sh\nnpx lint-staged\n' > "$D/.flight-rules/hooks/pre-commit"
 OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only)
 say "$(head -1 <<<"$OUT")$(grep -c 'lfs' "$D/.flight-rules/hooks/pre-push")" "01" "--stale-only: exit 0, and it is not replaced"
 say "$(grep -cxF "   pre-push: not flight-rules' pre-push — left alone. If it is your project's own, rename it pre-push.local (flight-rules' pre-push runs it after its own check) and run this again" <<<"$OUT")$(grep -c 'flight-rules: adapted' <<<"$OUT")" "10" "…naming the rename to pre-push.local, not the adapted mark"
 say "$(grep -cxF "   pre-commit: not flight-rules' pre-commit — left alone. If it is your project's own, rename it pre-commit.local (flight-rules' pre-commit runs it after its own check) and run this again" <<<"$OUT")$(grep -c 'lint-staged' "$D/.flight-rules/hooks/pre-commit")" "11" "…and a linter's pre-commit: the rename to pre-commit.local, and it is not replaced"
-echo old > "$D/.flight-rules/hooks/pre-push.local"
 OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
-say "$(head -1 <<<"$OUT")$(grep -c 'pre-push.local already exists — merge this one into it by hand, then remove this one and re-run: the flight-rules one runs pre-push.local after its own check.' <<<"$OUT")" "11" "…and with pre-push.local taken, says merge by hand"
+say "$(head -1 <<<"$OUT")$(grep -c 'git lfs pre-push' "$D/.flight-rules/hooks/pre-push")" "00" "a full install: exit 0, and it is replaced"
+say "$(grep -c "^   pre-push: replaced — it had no 'pre-push.local' in it" <<<"$OUT")" "1" "…naming it"
 rm -rf "$D" "$P"
 
-echo "The marker table is one table, and an unknown slot fails safe (#97 review, G8, D12):"
+echo "The marker table is one table, and a slot with no row is never replaced unnamed (#97 review, G8, D12):"
 DOC="$H/../flight-rules-doctor.sh"; [ -f "$DOC" ] || die "no flight-rules-doctor.sh beside $H"
 for h in $FILES; do
   a=$(eval "$(sed -n '/^hook_marker() {/,/^}/p' "$H/install.sh")"; hook_marker "$h")
@@ -711,25 +686,24 @@ for h in $FILES; do
   say "$a" "$b" "$h: install.sh's marker ('$a') is doctor's"
 done
 # A slot added to HOOKS with no row: the empty pattern matched any file, and a project's
-# own hook there was replaced. Here a copy of install.sh that also syncs post-index-change.
+# own hook there was replaced without a word. Here a copy of install.sh that also syncs
+# post-index-change: since D4 of #111 it is replaced, and named.
 D=$(mkrepo); P=$(mkplugin)
 sed 's/^HOOKS=.pre-merge-commit /HOOKS='"'"'post-index-change pre-merge-commit /' "$H/install.sh" > "$P/hooks/git/install.sh"
 grep -q "^HOOKS='post-index-change " "$P/hooks/git/install.sh" || die "could not add post-index-change to HOOKS in the copy"
 printf '#!/bin/sh\n# flight-rules post-index-change\n' > "$P/hooks/git/post-index-change"
-printf '#!/bin/sh\ngit lfs post-index-change "$@"\n' > "$D/.flight-rules/hooks/post-index-change"; chmod +x "$D/.flight-rules/hooks/post-index-change"; OWN=$(cksum < "$D/.flight-rules/hooks/post-index-change")
+printf '#!/bin/sh\ngit lfs post-index-change "$@"\n' > "$D/.flight-rules/hooks/post-index-change"; chmod +x "$D/.flight-rules/hooks/post-index-change"
 OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
-say "$(head -1 <<<"$OUT")" "1" "a project's hook in a slot with no marker row: exit 1"
-say "$(grep -c "is not flight-rules' post-index-change (no marker known for it)" <<<"$OUT")" "1" "…refused, said to have no marker"
-say "$(cksum < "$D/.flight-rules/hooks/post-index-change")" "$OWN" "…and left as it was"
+say "$(head -1 <<<"$OUT")" "0" "a project's hook in a slot with no marker row: exit 0"
+say "$(grep -c "^   post-index-change: replaced — no marker is known for it" <<<"$OUT")$(grep -c 'synced post-index-change' <<<"$OUT")" "10" "…named as replaced, with no marker known, not called synced"
 rm -rf "$D" "$P"
 # A project's own reference-transaction using `merge-base --is-ancestor`: the old marker
-# took it for flight-rules' and replaced it.
+# took it for flight-rules' and replaced it without a word.
 D=$(mkrepo); P=$(mkplugin)
-printf '#!/bin/sh\n# ours: block rewinding release tags\ngit merge-base --is-ancestor "$1" "$2" || exit 1\n' > "$D/.flight-rules/hooks/reference-transaction"; OWN=$(cksum < "$D/.flight-rules/hooks/reference-transaction")
+printf '#!/bin/sh\n# ours: block rewinding release tags\ngit merge-base --is-ancestor "$1" "$2" || exit 1\n' > "$D/.flight-rules/hooks/reference-transaction"
 OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
-say "$(head -1 <<<"$OUT")" "1" "a project's reference-transaction using is-ancestor: exit 1"
-say "$(grep -c "is not flight-rules' reference-transaction (no 'PR_ONLY' in it)" <<<"$OUT")" "1" "…refused as not flight-rules'"
-say "$(cksum < "$D/.flight-rules/hooks/reference-transaction")" "$OWN" "…and left as it was"
+say "$(head -1 <<<"$OUT")" "0" "a project's reference-transaction using is-ancestor: exit 0"
+say "$(grep -c "^   reference-transaction: replaced — it had no 'PR_ONLY' in it, so it was not flight-rules'" <<<"$OUT")" "1" "…named as not flight-rules' as it is replaced"
 rm -rf "$D" "$P"
 
 echo "--stale-only never replaces a newer release's copy with an older one (#94 review, G1):"
