@@ -14,7 +14,8 @@
 # A plugin update refreshes the agent hooks but cannot touch these: they are the
 # project's own committed files (AppliHawk, 2026-10-12: four hooks stayed at 0.22.0
 # after the update to 0.23.0, and the new pre-commit never arrived). --from copies the
-# seven hooks and this script in from the release named, then installs as usual. The
+# seven hooks, flight-rules-chain.sh, the eight pass-throughs and this script in from
+# the release named, then installs as usual. The
 # result is a working-tree diff for the owner to review and commit.
 #
 # --stale-only overwrites a hook only when it is byte-identical to some release in the

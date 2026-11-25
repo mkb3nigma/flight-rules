@@ -28,9 +28,11 @@
 #   3. The default below
 # Parsed as data, never sourced.
 #
-# A project that has its own pre-push (git-lfs installs one) renames it
-# `pre-push.local` beside this one; it runs after this, with the same arguments and
-# the same lines on its input, and its exit status is the push's.
+# A project's own pre-push (git-lfs installs one) runs after this, with the same
+# arguments and the same lines on its input, and its exit status is the push's: from
+# where it was, by the line above this header (flight-rules-chain.sh, once
+# flight-rules.projectHooks is set), or renamed `pre-push.local` beside this one — one
+# or the other, or it runs twice.
 
 set -uo pipefail
 

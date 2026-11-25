@@ -42,6 +42,7 @@ one channel git hooks, agent hooks and skills all share.
   - [Where to set it](#where-to-set-it)
 - [Wiring (Claude Code)](#wiring-claude-code)
 - [Git hooks (`git/`)](#git-hooks-git)
+  - [Your project's own hooks](#your-projects-own-hooks)
 - [Agent hook scripts (`agent/`)](#agent-hook-scripts-agent)
 - [What these hooks are — and are not](#what-these-hooks-are--and-are-not)
   - [With the plugin alone, a protected branch is only half guarded](#with-the-plugin-alone-a-protected-branch-is-only-half-guarded)
@@ -384,10 +385,12 @@ the same checks in that tool's hook protocol; the point of keeping them in
   `--no-verify` skips the scan too, with every other hook: concluding a merge, it skips
   `commit-msg` as well, so the merge lands with no note check and no
   `Merge-authorisation` trailer. **Already have a `pre-commit`** (a linter,
-  lint-staged)? Rename yours `pre-commit.local` beside this one: it runs after a clean
-  scan and its exit status decides the commit. Tests: `secret-scan.test.sh`.
+  lint-staged)? Leave it where it is: flight-rules runs it after a clean scan, and its
+  exit status decides the commit (*Your project's own hooks*, below). Or rename it
+  `pre-commit.local` beside this one, which runs the same way — one or the other, or it
+  runs twice. Tests: `secret-scan.test.sh`, `chain.test.sh`.
   **Install all of `hooks/git/`**, or the gate is half built; `install.sh` refuses
-  unless all seven bare-named hooks are present.
+  unless all seven hooks are present, and `flight-rules-chain.sh` once they source it.
 - **`pre-push`** — **warns, never refuses**, when a push puts commits on a protected
   branch that no merge brought in: those on its first-parent line that the remote lacks
   and that are not merges, up to five named and the rest counted (#144). The push is
@@ -400,9 +403,10 @@ the same checks in that tool's hook protocol; the point of keeping them in
   PR on `main`. Every protected branch is checked, PR-only ones too. A branch's first
   push is not, since it carries the history it was cut from; nor is an amended merge,
   still a merge whose first parent the remote has, which only the ref gate sees.
-  **Already have a `pre-push`** (git-lfs installs one)? Rename it `pre-push.local` beside this one: it runs after,
-  with the same arguments and input, and its exit status decides the push. Tests:
-  `ref-gate.test.sh`.
+  **Already have a `pre-push`** (git-lfs installs one)? Leave it where it is, or rename it
+  `pre-push.local` beside this one — not both: either runs after, with the same
+  arguments and input, and its exit status decides the push. Tests:
+  `ref-gate.test.sh`, `chain.test.sh`.
 - **`post-merge`** — after a merge into the integration branch, writes a cleanup note
   (stale worktrees, deletable branches) to `.claude/post-merge-note.md` — excluded in the
   clone's `.git/info/exclude` unless the project already ignores it, so it never shows as
@@ -420,14 +424,23 @@ the same checks in that tool's hook protocol; the point of keeping them in
 - **`install.sh`** — one-time per clone: `chmod` the hooks, set
   `core.hooksPath`, and set `merge.ff false` so the merge gate always fires
   (a fast-forward merge would silently skip `pre-merge-commit`). It installs into
-  the directory the **local** `core.hooksPath` names, else `.flight-rules/hooks/`, and writes
-  the path once, relative to the repo root, so every worktree resolves its own copy;
-  a path already set is never rewritten (an absolute one written from a worktree
-  outlived the worktree and left every checkout running no hooks). Setting it moves git
-  off wherever it read hooks before — a global `core.hooksPath`, else `.git/hooks/` — so
-  a first install names each executable hook there that will stop running, with the way
-  to keep it, and carries on: nothing there is moved or changed. Running them in place
-  of displacing them is #111. A first install — one that puts the hooks in from
+  the directory the **local** `core.hooksPath` names when that is flight-rules' folder,
+  else `.flight-rules/hooks/`, and writes the path once, relative to the repo root, so
+  every worktree resolves its own copy; a path already set is never rewritten (an
+  absolute one written from a worktree outlived the worktree and left every checkout
+  running no hooks) — except one naming a folder that is not flight-rules' (below).
+  Setting it moves git off wherever it read hooks before — a global `core.hooksPath`,
+  else `.git/hooks/` — so the same run records that place as
+  `flight-rules.projectHooks=default` (a value set by hand is kept, and said), and names
+  the hooks there that keep running after flight-rules' own checks, any it cannot run,
+  and how to run those: nothing there is moved or changed (*Your project's own hooks*,
+  below). A local `core.hooksPath` that names **a folder of the project's own hooks or a
+  hook manager's** — one holding hooks git runs and no flight-rules `pre-merge-commit`,
+  and not `.flight-rules/hooks/` or `.ai/hooks/` (`.githooks/`, husky's `.husky/_`) —
+  is left as it is: a full install puts flight-rules' hooks in `.flight-rules/hooks/`,
+  points `core.hooksPath` there, records the old value in `flight-rules.projectHooks`,
+  and prints the line that undoes it. 0.29.0 refused such a folder, or wrote into it.
+  A first install — one that puts the hooks in from
   nothing — in a project with no conf (at either path) also gets `.flight-rules/conf`,
   written from `../conf.example`. Nothing else writes one unasked: a conf is what tells
   `session-start.sh` a project uses flight-rules, and switches on the open-branch
@@ -436,7 +449,8 @@ the same checks in that tool's hook protocol; the point of keeping them in
   path, where it names the template instead, and from the template beside `--from`'s
   directory or its own, failing when there is none there (a project's own copy).
   **After a plugin update**, `bash <plugin>/hooks/git/install.sh --from <plugin>/hooks/git`
-  copies the seven hooks and itself into the project first, then installs as usual —
+  copies the seven hooks, `flight-rules-chain.sh`, the eight pass-throughs and itself
+  into the project first, then installs as usual —
   the update refreshes the agent hooks but cannot touch these, which are the
   project's committed files (AppliHawk ran four 0.22.0 hooks under a 0.23.0 plugin,
   2026-10-12). From a linked worktree whose hooks are in the main checkout, that form
@@ -448,16 +462,23 @@ the same checks in that tool's hook protocol; the point of keeping them in
   session on a later version wrote, is left alone and named, so an older session's sync
   does not downgrade it (a session on 0.26.x or earlier lacks that check: `CHANGELOG.md`
   0.27.0 → *Upgrading*); doctor itself names a newer release's copy as a ⚠️, not as behind — and a project's own adaptation is left alone and named — mark it
-  with a line `# flight-rules: adapted` and doctor accepts it too. Two exceptions are
+  with a line `# flight-rules: adapted` and doctor accepts it too. A project's own hook
+  under a pass-through's name in flight-rules' folder is left alone too: git runs it
+  from there. The hooks source `flight-rules-chain.sh`, so a run that cannot put it in
+  place — a file of that name that is not flight-rules', or one it cannot read — writes
+  nothing and prints the `mv` that sets it aside. In a folder that is not flight-rules'
+  (above) the sync writes nothing and says nothing; doctor's ❌ carries the command.
+  Two exceptions are
   left alone without a word: an `install.sh` that is the project's own script, not
   flight-rules' (it lacks the installer's header phrase), and a missing `install.sh`,
   which doctor names instead; without the flag
   every differing hook is replaced — a newer release's copy too, named as a downgrade —
-  except one that is not flight-rules' at all (no
-  marker, and no release's copy: a linter's `pre-commit`, the project's own
-  `commit-msg`), which is refused — nothing written — with the rename that keeps it, or
-  word that the name it would take is already taken;
-  the project's own `install.sh` is left alone. A copy that fails
+  and one that is not flight-rules' at all (no marker, and no release's copy: a linter's
+  `pre-commit`, the project's own `commit-msg`) is replaced too, and named as it is,
+  with the setting that runs it from a folder of its own (owner, 2026-11-25; #97 had it
+  refused, which blocked the install over `.githooks/` and husky's folder). One that
+  was committed is still in git; one that never was is gone. The project's own
+  `install.sh` is left alone. A copy that fails
   is an exit, never a "synced" line. `flight-rules-doctor.sh` prints the command
   whenever a hook is missing or behind, or the project's `install.sh` is behind,
   differs while still carrying flight-rules' marker, or cannot be read (a warning,
@@ -467,6 +488,72 @@ the same checks in that tool's hook protocol; the point of keeping them in
   `HOOK_SYNC=auto` in the conf has
   `session-start.sh` run the `--stale-only` form itself. Either way the result is a
   diff to review and commit. Tests: `install.test.sh`.
+
+### Your project's own hooks
+
+git reads hooks from one folder, `core.hooksPath`, and installing flight-rules points it
+at flight-rules' folder. Before 0.30.0 that meant a project's own hooks — in
+`.git/hooks/`, in a global `core.hooksPath`, or in a local one such as `.githooks/` —
+stopped running, with nothing said (probed 2026-10-24 and 2026-11-25). Now
+flight-rules **adds, never displaces**: each hook, after its own check passes, runs the
+hook git would have run had flight-rules not been installed — same name, same
+arguments, same input, same working directory, the environment git gave — and its exit
+status is the command's (`git/flight-rules-chain.sh`, which six hooks source as their
+first line). A refusal by flight-rules' check comes first, and the project's hook does
+not run; after `post-merge`, whose status git ignores, both run.
+
+Where that hook is comes from one per-clone setting, read each time a hook runs:
+
+| `git config flight-rules.projectHooks` | Runs after flight-rules' own checks |
+|---|---|
+| unset | nothing — every clone installed before 0.30.0, until a person sets it |
+| `default` | the hooks where git would look with no local `core.hooksPath`: a global or system one as it is set now, else `.git/hooks/` |
+| a folder | the hooks there — absolute, `~`, or relative to the checkout's top |
+| `off` | nothing, by choice; doctor stops naming them |
+
+`install.sh` sets it only where it sets `core.hooksPath` (`install.sh`, above): to
+`default` on a fresh install or a new clone, to the old folder when it takes the place
+of a project's own. **A clone installed before 0.30.0 runs nothing new** (owner,
+2026-11-25): hooks dead since the install, a long-gone linter among them, could start
+failing commits. Doctor names the hooks there and prints the line that turns them on,
+`git config flight-rules.projectHooks default`, and the one that says no, `… off`.
+A hook you already copied in as `pre-commit.local` or `pre-push.local` would then run
+twice; doctor says so.
+
+- **Names flight-rules has no check for** run through eight identical pass-through
+  files installed beside the hooks: `applypatch-msg`, `pre-applypatch`,
+  `post-applypatch`, `prepare-commit-msg`, `post-commit`, `post-checkout`,
+  `post-rewrite`, `pre-auto-gc` (husky's list, less the six flight-rules checks). For
+  another name, copy one under it and commit it; install and doctor print the `cp`.
+- **`reference-transaction` runs no project hook** (owner, 2026-11-25): it fires
+  several times for every ref a command moves, and chained it took a 30-commit rebase
+  from 3.4 s to 10.5 s. Install and doctor name a project's own as not run.
+- **Moved or gone**: a folder or hook that is not there, or not executable, runs
+  nothing and says nothing, as git does with a `core.hooksPath` that names nothing;
+  doctor names a recorded folder that is gone (not from a linked worktree whose main
+  checkout has it, as husky's `.husky/_` is only where `node_modules` is).
+- **No loops**: nothing runs when the folder is flight-rules' own, or the hook is a link
+  to flight-rules', or flight-rules' hook was called by another tool's rather than by
+  git. A project hook that calls flight-rules' back is stopped after five rounds, with
+  one line naming it. The one variable flight-rules adds to a project hook's
+  environment is `FLIGHT_RULES_CHAIN_DEPTH`.
+- **Hook managers** that set `core.hooksPath` themselves (husky, on every
+  `npm install`): flight-rules stays in front and runs the manager's folder by path.
+  When the manager takes the setting back, flight-rules' hooks stop running until its
+  install runs again; doctor says so in one ❌, with the command. The lasting fix is
+  the project's: run flight-rules' install after the manager's, in the same script —
+  `"prepare": "husky && bash .flight-rules/hooks/install.sh"`. Managers that write
+  into `.git/hooks/` (lefthook, the `pre-commit` framework, `git lfs install`) are found
+  by `default`; none of them was tested with flight-rules here. If one refuses to
+  install, or installs into flight-rules' folder, while `core.hooksPath` is set: run
+  `git config --unset core.hooksPath`, its install, then flight-rules' install again.
+  A manager whose own hooks call flight-rules' (the manager in front) is not a
+  supported layout.
+- **Cost**: one `git config` call per hook git fires, and a bash start for each
+  pass-through — about 35 ms a commit, measured on macOS arm64 (two pass-throughs fire
+  per commit), chain on or off. Tests: `chain.test.sh`, which runs every name in every
+  place a project's hook can be, against what the same hook got with flight-rules not
+  installed.
 
 ## Agent hook scripts (`agent/`)
 
@@ -624,6 +711,13 @@ output to `/dev/null` shows neither, and `git push --no-verify` skips `pre-push`
 reads `origin` only, as the PR-only rule does: a fast-forward pull into `dev` from
 another remote (a fork's `upstream`) that brings plain commits is warned of; a pull that
 makes a merge on `dev` is not.
+
+**A project's own hook runs after flight-rules' checks, and outside them** (#111).
+Its `pre-commit` runs after the secret scan, so what it stages — a formatter's
+rewrite — goes into the commit unscanned, as with `pre-commit.local`. Its
+`reference-transaction` never runs. A hook manager that sets `core.hooksPath` back
+turns flight-rules off until flight-rules' install runs again; until then only
+doctor says so.
 
 **The design rule follows: close the paths reachable by accident; do not contort the
 design to stop someone acting deliberately.** A guard that catches the careless case

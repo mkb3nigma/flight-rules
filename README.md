@@ -120,11 +120,16 @@ itself: the hooks are the project's own committed files, and Claude Code has no 
 event for a plugin to act on. Every other clone needs them wired once, because git config is
 per clone: its first session's doctor message prints the command (the plugin's
 `install.sh`, which wires the committed hooks without replacing them). (The message needs `jq` or
-`python3`; without either, doctor's findings reach only the assistant.) A hook in the
-install folder that isn't flight-rules' (no marker, no release's exact copy) is refused,
-not overwritten, and the install says how to set it aside; flight-rules' own copies are
-updated. It also names any hook git would stop running (`hooks/README.md` → `install.sh`). Running them alongside flight-rules' is
-[#111](https://github.com/mkb3nigma/flight-rules/issues/111).
+`python3`; without either, doctor's findings reach only the assistant.) **Your
+project's own git hooks keep running**, after flight-rules' checks: the install records
+where git read them — `.git/hooks/`, a global `core.hooksPath`, or a folder of your own
+such as `.githooks/` or husky's `.husky/_`, which it leaves as it is — in
+`git config flight-rules.projectHooks`, and names the ones that keep running. A clone
+installed before 0.30.0 runs nothing new until you run
+`git config flight-rules.projectHooks default` in it; doctor names the hooks it would run
+first (`hooks/README.md` → *Your project's own hooks*). A hook manager that sets
+`core.hooksPath` on each install, as husky does: run flight-rules' install after it, in
+the same script.
 
 **Updating:** `/plugin` → update, then start a new session — the session-start checks run
 only when one starts. After `/reload-plugins` instead, your next prompt says the session
