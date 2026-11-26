@@ -511,11 +511,29 @@ say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -cF 'chore/flight-rules-hoo
 # Abandoned, it never becomes an ancestor: the way out is printed, from the project's top
 # (fix review run 2, Dinesh D1); merged upstream, the pull (fix review run 3, V2). Its
 # worktree is gone here, so no removal line; with it, below.
-DEL=$(usr <<<"$J" | awk '/is not merged into "trunk" yet/ { on = 1; next } on && /^  / { print substr($0, 3); next } on { exit }')
+DEL=$(usr <<<"$J" | awk '/^If it is abandoned, delete it/ { on = 1; next } on && /^  / { print substr($0, 3); next } on { exit }')
 say "$DEL" "cd $(shq "$D") &&
 git branch -D chore/flight-rules-hooks-9.9.9" "…with the delete, for one abandoned"
-say "$(usr <<<"$J" | grep -cF 'If it was merged upstream, pull "trunk" and this notice goes. If it is abandoned, delete it')" "1" "…and the pull, for one merged upstream"
 say "$(usr <<<"$J" | grep -c 'git worktree add')" "0" "…and prints no route"
+# Merged upstream, the pull is a line to paste, not prose: `pull "trunk"` typed as `git
+# pull trunk` names a remote and fails (fix review run 4, C1). --ff-only: under merge.ff
+# false a plain pull is a merge commit the gates refuse.
+PULL=$(usr <<<"$J" | awk '/is not merged into "trunk" yet/ { on = 1; next } on && /^  / { print substr($0, 3); next } on { exit }')
+say "$PULL" "cd $(shq "$D") && git pull --ff-only" "…and the pull, for one merged upstream"
+# Pasted from outside the project once origin has merged the branch: trunk fast-forwards
+# to the merge, the copy is current, and the notice goes.
+OLD=$(git -C "$D" rev-parse trunk); UP=$(tmpd)
+git clone -q --bare "$D" "$UP/up.git" || die "could not make the upstream"
+git -C "$D" remote add origin "$UP/up.git" && git -C "$D" fetch -q origin && git -C "$D" branch -q -u origin/trunk trunk || die "could not track the upstream"
+MU=$(git -C "$UP/up.git" commit-tree -p trunk -p chore/flight-rules-hooks-9.9.9 -m "Merge pull request #3" 'chore/flight-rules-hooks-9.9.9^{tree}') || die "could not make the upstream merge"
+git -C "$UP/up.git" update-ref refs/heads/trunk "$MU"
+(cd / && HOME="$D/fakehome" bash -c "$PULL") >/dev/null 2>&1; RC=$?
+say "$RC$(git -C "$D" rev-parse trunk)$(cksum < "$D/.flight-rules/hooks/commit-msg")" "0$MU$(cksum < "$T/hooks/git/commit-msg")" "…pasted from outside it, trunk takes the upstream merge, and the copy is current"
+rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
+J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -c 'flight-rules-hooks-9.9.9')" "10" "…and the next session exits 0 and names the branch no more"
+git -C "$D" -c core.hooksPath=/dev/null reset -q --hard "$OLD" && git -C "$D" remote remove origin || die "could not undo the upstream merge"
+rm -rf "$UP"
 # An older version's branch that never merged does not hold this version's route back:
 # it may be abandoned, and merging it would bring older hooks (fix review run 2, Y3). It
 # is named, and the route printed.
@@ -627,7 +645,7 @@ git -C "$K" worktree add -q "$KW" -b chore/flight-rules-hooks-9.9.9 trunk >/dev/
 printf 'x\n' > "$KW/abandoned.txt"; git -C "$KW" add abandoned.txt >/dev/null; git -C "$KW" commit -qm "chore: abandoned" --no-verify
 rm -f "$K"/fakehome/.claude/hooks/.worktree-check-*
 J=$( (cd "$K" && HOME="$K/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-DEL=$(usr <<<"$J" | awk '/is not merged into "trunk" yet/ { on = 1; next } on && /^  / { print substr($0, 3); next } on { exit }')
+DEL=$(usr <<<"$J" | awk '/^If it is abandoned, delete it/ { on = 1; next } on && /^  / { print substr($0, 3); next } on { exit }')
 say "$DEL" "cd $(shq "$K") &&
 git worktree remove $(shq "$KW") &&
 git branch -D chore/flight-rules-hooks-9.9.9" "an unmerged branch with its worktree: the delete removes the worktree first"

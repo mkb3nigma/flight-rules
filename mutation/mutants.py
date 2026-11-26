@@ -326,6 +326,8 @@ mut('S136', SS, '  [ -z "$w" ] || echo "$w, from an earlier update', '  [ -z "$w
 mut('S137', SS, '    if [ -d "$wt" ] && [ -n "$(git -C "$wt" status --porcelain -- "${rel:-.}" 2>/dev/null)" ]; then', '    if false; then', 'session-start', what='update left uncommitted in its worktree: told to remove it')
 mut('S138', SS, '      [ ! -d "$wt" ] || printf \'  git worktree remove %s &&\\n\' "$(shq "$wt")"\n      printf \'  git branch -D', '      printf \'  git branch -D', 'session-start', what='the delete for an abandoned update branch fails: its worktree holds it (fix review run 3, V1)')
 mut('S139', SS, 'status --porcelain -- "${rel:-.}" 2>/dev/null', 'status --porcelain 2>/dev/null', 'session-start', what='a stray file in the update worktree gets commit advice that fails (fix review run 3, V3)')
+mut('S140', SS, '      printf \'  cd %s && git pull --ff-only\\n\' "$(shq "$PROJECT_ROOT")"   # shq: it is pasted\n', '', 'session-start', what='the pull for a branch merged upstream is left to prose, and `git pull <branch>` fails (fix review run 4, C1)')
+mut('S141', SS, '&& git pull --ff-only\\n', '&& git pull\\n', 'session-start', what='a plain pull: under merge.ff false a merge commit the gates refuse')
 mut('S127', SS, 'While it stays on one, \\`auto\\` only reports, and these copies change when a person runs the commands below. ', '', 'session-start', what='notice does not say auto cannot act here')
 mut('D173', DOC, '_vnote=""; [ -z "$SRC_VERSION" ] || _vnote=', '_vnote=""; false && _vnote=', 'flight-rules-doctor', what='doctor: hint does not say its path is this version\'s')
 mut('S048', SS, '[ -z "$_left" ] || ', 'true || ', 'session-start', what='protected: left-alone list dropped')

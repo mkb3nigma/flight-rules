@@ -263,9 +263,15 @@ sync_route() {
     if ! git merge-base --is-ancestor "refs/heads/$br" "refs/heads/$1" 2>/dev/null; then
       # Merged upstream, a pull brings the copies and this notice goes; squash-merged here,
       # they are current and it never prints. Only an abandoned one is deleted: deleted
-      # instead of pulled, the next route cut a second branch (fix review run 3, V2).
-      echo "$br, made to update them, is not merged into \"$1\" yet: merge it the way this project merges into it. If it was merged upstream, pull \"$1\" and this notice goes. If it is abandoned, delete it, and the next session prints the route again:"
-      printf '  cd %s &&\n' "$(shq "$PROJECT_ROOT")"   # shq: it is pasted
+      # instead of pulled, the next route cut a second branch (fix review run 3, V2). The
+      # pull is a line to paste: `pull "dev"` in prose, typed as `git pull dev`, names a
+      # remote and fails (fix review run 4, C1). This checkout is on "$1", so the bare pull
+      # is its own; --ff-only, as the gates print, since under merge.ff false a plain one
+      # is a merge commit they refuse.
+      echo "$br, made to update them, is not merged into \"$1\" yet: merge it the way this project merges into it. If it was merged upstream, pull it, and this notice goes:"
+      printf '  cd %s && git pull --ff-only\n' "$(shq "$PROJECT_ROOT")"   # shq: it is pasted
+      echo "If it is abandoned, delete it, and the next session prints the route again:"
+      printf '  cd %s &&\n' "$(shq "$PROJECT_ROOT")"
       [ ! -d "$wt" ] || printf '  git worktree remove %s &&\n' "$(shq "$wt")"
       printf '  git branch -D %s\n' "$(shq "$br")"
       return 0
