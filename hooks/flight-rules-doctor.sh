@@ -195,13 +195,18 @@ elif HOOKS_DIR="$HOOKS_PATH"; [[ "$HOOKS_DIR" = /* ]] || HOOKS_DIR="$ROOT/$HOOKS
     bad "core.hooksPath=$HOOKS_PATH holds hooks that are not flight-rules', so none of flight-rules' run here — flight-rules' hooks/git/install.sh --from <that folder> puts them in front"
   fi
 elif displaced; then
-  # Its install.sh not committed yet, the first command needs --from to copy it in:
-  # without it, it copied nothing and the setup-script line failed (fix review run 2, W7).
-  _nofr=""; _icmd=$(shq "$GIT_HOOKS_SRC/install.sh")
-  if [[ ! -f "$ROOT/$_frd/install.sh" ]]; then
-    _icmd="$_icmd --from $(shq "$GIT_HOOKS_SRC")"; _nofr=" ($_frd/install.sh is not there yet: the first command copies it in; commit it)"
+  # This release's install.sh is copied in when the folder's is missing, or is
+  # flight-rules' and differs (0.29.0's left core.hooksPath to the manager, so the setup
+  # line undid this: G4), and the folder's is what runs. Only install.sh: --from made it a
+  # full install, which overwrote an adapted hook as "synced" (fix review run 3, X4). A
+  # project's own install.sh (no marker) is not replaced.
+  _nofr=""; _icmd="bash $(shq "$GIT_HOOKS_SRC/install.sh")"
+  if [[ -f "$GIT_HOOKS_SRC/install.sh" ]] && { [[ ! -f "$ROOT/$_frd/install.sh" ]] \
+       || { grep -qF "$(hook_marker install.sh)" "$ROOT/$_frd/install.sh" 2>/dev/null && ! cmp -s "$ROOT/$_frd/install.sh" "$GIT_HOOKS_SRC/install.sh"; }; }; then
+    _icmd="cp $(shq "$GIT_HOOKS_SRC/install.sh") $(shq "$ROOT/$_frd/") && bash $(shq "$ROOT/$_frd/install.sh")"
+    _nofr=" (the first command puts this release's install.sh in $_frd first; commit it)"
   fi
-  bad "$(printf 'core.hooksPath=%s is not flight-rules'"'"' folder, so none of flight-rules'"'"' hooks run here — not the merge gate, not the secret scan. A hook manager'"'"'s own install step sets it (husky'"'"'s, on every npm install). To run both, flight-rules'"'"' hooks first and that folder'"'"'s after them: bash %s   — then add bash %s after the manager'"'"'s step in your project'"'"'s own setup script, so the next run of it does not undo this%s' "$HOOKS_PATH" "$_icmd" "$(shq "$_frd/install.sh")" "$_nofr")"
+  bad "$(printf 'core.hooksPath=%s is not flight-rules'"'"' folder, so none of flight-rules'"'"' hooks run here — not the merge gate, not the secret scan. A hook manager'"'"'s own install step sets it (husky'"'"'s, on every npm install). To run both, flight-rules'"'"' hooks first and that folder'"'"'s after them: %s   — then add bash %s after the manager'"'"'s step in your project'"'"'s own setup script, so the next run of it does not undo this%s' "$HOOKS_PATH" "$_icmd" "$(shq "$_frd/install.sh")" "$_nofr")"
 else
   # The folder moved in 0.29.0, and git config is per clone: a clone that pulls the move
   # still names the old one (#153). Read as written — `./.ai/hooks`, `.ai/hooks/` — and
@@ -580,7 +585,11 @@ else
             # before 0.30.0 it was dropped, and the 0.29.0 clone it is for was told only
             # how to say no (fix review run 2, W3).
             if [[ -n "$_run" ]]; then _on="To run$_run after flight-rules' own checks: git config flight-rules.projectHooks default   "
-            else _on="To run them after flight-rules' own checks, once the hooks here are this release's: git config flight-rules.projectHooks default   "; fi
+            # Only for what it would run, as install offers it (W10): offered for a
+            # reference-transaction alone, it took the line back in the same breath (fix
+            # review run 3, X5).
+            elif [[ -n "$_unw" ]]; then _on="To run$_unw after flight-rules' own checks, once the hooks here are this release's: git config flight-rules.projectHooks default   "
+            else _on=""; fi
             warn "git no longer runs these since flight-rules was installed, from $_pt:$_run$_unw$_own$_none${_rt:+ reference-transaction}. $_on(to say no, and stop this line: git config flight-rules.projectHooks off)$_nr$_tw"
           fi ;;
         off) : ;;

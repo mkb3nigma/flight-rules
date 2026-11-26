@@ -1332,23 +1332,27 @@ for mode in run runp; do
   OUT=$($mode "$D")
   say "$(head -1 <<<"$OUT")/$(grep -c '❌' <<<"$OUT")" "1/1" "$mode: exit 1, and one ❌"
   say "$(grep -c "❌ core.hooksPath=.husky/_ is not flight-rules' folder, so none of flight-rules' hooks run here" <<<"$OUT")$(grep -c "bash .flight-rules/hooks/install.sh after the manager's step" <<<"$OUT")" "11" "$mode: …saying so, and what goes in the project's setup script"
-  say "$(grep -c "missing from\|does not look like\|stale copy\|cp " <<<"$OUT")" "0" "$mode: …and no line per hook, and no cp into .husky/_"
+  say "$(grep -c "missing from\|does not look like\|stale copy\|cp [^ ]* [^ ]*\.husky" <<<"$OUT")" "0" "$mode: …and no line per hook, and no cp into .husky/_"
   say "$(grep -c 'Something set it after the install' <<<"$OUT")" "0" "$mode: …not saying it was set after an install, which a fresh clone never had (#111 review, V19)"
 done
-CMD=$(run "$D" | sed -n "s/.*To run both, flight-rules' hooks first and that folder's after them: \(bash .*\)   — then.*/\1/p")
-say "$(printf '%s' "$CMD" | grep -c "^bash $H/git/install.sh")" "1" "…the command is the plugin's install.sh"
+CMD=$(run "$D" | sed -n "s/.*To run both, flight-rules' hooks first and that folder's after them: \(.*\)   — then add.*/\1/p")
+say "$(printf '%s' "$CMD" | grep -c "$H/git/install.sh")" "1" "…the command is the plugin's install.sh"
 [ -n "$CMD" ] && (cd "$D" && HOME="$D/fakehome" eval "$CMD" >/dev/null 2>&1); say "$?" "0" "…which runs as printed"
 say "$(git -C "$D" config core.hooksPath)/$(git -C "$D" config flight-rules.projectHooks)" ".flight-rules/hooks/.husky/_" "…and puts flight-rules in front, recording .husky/_"
 say "$( (cd "$D/.husky/_" && cksum *) )" "$BEFORE" "…writing nothing into .husky/_"
 OUT=$(runp "$D")
 say "$(head -1 <<<"$OUT")/$(grep -c '❌' <<<"$OUT")" "0/0" "…and doctor then has no ❌"
 rm -rf "$D"
-# Its install.sh not committed: the command carries --from, so it copies it in, and the
-# setup-script line then runs (fix review run 2, W7).
-D=$(mkrepo); rm -f "$D/.flight-rules/hooks/install.sh"; mkdir -p "$D/.husky/_"; printf '#!/usr/bin/env sh\n' > "$D/.husky/_/pre-commit"; chmod +x "$D/.husky/_/pre-commit"
+# Its install.sh not committed: the command copies in this release's install.sh and runs
+# it — install.sh only. With --from it was a full install, which overwrote an adapted
+# hook as "synced" (fix review run 3, X4).
+D=$(mkrepo); rm -f "$D/.flight-rules/hooks/install.sh"; echo '# flight-rules: adapted' >> "$D/.flight-rules/hooks/commit-msg"; A=$(cksum < "$D/.flight-rules/hooks/commit-msg")
+mkdir -p "$D/.husky/_"; printf '#!/usr/bin/env sh\n' > "$D/.husky/_/pre-commit"; chmod +x "$D/.husky/_/pre-commit"
 git -C "$D" config core.hooksPath .husky/_
-CMD=$(run "$D" | sed -n "s/.*To run both, flight-rules' hooks first and that folder's after them: \(bash .* --from [^ ]*\)   — then.*/\1/p")
-[ -n "$CMD" ] && (cd "$D" && HOME="$D/fakehome" eval "$CMD" >/dev/null 2>&1); say "$?/$([ -f "$D/.flight-rules/hooks/install.sh" ] && echo there)" "0/there" "install.sh not committed: the command has --from, runs as printed, and copies it in"
+CMD=$(run "$D" | sed -n "s/.*To run both, flight-rules' hooks first and that folder's after them: \(.*\)   — then add.*/\1/p")
+say "$(printf '%s' "$CMD" | grep -c '^cp .* && bash ')/$(printf '%s' "$CMD" | grep -c -- '--from')" "1/0" "install.sh not committed: the command copies install.sh in and runs it, no --from"
+[ -n "$CMD" ] && (cd "$D" && HOME="$D/fakehome" eval "$CMD" >/dev/null 2>&1); RC=$?
+say "$RC/$([ -f "$D/.flight-rules/hooks/install.sh" ] && echo there)/$(cksum < "$D/.flight-rules/hooks/commit-msg")/$(git -C "$D" config core.hooksPath)" "0/there/$A/.flight-rules/hooks" "…runs as printed: install.sh in place, the adapted commit-msg untouched, flight-rules in front"
 rm -rf "$D"
 # A project's own .githooks with no flight-rules folder yet (#97's case): one ❌ with the
 # full install, not a cp per hook into .githooks and an update line that wrote nothing
@@ -1373,6 +1377,14 @@ D=$(mkrepo); own "$D/.git/hooks/commit-msg"; sed -i.bak 2d "$D/.flight-rules/hoo
 for mode in run runp; do
   OUT=$($mode "$D"); W=$(grep 'git no longer runs these since flight-rules was installed' <<<"$OUT")
   say "$(grep -c 'once the hooks here are this release.s: git config flight-rules.projectHooks default' <<<"$W")$(grep -c 'git config flight-rules.projectHooks off' <<<"$W")" "11" "$mode: the key unset, copies from before 0.30.0: the line that turns the chain on, and the one that says no"
+done
+rm -rf "$D"
+# Nothing `default` would run (a reference-transaction alone): no line offering it, which
+# took itself back in the same breath (fix review run 3, X5).
+D=$(mkrepo); own "$D/.git/hooks/reference-transaction"
+for mode in run runp; do
+  OUT=$($mode "$D"); W=$(grep 'git no longer runs these since flight-rules was installed' <<<"$OUT")
+  say "$(grep -c ': reference-transaction' <<<"$W")/$(grep -c 'projectHooks default' <<<"$W")" "1/0" "$mode: the key unset, only a reference-transaction: named, with no default line"
 done
 rm -rf "$D"
 # A project's own hook under a pass-through's name in flight-rules' folder, and one in

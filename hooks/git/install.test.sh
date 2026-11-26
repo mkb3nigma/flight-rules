@@ -131,14 +131,33 @@ say "$RC/$OUT" "0/flight-rules: not inside a git repository — nothing installe
 OUT=$(cd "$X" && GIT_CEILING_DIRECTORIES="$X" bash "$H/install.sh" --conf 2>&1); RC=$?
 say "$RC/$OUT" "0/flight-rules: not inside a git repository — nothing installed" "…--conf the same, not a message about hooks"
 rm -rf "$X"
-# Only that: a repository git refuses (dubious ownership, a mounted repo's usual state)
-# is git's to explain. Read as "no repository", it exited 0 with no gate installed
-# (fix review run 2, W1).
+# A repository git refuses as of dubious ownership (a mounted one's usual state): git's
+# own words and its safe.directory line, as a warning, exit 0 — install is no check, and
+# doctor's ❌ repeats it (owner, 2026-11-26, X3). Read as "no repository" it said so
+# falsely (fix review run 2, W1).
 D=$(mkrepo); git -C "$D" config --unset core.hooksPath
 OUT=$(cd "$D" && HOME="$D/fakehome" GIT_TEST_ASSUME_DIFFERENT_OWNER=1 bash .flight-rules/hooks/install.sh 2>&1); RC=$?
-say "$RC/$(grep -c "git could not read this repository" <<<"$OUT")/$(grep -c 'dubious ownership' <<<"$OUT")/$(grep -c 'safe.directory' <<<"$OUT")" "1/1/1/1" "a repository git refuses as dubious: exit 1, git's own message and its safe.directory line shown"
+say "$RC/$(grep -c "^⚠️ git refuses this repository, so no git hooks were installed" <<<"$OUT")/$(grep -c 'dubious ownership' <<<"$OUT")/$(grep -c 'safe.directory' <<<"$OUT")" "0/1/1/1" "a repository git refuses as dubious: exit 0, a ⚠️ with git's own message and its safe.directory line"
 say "$(git -C "$D" config core.hooksPath)" "" "…and nothing installed"
 rm -rf "$D"
+# Without git there is nothing to install for, as in a Docker image with none: one line,
+# exit 0, as run 1 made it (fix review run 3, X2).
+X=$(tmpd); mkdir -p "$X/bin"
+OUT=$(cd "$X" && PATH="$X/bin" "$BASH" "$H/install.sh" 2>&1); RC=$?
+say "$RC/$OUT" "0/flight-rules: git is not installed — nothing installed" "git not installed: exit 0, one line"
+rm -rf "$X"
+# The path is git's stdout alone: a warning git prints on success (an old config key, an
+# exported GIT_TRACE) went into it, and the hooks into a junk folder, exit 0, no gate
+# (fix review run 3, X1).
+for how in fsync trace; do
+  D=$(mkrepo); P=$(mkplugin); rm -rf "$D/.flight-rules/hooks"; git -C "$D" config --unset core.hooksPath
+  case $how in
+    fsync) printf '[core]\n\tfsyncObjectFiles = true\n' >> "$D/fakehome/.gitconfig"; OUT=$(cd "$D" && HOME="$D/fakehome" bash "$P/hooks/git/install.sh" --from "$P/hooks/git" 2>&1); RC=$? ;;
+    trace) OUT=$(cd "$D" && HOME="$D/fakehome" GIT_TRACE=1 bash "$P/hooks/git/install.sh" --from "$P/hooks/git" 2>&1); RC=$? ;;
+  esac
+  say "$RC/$(same "$D/.flight-rules/hooks/pre-commit" "$P/hooks/git/pre-commit")/$(git -C "$D" config core.hooksPath)/$(ls -A "$D" | grep -c 'warning\|trace\|git\.c')" "0/same/.flight-rules/hooks/0" "git warning on stderr ($how): exit 0, the hooks in .flight-rules/hooks, core.hooksPath on it, no folder named after git's warning"
+  rm -rf "$D" "$P"
+done
 # A custom folder that lost pre-merge-commit is still flight-rules' by its other hooks:
 # the sync puts the merge gate back, as 0.29.0's did (#111 review, V7).
 D=$(mkrepo); P=$(mkplugin); mv "$D/.flight-rules/hooks" "$D/tools-hk"; git -C "$D" config core.hooksPath tools-hk; rm "$D/tools-hk/pre-merge-commit"

@@ -64,18 +64,30 @@ shq() {
 }
 
 # Outside any repository there is nothing to install into, and nothing wrong: a hook
-# manager's setup script runs this on every `npm ci`, a Docker build without .git
-# included, and failing there failed the build (#111 review, V6). husky does the same.
-# Only that: any other refusal (dubious ownership, the usual state of a mounted repo,
-# git missing, run inside .git) is git's to explain, and read as "no repository" it
-# exited 0 with the gates not installed (fix review run 2, W1). In the C locale, so
-# the message reads as matched; a git that words it otherwise fails loud, not quiet.
-REPO_ROOT=$(LC_ALL=C git rev-parse --show-toplevel 2>&1) || {
-    case "$REPO_ROOT" in
+# manager's setup script runs this on every `npm ci`, a Docker build without .git or
+# without git included, and failing there failed the build (#111 review, V6; fix review
+# run 3, X2). husky does the same. The path is git's stdout alone: with stderr in it,
+# any warning git prints on success (an old core.fsyncObjectFiles in ~/.gitconfig, an
+# exported GIT_TRACE) became part of the path, and the hooks went into a junk folder,
+# exit 0, no gate (fix review run 3, X1). Git's refusal is read only when it refuses,
+# in the C locale so it reads as matched: a repository git refuses as of dubious
+# ownership, a mounted one's usual state, is said in git's words with its
+# safe.directory line, as a warning (owner, 2026-11-26, X3: install is no check, and
+# doctor's ❌ repeats it each session); anything else (inside .git, a bare repository)
+# fails with git's message (fix review run 2, W1).
+command -v git >/dev/null 2>&1 || { echo "flight-rules: git is not installed — nothing installed"; exit 0; }
+REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
+    _e=$(LC_ALL=C git rev-parse --show-toplevel 2>&1 >/dev/null) || true
+    case "$_e" in
         *"not a git repository"*) echo "flight-rules: not inside a git repository — nothing installed"; exit 0 ;;
+        *"dubious ownership"*)
+            echo "⚠️ git refuses this repository, so no git hooks were installed — git says:"
+            printf '%s\n' "$_e" | sed 's/^/   /'
+            echo "   Run that, then this install again."
+            exit 0 ;;
     esac
     echo "❌ git could not read this repository, so nothing was installed:"
-    printf '%s\n' "$REPO_ROOT" | sed 's/^/   /'
+    printf '%s\n' "$_e" | sed 's/^/   /'
     exit 1
 }
 HOOKS='pre-merge-commit post-merge commit-msg pre-rebase reference-transaction pre-commit pre-push'

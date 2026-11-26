@@ -443,10 +443,11 @@ the same checks in that tool's hook protocol; the point of keeping them in
   puts flight-rules' hooks in `.flight-rules/hooks/`, points `core.hooksPath` there,
   records the old value in `flight-rules.projectHooks`, and prints the line that undoes
   it; run again after a hook manager took the setting back, it says so in one line.
-  0.29.0 refused such a folder, or wrote into it. Outside any git repository — a Docker
-  build without `.git`, where a setup script runs it — it installs nothing and exits 0;
-  a repository git refuses (dubious ownership, a mounted repo's usual state) fails with
-  git's own message and its `safe.directory` line.
+  0.29.0 refused such a folder, or wrote into it. Outside any git repository, or with
+  no git installed — a Docker build where a setup script runs it — it installs nothing
+  and exits 0; a repository git refuses as of dubious ownership (a mounted repo's usual
+  state) gets git's own words and its `safe.directory` line as a ⚠️, installs nothing
+  and exits 0 too, and doctor's ❌ repeats it each session.
   A first install — one that puts the hooks in from
   nothing — in a project with no conf (at either path) also gets `.flight-rules/conf`,
   written from `../conf.example`. Nothing else writes one unasked: a conf is what tells
@@ -563,7 +564,8 @@ run).
 - **Hook managers** that set `core.hooksPath` themselves (husky, on every
   `npm install`): flight-rules stays in front and runs the manager's folder by path.
   When the manager takes the setting back, flight-rules' hooks stop running until its
-  install runs again; doctor says so in one ❌, with the command. The lasting fix is
+  install runs again; doctor says so in one ❌, with the command — which first copies in
+  this release's `install.sh` where the folder's is missing or older, and nothing else. The lasting fix is
   the project's: run flight-rules' install after the manager's, in the same script —
   `"prepare": "husky && bash .flight-rules/hooks/install.sh"`; run so, it says one line
   when the setting was taken back, and exits 0 outside a git work tree. Managers that write
