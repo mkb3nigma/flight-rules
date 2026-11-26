@@ -195,8 +195,13 @@ elif HOOKS_DIR="$HOOKS_PATH"; [[ "$HOOKS_DIR" = /* ]] || HOOKS_DIR="$ROOT/$HOOKS
     bad "core.hooksPath=$HOOKS_PATH holds hooks that are not flight-rules', so none of flight-rules' run here — flight-rules' hooks/git/install.sh --from <that folder> puts them in front"
   fi
 elif displaced; then
-  _nofr=""; [[ -f "$ROOT/$_frd/install.sh" ]] || _nofr=" ($_frd/install.sh is not there yet: the first command copies it in; commit it)"
-  bad "$(printf 'core.hooksPath=%s is not flight-rules'"'"' folder, so none of flight-rules'"'"' hooks run here — not the merge gate, not the secret scan. A hook manager'"'"'s own install step sets it (husky'"'"'s, on every npm install). To run both, flight-rules'"'"' hooks first and that folder'"'"'s after them: bash %s   — then add bash %s after the manager'"'"'s step in your project'"'"'s own setup script, so the next run of it does not undo this%s' "$HOOKS_PATH" "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$_frd/install.sh")" "$_nofr")"
+  # Its install.sh not committed yet, the first command needs --from to copy it in:
+  # without it, it copied nothing and the setup-script line failed (fix review run 2, W7).
+  _nofr=""; _icmd=$(shq "$GIT_HOOKS_SRC/install.sh")
+  if [[ ! -f "$ROOT/$_frd/install.sh" ]]; then
+    _icmd="$_icmd --from $(shq "$GIT_HOOKS_SRC")"; _nofr=" ($_frd/install.sh is not there yet: the first command copies it in; commit it)"
+  fi
+  bad "$(printf 'core.hooksPath=%s is not flight-rules'"'"' folder, so none of flight-rules'"'"' hooks run here — not the merge gate, not the secret scan. A hook manager'"'"'s own install step sets it (husky'"'"'s, on every npm install). To run both, flight-rules'"'"' hooks first and that folder'"'"'s after them: bash %s   — then add bash %s after the manager'"'"'s step in your project'"'"'s own setup script, so the next run of it does not undo this%s' "$HOOKS_PATH" "$_icmd" "$(shq "$_frd/install.sh")" "$_nofr")"
 else
   # The folder moved in 0.29.0, and git config is per clone: a clone that pulls the move
   # still names the old one (#153). Read as written — `./.ai/hooks`, `.ai/hooks/` — and
@@ -542,7 +547,7 @@ else
         *) _pt="$_key" ;;
       esac
       [[ "$_pt" == /* ]] || _pt="$ROOT/$_pt"
-      _run=""; _none=""; _rt=""; _nox=""; _twice=""; _unw=""
+      _run=""; _none=""; _rt=""; _nox=""; _twice=""; _unw=""; _own=""
       if [[ -d "$_pt" && "$(cd -P "$_pt" && pwd -P)" != "$(cd -P "$HOOKS_DIR" && pwd -P)" ]]; then
         for f in "$_pt"/*; do
           [[ -f "$f" && "$f" != *.sample ]] || continue
@@ -552,6 +557,11 @@ else
             # adapted one from before 0.30.0 does not, and was listed ✅ as running the
             # project's (#111 review, V5).
             *" $h "*) if [[ ! -x "$f" ]]; then _nox="$_nox $h"
+                      # Under a pass-through's name, a file without its marker is the
+                      # project's own, which git runs in its place: told to add "line 2",
+                      # the marker went in and the next full install overwrote it as
+                      # flight-rules' (fix review run 2, W5).
+                      elif [[ " $PASSTHRU " == *" $h "* && -f "$HOOKS_DIR/$h" ]] && ! grep -qF "$(hook_marker "$h")" "$HOOKS_DIR/$h" 2>/dev/null; then _own="$_own $h"
                       elif ! grep -qF "$CHAIN" "$HOOKS_DIR/$h" 2>/dev/null; then _unw="$_unw $h"
                       else _run="$_run $h"; [[ -x "$HOOKS_DIR/$h.local" ]] && _twice="$_twice $h"; fi ;;
             *) [[ -x "$f" ]] || continue
@@ -561,13 +571,17 @@ else
       fi
       case "$_key" in
         '')
-          if [[ -n "$_run$_unw$_none$_rt" ]]; then
+          if [[ -n "$_run$_unw$_own$_none$_rt" ]]; then
             _tw=""; [[ -z "$_twice" ]] || _tw=". Already copied in as .local beside flight-rules':$_twice — that one would then run twice; remove one"
             # The default line promises only what it runs: it named reference-transaction
             # and names with no pass-through too, which it never runs (#111 review, V17).
-            _nr=""; [[ -z "$_unw$_none$_rt" ]] || _nr=". Not run even then:$_unw$_none${_rt:+ reference-transaction} (set it, and doctor says why for each)"
-            _on=""; [[ -z "$_run" ]] || _on="To run$_run after flight-rules' own checks: git config flight-rules.projectHooks default   "
-            warn "git no longer runs these since flight-rules was installed, from $_pt:$_run$_unw$_none${_rt:+ reference-transaction}. $_on(to say no, and stop this line: git config flight-rules.projectHooks off)$_nr$_tw"
+            _nr=""; [[ -z "$_unw$_own$_none$_rt" ]] || _nr=". Not run even then:$_unw$_own$_none${_rt:+ reference-transaction} (with it set, doctor says why for each)"
+            # The line that turns the chain on is always given: with every copy from
+            # before 0.30.0 it was dropped, and the 0.29.0 clone it is for was told only
+            # how to say no (fix review run 2, W3).
+            if [[ -n "$_run" ]]; then _on="To run$_run after flight-rules' own checks: git config flight-rules.projectHooks default   "
+            else _on="To run them after flight-rules' own checks, once the hooks here are this release's: git config flight-rules.projectHooks default   "; fi
+            warn "git no longer runs these since flight-rules was installed, from $_pt:$_run$_unw$_own$_none${_rt:+ reference-transaction}. $_on(to say no, and stop this line: git config flight-rules.projectHooks off)$_nr$_tw"
           fi ;;
         off) : ;;
         *)
@@ -581,6 +595,9 @@ else
             fi
           fi
           [[ -z "$_run" ]] || ok "project hooks: $_pt — run after flight-rules' own checks:$_run"
+          for h in $_own; do
+            warn "$h in $_pt is not run: $HOOKS_PATH/$h is your project's own $h, which git runs in place of flight-rules' pass-through. If both should run, merge the two into that one"
+          done
           for h in $_unw; do
             if [[ -f "$HOOKS_DIR/$h" ]]; then warn "$h in $_pt is not run: flight-rules' $h in $HOOKS_PATH has no $CHAIN line (adapted, or from before 0.30.0) — give it line 2 of this release's $h, and commit it"
             else warn "$h in $_pt is not run: flight-rules' folder has no $h for git to run it from (the update line copies it in)"; fi

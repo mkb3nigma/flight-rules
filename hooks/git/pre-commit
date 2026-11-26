@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-[ "${FLIGHT_RULES_OWN_CHECK:-}" = pre-commit ] || . "${0%"${0##*/}"}./flight-rules-chain.sh" || echo "flight-rules: ${0%"${0##*/}"}flight-rules-chain.sh is missing, so a project hook named ${0##*/} is not run after this one — restore it (flight-rules' install.sh --from <its hooks/git>) and commit it with the hooks" >&2; unset FLIGHT_RULES_OWN_CHECK
+[ "${FLIGHT_RULES_OWN_CHECK:-}" = pre-commit ] || { [ -r "${0%"${0##*/}"}./flight-rules-chain.sh" ] && . "${0%"${0##*/}"}./flight-rules-chain.sh"; } || echo "flight-rules: ${0%"${0##*/}"}flight-rules-chain.sh is missing or unreadable, so no project hook named ${0##*/} runs after this one — restore it (flight-rules' install.sh --from <its hooks/git>) and commit it with the hooks" >&2; unset FLIGHT_RULES_OWN_CHECK
 # pre-commit hook — the secret scan, run by git on what is actually being committed.
 #
 # The agent guard scans too, but it scans BEFORE the command runs, so it sees the

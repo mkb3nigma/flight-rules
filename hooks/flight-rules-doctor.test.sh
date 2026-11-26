@@ -1335,13 +1335,20 @@ for mode in run runp; do
   say "$(grep -c "missing from\|does not look like\|stale copy\|cp " <<<"$OUT")" "0" "$mode: …and no line per hook, and no cp into .husky/_"
   say "$(grep -c 'Something set it after the install' <<<"$OUT")" "0" "$mode: …not saying it was set after an install, which a fresh clone never had (#111 review, V19)"
 done
-CMD=$(run "$D" | sed -n "s/.*To run both, flight-rules' hooks first and that folder's after them: \(bash [^ ]*\)   — then.*/\1/p")
-say "$(printf '%s' "$CMD" | grep -c "$H/git/install.sh")" "1" "…the command is the plugin's install.sh"
+CMD=$(run "$D" | sed -n "s/.*To run both, flight-rules' hooks first and that folder's after them: \(bash .*\)   — then.*/\1/p")
+say "$(printf '%s' "$CMD" | grep -c "^bash $H/git/install.sh")" "1" "…the command is the plugin's install.sh"
 [ -n "$CMD" ] && (cd "$D" && HOME="$D/fakehome" eval "$CMD" >/dev/null 2>&1); say "$?" "0" "…which runs as printed"
 say "$(git -C "$D" config core.hooksPath)/$(git -C "$D" config flight-rules.projectHooks)" ".flight-rules/hooks/.husky/_" "…and puts flight-rules in front, recording .husky/_"
 say "$( (cd "$D/.husky/_" && cksum *) )" "$BEFORE" "…writing nothing into .husky/_"
 OUT=$(runp "$D")
 say "$(head -1 <<<"$OUT")/$(grep -c '❌' <<<"$OUT")" "0/0" "…and doctor then has no ❌"
+rm -rf "$D"
+# Its install.sh not committed: the command carries --from, so it copies it in, and the
+# setup-script line then runs (fix review run 2, W7).
+D=$(mkrepo); rm -f "$D/.flight-rules/hooks/install.sh"; mkdir -p "$D/.husky/_"; printf '#!/usr/bin/env sh\n' > "$D/.husky/_/pre-commit"; chmod +x "$D/.husky/_/pre-commit"
+git -C "$D" config core.hooksPath .husky/_
+CMD=$(run "$D" | sed -n "s/.*To run both, flight-rules' hooks first and that folder's after them: \(bash .* --from [^ ]*\)   — then.*/\1/p")
+[ -n "$CMD" ] && (cd "$D" && HOME="$D/fakehome" eval "$CMD" >/dev/null 2>&1); say "$?/$([ -f "$D/.flight-rules/hooks/install.sh" ] && echo there)" "0/there" "install.sh not committed: the command has --from, runs as printed, and copies it in"
 rm -rf "$D"
 # A project's own .githooks with no flight-rules folder yet (#97's case): one ❌ with the
 # full install, not a cp per hook into .githooks and an update line that wrote nothing
@@ -1358,6 +1365,24 @@ CMD=$(run "$D" | sed -n "s/.*run those after its own checks: \(bash .* --from [^
 say "$(git -C "$D" config core.hooksPath)/$(git -C "$D" config flight-rules.projectHooks)/$( (cd "$D/.githooks" && cksum *) | cmp -s - <(printf '%s\n' "$BEFORE") && echo untouched)" ".flight-rules/hooks/.githooks/untouched" "…puts flight-rules in front, recording .githooks, which it leaves as it was"
 OUT=$(runp "$D")
 say "$(head -1 <<<"$OUT")/$(grep -c '❌' <<<"$OUT")" "0/0" "…and doctor then has no ❌"
+rm -rf "$D"
+# A 0.29.0 clone: the key unset and its copies without the chain line. The line that
+# turns the chain on is still given — it was dropped, leaving only how to say no (fix
+# review run 2, W3).
+D=$(mkrepo); own "$D/.git/hooks/commit-msg"; sed -i.bak 2d "$D/.flight-rules/hooks/commit-msg"; rm "$D/.flight-rules/hooks/commit-msg.bak"
+for mode in run runp; do
+  OUT=$($mode "$D"); W=$(grep 'git no longer runs these since flight-rules was installed' <<<"$OUT")
+  say "$(grep -c 'once the hooks here are this release.s: git config flight-rules.projectHooks default' <<<"$W")$(grep -c 'git config flight-rules.projectHooks off' <<<"$W")" "11" "$mode: the key unset, copies from before 0.30.0: the line that turns the chain on, and the one that says no"
+done
+rm -rf "$D"
+# A project's own hook under a pass-through's name in flight-rules' folder, and one in
+# .git/hooks: the folder's runs in place of the pass-through. Not "line 2" advice, which
+# put the marker in and had the next full install overwrite it (fix review run 2, W5).
+D=$(mkrepo); own "$D/.git/hooks/post-checkout"; printf '#!/bin/sh\necho ours\n' > "$D/.flight-rules/hooks/post-checkout"; git -C "$D" config flight-rules.projectHooks default
+for mode in run runp; do
+  OUT=$($mode "$D")
+  say "$(grep -c "post-checkout in .* is not run: .flight-rules/hooks/post-checkout is your project's own post-checkout, which git runs in place of flight-rules' pass-through" <<<"$OUT")/$(grep -c 'line 2' <<<"$OUT")" "1/0" "$mode: a project's own post-checkout in flight-rules' folder: named as running in place of the pass-through, no line 2 advice"
+done
 rm -rf "$D"
 # A custom flight-rules folder that lost pre-merge-commit is still flight-rules', by its
 # other hooks: named missing, not taken for the project's own (#111 review, V7).

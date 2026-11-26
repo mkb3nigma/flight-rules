@@ -443,8 +443,10 @@ the same checks in that tool's hook protocol; the point of keeping them in
   puts flight-rules' hooks in `.flight-rules/hooks/`, points `core.hooksPath` there,
   records the old value in `flight-rules.projectHooks`, and prints the line that undoes
   it; run again after a hook manager took the setting back, it says so in one line.
-  0.29.0 refused such a folder, or wrote into it. Outside a git work tree — a Docker
-  build without `.git`, where a setup script runs it — it installs nothing and exits 0.
+  0.29.0 refused such a folder, or wrote into it. Outside any git repository — a Docker
+  build without `.git`, where a setup script runs it — it installs nothing and exits 0;
+  a repository git refuses (dubious ownership, a mounted repo's usual state) fails with
+  git's own message and its `safe.directory` line.
   A first install — one that puts the hooks in from
   nothing — in a project with no conf (at either path) also gets `.flight-rules/conf`,
   written from `../conf.example`. Nothing else writes one unasked: a conf is what tells
@@ -496,7 +498,10 @@ the same checks in that tool's hook protocol; the point of keeping them in
   `HOOK_SYNC=auto` in the conf has
   `session-start.sh` run the `--stale-only` form itself. Either way the result is a
   diff to commit, new files included: `git diff` does not show them, so the last line
-  names them and prints the `git add` for the folder. Tests: `install.test.sh`.
+  names them and prints the `git add` for the folder — from anywhere in the checkout,
+  and without any `.orig` it set aside. A replaced `pre-commit` or `pre-push` gets the
+  `mv -n` that makes it the `.local`, or, where a `.local` is there already, a line to
+  merge the two by hand. Tests: `install.test.sh`.
 
 ### Your project's own hooks
 
@@ -529,7 +534,10 @@ failing commits. Doctor names the hooks there and prints the line that turns the
 A hook you already copied in as `pre-commit.local` or `pre-push.local` would then run
 twice; doctor says so. A hook of flight-rules' you adapted before 0.30.0 has no chain
 line, so it runs no project hook of its name until it gets line 2 of this release's
-copy; doctor names it.
+copy; doctor names it. A project's own hook under a pass-through's name, kept in
+flight-rules' folder as 0.29.0 advised, runs in the pass-through's place, so one of that
+name in `.git/hooks/` does not; install and doctor say so (merge the two if both should
+run).
 
 - **Names flight-rules has no check for** run through eight identical pass-through
   files installed beside the hooks: `applypatch-msg`, `pre-applypatch`,

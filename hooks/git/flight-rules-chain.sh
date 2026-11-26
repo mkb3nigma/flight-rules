@@ -23,13 +23,15 @@
 # names it. Nothing per machine goes into a committed file.
 #
 # Six of flight-rules' hooks source this as their first line:
-#   [ "${FLIGHT_RULES_OWN_CHECK:-}" = <name> ] || . "${0%"${0##*/}"}./flight-rules-chain.sh" || echo "flight-rules: … is missing, …" >&2; unset FLIGHT_RULES_OWN_CHECK
+#   [ "${FLIGHT_RULES_OWN_CHECK:-}" = <name> ] || { [ -r <this file> ] && . <this file>; } || echo "flight-rules: … is missing or unreadable, …" >&2; unset FLIGHT_RULES_OWN_CHECK
 # and the pass-throughs (post-checkout, prepare-commit-msg, …: names git runs that
 # flight-rules has no check for) are nothing else. Without the chain file a hook says so
 # in one line and goes on with its own check, the project's hook not run. It once failed
 # instead: the file left uncommitted, every other clone's commits and pull-merges failed
 # on a raw bash error with no way through, and prepare-commit-msg has no --no-verify
-# (#111 review, V1). Doctor names the missing file with the cp that restores it.
+# (#111 review, V1). Read only once it is readable: sourced bare, bash printed its own
+# error beside the line, and in POSIX mode exited (fix review run 2, W9). Doctor names
+# the missing file with the cp that restores it.
 # reference-transaction does not source it: it fires 7 times a commit and 22 times a
 # rebase pick, and chained it took a 30-commit rebase from 3.4 s to 10.5 s, for a hook no
 # known project has (owner, 2026-11-25, D2).
@@ -87,6 +89,10 @@ _frc() {
     case "$eff" in /*) return 0 ;; esac
     rel=${eff#./}; rel=${rel%/}
     case "$me" in */"$rel") top=${me%/"$rel"} ;; *) return 0 ;; esac
+    # Only where that is a checkout's top: a manager's folder named `hooks` in front,
+    # calling .flight-rules/hooks/<name> by path, ended the same and was taken for git's
+    # run (fix review run 2, W4). One git call, on this path only.
+    [ "$(cd -P "$(git -C "$top" rev-parse --show-toplevel 2>/dev/null)" 2>/dev/null && pwd -P)" = "$top" ] || return 0
   fi
   case "$want" in
     default) t=${outer:-$(git rev-parse --git-common-dir 2>/dev/null)/hooks} ;;

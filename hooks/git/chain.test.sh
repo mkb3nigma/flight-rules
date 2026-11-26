@@ -143,6 +143,13 @@ D=$(mk t12); arm "$D" commit-msg; mkdir -p "$D/mgr"
 printf '#!/bin/sh\necho "MGR" >> "$LOG"\n.flight-rules/hooks/commit-msg "$@"\n' > "$D/mgr/commit-msg"; chmod +x "$D/mgr/commit-msg"
 git -C "$D" config core.hooksPath mgr; git -C "$D" config flight-rules.projectHooks mgr; commit_in "$D"
 say "$RC/$(grep -c '^MGR' "$LOG")/$(nown commit-msg)/${ERR:-quiet}" "0/1/1/quiet" "the manager's hook ran once, flight-rules' once, nothing said"
+# The manager's folder named `hooks`, the end of .flight-rules/hooks, the key default and
+# a hook in .git/hooks: not git's run, so .git/hooks/commit-msg, which git was not running,
+# is not run either (fix review run 2, W4).
+D=$(mk t12h); arm "$D" commit-msg; mkdir -p "$D/hooks"; proj_hook "$D/.git/hooks/commit-msg" p
+printf '#!/bin/sh\necho "MGR" >> "$LOG"\n.flight-rules/hooks/commit-msg "$@"\n' > "$D/hooks/commit-msg"; chmod +x "$D/hooks/commit-msg"
+git -C "$D" config core.hooksPath hooks; git -C "$D" config flight-rules.projectHooks default; commit_in "$D"
+say "$RC/$(grep -c '^MGR' "$LOG")/$(nown commit-msg)/$(nran p commit-msg)" "0/1/1/0" "a manager's folder named hooks in front: flight-rules' ran, .git/hooks' did not"
 
 echo "T13 — the project's hook is there but not executable: not run, as git would not run it:"
 D=$(mk t13); proj_hook "$D/.git/hooks/commit-msg" p; chmod -x "$D/.git/hooks/commit-msg"
@@ -155,11 +162,16 @@ echo "T14 — the chain file missing: flight-rules' check still runs, and the pr
 # printed, and prepare-commit-msg has no --no-verify (#111 review, V1).
 D=$(mk t14); arm "$D" commit-msg; rm "$D/.flight-rules/hooks/flight-rules-chain.sh"; commit_in "$D"
 say "$RC/$(nown commit-msg)/$(nran p commit-msg)" "0/1/0" "the commit goes ahead, flight-rules' commit-msg runs, the project's does not"
-say "$(grep -c '^flight-rules: .flight-rules/hooks/flight-rules-chain.sh is missing, so a project hook named commit-msg is not run after this one — restore it' <<<"$ERR")" "1" "…and one flight-rules line says so, naming the file"
+say "$(grep -c '^flight-rules: .flight-rules/hooks/flight-rules-chain.sh is missing or unreadable, so no project hook named commit-msg runs after this one — restore it' <<<"$ERR")/$(grep -c . <<<"$ERR")" "1/1" "…and one line says so, naming the file: flight-rules', not bash's raw error beside it (fix review run 2, W9)"
+# bash in POSIX mode exits on `.` of a missing file: the commit failed there still
+# (fix review run 2, W9). The file is read only once it is there.
+commit_in_posix() { : > "$LOG"; echo "x$RANDOM" >> "$1/a"; ERR=$(cd "$1" && POSIXLY_CORRECT=1 git commit -qam "feat: c" 2>&1 >/dev/null); RC=$?; }
+commit_in_posix "$D"
+say "$RC/$(nown commit-msg)" "0/1" "…in bash's POSIX mode too: the commit goes ahead, flight-rules' commit-msg runs"
 # A pass-through with the file missing: it has nothing else to run, so it exits 0.
 D=$(mk t14p); arm "$D" post-checkout; rm "$D/.flight-rules/hooks/flight-rules-chain.sh"
 J=$(cd "$D" && git checkout -q -b t14p 2>&1); RC=$?
-say "$RC/$(nran p post-checkout)/$(grep -c 'project hook named post-checkout is not run' <<<"$J")" "0/0/1" "a pass-through with the file missing: exit 0, nothing run, and it says so"
+say "$RC/$(nran p post-checkout)/$(grep -c 'no project hook named post-checkout runs' <<<"$J")" "0/0/1" "a pass-through with the file missing: exit 0, nothing run, and it says so"
 
 echo "T16 — git without --show-scope (before 2.26): the same answers by asking each scope:"
 # Run by path: git puts its own exec-path first on a hook's PATH, past a stub.
@@ -397,7 +409,7 @@ say "$([ "$RC" -ne 0 ] && echo refused)/$(grep -c '^RAN p husky-' "$LOG")/$(grep
 echo "T17 — the prologue is the same line in each chained hook; the pass-throughs are one file; reference-transaction chains nothing:"
 for h in $SIX; do say "$(sed -n 2p "$H/$h")" "$(prologue "$h")" "$h: line 2 is the prologue, naming $h"; done
 for h in $PASSTHRU; do say "$(cmp -s "$H/$h" "$H/post-checkout" && [ -x "$H/$h" ] && echo same)" "same" "$h: the pass-through, executable"; done
-say "$(tail -1 "$H/post-checkout")" "$(sed -n 2p "$H/commit-msg" | sed 's/^.* || \(\. "\${0%\)/\1/; s/; unset FLIGHT_RULES_OWN_CHECK$//')" "…which sources the chain file as the six do, saying so without it"
+say "$(tail -1 "$H/post-checkout")" "$(sed -n 2p "$H/commit-msg" | sed 's/^\[ "\${FLIGHT_RULES_OWN_CHECK:-}" = commit-msg \] || //; s/; unset FLIGHT_RULES_OWN_CHECK$//')" "…which sources the chain file as the six do, saying so without it"
 say "$(grep -c 'flight-rules-chain.sh' "$H/reference-transaction")" "0" "reference-transaction does not chain (owner, 2026-11-25, D2)"
 say "$(cd "$H" && ls | grep -v '\.' | sort | tr '\n' ' ')" \
     "$(printf '%s\n' $ALLH | sort | tr '\n' ' ')" "the git hooks shipped are these fifteen: a new one is added to a list here"
