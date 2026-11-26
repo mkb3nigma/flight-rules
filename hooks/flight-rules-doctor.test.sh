@@ -1279,7 +1279,7 @@ D=$(mkrepo); git -C "$D" add -A && "${GN[@]}" -C "$D" commit -qm "chore: hooks" 
 git -C "$D" config flight-rules.projectHooks .hk
 for mode in run runp; do
   OUT=$($mode "$D")
-  say "$(head -1 <<<"$OUT")/$(grep -c '⚠️  flight-rules.projectHooks=.hk names a folder that is not there' <<<"$OUT")$(grep -c 'git config --unset flight-rules.projectHooks' <<<"$OUT")" "0/11" "$mode: the key names a folder that is gone: exit 0, a ⚠️ with the line that clears it"
+  say "$(head -1 <<<"$OUT")/$(grep -c '⚠️  flight-rules.projectHooks=.hk names a folder that is not there' <<<"$OUT")$(grep -c 'if it is gone for good: git config flight-rules.projectHooks off' <<<"$OUT")" "0/11" "$mode: the key names a folder that is gone: exit 0, a ⚠️ with the line that turns it off (not --unset, which is the state before 0.30.0: #111 review, V18)"
 done
 mkdir -p "$D/.hk"; "${GN[@]}" -C "$D" worktree add -q "$D/wt" -b wtb >/dev/null 2>&1 || die "could not add a worktree to $D"
 OUT=$(cd "$D/wt" && HOME="$D/fakehome" bash "$DOCTOR" --problems-only 2>&1); RC=$?
@@ -1333,6 +1333,7 @@ for mode in run runp; do
   say "$(head -1 <<<"$OUT")/$(grep -c '❌' <<<"$OUT")" "1/1" "$mode: exit 1, and one ❌"
   say "$(grep -c "❌ core.hooksPath=.husky/_ is not flight-rules' folder, so none of flight-rules' hooks run here" <<<"$OUT")$(grep -c "bash .flight-rules/hooks/install.sh after the manager's step" <<<"$OUT")" "11" "$mode: …saying so, and what goes in the project's setup script"
   say "$(grep -c "missing from\|does not look like\|stale copy\|cp " <<<"$OUT")" "0" "$mode: …and no line per hook, and no cp into .husky/_"
+  say "$(grep -c 'Something set it after the install' <<<"$OUT")" "0" "$mode: …not saying it was set after an install, which a fresh clone never had (#111 review, V19)"
 done
 CMD=$(run "$D" | sed -n "s/.*To run both, flight-rules' hooks first and that folder's after them: \(bash [^ ]*\)   — then.*/\1/p")
 say "$(printf '%s' "$CMD" | grep -c "$H/git/install.sh")" "1" "…the command is the plugin's install.sh"
@@ -1341,6 +1342,37 @@ say "$(git -C "$D" config core.hooksPath)/$(git -C "$D" config flight-rules.proj
 say "$( (cd "$D/.husky/_" && cksum *) )" "$BEFORE" "…writing nothing into .husky/_"
 OUT=$(runp "$D")
 say "$(head -1 <<<"$OUT")/$(grep -c '❌' <<<"$OUT")" "0/0" "…and doctor then has no ❌"
+rm -rf "$D"
+# A project's own .githooks with no flight-rules folder yet (#97's case): one ❌ with the
+# full install, not a cp per hook into .githooks and an update line that wrote nothing
+# (#111 review, V4).
+D=$(mkrepo); rm -rf "$D/.flight-rules/hooks"; mkdir -p "$D/.githooks"; own "$D/.githooks/pre-commit"; own "$D/.githooks/commit-msg"
+git -C "$D" config core.hooksPath .githooks; BEFORE=$( (cd "$D/.githooks" && cksum *) )
+for mode in run runp; do
+  OUT=$($mode "$D")
+  say "$(head -1 <<<"$OUT")/$(grep -c '❌' <<<"$OUT")/$(grep -c "❌ core.hooksPath=.githooks holds hooks that are not flight-rules'" <<<"$OUT")" "1/1/1" "$mode: the project's own .githooks, no flight-rules folder: exit 1, one ❌ saying so"
+  say "$(grep -c "cp \|pre-commit.local\|stale copy\|missing from" <<<"$OUT")" "0" "$mode: …and no cp into .githooks, no .local advice"
+done
+CMD=$(run "$D" | sed -n "s/.*run those after its own checks: \(bash .* --from [^ ]*\)   (then commit.*/\1/p")
+[ -n "$CMD" ] && (cd "$D" && HOME="$D/fakehome" eval "$CMD" >/dev/null 2>&1); say "$?" "0" "…its command runs as printed"
+say "$(git -C "$D" config core.hooksPath)/$(git -C "$D" config flight-rules.projectHooks)/$( (cd "$D/.githooks" && cksum *) | cmp -s - <(printf '%s\n' "$BEFORE") && echo untouched)" ".flight-rules/hooks/.githooks/untouched" "…puts flight-rules in front, recording .githooks, which it leaves as it was"
+OUT=$(runp "$D")
+say "$(head -1 <<<"$OUT")/$(grep -c '❌' <<<"$OUT")" "0/0" "…and doctor then has no ❌"
+rm -rf "$D"
+# A custom flight-rules folder that lost pre-merge-commit is still flight-rules', by its
+# other hooks: named missing, not taken for the project's own (#111 review, V7).
+D=$(mkrepo); mv "$D/.flight-rules/hooks" "$D/tools-hk"; git -C "$D" config core.hooksPath tools-hk; rm "$D/tools-hk/pre-merge-commit"
+OUT=$(run "$D")
+say "$(grep -c "pre-merge-commit missing" <<<"$OUT")/$(grep -c "holds hooks that are not flight-rules'\|is not flight-rules' folder" <<<"$OUT")" "1/0" "a custom folder missing pre-merge-commit: named missing, not taken for the project's"
+rm -rf "$D"
+# An adapted hook from before 0.30.0, with no chain line, does not run the project's
+# hook of its name: a ⚠️, and no ✅ saying it runs (#111 review, V5).
+D=$(mkrepo); own "$D/.git/hooks/commit-msg"; git -C "$D" config flight-rules.projectHooks default
+sed -i.bak 2d "$D/.flight-rules/hooks/commit-msg"; rm "$D/.flight-rules/hooks/commit-msg.bak"; echo '# flight-rules: adapted' >> "$D/.flight-rules/hooks/commit-msg"
+for mode in run runp; do
+  OUT=$($mode "$D")
+  say "$(grep -c "⚠️  commit-msg in .* is not run: flight-rules' commit-msg in .flight-rules/hooks has no flight-rules-chain.sh line" <<<"$OUT")/$(grep -c '✅ project hooks:.* commit-msg' <<<"$OUT")" "1/0" "$mode: an adapted commit-msg without the chain line, the key on: a ⚠️ that the project's is not run, no ✅"
+done
 rm -rf "$D"
 
 finish

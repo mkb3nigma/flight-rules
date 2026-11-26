@@ -23,10 +23,13 @@
 # names it. Nothing per machine goes into a committed file.
 #
 # Six of flight-rules' hooks source this as their first line:
-#   [ "${FLIGHT_RULES_OWN_CHECK:-}" = <name> ] || . "${0%"${0##*/}"}./flight-rules-chain.sh" || exit 1; unset FLIGHT_RULES_OWN_CHECK
+#   [ "${FLIGHT_RULES_OWN_CHECK:-}" = <name> ] || . "${0%"${0##*/}"}./flight-rules-chain.sh" || echo "flight-rules: … is missing, …" >&2; unset FLIGHT_RULES_OWN_CHECK
 # and the pass-throughs (post-checkout, prepare-commit-msg, …: names git runs that
-# flight-rules has no check for) are nothing else. The `|| exit 1`: a hook whose chain
-# file is missing fails, naming it, rather than run as though nothing were chained.
+# flight-rules has no check for) are nothing else. Without the chain file a hook says so
+# in one line and goes on with its own check, the project's hook not run. It once failed
+# instead: the file left uncommitted, every other clone's commits and pull-merges failed
+# on a raw bash error with no way through, and prepare-commit-msg has no --no-verify
+# (#111 review, V1). Doctor names the missing file with the cp that restores it.
 # reference-transaction does not source it: it fires 7 times a commit and 22 times a
 # rebase pick, and chained it took a 30-commit rebase from 3.4 s to 10.5 s, for a hook no
 # known project has (owner, 2026-11-25, D2).
@@ -46,7 +49,7 @@
 # flight-rules' is stopped at depth 5 by FLIGHT_RULES_CHAIN_DEPTH, the one variable a
 # project's hook sees that git did not set, with one line on stderr.
 _frc() {
-  local hook="$0" name="${0##*/}" dir="${0%/*}" own=0 want="" eff="" outer="" sc=0 out scope kv key val t th me n rc=0 rc2=0 IN="" fed=0
+  local hook="$0" name="${0##*/}" dir="${0%/*}" own=0 want="" eff="" outer="" sc=0 out scope kv key val t rel top th me n rc=0 rc2=0 IN="" fed=0
   [ "$dir" != "$0" ] || dir=.
   case " pre-merge-commit post-merge commit-msg pre-rebase pre-commit pre-push " in *" $name "*) own=1 ;; esac
   # One git call: every scope's core.hooksPath, and flight-rules.projectHooks. --path, as
@@ -69,17 +72,29 @@ _frc() {
     eff=$(git config --path core.hooksPath 2>/dev/null) || eff=""
     outer=$(git config --global --path core.hooksPath 2>/dev/null || git config --system --path core.hooksPath 2>/dev/null) || outer=""
   fi
+  case "$want" in ''|off) return 0 ;; esac
+  me=$(cd -P "$dir" 2>/dev/null && pwd -P) || return 0
+  # Run by something other than git — a manager's hook calling this one by path: the
+  # caller is the project's hook, so there is nothing to chain back to. A relative
+  # core.hooksPath, and a relative folder in the key, are git's from the top of the
+  # checkout git ran in, which is not always the working directory: `git worktree add`
+  # runs the main checkout's hook by its full path from the new worktree, where the same
+  # path names another folder, and the project's post-checkout never ran (#111 review,
+  # V3). That top is the one this hook's folder is in.
+  [ -n "$eff" ] || return 0
+  top=""
+  if [ "$(cd -P "$eff" 2>/dev/null && pwd -P)" != "$me" ]; then
+    case "$eff" in /*) return 0 ;; esac
+    rel=${eff#./}; rel=${rel%/}
+    case "$me" in */"$rel") top=${me%/"$rel"} ;; *) return 0 ;; esac
+  fi
   case "$want" in
-    ''|off) return 0 ;;
     default) t=${outer:-$(git rev-parse --git-common-dir 2>/dev/null)/hooks} ;;
-    *) t=$want ;;
+    /*) t=$want ;;
+    *) t=${top:+$top/}$want ;;
   esac
   th="$t/$name"
   [ -f "$th" ] && [ -x "$th" ] || return 0
-  me=$(cd -P "$dir" 2>/dev/null && pwd -P) || return 0
-  # Run by something other than git — a manager's hook calling this one by path: the
-  # caller is the project's hook, so there is nothing to chain back to.
-  [ -n "$eff" ] && [ "$(cd -P "$eff" 2>/dev/null && pwd -P)" = "$me" ] || return 0
   # The folder is flight-rules' own, or the hook is a link to this one: the same file.
   ! [ "$th" -ef "$hook" ] || return 0
   n=${FLIGHT_RULES_CHAIN_DEPTH:-0}; case "$n" in ''|*[!0-9]*) n=0 ;; esac

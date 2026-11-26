@@ -101,6 +101,28 @@ say "$(head -1 <<<"$OUT")" "0" "--stale-only: exit 0"
 n=0; for h in $CHAIN $PASSTHRU; do [ "$(same "$D/.flight-rules/hooks/$h" "$P/hooks/git/$h")" = same ] && n=$((n+1)); done
 say "$n/$(grep -c '^   synced ' <<<"$OUT")" "9/9" "…the nine copied in, each said"
 say "$(for h in $PASSTHRU; do [ -x "$D/.flight-rules/hooks/$h" ] || echo "$h"; done)" "" "…the pass-throughs executable"
+# New files are not in `git diff`: the closing line names them and gives `git add`, so a
+# `commit -a` does not leave the chain file out of every other clone (#111 review, V1).
+say "$(grep -c "^   9 file(s) updated in .*, new: $CHAIN $PASSTHRU — commit them all" <<<"$OUT")/$(grep -cxF '   git add .flight-rules/hooks' <<<"$OUT")" "1/1" "…the closing line names the nine new files, and the git add that commits them"
+rm -rf "$D" "$P"
+# The full install, the upgrade the README gives, leaves a project's own hook under a
+# pass-through's name alone, as the sync does: 0.29.0 told adopters to put it there, and
+# moved aside to .orig it stopped running where the key is unset (#111 review, V2).
+D=$(mkrepo); P=$(mkplugin); printf '#!/bin/sh\necho ours\n' > "$D/.flight-rules/hooks/post-checkout"; OWN=$(cksum < "$D/.flight-rules/hooks/post-checkout")
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+say "$(head -1 <<<"$OUT")/$(cksum < "$D/.flight-rules/hooks/post-checkout")/$(ls "$D/.flight-rules/hooks" | grep -c 'post-checkout.orig')" "0/$OWN/0" "full install, the project's own post-checkout in flight-rules' folder: exit 0, left as it was, nothing moved aside"
+say "$(grep -cxF "   post-checkout: not flight-rules' — your project's own, which git runs from here; left alone" <<<"$OUT")" "1" "…and said so, as the sync says it"
+rm -rf "$D" "$P"
+# Outside a work tree there is nothing to install into: a hook manager's setup script
+# runs this in a Docker build without .git, and exit 128 failed the build (#111 review, V6).
+X=$(tmpd); OUT=$(cd "$X" && GIT_CEILING_DIRECTORIES="$X" bash "$H/install.sh" 2>&1); RC=$?
+say "$RC/$OUT" "0/flight-rules: not inside a git work tree — no git hooks installed" "outside a git work tree: exit 0, one line"
+rm -rf "$X"
+# A custom folder that lost pre-merge-commit is still flight-rules' by its other hooks:
+# the sync puts the merge gate back, as 0.29.0's did (#111 review, V7).
+D=$(mkrepo); P=$(mkplugin); mv "$D/.flight-rules/hooks" "$D/tools-hk"; git -C "$D" config core.hooksPath tools-hk; rm "$D/tools-hk/pre-merge-commit"
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only)
+say "$(head -1 <<<"$OUT")/$(same "$D/tools-hk/pre-merge-commit" "$P/hooks/git/pre-merge-commit")/$([ -d "$D/.flight-rules/hooks" ] && echo second-set)" "0/same/" "a custom folder missing pre-merge-commit: the sync copies it back in, and builds no second set"
 rm -rf "$D" "$P"
 # A hook with the prologue fails without the chain file, so a run that cannot put it in
 # place writes nothing (V2): neither a file of that name that is not flight-rules', nor
@@ -112,6 +134,15 @@ say "$(head -1 <<<"$OUT")" "1" "--stale-only, a $CHAIN that is not flight-rules'
 say "$(grep -c "$CHAIN: not flight-rules'" <<<"$OUT")/$(grep -c 'Nothing was written' <<<"$OUT")" "1/1" "…named, and said to have written nothing"
 say "$(grep -cE "^   mv -n .*/$CHAIN .*/$CHAIN\.orig$" <<<"$OUT")" "1" "…with the line that sets it aside"
 say "$(sums "$D/.flight-rules/hooks")" "$BEFORE" "…and nothing written, the stale commit-msg included"
+rm -rf "$D" "$P"
+# With a .orig there already, the line names the next free one: `mv -n` onto a taken
+# name did nothing, and the rerun refused again (#97 review G7; #111 review, V10).
+D=$(mkrepo); P=$(mkplugin); printf '#!/bin/sh\n# our own script\n' > "$D/.flight-rules/hooks/$CHAIN"; echo old > "$D/.flight-rules/hooks/$CHAIN.orig"
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only)
+CMD=$(grep -E '^   mv -n ' <<<"$OUT" | sed 's/^   //')
+say "$(grep -cE "/$CHAIN\.orig\.1$" <<<"$CMD")" "1" "a $CHAIN.orig already there: the line names $CHAIN.orig.1"
+(cd "$D" && eval "$CMD"); OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only)
+say "$(head -1 <<<"$OUT")/$(same "$D/.flight-rules/hooks/$CHAIN" "$P/hooks/git/$CHAIN")/$(cat "$D/.flight-rules/hooks/$CHAIN.orig")" "0/same/old" "…run as printed, the rerun puts flight-rules' in place, the earlier .orig untouched"
 rm -rf "$D" "$P"
 D=$(mkrepo); P=$(mkplugin); make_stale "$D" commit-msg; BEFORE=$(sums "$D/.flight-rules/hooks"); chmod 000 "$D/.flight-rules/hooks/$CHAIN"
 if [ -r "$D/.flight-rules/hooks/$CHAIN" ]; then
@@ -171,13 +202,22 @@ say "$(same "$D/.flight-rules/hooks/commit-msg" "$P/hooks/git/commit-msg")" "sam
 make_stale "$D" commit-msg
 OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
 say "$(head -1 <<<"$OUT")" "0" "a full install exits 0"
-say "$(grep -c "^   pre-commit: replaced — it had no 'PRIVATE KEY' in it, so it was not flight-rules'. It is kept beside it as pre-commit.orig, which git does not run. If it was your project's own hook" <<<"$OUT")" "1" "…names the pre-commit it replaced, and why"
-say "$(grep -cxF '     git config flight-rules.projectHooks <that folder>' <<<"$OUT")" "1" "…with the setting that runs it from a folder of its own"
+say "$(grep -c "^   pre-commit: replaced — it had no 'PRIVATE KEY' in it, so it was not flight-rules'. It is kept beside it as pre-commit.orig, which git does not run. If it was your project's own, this runs it after flight-rules' check, in every clone once committed:" <<<"$OUT")" "1" "…names the pre-commit it replaced, and why"
+# The .local route every clone gets, as a command to paste, not a placeholder (#111 review, V13).
+MVL=$(grep -A1 "^   pre-commit: replaced" <<<"$OUT" | sed -n 2p | sed 's/^     //')
+say "$MVL" "mv $D/.flight-rules/hooks/pre-commit.orig $D/.flight-rules/hooks/pre-commit.local" "…with the mv to pre-commit.local"
 say "$(same "$D/.flight-rules/hooks/pre-commit" "$P/hooks/git/pre-commit")$(same "$D/.flight-rules/hooks/commit-msg" "$P/hooks/git/commit-msg")" "samesame" "…both pre-commit and the stale commit-msg are the source's"
 say "$(grep -c 'synced pre-commit' <<<"$OUT")" "0" "…the replaced one not called synced"
 # Moved aside, not overwritten: never committed, it had no other copy (D4 of #111).
 say "$(grep -c 'lint-staged' "$D/.flight-rules/hooks/pre-commit.orig" 2>/dev/null)$(grep -c 'It is kept beside it as pre-commit.orig, which git does not run' <<<"$OUT")" "11" "…and keeps the project's file as pre-commit.orig, saying so"
 say "$(sed -n '/:$/,$p' <<<"$OUT" | grep -c '^     pre-commit\.orig$')" "0" "…which is not listed as a hook git runs"
+# Said by kind (#111 review, V12): a chained hook gets the folder route; one that chains
+# nothing is not promised a chain.
+D2=$(mkrepo); printf '#!/bin/sh\nexit 0\n' > "$D2/.flight-rules/hooks/commit-msg"; printf '#!/bin/sh\nexit 0\n' > "$D2/.flight-rules/hooks/reference-transaction"
+OUT2=$(run "$D2" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+say "$(grep -c "^   commit-msg: replaced — .* move it to a folder of its own as commit-msg and name that folder in each clone" <<<"$OUT2")$(grep -cxF '     git config flight-rules.projectHooks <that folder>' <<<"$OUT2")" "11" "…a project's own commit-msg: replaced, with the setting that runs it from a folder of its own, per clone"
+say "$(grep -c "^   reference-transaction: replaced — .* which nothing runs: flight-rules' reference-transaction runs no project hook\.$" <<<"$OUT2")" "1" "…a project's own reference-transaction: replaced, and not promised a chain"
+rm -rf "$D2"
 # Again, over a second file of its own: the first .orig stays, the second takes the next name.
 make_stale "$D" commit-msg; printf '#!/bin/sh\nnpx eslint .\n' > "$D/.flight-rules/hooks/pre-commit"
 OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
@@ -859,6 +899,22 @@ for shape in githooks-other githooks-same husky; do
   esac
   rm -rf "$D" "$P"
 done
+# Taken back by a hook manager and installed again, as a setup script runs it on every
+# install: one line, not the whole block again (#111 review, V6).
+D=$(fresh); P=$(mkplugin); rm -rf "$D/.flight-rules/hooks"; mkdir -p "$D/.githooks"; own "$D/.githooks/commit-msg"
+git -C "$D" config core.hooksPath .githooks
+OUT=$(grun "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git"); git -C "$D" config core.hooksPath .githooks
+OUT=$(grun "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+say "$(head -1 <<<"$OUT")/$(git -C "$D" config core.hooksPath)/$(git -C "$D" config flight-rules.projectHooks)" "0/.flight-rules/hooks/.githooks" "taken back and installed again: exit 0, flight-rules in front once more"
+say "$(grep -cxF "   core.hooksPath was .githooks again: flight-rules' hooks in .flight-rules/hooks are in front of it once more, and its hooks run after them." <<<"$OUT")/$(grep -c '⚠️\|To undo\|keep running' <<<"$OUT")" "1/0" "…in one line, not the block"
+rm -rf "$D" "$P"
+# A clone wired over hooks committed before 0.30.0, which do not source the chain file:
+# its .git/hooks commit-msg does not keep running, and is not said to (#111 review, V9).
+D=$(fresh); own "$D/.git/hooks/commit-msg"; sed -i.bak 2d "$D/.flight-rules/hooks/commit-msg"; rm "$D/.flight-rules/hooks/commit-msg.bak"
+OUT=$(grun "$D" .flight-rules/hooks/install.sh)
+say "$(head -1 <<<"$OUT")/$(grep -c 'These keep running' <<<"$OUT")/$(grep -c '^   Not run yet: commit-msg in .* are from before 0.30.0' <<<"$OUT")" "0/0/1" "hooks from before 0.30.0: the project's commit-msg is said not run yet, not kept running"
+gcommit "$D"; say "$(cat "$D/.git/hooks/ran" 2>/dev/null)" "" "…and it is not run"
+rm -rf "$D"
 D=$(fresh); P=$(mkplugin); rm -rf "$D/.flight-rules/hooks"; mkdir -p "$D/.githooks"; own "$D/.githooks/commit-msg"
 git -C "$D" config core.hooksPath .githooks; git -C "$D" config flight-rules.projectHooks default
 OUT=$(grun "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
@@ -869,6 +925,7 @@ git -C "$D" config core.hooksPath .githooks; git -C "$D" config flight-rules.pro
 OUT=$(grun "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
 say "$(head -1 <<<"$OUT")/$(git -C "$D" config flight-rules.projectHooks)" "0/mine" "T23: the key naming another folder: kept"
 say "$(grep -c "flight-rules.projectHooks=mine is kept" <<<"$OUT")$(grep -cxF '   git config flight-rules.projectHooks .githooks' <<<"$OUT")" "11" "…said, with the line that would record .githooks"
+say "$(grep -c "with flight-rules.projectHooks=mine, the hooks of .githooks do not run" <<<"$OUT")$(grep -c 'runs the hooks of that folder' <<<"$OUT")" "10" "…and that .githooks does not run, not that it does (#111 review, V11)"
 rm -rf "$D" "$P"
 
 echo "T22 — flight-rules' own folder, wherever it is, keeps its path and the key is not touched:"
@@ -912,7 +969,7 @@ say "$(head -1 <<<"$OUT")$(grep -c 'pre-push is missing' <<<"$OUT")$(grep -c 'Wi
 cp "$H/pre-push" "$D/.flight-rules/hooks/" || die "could not copy pre-push"
 rm "$D/.flight-rules/hooks/flight-rules-chain.sh"
 OUT=$(run "$D" .flight-rules/hooks/install.sh)
-say "$(head -1 <<<"$OUT")$(grep -c 'flight-rules-chain.sh is missing' <<<"$OUT")$(grep -c 'fails without it' <<<"$OUT")" "111" "install.sh refuses when the chain file the hooks source is missing, and says why"
+say "$(head -1 <<<"$OUT")$(grep -c 'flight-rules-chain.sh is missing' <<<"$OUT")$(grep -c 'without it, no project hook runs after flight-rules'"'"' own' <<<"$OUT")" "111" "install.sh refuses when the chain file the hooks source is missing, and says why"
 cp "$H/flight-rules-chain.sh" "$D/.flight-rules/hooks/" || die "could not copy the chain file"
 mkdir -p "$D/.flight-rules/hooks/agent"; touch "$D/.flight-rules/hooks/README.md"
 OUT=$(run "$D" .flight-rules/hooks/install.sh)

@@ -332,10 +332,15 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
   # that took core.hooksPath back after the install: not flight-rules' to sync, and not
   # its changes to report. Nothing said; doctor's ❌ on this run gives the command
   # (#111). install.sh's ours_folder, kept in step: the folder is flight-rules' when it
-  # is .flight-rules/hooks or .ai/hooks, holds flight-rules' pre-merge-commit, or holds
-  # nothing git would run.
+  # is .flight-rules/hooks or .ai/hooks, holds one of flight-rules' hooks (not pre-commit)
+  # or its chain file, by its marker, or holds nothing git would run.
+  _ours=0
+  for _m in pre-merge-commit:PR_ONLY pre-rebase:PR_ONLY reference-transaction:PR_ONLY post-merge:post-merge-note \
+            commit-msg:pre-merge-check pre-push:pre-push.local flight-rules-chain.sh:flight-rules.projectHooks; do
+    grep -qF "${_m#*:}" "$_ohp/${_m%%:*}" 2>/dev/null && { _ours=1; break; }
+  done
   if [ -d "$_ohp" ] && [ "$_ohp" != "$PROJECT_ROOT/.flight-rules/hooks" ] && [ "$_ohp" != "$PROJECT_ROOT/.ai/hooks" ] \
-     && ! grep -qF PR_ONLY "$_ohp/pre-merge-commit" 2>/dev/null; then
+     && [ "$_ours" -eq 0 ]; then
     for _f in "$_ohp"/*; do
       [ -f "$_f" ] && [ -x "$_f" ] && [ "${_f%.sample}" = "$_f" ] || continue
       exit 0

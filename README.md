@@ -124,7 +124,8 @@ per clone: its first session's doctor message prints the command (the plugin's
 project's own git hooks keep running**, after flight-rules' checks: the install records
 where git read them — `.git/hooks/`, a global `core.hooksPath`, or a folder of your own
 such as `.githooks/` or husky's `.husky/_`, which it leaves as it is — in
-`git config flight-rules.projectHooks`, and names the ones that keep running. A clone
+`git config flight-rules.projectHooks`, and names the ones that keep running — and the
+few that do not: `reference-transaction`, and a name flight-rules has no file for. A clone
 installed before 0.30.0 runs nothing new until you run
 `git config flight-rules.projectHooks default` in it; doctor names the hooks it would run
 first (`hooks/README.md` → *Your project's own hooks*). A hook manager that sets

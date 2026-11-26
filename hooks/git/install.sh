@@ -63,14 +63,19 @@ shq() {
   esac
 }
 
-REPO_ROOT=$(git rev-parse --show-toplevel)
+# Outside a work tree there is nothing to install into, and nothing wrong: a hook
+# manager's setup script runs this on every `npm ci`, a Docker build without .git
+# included, and failing there failed the build (#111 review, V6). husky does the same.
+REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "flight-rules: not inside a git work tree — no git hooks installed"; exit 0; }
 HOOKS='pre-merge-commit post-merge commit-msg pre-rebase reference-transaction pre-commit pre-push'
 # Beside them (#111): the file six of them source as their first line, which runs the
 # project's own hook of the same name, and a pass-through for each name git runs that
 # flight-rules has no check for, so the project's hook of that name still runs.
 CHAIN=flight-rules-chain.sh
 PASSTHRU='applypatch-msg pre-applypatch post-applypatch prepare-commit-msg post-commit post-checkout post-rewrite pre-auto-gc'
-FILES="$HOOKS $CHAIN $PASSTHRU install.sh"
+# The chain file first: copied after the hooks that source it, a failed copy left them
+# in place without it (#111 review, V14).
+FILES="$CHAIN $HOOKS $PASSTHRU install.sh"
 
 FROM=""; STALE_ONLY=0; CHECK_ONLY=0; THIS_CHECKOUT=0; CONF_ONLY=0
 while [ $# -gt 0 ]; do
@@ -242,15 +247,20 @@ hook_marker() {
 # manager's (.githooks, husky's .husky/_), is not where flight-rules' hooks go: installed
 # into it they took the hooks' places, and 0.29.0 refused such a folder or, in the sync,
 # wrote into .husky/_ (#111, probes 2026-11-25). A folder is flight-rules' when it is
-# .flight-rules/hooks or .ai/hooks, holds flight-rules' pre-merge-commit, or holds
-# nothing git would run (one not made yet included: it is made below, as before).
+# .flight-rules/hooks or .ai/hooks, holds one of flight-rules' hooks or its chain file
+# (by its marker; not pre-commit, whose marker a project's own secret scan may carry), or
+# holds nothing git would run (one not made yet included: it is made below, as before).
+# One hook was not enough: a custom folder that had lost pre-merge-commit was taken for
+# the project's, and the sync no longer put the merge gate back (#111 review, V7).
 # Kept in step with doctor's and session-start.sh's test of the same.
 ours_folder() {
     local d="$1" r f
     r=$(resolved "$d")
     if [ "$r" = "$(resolved "$REPO_ROOT/.flight-rules/hooks")" ] || [ "$r" = "$(resolved "$REPO_ROOT/.ai/hooks")" ]; then return 0; fi
     [ -d "$d" ] || return 0
-    if [ -f "$d/pre-merge-commit" ] && grep -qF -e "$(hook_marker pre-merge-commit)" "$d/pre-merge-commit" 2>/dev/null; then return 0; fi
+    for f in pre-merge-commit pre-rebase reference-transaction post-merge commit-msg pre-push "$CHAIN"; do
+        [ -f "$d/$f" ] && grep -qF -e "$(hook_marker "$f")" "$d/$f" 2>/dev/null && return 0
+    done
     for f in "$d"/*; do
         [ -f "$f" ] && [ -x "$f" ] || continue
         case "${f##*/}" in *.sample) continue ;; esac
@@ -280,7 +290,7 @@ fi
 
 # MAIN here, not only on the --stale-only path: it is read on every path below, and one
 # exported by the caller made a plain install a silent no-op (#93 batch review, B1).
-SYNCED=0; LEFT=0; MAIN=""; ACTIVE="Active hooks"
+SYNCED=0; LEFT=0; NEW=""; MAIN=""; ACTIVE="Active hooks"
 if [ -n "$FROM" ]; then
     [ -d "$FROM" ] || { echo "❌ --from $FROM is not a directory"; exit 1; }
     FROM=$(cd -P "$FROM" && pwd -P)
@@ -433,7 +443,11 @@ if [ -n "$FROM" ]; then
                 LEFT=$((LEFT+1))
             elif [ "$h" = "$CHAIN" ] && { grep -qF -e "$(hook_marker "$h")" "$dst"; [ "$?" -eq 1 ]; }; then
                 echo "   $h: not flight-rules' — every hook sources it, so it is not left in place under them. Set it aside, then run this again:"
-                _aside="$dst.orig"; printf '   mv -n %s %s\n' "$(shq "$dst")" "$(shq "$_aside")"
+                # The first free name, as the full install takes: a taken .orig made this
+                # `mv -n` do nothing, and the rerun refused again (#97 review G7; #111 review, V10).
+                _aside="$dst.orig"; _n=0
+                while [ -e "$_aside" ] || [ -L "$_aside" ]; do _n=$((_n+1)); _aside="$dst.orig.$_n"; done
+                printf '   mv -n %s %s\n' "$(shq "$dst")" "$(shq "$_aside")"
                 REFUSED=1
             # A project's own hook under a pass-through's name, in flight-rules' folder:
             # git runs it from there already, so it needs no pass-through.
@@ -461,6 +475,14 @@ if [ -n "$FROM" ]; then
             if [ "$h" = install.sh ] && [ "$_m" -ne 0 ] && [ -z "$_v" ]; then
                 if [ "$_m" -eq 1 ]; then echo "   install.sh: the project's own, not flight-rules' — left alone"
                 else echo "   install.sh: could not be read (grep exited $_m) — left alone"; fi
+                LEFT=$((LEFT+1))
+            # Under a pass-through's name, a project's own hook in flight-rules' folder is
+            # one git runs from there already, as the sync says: 0.29.0 told adopters to
+            # copy theirs in under its name, and moved aside it stopped running in every
+            # clone whose key is unset (#111 review, V2).
+            elif case " $PASSTHRU " in *" $h "*) true ;; *) false ;; esac && [ "$_m" -ne 0 ] && [ -z "$_v" ]; then
+                if [ "$_m" -eq 1 ]; then echo "   $h: not flight-rules' — your project's own, which git runs from here; left alone"
+                else echo "   $h: could not be read (grep exited $_m) — left alone"; fi
                 LEFT=$((LEFT+1))
             else
                 TO_COPY="$TO_COPY $h"
@@ -499,6 +521,7 @@ if [ -n "$FROM" ]; then
     # is exempt from set -e — and the temp name is removed on any exit.
     trap 'rm -f "$HOOKS_DIR"/.*.sync.$$' EXIT
     for h in $TO_COPY; do
+        [ -e "$HOOKS_DIR/$h" ] || NEW="$NEW $h"
         cp "$FROM/$h" "$HOOKS_DIR/.$h.sync.$$" || { echo "❌ could not write $h into $HOOKS_DIR"; exit 1; }
         _why=$(printf '%s' "$FOREIGN" | sed -n "s/^ *$h=//p")
         # A file that is not flight-rules' is moved aside, not overwritten: one never
@@ -514,9 +537,20 @@ if [ -n "$FROM" ]; then
         case " $DOWN " in
             *" $h="*) _dv=${DOWN#* "$h"=}; _dv=${_dv%% *}
                       echo "   $h: replaced the flight-rules $_dv copy with older $FROM_VERSION — a downgrade, as asked" ;;
+            # Said by kind, with a command to paste where there is one: the one wording
+            # promised a chain for reference-transaction and the chain file, which run
+            # none, and left out .local, the route every clone gets (#111 review, V12, V13).
             *)        if [ -n "$_why" ]; then
-                          echo "   $h: replaced — $_why. It is kept beside it as $_kept, which git does not run. If it was your project's own hook, move it to a folder of its own as $h and name that folder, so flight-rules' $h runs it after its own check:"
-                          echo "     git config flight-rules.projectHooks <that folder>"
+                          case "$h" in
+                              pre-commit|pre-push)
+                                  echo "   $h: replaced — $_why. It is kept beside it as $_kept, which git does not run. If it was your project's own, this runs it after flight-rules' check, in every clone once committed:"
+                                  printf '     mv %s %s\n' "$(shq "$HOOKS_DIR/$_kept")" "$(shq "$HOOKS_DIR/$h.local")" ;;
+                              reference-transaction|"$CHAIN")
+                                  echo "   $h: replaced — $_why. It is kept beside it as $_kept, which nothing runs: flight-rules' $h runs no project hook." ;;
+                              *)
+                                  echo "   $h: replaced — $_why. It is kept beside it as $_kept, which git does not run. If it was your project's own, move it to a folder of its own as $h and name that folder in each clone (the setting is per clone, and names one folder), so flight-rules' $h runs it after its own check:"
+                                  echo "     git config flight-rules.projectHooks <that folder>" ;;
+                          esac
                       else
                           echo "   synced $h${FROM_VERSION:+ (flight-rules $FROM_VERSION)}"
                       fi ;;
@@ -543,7 +577,7 @@ done
 # Only where a hook here sources it: a folder of hooks from before 0.30.0 runs without it.
 if [ ! -f "$HOOKS_DIR/$CHAIN" ] && (cd "$HOOKS_DIR" && grep -qF "$CHAIN" $HOOKS); then
     echo "❌ $HOOKS_DIR/$CHAIN is missing — copy it in before installing."
-    echo "   Every hook here sources it as its first line, and fails without it."
+    echo "   Every hook here sources it as its first line: without it, no project hook runs after flight-rules' own."
     exit 1
 fi
 for f in $PASSTHRU; do if [ -f "$HOOKS_DIR/$f" ]; then chmod +x "$HOOKS_DIR/$f"; fi; done
@@ -567,7 +601,7 @@ for f in $PASSTHRU; do if [ -f "$HOOKS_DIR/$f" ]; then chmod +x "$HOOKS_DIR/$f";
 # A key a person set is kept, but for `default` over a displaced folder.
 if [ "$PATH_IS_SET" -eq 0 ]; then
     _want=default; [ -z "$DISPLACED" ] || _want="$DISPLACED"
-    _key=$(git config --local flight-rules.projectHooks 2>/dev/null || true)
+    _key=$(git config --local flight-rules.projectHooks 2>/dev/null || true); _was="$_key"
     if [ -z "$_key" ] || { [ "$_key" = default ] && [ "$_want" != default ]; }; then
         git config flight-rules.projectHooks "$_want"; _key="$_want"
     elif [ "$_key" != "$_want" ]; then
@@ -575,9 +609,20 @@ if [ "$PATH_IS_SET" -eq 0 ]; then
         printf '   git config flight-rules.projectHooks %s\n' "$(shq "$_want")"
     fi
     if inside_repo "$HOOKS_DIR"; then _rel="${HOOKS_DIR#"$REPO_ROOT"/}"; else _rel="$HOOKS_DIR"; fi
-    if [ -n "$DISPLACED" ]; then
+    # Again, after a hook manager took core.hooksPath back (husky does on every npm
+    # install, and its setup script runs this after it): one line, not the whole block on
+    # every install (#111 review, V6). It was said in full the first time.
+    _again=0; [ -z "$DISPLACED" ] || [ "$_was" != "$DISPLACED" ] || _again=1
+    if [ "$_again" -eq 1 ]; then
+        echo "   core.hooksPath was $DISPLACED again: flight-rules' hooks in $_rel are in front of it once more, and its hooks run after them."
+    elif [ -n "$DISPLACED" ]; then
         echo "⚠️ core.hooksPath was $DISPLACED, which holds your project's own hooks (or a hook manager's): flight-rules' are not put there, and it is left as it was."
-        echo "   flight-rules' hooks are in $_rel, core.hooksPath now names it, and flight-rules.projectHooks=$_key runs the hooks of that folder after flight-rules' own checks. To undo:"
+        if [ "$_key" = "$DISPLACED" ]; then
+            echo "   flight-rules' hooks are in $_rel, core.hooksPath now names it, and flight-rules.projectHooks=$_key runs the hooks of that folder after flight-rules' own checks. To undo:"
+        else
+            # Kept at off or another folder, the displaced one runs nothing (#111 review, V11).
+            echo "   flight-rules' hooks are in $_rel and core.hooksPath now names it; with flight-rules.projectHooks=$_key, the hooks of $DISPLACED do not run. To undo:"
+        fi
         printf '   git config core.hooksPath %s\n' "$(shq "$DISPLACED")"
         echo "   A hook manager that sets core.hooksPath on each install (husky does) takes it back: run this install after the manager's, in the same setup script."
     fi
@@ -598,18 +643,25 @@ if [ "$PATH_IS_SET" -eq 0 ]; then
         *)  _old=$(git config --local --path flight-rules.projectHooks 2>/dev/null || true) ;;
     esac
     case "$_old" in ''|/*) ;; *) _old="$REPO_ROOT/$_old" ;; esac
-    _run=""; _none=""; _rt=""
-    if [ -n "$_old" ] && [ -d "$_old" ] && [ "$(cd -P "$_old" && pwd -P)" != "$(resolved "$HOOKS_DIR")" ]; then
+    _run=""; _none=""; _rt=""; _unw=""
+    if [ "$_again" -eq 0 ] && [ -n "$_old" ] && [ -d "$_old" ] && [ "$(cd -P "$_old" && pwd -P)" != "$(resolved "$HOOKS_DIR")" ]; then
         for f in "$_old"/*; do
             [ -f "$f" ] && [ -x "$f" ] || continue
             case "${f##*/}" in *.sample) continue ;; reference-transaction) _rt=1; continue ;; esac
-            case " $HOOKS $PASSTHRU " in *" ${f##*/} "*) _run="$_run ${f##*/}" ;; *) _none="$_none ${f##*/}" ;; esac
+            # Kept running only where flight-rules' hook of that name sources the chain file:
+            # a clone wired over hooks committed before 0.30.0 was told they kept running,
+            # and they did not (#111 review, V9).
+            case " $HOOKS $PASSTHRU " in
+                *" ${f##*/} "*) if grep -qF "$CHAIN" "$HOOKS_DIR/${f##*/}" 2>/dev/null; then _run="$_run ${f##*/}"; else _unw="$_unw ${f##*/}"; fi ;;
+                *) _none="$_none ${f##*/}" ;;
+            esac
         done
     fi
     if [ "$_key" = off ]; then
-        [ -z "$_run$_none$_rt" ] || echo "   flight-rules.projectHooks=off: git no longer runs these from $_old:$_run$_none${_rt:+ reference-transaction}. To run them after flight-rules' own checks: git config flight-rules.projectHooks default"
+        [ -z "$_run$_unw$_none$_rt" ] || echo "   flight-rules.projectHooks=off: git no longer runs these from $_old:$_run$_unw$_none${_rt:+ reference-transaction}. To run them after flight-rules' own checks: git config flight-rules.projectHooks default"
     else
         [ -z "$_run" ] || echo "   These keep running, after flight-rules' own checks, from $_old:$_run"
+        [ -z "$_unw" ] || echo "   Not run yet:$_unw in $_old — flight-rules' hooks of those names in $_rel are from before 0.30.0 and do not run a project's own. They do once those copies are updated to this release; flight-rules-doctor.sh prints the command."
         # A name with no file in flight-rules' folder is one git never runs. The pass-
         # throughs are one file, so a copy under the new name runs it.
         [ -z "$_none" ] || echo "   Not run:$_none — flight-rules has no hook of that name for git to run it from. To run one, copy a pass-through under its name, then commit it: cp $(shq "$_rel/post-commit") $(shq "$_rel")/<name>"
@@ -659,7 +711,11 @@ for f in "$HOOKS_DIR"/*; do
 done
 if [ "$SYNCED" -gt 0 ]; then
     echo ""
-    echo "   $SYNCED file(s) updated in $HOOKS_DIR — review \`git diff\` there and commit them, so every clone gets them."
+    # New files are not in `git diff`: told to review it, a sync's chain file was left
+    # out of a `commit -a`, and every other clone's hooks ran without it (#111 review, V1).
+    if inside_repo "$HOOKS_DIR"; then _rel="${HOOKS_DIR#"$REPO_ROOT"/}"; else _rel="$HOOKS_DIR"; fi
+    echo "   $SYNCED file(s) updated in $HOOKS_DIR${NEW:+, new:$NEW} — commit them all, so every clone gets them (\`git status\` shows the new ones; \`git diff\` does not):"
+    printf '   git add %s\n' "$(shq "$_rel")"
 fi
 [ "$LEFT" -gt 0 ] && echo "   $LEFT hook(s) left as they were — see above."
 exit 0

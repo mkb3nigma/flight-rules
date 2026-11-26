@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-[ "${FLIGHT_RULES_OWN_CHECK:-}" = pre-rebase ] || . "${0%"${0##*/}"}./flight-rules-chain.sh" || exit 1; unset FLIGHT_RULES_OWN_CHECK
+[ "${FLIGHT_RULES_OWN_CHECK:-}" = pre-rebase ] || . "${0%"${0##*/}"}./flight-rules-chain.sh" || echo "flight-rules: ${0%"${0##*/}"}flight-rules-chain.sh is missing, so a project hook named ${0##*/} is not run after this one — restore it (flight-rules' install.sh --from <its hooks/git>) and commit it with the hooks" >&2; unset FLIGHT_RULES_OWN_CHECK
 # pre-rebase hook — refuse to rebase a protected branch.
 #
 # `git rebase feature` while on main rewrites main in place: no merge commit is

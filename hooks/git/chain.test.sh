@@ -21,8 +21,9 @@ mkdir -p "$HOME"; : > "$GIT_CONFIG_GLOBAL"
 git config --global user.email t@t.t; git config --global user.name t; git config --global init.defaultBranch main
 LOG="$T/log"; export LOG
 
-# The prologue, as each of flight-rules' six chained hooks carries it on line 2.
-prologue() { printf '[ "${FLIGHT_RULES_OWN_CHECK:-}" = %s ] || . "${0%%"${0##*/}"}./flight-rules-chain.sh" || exit 1; unset FLIGHT_RULES_OWN_CHECK\n' "$1"; }
+# The prologue, as each of flight-rules' six chained hooks carries it on line 2: read
+# from commit-msg, so a change to it is the one tested.
+prologue() { sed -n 2p "$H/commit-msg" | sed "s/= commit-msg ]/= $1 ]/"; }
 
 # proj_hook <path> <tag> [<exit status>]: a project's own hook that logs its name, its
 # arguments, a checksum of its input, the environment flight-rules might leak, and where
@@ -148,10 +149,17 @@ D=$(mk t13); proj_hook "$D/.git/hooks/commit-msg" p; chmod -x "$D/.git/hooks/com
 arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks default; commit_in "$D"
 say "$RC/$(nown commit-msg)/$(nran p commit-msg)" "0/1/0" "exit 0, flight-rules' ran, the project's did not"
 
-echo "T14 — the chain file missing: the hook fails, naming it:"
+echo "T14 — the chain file missing: flight-rules' check still runs, and the project's hook is said not to:"
+# It once refused (|| exit 1): with the file left uncommitted, every other clone's
+# commits, checkouts and pull-merges failed on a raw bash error with no way through
+# printed, and prepare-commit-msg has no --no-verify (#111 review, V1).
 D=$(mk t14); arm "$D" commit-msg; rm "$D/.flight-rules/hooks/flight-rules-chain.sh"; commit_in "$D"
-say "$([ "$RC" -ne 0 ] && echo refused)/$(nown commit-msg)" "refused/0" "the commit is refused and the check does not run as though nothing were chained"
-say "$(grep -c 'flight-rules-chain.sh' <<<"$ERR")" "1" "…and git's output names flight-rules-chain.sh"
+say "$RC/$(nown commit-msg)/$(nran p commit-msg)" "0/1/0" "the commit goes ahead, flight-rules' commit-msg runs, the project's does not"
+say "$(grep -c '^flight-rules: .flight-rules/hooks/flight-rules-chain.sh is missing, so a project hook named commit-msg is not run after this one — restore it' <<<"$ERR")" "1" "…and one flight-rules line says so, naming the file"
+# A pass-through with the file missing: it has nothing else to run, so it exits 0.
+D=$(mk t14p); arm "$D" post-checkout; rm "$D/.flight-rules/hooks/flight-rules-chain.sh"
+J=$(cd "$D" && git checkout -q -b t14p 2>&1); RC=$?
+say "$RC/$(nran p post-checkout)/$(grep -c 'project hook named post-checkout is not run' <<<"$J")" "0/0/1" "a pass-through with the file missing: exit 0, nothing run, and it says so"
 
 echo "T16 — git without --show-scope (before 2.26): the same answers by asking each scope:"
 # Run by path: git puts its own exec-path first on a hook's PATH, past a stub.
@@ -293,7 +301,7 @@ arm_full() {
   for h in $ALLH flight-rules-chain.sh; do cp "$H/$h" "$d/.flight-rules/hooks/" || die "could not copy $h into $d"; done
   chmod +x "$d"/.flight-rules/hooks/*
 }
-# drive <dir> <tag>: eight git commands that fire all fifteen names, each set up quietly
+# drive <dir> <tag>: nine git commands that fire all fifteen names, each set up quietly
 # first and left as it found things, so a second run gives the hooks the same shapes.
 # Each command's status goes into $T/rc.<tag>; the log is kept whole.
 drive() {
@@ -311,6 +319,12 @@ drive() {
   "${q[@]}" checkout -q feat/x && "${q[@]}" branch -q -D rb rbase || die "could not drop rb in $d"
   step checkout git checkout -q -b co
   "${q[@]}" checkout -q feat/x && "${q[@]}" branch -q -D co || die "could not drop co in $d"
+  # git worktree add runs post-checkout by the main checkout's full path, from the new
+  # worktree: a relative core.hooksPath resolved there named another folder, and the
+  # project's post-checkout never ran (#111 review, V3). One path for both runs, so the
+  # hook's cwd compares.
+  step worktree git worktree add -q -b wtb "$T/${d##*/}-wt"
+  "${q[@]}" worktree remove --force "$T/${d##*/}-wt" && "${q[@]}" branch -q -D wtb || die "could not drop the worktree in $d"
   "${q[@]}" checkout -qb amsrc && echo p > "$d/pf" && git -C "$d" add pf && "${q[@]}" commit -qm "feat: pf" \
     && "${q[@]}" format-patch -q -1 --stdout > "$T/p.patch" && "${q[@]}" checkout -q feat/x && "${q[@]}" branch -q -D amsrc \
     || die "could not set up git am in $d"
@@ -349,7 +363,7 @@ for L in L1 L2 L3 L4 L5 L6 L7; do
   [ $L = L5 ] || arm_full "$D"
   git -C "$D" config core.hooksPath .flight-rules/hooks; [ -z "$key" ] || git -C "$D" config flight-rules.projectHooks "$key"
   : > "$LOG"; : > "$T/trace.$L"; GIT_TRACE="$T/trace.$L" drive "$W" after; cp "$LOG" "$T/log.after"
-  say "$(grep -cv ' 0$' "$T/rc.after")" "0" "$L: all eight commands exit 0$(grep -v ' 0$' "$T/rc.after" | tr '\n' ' ' | sed 's/^./ — failed: &/')"
+  say "$(grep -cv ' 0$' "$T/rc.after")" "0" "$L: all nine commands exit 0$(grep -v ' 0$' "$T/rc.after" | tr '\n' ' ' | sed 's/^./ — failed: &/')"
   for h in $ALLH; do
     # flight-rules' own hook ran: git's trace names it, a pass-through's too, which says nothing.
     fr=$(grep -c "run_command: .*\.flight-rules/hooks/$h\( \|$\)" "$T/trace.$L" | sed 's/^[1-9][0-9]*$/ran/')
@@ -383,7 +397,7 @@ say "$([ "$RC" -ne 0 ] && echo refused)/$(grep -c '^RAN p husky-' "$LOG")/$(grep
 echo "T17 — the prologue is the same line in each chained hook; the pass-throughs are one file; reference-transaction chains nothing:"
 for h in $SIX; do say "$(sed -n 2p "$H/$h")" "$(prologue "$h")" "$h: line 2 is the prologue, naming $h"; done
 for h in $PASSTHRU; do say "$(cmp -s "$H/$h" "$H/post-checkout" && [ -x "$H/$h" ] && echo same)" "same" "$h: the pass-through, executable"; done
-say "$(tail -1 "$H/post-checkout")" '. "${0%"${0##*/}"}./flight-rules-chain.sh" || exit 1' "…which sources the chain file, failing without it"
+say "$(tail -1 "$H/post-checkout")" "$(sed -n 2p "$H/commit-msg" | sed 's/^.* || \(\. "\${0%\)/\1/; s/; unset FLIGHT_RULES_OWN_CHECK$//')" "…which sources the chain file as the six do, saying so without it"
 say "$(grep -c 'flight-rules-chain.sh' "$H/reference-transaction")" "0" "reference-transaction does not chain (owner, 2026-11-25, D2)"
 say "$(cd "$H" && ls | grep -v '\.' | sort | tr '\n' ' ')" \
     "$(printf '%s\n' $ALLH | sort | tr '\n' ' ')" "the git hooks shipped are these fifteen: a new one is added to a list here"

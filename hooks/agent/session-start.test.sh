@@ -323,6 +323,14 @@ say "$(ctx <<<"$J" | grep -c '🔁\|flight-rules HOOK_SYNC=auto\|uncommitted cha
 say "$( (cd "$D/.githooks" && cksum *) )|$(cksum < "$D/.flight-rules/hooks/commit-msg")" "$B1|$B2" "…and writes nothing, in either folder"
 say "$(usr <<<"$J" | grep -c "core.hooksPath=.githooks is not flight-rules' folder")" "1" "…while doctor's one ❌ for it is on screen, with the command"
 rm -rf "$D"
+# A custom flight-rules folder that lost pre-merge-commit is still flight-rules', by its
+# other hooks: the sync puts the merge gate back, as 0.29.0's did (#111 review, V7).
+D=$(mkrepo); printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^nope$\n' >> "$D/.flight-rules/conf"
+mv "$D/.flight-rules/hooks" "$D/tools-hk" && mkdir -p "$D/.flight-rules/hooks/agent" && mv "$D/tools-hk/agent" "$D/.flight-rules/hooks/" || die "could not lay out tools-hk"
+git -C "$D" config core.hooksPath tools-hk; rm "$D/tools-hk/pre-merge-commit"
+J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(ctx <<<"$J" | grep -c '^rc=0$')/$(cmp -s "$D/tools-hk/pre-merge-commit" "$T/hooks/git/pre-merge-commit" && echo back)" "1/back" "a custom folder missing pre-merge-commit, auto: the sync copies it back in"
+rm -rf "$D"
 # A headless session syncs (the clone is protected at once) but its notice reaches no
 # screen, and the next attended session found the hooks current and said nothing of the
 # uncommitted diff (final release /dg, 2026-10-17). It now says so, on screen.
