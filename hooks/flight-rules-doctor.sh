@@ -195,17 +195,37 @@ elif HOOKS_DIR="$HOOKS_PATH"; [[ "$HOOKS_DIR" = /* ]] || HOOKS_DIR="$ROOT/$HOOKS
     bad "core.hooksPath=$HOOKS_PATH holds hooks that are not flight-rules', so none of flight-rules' run here — flight-rules' hooks/git/install.sh --from <that folder> puts them in front"
   fi
 elif displaced; then
-  # This release's install.sh is copied in when the folder's is missing, or is
-  # flight-rules' and differs (0.29.0's left core.hooksPath to the manager, so the setup
-  # line undid this: G4), and the folder's is what runs. Only install.sh: --from made it a
-  # full install, which overwrote an adapted hook as "synced" (fix review run 3, X4). A
-  # project's own install.sh (no marker) is not replaced.
-  _nofr=""; _icmd="bash $(shq "$GIT_HOOKS_SRC/install.sh")"
-  if [[ -f "$GIT_HOOKS_SRC/install.sh" ]] && { [[ ! -f "$ROOT/$_frd/install.sh" ]] \
-       || { grep -qF "$(hook_marker install.sh)" "$ROOT/$_frd/install.sh" 2>/dev/null && ! cmp -s "$ROOT/$_frd/install.sh" "$GIT_HOOKS_SRC/install.sh"; }; }; then
-    _icmd="cp $(shq "$GIT_HOOKS_SRC/install.sh") $(shq "$ROOT/$_frd/") && bash $(shq "$ROOT/$_frd/install.sh")"
-    _nofr=" (the first command puts this release's install.sh in $_frd first; commit it)"
+  # The command copies in each file the install needs that is missing — the chain file,
+  # a hook, a pass-through, install.sh — and replaces install.sh only where it is an
+  # older release's copy byte for byte: the setup line below runs the folder's copy, and
+  # 0.29.0's left core.hooksPath to the manager (G4). Nothing else there is touched:
+  # --from made it a full install, which overwrote an adapted hook as "synced" (fix
+  # review run 3, X4), and copying install.sh over any flight-rules copy that differed
+  # overwrote an adapted or newer one (run 4, Z1). Nothing is copied through a link
+  # (Z5). With install.sh alone copied in, a folder missing the chain file too failed
+  # the install it printed (Z2). The plugin's install.sh runs, never the folder's.
+  _cpl=""; _new=""; _left=""
+  if [[ -f "$GIT_HOOKS_SRC/install.sh" && ! -L "$ROOT/$_frd" ]]; then
+    for f in "$CHAIN" pre-merge-commit commit-msg pre-rebase post-merge reference-transaction pre-commit pre-push $PASSTHRU install.sh; do
+      [[ -f "$GIT_HOOKS_SRC/$f" ]] || continue
+      _d="$ROOT/$_frd/$f"
+      if [[ ! -e "$_d" && ! -L "$_d" ]]; then :
+      elif [[ "$f" = install.sh && ! -L "$_d" ]] && _ver=$(release_of "$_d") && newer_than "$SRC_VERSION" "$_ver"; then :
+      else
+        if [[ "$f" = install.sh ]] && ! cmp -s "$_d" "$GIT_HOOKS_SRC/install.sh"; then
+          _left=" $_frd/install.sh differs from $(shq "$GIT_HOOKS_SRC/install.sh") and is left as it is (adapted, newer, or your project's own): the setup line runs that copy, so compare the two."
+        fi
+        continue
+      fi
+      _new="$_new $f"
+    done
   fi
+  # One cp from the plugin's folder: a 0.29.0 folder lacks the chain file and the eight
+  # pass-throughs, and a cp per file with both paths in full ran to ten lines.
+  [[ -z "$_new" ]] || _cpl="(cd $(shq "$GIT_HOOKS_SRC") && cp$_new $(shq "$ROOT/$_frd/")) && "
+  _icmd="${_cpl}bash $(shq "$GIT_HOOKS_SRC/install.sh")"; _nofr=""
+  [[ -z "$_new" ]] || _nofr=" (the first command copies$_new into $_frd first; commit them)"
+  _nofr="$_nofr$_left"
   bad "$(printf 'core.hooksPath=%s is not flight-rules'"'"' folder, so none of flight-rules'"'"' hooks run here — not the merge gate, not the secret scan. A hook manager'"'"'s own install step sets it (husky'"'"'s, on every npm install). To run both, flight-rules'"'"' hooks first and that folder'"'"'s after them: %s   — then add bash %s after the manager'"'"'s step in your project'"'"'s own setup script, so the next run of it does not undo this%s' "$HOOKS_PATH" "$_icmd" "$(shq "$_frd/install.sh")" "$_nofr")"
 else
   # The folder moved in 0.29.0, and git config is per clone: a clone that pulls the move

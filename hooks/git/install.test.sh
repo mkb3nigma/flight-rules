@@ -133,7 +133,7 @@ say "$RC/$OUT" "0/flight-rules: not inside a git repository — nothing installe
 rm -rf "$X"
 # A repository git refuses as of dubious ownership (a mounted one's usual state): git's
 # own words and its safe.directory line, as a warning, exit 0 — install is no check, and
-# doctor's ❌ repeats it (owner, 2026-11-26, X3). Read as "no repository" it said so
+# doctor fails there with a ❌ each session (owner, 2026-11-26, X3). Read as "no repository" it said so
 # falsely (fix review run 2, W1).
 D=$(mkrepo); git -C "$D" config --unset core.hooksPath
 OUT=$(cd "$D" && HOME="$D/fakehome" GIT_TEST_ASSUME_DIFFERENT_OWNER=1 bash .flight-rules/hooks/install.sh 2>&1); RC=$?

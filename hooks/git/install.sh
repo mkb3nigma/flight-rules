@@ -73,7 +73,8 @@ shq() {
 # in the C locale so it reads as matched: a repository git refuses as of dubious
 # ownership, a mounted one's usual state, is said in git's words with its
 # safe.directory line, as a warning (owner, 2026-11-26, X3: install is no check, and
-# doctor's ❌ repeats it each session); anything else (inside .git, a bare repository)
+# doctor, run there, fails with a ❌ each session — "not inside a git repository", as git
+# refuses it every command); anything else (inside .git, a bare repository)
 # fails with git's message (fix review run 2, W1).
 command -v git >/dev/null 2>&1 || { echo "flight-rules: git is not installed — nothing installed"; exit 0; }
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {

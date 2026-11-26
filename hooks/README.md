@@ -447,7 +447,8 @@ the same checks in that tool's hook protocol; the point of keeping them in
   no git installed — a Docker build where a setup script runs it — it installs nothing
   and exits 0; a repository git refuses as of dubious ownership (a mounted repo's usual
   state) gets git's own words and its `safe.directory` line as a ⚠️, installs nothing
-  and exits 0 too, and doctor's ❌ repeats it each session.
+  and exits 0 too; doctor, run there, says "not inside a git repository" as its ❌, since
+  git refuses it every command.
   A first install — one that puts the hooks in from
   nothing — in a project with no conf (at either path) also gets `.flight-rules/conf`,
   written from `../conf.example`. Nothing else writes one unasked: a conf is what tells
@@ -565,7 +566,9 @@ run).
   `npm install`): flight-rules stays in front and runs the manager's folder by path.
   When the manager takes the setting back, flight-rules' hooks stop running until its
   install runs again; doctor says so in one ❌, with the command — which first copies in
-  this release's `install.sh` where the folder's is missing or older, and nothing else. The lasting fix is
+  each file the install needs that the folder is missing, and this release's `install.sh`
+  over an older release's unchanged copy, then runs the plugin's `install.sh`; an
+  adapted, newer or project's own `install.sh` is left alone and named. The lasting fix is
   the project's: run flight-rules' install after the manager's, in the same script —
   `"prepare": "husky && bash .flight-rules/hooks/install.sh"`; run so, it says one line
   when the setting was taken back, and exits 0 outside a git work tree. Managers that write
