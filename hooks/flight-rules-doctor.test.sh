@@ -413,6 +413,16 @@ say "$(rc "$D")" "1" "a copy identical to a cached older release → problem"
 say "$(has "$D" "commit-msg is the flight-rules 0.0.1 copy")" "0" "…naming the release it came from"
 say "$(has "$D" "to update: bash")" "0" "…and printing the sync command"
 say "$(has "$D" "HOOK_SYNC=auto in .flight-rules/conf runs this")" "0" "…naming the conf HOOK_SYNC goes in"
+# #179: the path is this version's, said so (a command copied from an older day's report
+# named a release the cache may no longer hold); and auto only reports on a protected branch.
+_ver=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$H/../.claude-plugin/plugin.json" | head -1)
+say "$(has "$D" "(The path is flight-rules $_ver's; after a plugin update, use the one printed then. Run it on a branch")" "0" "…saying the path is this plugin version's (#179)"
+say "$(has "$D" "except in a checkout on a protected branch, where it only reports)")" "0" "…and that auto only reports on a protected branch (#179)"
+# Hand-wired (no plugin.json beside the doctor), there is no version to name.
+P=$(tmpd); mkdir -p "$P/hooks" && cp "$DOCTOR" "$P/hooks/" && cp -R "$H/git" "$P/hooks/git" || die "could not lay out the unversioned plugin"
+OUT=$(cd "$D" && HOME="$D/fakehome" bash "$P/hooks/flight-rules-doctor.sh" 2>&1)
+say "$(grep -c 'to update: bash .*--this-checkout   (Run it on a branch' <<<"$OUT")$(grep -c 'The path is flight-rules' <<<"$OUT")" "10" "…hand-wired: the hint names no version"
+rm -rf "$P"
 # A project on the old conf: the hint named the new path, and following it made a
 # one-line conf that hid the whole old one (D4).
 mkdir -p "$D/.ai"; mv "$D/.flight-rules/conf" "$D/.ai/flight-rules.conf" || die "could not move the conf in $D"

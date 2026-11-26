@@ -228,6 +228,90 @@ in_progress() {
   [ -f "$(git rev-parse --git-path sequencer/todo 2>/dev/null)" ] && { echo "cherry-pick or revert"; return; }
   [ -f "$(git rev-parse --git-path BISECT_LOG 2>/dev/null)" ] && echo bisect
 }
+# The whole route, for a person to run where the sync cannot write (#179, owner
+# 2026-11-25). In the worktree workflow the main checkout rests on the protected
+# integration branch, so `auto` never wrote there, and one line — "run this in a worktree
+# on a branch, then commit and merge it" — left AppliHawk's copies three releases behind
+# while the notice showed daily (2026-11-09 to 11-17). It prints, never runs: making the
+# branch or worktree for the developer is what principle 5 rules out. The paths are this
+# plugin version's, said so: a command copied from an older notice named a release the
+# cache may no longer hold. Base: the branch this checkout is on. No merge command: a note
+# gate, a PR-only branch and a plain merge differ, and the project's rules say which.
+# <base branch> <hooks folder, absolute>
+sync_route() {
+  local name wt rel br msg w hp top
+  name="flight-rules-hooks${PLUGIN_VERSION:+-$PLUGIN_VERSION}"; br="chore/$name"
+  msg="chore: flight-rules git hooks${PLUGIN_VERSION:+ $PLUGIN_VERSION}"
+  wt="$WORKTREE_DIR"; [ "${wt#/}" != "$wt" ] || wt="$PROJECT_ROOT/$wt"; wt="${wt%/}/$name"
+  # The folder the commit takes, as the new worktree has it: relative to the top of the
+  # checkout that holds it — this one, or the main checkout, from a linked worktree whose
+  # git runs the main checkout's copy — both resolved, as install.sh's --this-checkout
+  # resolves it (/dg of 6455659, F5). One neither names (an outside folder never reaches
+  # here: install.sh refuses it before the route) takes everything the run changed in
+  # the new worktree, which holds nothing else.
+  hp=$(cd -P "$2" 2>/dev/null && pwd -P); rel=""
+  for top in "$PROJECT_ROOT" "$(git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"; do
+    top=$(cd -P "$top" 2>/dev/null && pwd -P) || continue
+    [ -n "$hp" ] && [ "${hp#"$top"/}" != "$hp" ] && { rel=${hp#"$top"/}; break; }
+  done
+  # Already cut, from an earlier day's notice: the route again would fail at its first
+  # line, every day until the merge (/dg of 6455659, D2, Y4, F3). Not merged yet, it is
+  # the one to merge; merged and still here (hand-wired, the name never changes), the one
+  # to remove — from the project's top, as the route runs (fix review run 2, Y2), and its
+  # worktree first: git will not delete a branch a worktree holds (fix review run 3, V1).
+  if git rev-parse -q --verify "refs/heads/$br" >/dev/null 2>&1; then
+    if ! git merge-base --is-ancestor "refs/heads/$br" "refs/heads/$1" 2>/dev/null; then
+      # Merged upstream, a pull brings the copies and this notice goes; squash-merged here,
+      # they are current and it never prints. Only an abandoned one is deleted: deleted
+      # instead of pulled, the next route cut a second branch (fix review run 3, V2). The
+      # pull is a line to paste: `pull "dev"` in prose, typed as `git pull dev`, names a
+      # remote and fails (fix review run 4, C1). This checkout is on "$1", so the bare pull
+      # is its own; --ff-only, as the gates print, since under merge.ff false a plain one
+      # is a merge commit they refuse.
+      echo "$br, made to update them, is not merged into \"$1\" yet: merge it the way this project merges into it. If it was merged upstream, pull it, and this notice goes:"
+      printf '  cd %s && git pull --ff-only\n' "$(shq "$PROJECT_ROOT")"   # shq: it is pasted
+      echo "If it is abandoned, delete it, and the next session prints the route again:"
+      printf '  cd %s &&\n' "$(shq "$PROJECT_ROOT")"
+      [ ! -d "$wt" ] || printf '  git worktree remove %s &&\n' "$(shq "$wt")"
+      printf '  git branch -D %s\n' "$(shq "$br")"
+      return 0
+    fi
+    # Its worktree holding the update uncommitted (the chain stopped at the commit — a
+    # signing failure, the project's own pre-commit.local): the step left is the commit,
+    # not the removal, which refuses a dirty worktree anyway (fix review run 2, Fable F2).
+    # Only the folder the commit takes: a stray file elsewhere is not the update (fix
+    # review run 3, V3).
+    if [ -d "$wt" ] && [ -n "$(git -C "$wt" status --porcelain -- "${rel:-.}" 2>/dev/null)" ]; then
+      echo "$br, made to update them, has the update uncommitted in its worktree. Commit it there, then merge it into \"$1\" the way this project merges into it:"
+      printf '  cd %s && git add %s && git commit -m %s\n' "$(shq "$wt")" "$(shq "${rel:--A}")" "$(shq "$msg")"   # shq: it is pasted
+      return 0
+    fi
+    echo "$br, made to update them, holds nothing \"$1\" lacks. Remove it, and the next session prints the route again:"
+    printf '  cd %s &&\n' "$(shq "$PROJECT_ROOT")"   # shq: it is pasted
+    [ ! -d "$wt" ] || printf '  git worktree remove %s &&\n' "$(shq "$wt")"
+    printf '  git branch -d %s\n' "$(shq "$br")"
+    return 0
+  fi
+  # An older version's branch, never merged, does not hold this route back: it may be
+  # abandoned, and "merge it" would bring older hooks (fix review run 2, Y3). It is named.
+  w=$(git for-each-ref --format='%(refname)' 'refs/heads/chore/flight-rules-hooks*' 2>/dev/null \
+      | while IFS= read -r r; do git merge-base --is-ancestor "$r" "refs/heads/$1" 2>/dev/null || echo "${r#refs/heads/}"; done | head -1)
+  [ -z "$w" ] || echo "$w, from an earlier update, is not merged into \"$1\"; this route replaces it, so it can go once this one merges."
+  if [ -n "$PLUGIN_VERSION" ]; then
+    echo "To update them, paste this whole; it stops at the first command that fails (the paths are flight-rules $PLUGIN_VERSION's; after a plugin update, use the ones printed then):"
+  else
+    echo "To update them, paste this whole; it stops at the first command that fails:"
+  fi
+  # One && chain from the project's own top: pasted as separate lines, a failed
+  # `worktree add` or `cd` let the install write into this checkout on the protected
+  # branch and the commit land there — the #99 state (/dg of 6455659, F1, Y3).
+  printf '  cd %s &&\n' "$(shq "$PROJECT_ROOT")"   # shq: it is pasted
+  printf '  git worktree add %s -b %s %s &&\n' "$(shq "$wt")" "$(shq "$br")" "$(shq "$1")"
+  printf '  cd %s &&\n' "$(shq "$wt")"
+  printf '  bash %s --from %s --stale-only --this-checkout &&\n' "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"
+  printf '  git add %s && git commit -m %s\n' "$(shq "${rel:--A}")" "$(shq "$msg")"
+  echo "Then merge $br into \"$1\" the way this project merges into it."
+}
 SYNC_MSG=$(
 if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
    && [ -n "$(git config --local core.hooksPath 2>/dev/null)" ]; then
@@ -293,7 +377,37 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     elif [ -z "$_br" ] && [ "$_prot" != off ] && [ "$_prot" != none ]; then
       _where=", on a detached HEAD whose branch could not be read"
     fi
-    if [ -n "$_where" ]; then
+    if [ -n "$_where" ] && [ -n "$_br" ] && [ "$OP" != bisect ]; then
+      # Compared first: --check-only writes nothing, so the reason the sync waits mid-op
+      # (a write to a tracked file makes --continue refuse) does not hold for it. Printed
+      # uncompared, the route sent a project whose copies were all current through a
+      # worktree and a branch to "nothing to commit", and one whose hooks lie outside
+      # the checkout to an install that refuses (/dg of 6455659, Y1, F2, C1). Not mid-bisect:
+      # the working tree is an old commit there, and its copies read as behind when the
+      # branch's are current (fix review run 2, D2) — that keeps the one line below.
+      _mo=$(bash "$GIT_HOOKS_SRC/install.sh" --from "$GIT_HOOKS_SRC" --stale-only --check-only 2>&1); _mrc=$?
+      if [ "$_mrc" -eq 0 ]; then
+        # Every copy current — but one the check could not read is said, as outside a
+        # merge: silent, it read as current (group A fix review, F4; fix review run 2, Y1).
+        if echo "$_mo" | grep -q 'could not check it'; then
+          echo "⚠️ flight-rules HOOK_SYNC=auto could not check every git hook:"
+          echo "$_mo" | grep 'could not check it' | sed 's/^  //'
+          echo ""
+        fi
+        exit 0
+      fi
+      if [ "$_mrc" -ne 3 ]; then
+        echo "⚠️ flight-rules HOOK_SYNC=auto could not check the git hooks (a $OP is in progress$_where):"
+        echo "$_mo" | sed 's/^/  /'
+        echo ""
+        exit 0
+      fi
+      echo "⏸️ flight-rules HOOK_SYNC=auto skipped the git hooks: a $OP is in progress$_where. Behind or missing:"
+      echo "$_mo" | grep -E '^   [a-z.-]+: (missing|.* — stale)$' | sed 's/^  //'
+      echo "Once it is finished:"
+      sync_route "$_br" "$_ohp"
+    elif [ -n "$_where" ]; then
+      # No branch to cut the route from, or mid-bisect (above): the one line, as before.
       echo "⏸️ flight-rules HOOK_SYNC=auto skipped the git hooks: a $OP is in progress$_where. Once it is finished, run this in a worktree on a branch, then commit and merge it:"
       printf '  bash %s --from %s --stale-only --this-checkout\n' "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"   # shq: it is pasted
     else
@@ -323,13 +437,12 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     if [ -n "$_bad" ]; then
       echo "⏸️ flight-rules HOOK_SYNC=auto did not update the git hooks: PROTECTED_BRANCHES ($_prot) is not a pattern bash can read, so \"$_br\" is taken as protected. It is the project owner's to fix, in $CONF_REL (or FLIGHT_RULES_PROTECTED_BRANCHES); an assistant does not edit it. Behind or missing:"
     else
-      echo "⏸️ flight-rules HOOK_SYNC=auto did not update the git hooks: this checkout is on \"$_br\", a protected branch, where the change could not be committed. Behind or missing:"
+      echo "⏸️ flight-rules HOOK_SYNC=auto cannot update the git hooks here: this checkout is on \"$_br\", a protected branch, where the change could not be committed. While it stays on one, \`auto\` only reports, and these copies change when a person runs the commands below. Behind or missing:"
     fi
     echo "$_behind"
     # --this-checkout: from a worktree whose git runs the hooks from this checkout, the
     # plain form refused and sent the user back here (#99 review, 2026-10-21).
-    echo "To update them, run this in a worktree on a branch, then commit and merge it:"
-    printf '  bash %s --from %s --stale-only --this-checkout\n' "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"   # shq: it is pasted
+    sync_route "$_br" "$_ohp"
     [ -z "$_left" ] || { echo "Left alone (the command does not touch these):"; echo "$_left"; }
     echo ""
   elif [ "$SYNC_RC" -ne 0 ]; then

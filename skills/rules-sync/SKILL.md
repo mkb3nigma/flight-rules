@@ -102,7 +102,9 @@ shows ✅ in doctor — the mark silences the daily check, not this one: show it
 against `{PLAYBOOK_PATH}/hooks/git/` on every sync, so an upstream fix to a hook the
 project adapted is folded in by hand rather than lost. It writes a diff the owner commits; with
 `HOOK_SYNC=auto` in the conf, `session-start.sh` runs the `--stale-only` form at the
-first session after an update, so a project that sets it should rarely show ❌ here.
+first session after an update — but not in a checkout on a protected branch (the main
+checkout, in the worktree workflow), where it only reports and prints the route a person
+runs, so ❌ here stays until that route is run and merged.
 
 ## Step 4 — Report (do not auto-apply)
 Print a per-file summary:
