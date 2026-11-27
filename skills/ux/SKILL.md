@@ -53,10 +53,10 @@ for maintaining this guide, not for building: do not load it for a task.
    these passes, by hand or with browser automation, each reported done or **not
    checked**: Tab through the main task — what most people come to do — with the mouse
    untouched, focus visible throughout; Back and reload on the main task; no hover (touch
-   emulation); 320 px wide; text zoomed to 200%; the UX-S01 states that can be forced —
-   no data, slow, failed, part-failed — and its worst-case content; reduced motion on.
-   Where only the code was read, list what could not be judged from it — contrast, focus
-   order, timing, layout — as **not checked**. Never pass a rule silently.
+   emulation); 320 px wide; text zoomed to 200% by hand; the UX-S01 states that can be
+   forced — no data, slow, failed, part-failed — and UX-S01's worst cases, each named;
+   reduced motion on. Where only the code was read, list as **not checked** what it could
+   not show: contrast, focus order, timing, layout. Never pass a rule silently.
 6. Report (below).
 7. If a token, component or pattern was added or changed, update the record in the same
    change — or start it, where this is the project's first interface — and say so.

@@ -176,9 +176,12 @@ and integrity areas, which have no rules here yet, and its saved-report scripts.
 
 UX-S01's worst-case content is adapted from **[`break-ui`](https://github.com/emilkowalski/skills)**
 by Emil Kowalski (`emilkowalski/skills`, MIT), `skills/break-ui/SKILL.md` read at
-`64eb3deb`; the idea only, no text taken. Taken: each worst-case value is plausible or
-the real limit from the schema, column or API, never random, and finding no limit is a
-finding; the short and odd cases beside the long ones (a one-letter name, a count of
-exactly 1, a missing optional value that leaves a stray dash, translated text). Not
-taken: its demo-data toggle, its catalog, and its report format. Its warrant is the
-author's practice, so the rule stays a rule of thumb.
+`64eb3deb`; the idea and a few short phrases ("1 members", "a count of exactly 1").
+Taken: worst-case values enter where the real data does (the fixture, the mock, the API
+stub), never edited into the page; each is plausible or at the real limit from the
+schema, column or API, never nonsense; the short and odd cases beside the long ones (a
+one-letter name, a count of exactly 1, a missing optional value that leaves a stray
+dash, translated text), and that a missing value's space may be kept on purpose. Not
+taken: everything else, among it its "no limit found" finding, its demo-data toggle,
+its catalog, its failure-signature table, its truncation guide and its report format.
+Its warrant is the author's practice, so the rule stays a rule of thumb.

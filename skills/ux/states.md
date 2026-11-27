@@ -8,23 +8,25 @@ Response-time sources: Nielsen Norman Group, *Response Times: The 3 Important Li
 (after Miller 1968 and Card et al. 1991),
 https://www.nngroup.com/articles/response-times-3-important-limits/ ; for the web,
 the Core Web Vitals responsiveness threshold,
-https://web.dev/articles/defining-core-web-vitals-thresholds . Worst-case content
-(UX-S01): Emil Kowalski, `break-ui`, https://github.com/emilkowalski/skills
+https://web.dev/articles/defining-core-web-vitals-thresholds
 
 ## Every state, drawn
 
 - **UX-S01** [rule of thumb] Each screen or component that shows data is designed in five
   states: empty, loading, partial (some data, or some failed), error, and success. A
   review lists any state that was not built. Each is also built and checked with
-  worst-case content that is plausible or at the real limit (the schema's, the
-  column's, the API's; finding none is a finding), never random. The longest and
-  largest: a long name, an unbroken string, many more rows than fit. The shortest and
-  oddest: a one-letter name, a count of exactly 1, a missing optional value, text that
-  translation lengthens. Text wraps, or truncates with the full value reachable; a long
-  list pages, loads in parts or filters; a count reads right for its number ("1
-  member", not "1 members"); a missing value leaves no stray dash or empty line. Built
-  only against short sample data, as an assistant's first version usually is, none of
-  this shows.
+  worst-case content, entered where the real data enters (the fixture, the mock, the API
+  stub), never typed into the page. Each value is plausible, never nonsense such as one
+  letter repeated; a long one is at the real limit where one exists (the schema's, the
+  column's, the API's), else long but believable. The longest and largest: a long name,
+  an unbroken email or URL, many more rows than fit, translated text where the interface
+  is translated. The shortest and oddest: a one-letter name, a count of exactly 1, a
+  missing optional value. Text wraps, or truncates with the full value reachable; a short
+  value keeps the layout; a long list pages, loads in parts or filters; a count reads
+  right for its number ("1 member", not "1 members"); a missing value is left out or its
+  space kept on purpose, with no placeholder dash or gap left by accident. Built only
+  against short sample data, as an assistant's first version usually is, none of this
+  shows.
 - **UX-S02** [rule of thumb] An empty state says what will appear there and how to make the
   first one — a button to create it, or a line on how it fills — not a blank area or a
   bare "No data".
