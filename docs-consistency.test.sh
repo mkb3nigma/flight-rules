@@ -417,7 +417,7 @@ else
   done
   # The other way: a key only an instruction reads, renamed or dropped in the skill,
   # leaves doctor and the docs agreeing on a name nothing reads, and the project's
-  # setting silently ignored (the /dg of 4bcbfd7: DOCS_DIR renamed in skills/ux passed).
+  # setting silently ignored (V1 of the /dg of 8da8d81..2e6f2bd: DOCS_DIR renamed in skills/ux passed).
   # The Configuration table's "Read by" cell says which keys those are; each must be
   # named in skills/ as a whole word, so UX_DOCS_DIR does not count as DOCS_DIR.
   INSTR_KEYS=$(sed -n -E 's/^\|[^|]*\| `([A-Z_]+)` \|[^|]*\|[^|]*(an instruction, not a hook|instructions, not hooks)[^|]*\|.*/\1/p' hooks/README.md)
@@ -444,9 +444,9 @@ fi
 
 echo "DOCS_DIR has one default, and the design record one name:"
 # /ux reads the setting, the template and the table document it: a default changed in
-# one place has the docs naming a folder the skill does not write to (the /dg of
-# 4bcbfd7, Y4).
-R_SKILL=$(tr '\n' ' ' < skills/ux/SKILL.md | sed -n -E 's/.*`\{DESIGN_RECORD\}` — `([^`]+)` in `DOCS_DIR` [^)]*default `([^`]+)`.*/\2|\1/p')
+# one place has the docs naming a folder the skill does not write to (V5 of the /dg of
+# 8da8d81..2e6f2bd). Spaces squeezed, so a rewrap of the bullet still reads.
+R_SKILL=$(tr '\n' ' ' < skills/ux/SKILL.md | tr -s ' ' | sed -n -E 's/.*`\{DESIGN_RECORD\}` — `([^`]+)` in the folder `DOCS_DIR` names[^)]*default `([^`]+)`.*/\2|\1/p')
 R_TPL=$(sed -n -E 's/^# DOCS_DIR=(.*)$/\1/p' hooks/conf.example)
 R_TPL_NAME=$(grep -oE 'the design record, [a-z-]+\.md' hooks/conf.example | sed 's/.*, //')
 R_README=$(sed -n -E 's/^\|[^|]*\| `DOCS_DIR` \|.*the design record, `([^`]+)`.*Default `([^`]+)`.*/\2|\1/p' hooks/README.md)

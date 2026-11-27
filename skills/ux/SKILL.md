@@ -11,8 +11,8 @@ argument-hint: "[what is being built, changed or audited]"
 Read `.ai/skills/ux/EXTENSIONS.md` first if the project has one: its design system, an
 accessibility target stricter than the default, the components to reuse, and
 `{PLACEHOLDER}` values. It overrides the defaults below.
-- `{DESIGN_RECORD}` — `design-record.md` in `DOCS_DIR` (`.flight-rules/conf`, or `.ai/flight-rules.conf`
-  where that is absent; default `.flight-rules/docs`), or `.ai/design.md` where only that exists.
+- `{DESIGN_RECORD}` — `design-record.md` in the folder `DOCS_DIR` names, from the project's top (in `.flight-rules/conf`,
+  or `.ai/flight-rules.conf` where that is absent; default `.flight-rules/docs`), or `.ai/design.md` where only that exists.
 
 ## What this is
 
