@@ -28,7 +28,7 @@ The person takes the way through when they mean it, and runs it themselves; an
 assistant leaves it to them.
 
 It is not a security boundary (principle 1), and not a project's CI or its own checks:
-those live in that project — its pipeline, its `.ai/` extensions. What it finds
+those live in that project — its pipeline, its extension files. What it finds
 left behind that it did not make — a container testing started — it names, and does not
 stop.
 
@@ -51,7 +51,7 @@ stop.
 3. **Generic, and tool-agnostic.** Everything that ships would belong in any project
    that adopts it, with any assistant, a thin adapter for one tool included; an opt-in
    rule meets question 2's own test for one. A project's own flavour lives in that
-   project's `.ai/` (README → Layout); this repo's own `AGENTS.md`, `CLAUDE.md` and conf
+   project's extension files (README → Layout); this repo's own `AGENTS.md`, `CLAUDE.md` and conf
    are its extension. Logic in a shipped script that a tool's
    config merely wires is the playbook's; a capability that exists for one tool only is
    one-tool, and question 2 weighs it.
