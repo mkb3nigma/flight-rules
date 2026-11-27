@@ -14,7 +14,7 @@ mkrepo() {
   git -C "$d" init -q -b main || die "git init failed in $d"
   git -C "$d" config user.email t@t.t; git -C "$d" config user.name t
   mkdir -p "$d/.flight-rules/hooks"
-  cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$d/.flight-rules/hooks/" \
+  cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$d/.flight-rules/hooks/" \
     || die "could not copy the hooks under test from $H"
   chmod +x "$d"/.flight-rules/hooks/*
   git -C "$d" config core.hooksPath "$d/.flight-rules/hooks"
@@ -205,7 +205,7 @@ while IFS='%' read -r desc conf envv; do
   git -C "$PM" branch dev; git -C "$PM" checkout -qb feature/real
   echo f > "$PM/g.txt"; git -C "$PM" add -A; git -C "$PM" commit -qm "chore: feature"
   git -C "$PM" checkout -q dev
-  mkdir -p "$PM/.flight-rules/hooks"; cp "$H/post-merge" "$PM/.flight-rules/hooks/"; chmod +x "$PM/.flight-rules/hooks/post-merge"; git -C "$PM" config core.hooksPath "$PM/.flight-rules/hooks"
+  mkdir -p "$PM/.flight-rules/hooks"; cp "$H/post-merge" "$H/flight-rules-chain.sh" "$PM/.flight-rules/hooks/"; chmod +x "$PM/.flight-rules/hooks/post-merge"; git -C "$PM" config core.hooksPath "$PM/.flight-rules/hooks"
   ( [ -z "$envv" ] || export FLIGHT_RULES_PROTECTED_BRANCHES="$envv"; git -C "$PM" merge --no-edit feature/real >/dev/null 2>&1 ) || die "merge failed ($desc)"
   NOTE="$PM/.claude/post-merge-note.md"
   say "$(grep -cE 'git branch -d feature/real( |$)' "$NOTE" 2>/dev/null)" "1" "$desc: the note offers the merged branch"
@@ -245,7 +245,7 @@ for b in fix/ab fix/c fix/a; do
   git -C "$WT" checkout -q trunk
 done
 mkdir -p "$WT/.flight-rules/hooks"
-cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$WT/.flight-rules/hooks/"
+cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$WT/.flight-rules/hooks/"
 chmod +x "$WT"/.flight-rules/hooks/*; git -C "$WT" config core.hooksPath "$WT/.flight-rules/hooks"
 for b in fix/ab fix/c; do git -C "$WT" merge --no-verify --no-edit "$b" >/dev/null 2>&1; done
 # a worktree on a merged branch → git marks that branch `+`; and a detached one, which
@@ -298,7 +298,7 @@ for b in fix/old fix/new; do
   git -C "$AMR" checkout -q trunk
 done
 mkdir -p "$AMR/.flight-rules/hooks"
-cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$AMR/.flight-rules/hooks/"
+cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$AMR/.flight-rules/hooks/"
 chmod +x "$AMR"/.flight-rules/hooks/*; git -C "$AMR" config core.hooksPath "$AMR/.flight-rules/hooks"
 git -C "$AMR" merge --no-verify --no-edit fix/old >/dev/null 2>&1
 git -C "$AMR" tag trunk        # the ambiguity
@@ -339,7 +339,7 @@ git -C "$QR" checkout -qb 'fix/a&b' 2>/dev/null
 echo x > "$QR/x.txt"; git -C "$QR" add -A; git -C "$QR" commit -qm "chore: x"
 git -C "$QR" checkout -q trunk
 mkdir -p "$QR/.flight-rules/hooks"
-cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$QR/.flight-rules/hooks/"
+cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$QR/.flight-rules/hooks/"
 chmod +x "$QR"/.flight-rules/hooks/*; git -C "$QR" config core.hooksPath "$QR/.flight-rules/hooks"
 git -C "$QR" merge --no-verify --no-edit 'fix/a&b' >/dev/null 2>&1
 QNOTE="$QR/.claude/post-merge-note.md"
@@ -380,7 +380,7 @@ git -C "$HR" worktree add -q -b 'fix/ü-ß' "$UWT" trunk 2>/dev/null || die "cou
 QWT="$HR/.flight-rules/worktrees/it's"
 git -C "$HR" worktree add -q -b fix/q "$QWT" trunk 2>/dev/null || die "could not add a worktree whose path holds a quote"
 echo q > "$QWT/q.txt"; git -C "$QWT" add q.txt; git -C "$QWT" commit -qm "chore: q" --no-verify >/dev/null
-cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$HR/.flight-rules/hooks/"
+cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$HR/.flight-rules/hooks/"
 chmod +x "$HR"/.flight-rules/hooks/*; git -C "$HR" config core.hooksPath .flight-rules/hooks
 # The rest of the note carries names too, not only its commands: the upstream of a
 # merged branch that does not have it yet, a process run from a worktree, a Compose
@@ -487,7 +487,7 @@ git -C "$NG" checkout -qb qa 2>/dev/null; git -C "$NG" checkout -q trunk
 git -C "$NG" checkout -qb feature/w 2>/dev/null
 echo w > "$NG/w.txt"; git -C "$NG" add -A; git -C "$NG" commit -qm "feature: w"
 git -C "$NG" checkout -q qa
-mkdir -p "$NG/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$NG/.flight-rules/hooks/"; chmod +x "$NG"/.flight-rules/hooks/*; git -C "$NG" config core.hooksPath "$NG/.flight-rules/hooks"
+mkdir -p "$NG/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$NG/.flight-rules/hooks/"; chmod +x "$NG"/.flight-rules/hooks/*; git -C "$NG" config core.hooksPath "$NG/.flight-rules/hooks"
 OUT=$(git -C "$NG" merge --no-edit feature/w 2>&1)
 if grep -q 'PRE-MERGE CHECK REQUIRED' <<<"$OUT"; then
   PASS=$((PASS+1)); printf '  ✅ "qa" is note-gated without being named in the conf\n'
@@ -546,7 +546,7 @@ say "$?" "0" "…and dev did not move"
 # progress — every time the box fired (#100).
 # With the secret scan installed as a project has it: git commit runs pre-commit on a
 # merge being concluded, which a hook-less fixture never exercised (fix review, F10).
-cp "$H/pre-commit" "$D/.flight-rules/hooks/" && chmod +x "$D/.flight-rules/hooks/pre-commit" || die "could not copy pre-commit into $D"
+cp "$H/pre-commit" "$H/flight-rules-chain.sh" "$D/.flight-rules/hooks/" && chmod +x "$D/.flight-rules/hooks/pre-commit" || die "could not copy pre-commit into $D"
 CMD=$(grep -o 'FLIGHT_RULES_MERGE_AUTHORISED=1 git [^║]*' <<<"$OUT" | sed 's/[[:space:]]*$//')
 say "$CMD" "FLIGHT_RULES_MERGE_AUTHORISED=1 git commit --no-edit" "…and prints the command that concludes it"
 CONC=$(cd "$D" && eval "$CMD" 2>&1); RC=$?
@@ -925,7 +925,7 @@ echo base > "$D/f"; git -C "$D" add -A; git -C "$D" commit -qm base >/dev/null |
 git -C "$D" branch dev || die "could not create dev in $D"
 git -C "$D" push -q origin main dev 2>/dev/null || die "could not push main and dev to $E/up.git"
 mkdir -p "$E/hooks"
-cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/reference-transaction" "$E/hooks/" \
+cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/reference-transaction" "$H/flight-rules-chain.sh" "$E/hooks/" \
   || die "could not copy the hooks under test from $H"
 chmod +x "$E"/hooks/*; git -C "$D" config core.hooksPath "$E/hooks"
 git -C "$D" fetch -q origin
@@ -1105,7 +1105,7 @@ for b in qa feature/real; do
   git -C "$PM" commit -qm "chore: on $b"
 done
 git -C "$PM" checkout -q trunk
-mkdir -p "$PM/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$PM/.flight-rules/hooks/"; chmod +x "$PM"/.flight-rules/hooks/*; git -C "$PM" config core.hooksPath "$PM/.flight-rules/hooks"
+mkdir -p "$PM/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$PM/.flight-rules/hooks/"; chmod +x "$PM"/.flight-rules/hooks/*; git -C "$PM" config core.hooksPath "$PM/.flight-rules/hooks"
 for b in qa feature/real; do git -C "$PM" merge --no-verify --no-edit "$b" >/dev/null 2>&1; done
 say "$(grep -cE "git branch -d '?qa'?( |$)" "$PM/.claude/post-merge-note.md" 2>/dev/null)" "0" "post-merge with PROTECTED_BRANCHES=^(TRUNK|QA)\$: qa is not offered for deletion"
 say "$(grep -cE "git branch -d feature/real( |$)" "$PM/.claude/post-merge-note.md" 2>/dev/null)" "1" "…while a merged feature branch is"
@@ -1146,7 +1146,7 @@ for b in fix/srv fix/db fix/quiet fix/last; do
   echo "$b" > "$PB/wt-${b#fix/}/${b#fix/}.txt"; git -C "$PB/wt-${b#fix/}" add -A; git -C "$PB/wt-${b#fix/}" commit -qm "chore: $b" || die "could not commit on $b"
 done
 git -C "$PR" branch fix/srvx trunk && git -C "$PR" worktree add -q "$PB/wt-srvx" fix/srvx || die "could not add wt-srvx"
-mkdir -p "$PR/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$PR/.flight-rules/hooks/"
+mkdir -p "$PR/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$PR/.flight-rules/hooks/"
 chmod +x "$PR"/.flight-rules/hooks/*; git -C "$PR" config core.hooksPath "$PR/.flight-rules/hooks"
 (cd "$PB/wt-srv" && exec sleep 3001) & S1=$!
 (cd / && exec -a "dbserver -D $PB/wt-db/data" sleep 3002) & S2=$!
@@ -1265,7 +1265,7 @@ PQ=$(tmpd); QQ="$PQ/repo"
 git init -q -b trunk "$QQ" || die "git init failed in $QQ"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
 mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^trunk$\nINTEGRATION_BRANCH=trunk\n' > "$QQ/.flight-rules/conf"
-cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
 echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
 git -C "$QQ" checkout -qb fix/a && echo a > "$QQ/a" && git -C "$QQ" add -A && git -C "$QQ" commit -qm "chore: a" && git -C "$QQ" checkout -q trunk || die "could not build fix/a"
 git -C "$QQ" merge --no-edit fix/a >/dev/null 2>&1 && git -C "$QQ" branch -qd fix/a || die "could not merge and delete fix/a"
@@ -1288,7 +1288,7 @@ PQ=$(tmpd); QQ="$PQ/repo"
 git init -q -b trunk "$QQ" || die "git init failed in $QQ"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
 mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^trunk$\nINTEGRATION_BRANCH=trunk\n' > "$QQ/.flight-rules/conf"
-cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
 echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
 for b in fix/a fix/b; do
   git -C "$QQ" checkout -qb "$b" trunk && echo "$b" > "$QQ/${b#fix/}" && git -C "$QQ" add -A && git -C "$QQ" commit -qm "chore: $b" \
@@ -1303,7 +1303,7 @@ PQ=$(tmpd); QQ="$PQ/repo"
 git init -q -b trunk "$QQ" || die "git init failed in $QQ"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
 mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^trunk$\nINTEGRATION_BRANCH=trunk\n' > "$QQ/.flight-rules/conf"
-cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
 printf '.claude/\n' > "$QQ/.gitignore"; echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
 EXB=$(cksum < "$QQ/.git/info/exclude")
 git -C "$QQ" checkout -qb fix/a trunk && echo a > "$QQ/a" && git -C "$QQ" add -A && git -C "$QQ" commit -qm "chore: a" \
@@ -1315,7 +1315,7 @@ PQ=$(tmpd); QQ="$PQ/repo"
 git init -q -b trunk "$QQ" || die "git init failed in $QQ"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
 mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^trunk$\nINTEGRATION_BRANCH=trunk\n' > "$QQ/.flight-rules/conf"
-cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
 echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
 mkdir -p "$QQ/.git/info"; printf '*.log' > "$QQ/.git/info/exclude"
 git -C "$QQ" checkout -qb fix/a trunk && echo a > "$QQ/a" && git -C "$QQ" add -A && git -C "$QQ" commit -qm "chore: a" \
@@ -1329,7 +1329,7 @@ PQ=$(tmpd); QQ="$PQ/repo"
 git init -q -b trunk "$QQ" || die "git init failed in $QQ"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
 mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^(trunk|production)$\nINTEGRATION_BRANCH=trunk\nNOTE_GATED_BRANCHES=off\n' > "$QQ/.flight-rules/conf"
-cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
 echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
 git -C "$QQ" branch old/x trunk && git -C "$QQ" checkout -qb production trunk && echo p > "$QQ/p" && git -C "$QQ" add -A \
   && git -C "$QQ" commit -qm "fix: hotfix on production" && git -C "$QQ" checkout -q trunk || die "could not build production"
@@ -1348,7 +1348,7 @@ PQ=$(tmpd); QQ="$PQ/repo"
 git init -q -b trunk "$QQ" || die "git init failed in $QQ"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
 mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^trunk$\nPR_ONLY_BRANCHES=off\nINTEGRATION_BRANCH=trunk\nNOTE_GATED_BRANCHES=off\n' > "$QQ/.flight-rules/conf"
-cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
 echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
 git -C "$QQ" checkout -qb main trunk && echo m > "$QQ/m" && git -C "$QQ" add -A \
   && git -C "$QQ" commit -qm "feature: on main" && git -C "$QQ" checkout -q trunk || die "could not build main"
@@ -1365,7 +1365,7 @@ git init -q -b trunk "$U" && git -C "$U" -c user.email=t@t.t -c user.name=t comm
 git clone -q "$U" "$PQ/r" 2>/dev/null || die "could not clone"; QQ="$PQ/r"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
 mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^trunk$\nINTEGRATION_BRANCH=trunk\nNOTE_GATED_BRANCHES=off\n' > "$QQ/.flight-rules/conf"
-cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
 git -C "$QQ" branch old/x trunk || die "could not leave an earlier merged branch"
 # A fast-forward over a plain commit: no merge commit, so not a feature merge (hooks
 # review H21). Paired with the note it writes, so a hook that never ran cannot pass.
@@ -1399,7 +1399,7 @@ git init -q -b main "$U" && git -C "$U" -c user.email=t@t.t -c user.name=t commi
   && git -C "$U" branch dev || die "could not build the upstream"
 git clone -q "$U" "$PU/r" 2>/dev/null || die "could not clone the upstream"
 R="$PU/r"; git -C "$R" config user.email t@t.t; git -C "$R" config user.name t
-mkdir -p "$R/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$R/.flight-rules/hooks/" || die "could not copy the hooks"
+mkdir -p "$R/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$R/.flight-rules/hooks/" || die "could not copy the hooks"
 chmod +x "$R"/.flight-rules/hooks/*; git -C "$R" config core.hooksPath "$R/.flight-rules/hooks"; git -C "$R" config merge.ff false
 git -C "$R" checkout -q -b dev origin/dev || die "no dev in the clone"
 for b in main dev; do git -C "$U" checkout -q "$b" && git -C "$U" -c user.email=t@t.t -c user.name=t commit -q --allow-empty -m "$b two" || die "could not advance $b"; done
@@ -1502,7 +1502,7 @@ PQ=$(tmpd); U="$PQ/up"
 git init -q -b dev "$U" && git -C "$U" -c user.email=t@t.t -c user.name=t commit -q --allow-empty -m one || die "could not build the upstream"
 git clone -q "$U" "$PQ/r" 2>/dev/null || die "could not clone"; R="$PQ/r"
 git -C "$R" config user.email t@t.t; git -C "$R" config user.name t
-mkdir -p "$R/.flight-rules/hooks"; cp "$H/pre-rebase" "$R/.flight-rules/hooks/" && chmod +x "$R/.flight-rules/hooks/pre-rebase" || die "could not copy pre-rebase"
+mkdir -p "$R/.flight-rules/hooks"; cp "$H/pre-rebase" "$H/flight-rules-chain.sh" "$R/.flight-rules/hooks/" && chmod +x "$R/.flight-rules/hooks/pre-rebase" || die "could not copy pre-rebase"
 git -C "$R" config core.hooksPath "$R/.flight-rules/hooks"
 git -C "$U" -c user.email=t@t.t -c user.name=t commit -q --allow-empty -m two || die "could not advance the upstream"
 OUT=$(cd "$R" && git -c pull.rebase=true pull -q 2>&1); RC=$?
@@ -1524,7 +1524,7 @@ git init -q -b main "$U" && git -C "$U" -c user.email=t@t.t -c user.name=t commi
   && git -C "$U" branch dev && git -C "$U" branch other || die "could not build the upstream"
 git clone -q "$U" "$PU/r" 2>/dev/null || die "could not clone the upstream"
 R="$PU/r"; git -C "$R" config user.email t@t.t; git -C "$R" config user.name t
-mkdir -p "$R/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$R/.flight-rules/hooks/" || die "could not copy the hooks"
+mkdir -p "$R/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$R/.flight-rules/hooks/" || die "could not copy the hooks"
 chmod +x "$R"/.flight-rules/hooks/*; git -C "$R" config core.hooksPath "$R/.flight-rules/hooks"; git -C "$R" config merge.ff false
 git -C "$R" checkout -q -b dev origin/dev || die "no dev in the clone"
 feature "$R" fix/x dev; git -C "$R" checkout -q dev
@@ -1560,7 +1560,7 @@ PQ=$(tmpd); QQ="$PQ/repo"
 git init -q -b trunk "$QQ" || die "git init failed in $QQ"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
 mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^trunk$\nINTEGRATION_BRANCH=trunk\n' > "$QQ/.flight-rules/conf"
-cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
 echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
 git -C "$QQ" checkout -qb fix/x trunk && echo x > "$QQ/x" && git -C "$QQ" add -A && git -C "$QQ" commit -qm "chore: x" \
   && git -C "$QQ" checkout -q trunk || die "could not build fix/x"
@@ -1575,7 +1575,7 @@ PQ=$(tmpd); QQ="$PQ/repo"
 git init -q -b trunk "$QQ" || die "git init failed in $QQ"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
 mkdir -p "$QQ/.flight-rules/hooks" "$QQ/.claude"; printf 'PROTECTED_BRANCHES=^trunk$\nINTEGRATION_BRANCH=trunk\n' > "$QQ/.flight-rules/conf"
-cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
 echo old > "$QQ/.claude/post-merge-note.md"; echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
 for b in fix/a fix/b fix/c; do
   git -C "$QQ" checkout -qb "$b" trunk && echo "$b" > "$QQ/${b#fix/}" && git -C "$QQ" add -A && git -C "$QQ" commit -qm "chore: $b" \
@@ -1595,7 +1595,7 @@ own_up() {
   git -C "$U" add -A && git -C "$U" -c user.email=t@t.t -c user.name=t commit -qm one && git -C "$U" branch dev || die "could not commit the upstream"
   git clone -q "$U" "$PU/r" 2>/dev/null || die "could not clone"; R="$PU/r"
   git -C "$R" config user.email t@t.t; git -C "$R" config user.name t; git -C "$R" config merge.ff false
-  mkdir -p "$R/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$R/.flight-rules/hooks/" || die "could not copy the hooks"
+  mkdir -p "$R/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$R/.flight-rules/hooks/" || die "could not copy the hooks"
   chmod +x "$R"/.flight-rules/hooks/*; git -C "$R" config core.hooksPath "$R/.flight-rules/hooks"
   git -C "$R" checkout -q -b dev origin/dev && git -C "$R" checkout -q -b fix/l dev || die "no dev in the clone"
   echo local >> "$R/x"; git -C "$R" add -A; git -C "$R" commit -qm "fix: l" >/dev/null || die "could not commit fix/l"
@@ -1877,7 +1877,7 @@ for how in "-m sync" "--no-edit"; do
   git init -q -b main "$QQ" || die "git init failed"
   git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
   mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^(main|dev)$\nINTEGRATION_BRANCH=dev\n' > "$QQ/.flight-rules/conf"
-  cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+  cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
   echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
   git -C "$QQ" branch dev && git -C "$QQ" branch old/x || die "could not branch"
   echo h > "$QQ/h"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "fix: hotfix" || die "could not move main"
@@ -1897,7 +1897,7 @@ for pro in "" "PR_ONLY_BRANCHES=^main\$" "PR_ONLY_BRANCHES=^MAIN\$" "PR_ONLY_BRA
   git init -q -b main "$QQ" || die "git init failed"
   git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
   mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^dev$\nINTEGRATION_BRANCH=dev\n%s\n' "$pro" > "$QQ/.flight-rules/conf"
-  cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+  cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
   echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
   git -C "$QQ" branch dev && git -C "$QQ" branch old/x || die "could not branch"
   echo h > "$QQ/h"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "fix: hotfix" || die "could not move main"
@@ -1915,7 +1915,7 @@ PQ=$(tmpd); QQ="$PQ/repo"
 git init -q -b main "$QQ" || die "git init failed"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
 mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^dev$\nPR_ONLY_BRANCHES=off\nINTEGRATION_BRANCH=dev\n' > "$QQ/.flight-rules/conf"
-cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
 echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"; git -C "$QQ" branch dev || die "could not branch"
 echo h > "$QQ/h"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "fix: hotfix" || die "could not move main"
 git -C "$QQ" checkout -q dev && (cd "$QQ" && git merge -q --no-edit main >/dev/null 2>&1) || die "could not merge main"
@@ -1942,7 +1942,7 @@ for pat in '^(dev' '*-prod' '^release-{1' '^(?:main)$' 'noisy:^(main|dev)$'; do
   git init -q -b main "$QQ" || die "git init failed"
   git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
   mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=%s\nINTEGRATION_BRANCH=dev\n' "$pat" > "$QQ/.flight-rules/conf"
-  cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+  cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
   echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
   git -C "$QQ" branch dev && git -C "$QQ" branch old/x || die "could not branch"
   git -C "$QQ" checkout -q -b fix/q dev && echo q > "$QQ/q" && git -C "$QQ" add -A && git -C "$QQ" commit -qm "fix: q" || die "could not commit on fix/q"
@@ -2082,7 +2082,7 @@ echo base > "$PM/f.txt"; git -C "$PM" add -A; git -C "$PM" commit -qm "chore: ba
 git -C "$PM" branch dev; git -C "$PM" checkout -qb feature/real
 echo f > "$PM/g.txt"; git -C "$PM" add -A; git -C "$PM" commit -qm "chore: feature"
 git -C "$PM" checkout -q dev
-mkdir -p "$PM/hk"; cp "$H/post-merge" "$PM/hk/"; chmod +x "$PM/hk/post-merge"; git -C "$PM" config core.hooksPath "$PM/hk"
+mkdir -p "$PM/hk"; cp "$H/post-merge" "$H/flight-rules-chain.sh" "$PM/hk/"; chmod +x "$PM/hk/post-merge"; git -C "$PM" config core.hooksPath "$PM/hk"
 git -C "$PM" merge --no-edit feature/real >/dev/null 2>&1 || die "merge failed (post-merge, old conf)"
 say "$(grep -cE 'git branch -d feature/real( |$)' "$PM/.claude/post-merge-note.md" 2>/dev/null)" "1" "post-merge: the integration branch only the old conf names gets its cleanup note"
 rm -rf "$PM"

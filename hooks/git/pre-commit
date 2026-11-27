@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+[ "${FLIGHT_RULES_OWN_CHECK:-}" = pre-commit ] || { [ -r "${0%"${0##*/}"}./flight-rules-chain.sh" ] && . "${0%"${0##*/}"}./flight-rules-chain.sh"; } || echo "flight-rules: ${0%"${0##*/}"}flight-rules-chain.sh is missing or unreadable, so no project hook named ${0##*/} runs after this one — restore it (flight-rules' install.sh --from <its hooks/git>) and commit it with the hooks" >&2; unset FLIGHT_RULES_OWN_CHECK
 # pre-commit hook — the secret scan, run by git on what is actually being committed.
 #
 # The agent guard scans too, but it scans BEFORE the command runs, so it sees the
@@ -25,9 +26,10 @@
 # --no-verify commit. A `merge --squash` is a new commit, with no MERGE_HEAD, and is
 # scanned like any other.
 #
-# A project that has its own pre-commit (a linter, lint-staged) renames it
-# `pre-commit.local` beside this one; it runs after a clean scan, with the same
-# arguments, and its exit status is the commit's.
+# A project's own pre-commit (a linter, lint-staged) runs after a clean scan, with the
+# same arguments, and its exit status is the commit's: from where it was, by the line
+# above this header (flight-rules-chain.sh, once flight-rules.projectHooks is set), or
+# renamed `pre-commit.local` beside this one — one or the other, or it runs twice.
 #
 # The six patterns are also in hooks/agent/pre-commit-check.sh and
 # skills/pre-merge-check/SKILL.md; skills/catalogue.test.sh fails until all three

@@ -44,7 +44,8 @@ mkrepo() {
   git -C "$d" config merge.ff false
   mkdir -p "$d/.flight-rules/hooks" "$d/.flight-rules/worktrees"
   cp "$H/../git/pre-merge-commit" "$H/../git/commit-msg" "$H/../git/pre-rebase" \
-     "$H/../git/post-merge" "$H/../git/reference-transaction" "$H/../git/pre-commit" "$H/../git/pre-push" "$d/.flight-rules/hooks/"
+     "$H/../git/post-merge" "$H/../git/reference-transaction" "$H/../git/pre-commit" "$H/../git/pre-push" "$H/../git/flight-rules-chain.sh" "$d/.flight-rules/hooks/" \
+     && for h in applypatch-msg pre-applypatch post-applypatch prepare-commit-msg post-commit post-checkout post-rewrite pre-auto-gc; do cp "$H/../git/$h" "$d/.flight-rules/hooks/" || die "could not copy $h"; done
   chmod +x "$d"/.flight-rules/hooks/*
   git -C "$d" config core.hooksPath .flight-rules/hooks
   printf 'INTEGRATION_BRANCH=trunk\nWORKTREE_DIR=.flight-rules/worktrees\nPROTECTED_BRANCHES=^trunk$\n' \
@@ -246,8 +247,7 @@ echo "HOOK_SYNC=auto brings a provably stale git hook up to date; anything else 
 mkplugin() {
   local t; t=$(tmpd); mkdir -p "$t/.claude-plugin" "$t/hooks/agent" "$t/hooks/git"
   cp "$HOOK" "$t/hooks/agent/" && cp "$H/../flight-rules-doctor.sh" "$t/hooks/" \
-    && cp "$H"/../git/pre-merge-commit "$H"/../git/commit-msg "$H"/../git/pre-rebase "$H"/../git/post-merge \
-          "$H"/../git/reference-transaction "$H"/../git/pre-commit "$H"/../git/pre-push "$H"/../git/install.sh "$t/hooks/git/" \
+    && cp "$H"/../git/* "$t/hooks/git/" && rm "$t"/hooks/git/*.test.sh \
     || die "could not lay out the fake plugin"
   printf '{ "name": "flight-rules", "version": "9.9.9" }\n' > "$t/.claude-plugin/plugin.json"
   printf '%s' "$t"
@@ -311,6 +311,25 @@ J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1)
 say "$(ctx <<<"$J" | grep -c '^rc=0$')" "1" "core.hooksPath=.ai/hooks, nothing moved, auto: the hook exits 0"
 say "$(cmp -s "$D/.ai/hooks/commit-msg" "$T/hooks/git/commit-msg" && echo same)" "same" "…the stale copy in .ai/hooks is updated"
 say "$(ctx <<<"$J" | grep -c 'synced commit-msg (flight-rules 9.9.9)')" "1" "…and the sync says so"
+rm -rf "$D"
+# T45 (#111): core.hooksPath taken back by the project's own folder (a hook manager's
+# install does this): not flight-rules' to sync, nor its changes to report.
+D=$(mkrepo); stale "$D" commit-msg; printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$D/.flight-rules/conf"
+mkdir -p "$D/.githooks" && printf '#!/bin/sh\nexit 0\n' > "$D/.githooks/commit-msg" && chmod +x "$D/.githooks/commit-msg" || die "could not lay out .githooks"
+git -C "$D" config core.hooksPath .githooks; B1=$( (cd "$D/.githooks" && cksum *) ); B2=$(cksum < "$D/.flight-rules/hooks/commit-msg")
+J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(ctx <<<"$J" | grep -c '^rc=0$')" "1" "T45: core.hooksPath=.githooks, the project's own, auto: the hook exits 0"
+say "$(ctx <<<"$J" | grep -c '🔁\|flight-rules HOOK_SYNC=auto\|uncommitted changes')" "0" "…the sync says nothing, and reports no changes in the project's folder"
+say "$( (cd "$D/.githooks" && cksum *) )|$(cksum < "$D/.flight-rules/hooks/commit-msg")" "$B1|$B2" "…and writes nothing, in either folder"
+say "$(usr <<<"$J" | grep -c "core.hooksPath=.githooks is not flight-rules' folder")" "1" "…while doctor's one ❌ for it is on screen, with the command"
+rm -rf "$D"
+# A custom flight-rules folder that lost pre-merge-commit is still flight-rules', by its
+# other hooks: the sync puts the merge gate back, as 0.29.0's did (#111 review, V7).
+D=$(mkrepo); printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^nope$\n' >> "$D/.flight-rules/conf"
+mv "$D/.flight-rules/hooks" "$D/tools-hk" && mkdir -p "$D/.flight-rules/hooks/agent" && mv "$D/tools-hk/agent" "$D/.flight-rules/hooks/" || die "could not lay out tools-hk"
+git -C "$D" config core.hooksPath tools-hk; rm "$D/tools-hk/pre-merge-commit"
+J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(ctx <<<"$J" | grep -c '^rc=0$')/$(cmp -s "$D/tools-hk/pre-merge-commit" "$T/hooks/git/pre-merge-commit" && echo back)" "1/back" "a custom folder missing pre-merge-commit, auto: the sync copies it back in"
 rm -rf "$D"
 # A headless session syncs (the clone is protected at once) but its notice reaches no
 # screen, and the next attended session found the hooks current and said nothing of the
@@ -453,12 +472,12 @@ say "$(usr <<<"$J" | grep -c 'could not fully check')" "0" "…and not that the 
 # status.showUntrackedFiles=no hid an untracked file there — a hook the sync copied in
 # (group A fix review, F12).
 git -C "$D" config status.branch false; git -C "$D" checkout -q -- .flight-rules/hooks/post-merge
-git -C "$D" config status.showUntrackedFiles no; : > "$D/.flight-rules/hooks/post-checkout"
+git -C "$D" config status.showUntrackedFiles no; : > "$D/.flight-rules/hooks/lint"
 rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
 J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?" )
 say "$(grep -c '^rc=0$' <<<"$J")" "1" "status.showUntrackedFiles=no: session-start exits 0"
 say "$(usr <<<"$J" | grep -c 'git hooks have uncommitted changes')" "1" "…still says the hooks directory has changes"
-say "$(usr <<<"$J" | grep -c '?? .flight-rules/hooks/post-checkout')" "1" "…naming the untracked file"
+say "$(usr <<<"$J" | grep -c '?? .flight-rules/hooks/lint')" "1" "…naming the untracked file"
 rm -rf "$D"
 # On a protected branch nothing is written: the diff could not be committed there, and
 # `git restore` was refused as discarding work, so it blocked the merge that would land

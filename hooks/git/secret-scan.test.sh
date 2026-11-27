@@ -30,7 +30,7 @@ make_repo() {
   git -C "$d" config user.email t@t.t; git -C "$d" config user.name t
   mkdir -p "$d/.hooks"
   if [ "$1" = armed ]; then
-    cp "$HOOK_SRC" "$d/.hooks/pre-commit" || die "could not copy $HOOK_SRC"
+    cp "$HOOK_SRC" "$d/.hooks/pre-commit" && cp "$(dirname "$HOOK_SRC")/flight-rules-chain.sh" "$d/.hooks/" || die "could not copy $HOOK_SRC"
     chmod +x "$d/.hooks/pre-commit"
   fi
   git -C "$d" config core.hooksPath "$d/.hooks"
@@ -265,7 +265,7 @@ echo "The notice names the commit coming in and prescribes no command (final rel
 # --abort, so it must say what that costs (fix /dg, 2026-10-18).
 CM_SRC="$(dirname "$HOOK_SRC")/commit-msg"
 gated() {   # gated <repo>: the real commit-msg, and the branch note-gated in the committed conf
-  cp "$CM_SRC" "$1/.hooks/commit-msg" && chmod +x "$1/.hooks/commit-msg" || die "could not install commit-msg"
+  cp "$CM_SRC" "$1/.hooks/commit-msg" && cp "$(dirname "$HOOK_SRC")/flight-rules-chain.sh" "$1/.hooks/" && chmod +x "$1/.hooks/commit-msg" || die "could not install commit-msg"
   mkdir -p "$1/.flight-rules" && printf 'PROTECTED_BRANCHES=^feature$\nNOTE_GATED_BRANCHES=^feature$\n' > "$1/.flight-rules/conf"
   git -C "$1" add .flight-rules && git -C "$1" commit -qm conf --no-verify || die "could not commit the conf"
 }
@@ -374,7 +374,7 @@ for mode in armed bare; do
     && git clone -q --filter=blob:none --no-checkout "file://$P/src" "$P/cl" && cd "$P/cl" && git read-tree HEAD \
     && git config user.email t@t.t && git config user.name t && mkdir -p .hooks && git config core.hooksPath "$P/cl/.hooks" ) \
     >/dev/null 2>&1 || die "could not build the partial clone"
-  [ "$mode" = bare ] || { cp "$HOOK_SRC" "$P/cl/.hooks/pre-commit" && chmod +x "$P/cl/.hooks/pre-commit"; } || die "could not arm the partial clone"
+  [ "$mode" = bare ] || { cp "$HOOK_SRC" "$(dirname "$HOOK_SRC")/flight-rules-chain.sh" "$P/cl/.hooks/" && chmod +x "$P/cl/.hooks/pre-commit"; } || die "could not arm the partial clone"
   mv "$P/src" "$P/src.gone" && echo new > "$P/cl/f" && git -C "$P/cl" add f || die "could not stage in the partial clone"
   h=$(git -C "$P/cl" rev-parse HEAD)
   out=$(git -C "$P/cl" commit -qm x 2>&1)

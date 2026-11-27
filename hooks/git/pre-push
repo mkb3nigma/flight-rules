@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+[ "${FLIGHT_RULES_OWN_CHECK:-}" = pre-push ] || { [ -r "${0%"${0##*/}"}./flight-rules-chain.sh" ] && . "${0%"${0##*/}"}./flight-rules-chain.sh"; } || echo "flight-rules: ${0%"${0##*/}"}flight-rules-chain.sh is missing or unreadable, so no project hook named ${0##*/} runs after this one — restore it (flight-rules' install.sh --from <its hooks/git>) and commit it with the hooks" >&2; unset FLIGHT_RULES_OWN_CHECK
 # pre-push hook — says when a push puts commits on a protected branch that no merge
 # brought in. It warns; it never refuses (#144).
 #
@@ -27,9 +28,11 @@
 #   3. The default below
 # Parsed as data, never sourced.
 #
-# A project that has its own pre-push (git-lfs installs one) renames it
-# `pre-push.local` beside this one; it runs after this, with the same arguments and
-# the same lines on its input, and its exit status is the push's.
+# A project's own pre-push (git-lfs installs one) runs after this, with the same
+# arguments and the same lines on its input, and its exit status is the push's: from
+# where it was, by the line above this header (flight-rules-chain.sh, once
+# flight-rules.projectHooks is set), or renamed `pre-push.local` beside this one — one
+# or the other, or it runs twice.
 
 set -uo pipefail
 

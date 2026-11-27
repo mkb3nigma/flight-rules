@@ -328,6 +328,24 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
       [ -f "$PROJECT_ROOT/.flight-rules/hooks/$_h" ] && exit 0
     done
   fi
+  # A folder of the project's own hooks or a hook manager's (.githooks, husky's .husky/_)
+  # that took core.hooksPath back after the install: not flight-rules' to sync, and not
+  # its changes to report. Nothing said; doctor's ❌ on this run gives the command
+  # (#111). install.sh's ours_folder, kept in step: the folder is flight-rules' when it
+  # is .flight-rules/hooks or .ai/hooks, holds one of flight-rules' hooks (not pre-commit)
+  # or its chain file, by its marker, or holds nothing git would run.
+  _ours=0
+  for _m in pre-merge-commit:PR_ONLY pre-rebase:PR_ONLY reference-transaction:PR_ONLY post-merge:post-merge-note \
+            commit-msg:pre-merge-check pre-push:pre-push.local flight-rules-chain.sh:flight-rules.projectHooks; do
+    grep -qF "${_m#*:}" "$_ohp/${_m%%:*}" 2>/dev/null && { _ours=1; break; }
+  done
+  if [ -d "$_ohp" ] && [ "$_ohp" != "$PROJECT_ROOT/.flight-rules/hooks" ] && [ "$_ohp" != "$PROJECT_ROOT/.ai/hooks" ] \
+     && [ "$_ours" -eq 0 ]; then
+    for _f in "$_ohp"/*; do
+      [ -f "$_f" ] && [ -x "$_f" ] && [ "${_f%.sample}" = "$_f" ] || continue
+      exit 0
+    done
+  fi
   # On a protected branch nothing is written: the diff could not be committed there,
   # and `git restore` to clear it is refused as discarding work, so it sat in the
   # checkout blocking the very merge that would land it (AppliHawk, 2026-10-21, #99).

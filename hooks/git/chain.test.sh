@@ -1,0 +1,417 @@
+#!/usr/bin/env bash
+# Tests for flight-rules-chain.sh — install adds, never displaces (#111). After its own
+# check passes, a flight-rules hook runs the project's hook of the same name from where
+# git would have read it: .git/hooks, a global core.hooksPath, or the local one install
+# took over. Each case runs a real git command against a hook that logs what it was given,
+# and compares it with what the same hook got with flight-rules not installed.
+# An assertion that the project's hook did NOT run is paired, on the same run, with the
+# command's exit status and the flight-rules hook's own log line: a hook that died before
+# deciding also runs nothing.
+# Run: ./chain.test.sh [<hooks/git dir under test>]   (no args, no network; throwaway repos)
+set -uo pipefail
+H="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../test-lib.sh" || exit 2
+T=$(tmpd) || exit 2
+trap 'rm -rf "$T"' EXIT
+# The machine's own git config would decide where a project's hooks are: a global
+# core.hooksPath is one of the places under test.
+export HOME="$T/home" GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1
+unset FLIGHT_RULES_CHAIN_DEPTH FLIGHT_RULES_OWN_CHECK FLIGHT_RULES_GO_AHEAD LC_ALL
+mkdir -p "$HOME"; : > "$GIT_CONFIG_GLOBAL"
+git config --global user.email t@t.t; git config --global user.name t; git config --global init.defaultBranch main
+LOG="$T/log"; export LOG
+
+# The prologue, as each of flight-rules' six chained hooks carries it on line 2: read
+# from commit-msg, so a change to it is the one tested.
+prologue() { sed -n 2p "$H/commit-msg" | sed "s/= commit-msg ]/= $1 ]/"; }
+
+# proj_hook <path> <tag> [<exit status>]: a project's own hook that logs its name, its
+# arguments, a checksum of its input, the environment flight-rules might leak, and where
+# it ran.
+proj_hook() {
+  mkdir -p "$(dirname "$1")" || die "could not make $(dirname "$1")"
+  cat > "$1" <<EOS || die "could not write $1"
+#!/bin/sh
+in=\$(cat | cksum | tr ' \t' '::')
+echo "RAN $2 \${0##*/} args=[\$*] stdin=\$in LC_ALL=\${LC_ALL-unset} OWN=\${FLIGHT_RULES_OWN_CHECK-unset} cwd=\$(pwd -P)" >> "\$LOG"
+exit ${3:-0}
+EOS
+  chmod +x "$1"
+}
+# fake_own <dir> <name>: a flight-rules hook by hand — the prologue, then an own check
+# that logs and exits FAKE_OWN_RC. It sets what pre-commit and others set (LC_ALL=C,
+# set -e) so a leak into the project's hook shows.
+fake_own() {
+  { echo '#!/usr/bin/env bash'; prologue "$2"
+    echo 'set -e; export LC_ALL=C'
+    echo 'echo "OWN ${0##*/} args=[$*] depth=${FLIGHT_RULES_CHAIN_DEPTH-unset}" >> "$LOG"'
+    echo 'exit "${FAKE_OWN_RC:-0}"'
+  } > "$1/$2" && chmod +x "$1/$2" || die "could not write $1/$2"
+}
+# mk <name>: a repo at $T/<name> with one commit, its own .git checked.
+mk() {
+  local d="$T/$1"
+  mkdir -p "$d" && git -C "$d" init -q || die "git init failed in $d"
+  [ "$(git -C "$d" rev-parse --absolute-git-dir)" = "$d/.git" ] || die "$d is not a repository of its own"
+  echo a > "$d/a"; git -C "$d" add a; git -C "$d" -c core.hooksPath=/dev/null commit -qm init || die "the first commit failed in $d"
+  printf '%s' "$d"
+}
+# arm <repo> <hook>…: flight-rules' folder, .flight-rules/hooks, with the chain file and
+# a hand-made hook for each name, wired as install.sh wires it.
+arm() {
+  local d="$1" h; shift
+  mkdir -p "$d/.flight-rules/hooks" && cp "$H/flight-rules-chain.sh" "$d/.flight-rules/hooks/" || die "could not arm $d"
+  for h in "$@"; do fake_own "$d/.flight-rules/hooks" "$h"; done
+  git -C "$d" config core.hooksPath .flight-rules/hooks
+}
+# commit_in <dir> → $RC, $ERR (stderr), the log cleared first.
+commit_in() { : > "$LOG"; echo "x$RANDOM" >> "$1/a"; ERR=$(cd "$1" && git commit -qam "feat: c" 2>&1 >/dev/null); RC=$?; }
+nran() { grep -c "^RAN $1 $2 " "$LOG"; }
+nown() { grep -c "^OWN $1 " "$LOG"; }
+line() { grep "^RAN $1 $2 " "$LOG"; }
+
+echo "T1/T3 — commit-msg, wired by hand: the project's hook runs once, given what it was given before:"
+# The baseline is the same hook run by git with flight-rules not installed.
+for L in L1 L2 L3 L4; do
+  D=$(mk "t1$L")
+  case $L in
+    L1) proj_hook "$D/.git/hooks/commit-msg" p; key=default ;;
+    L2) proj_hook "$T/g$L/commit-msg" p; git config --global core.hooksPath "$T/g$L"; key=default ;;
+    L3) proj_hook "$D/.githooks/commit-msg" p; git -C "$D" config core.hooksPath .githooks; key=.githooks ;;
+    L4) proj_hook "$T/abs$L/commit-msg" p; git -C "$D" config core.hooksPath "$T/abs$L"; key="$T/abs$L" ;;
+  esac
+  commit_in "$D"; before=$(line p commit-msg); bn=$(nran p commit-msg)
+  arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks "$key"
+  commit_in "$D"
+  say "$RC/$(nown commit-msg)/$(nran p commit-msg)" "0/1/1" "$L: commit exits 0, flight-rules' commit-msg ran once, the project's once"
+  say "$bn" "1" "$L: …and it ran once with flight-rules not installed too"
+  say "$(line p commit-msg)" "$before" "$L: …with the arguments, environment and directory it had before"
+  say "$(grep -c 'OWN=unset' "$LOG")/$(grep -c 'LC_ALL=unset' "$LOG")" "1/1" "$L: …no FLIGHT_RULES_OWN_CHECK and no LC_ALL=C from flight-rules' check"
+  say "$(grep '^OWN' "$LOG" | sed 's/.*depth=//')" "unset" "$L: …and the own check ran before the depth was set"
+  [ "$(sed -n 1p "$LOG" | cut -d' ' -f1)" = OWN ] && ok "$L: flight-rules' check ran first" || bad "$L: flight-rules' check ran first (log: $(tr '\n' '|' < "$LOG"))"
+  git config --global --unset core.hooksPath 2>/dev/null
+done
+
+echo "L5 — a recorded folder, relative, from a linked worktree:"
+D=$(mk t1L5); proj_hook "$D/.githooks/commit-msg" p; arm "$D" commit-msg
+git -C "$D" add .githooks .flight-rules && git -C "$D" -c core.hooksPath=/dev/null commit -qm hooks || die "could not commit the hooks in $D"
+git -C "$D" config flight-rules.projectHooks .githooks
+git -C "$D" worktree add -q "$T/t1L5wt" -b wt 2>/dev/null || die "could not add the worktree"
+proj_hook "$T/t1L5wt/.githooks/commit-msg" w   # the worktree's own copy, as git would resolve .githooks there
+commit_in "$T/t1L5wt"
+say "$RC/$(nown commit-msg)/$(nran w commit-msg)/$(nran p commit-msg)" "0/1/1/0" "commit exits 0, flight-rules' ran, the worktree's .githooks/commit-msg ran, not the main checkout's"
+say "$(grep "^RAN w" "$LOG" | sed 's/.*cwd=//')" "$T/t1L5wt" "…from the worktree's top"
+
+echo "L6, L7 — key unset, or off: nothing chained, the commit goes ahead:"
+for key in unset off; do
+  # A folder named off too: off is a word, not a folder that happens to be missing.
+  D=$(mk "t1$key"); proj_hook "$D/.git/hooks/commit-msg" p; proj_hook "$D/off/commit-msg" p; arm "$D" commit-msg
+  [ "$key" = unset ] || git -C "$D" config flight-rules.projectHooks "$key"
+  commit_in "$D"
+  say "$RC/$(nown commit-msg)/$(nran p commit-msg)" "0/1/0" "key $key: commit exits 0, flight-rules' ran, the project's did not"
+  say "$(grep '^OWN' "$LOG" | sed 's/.*depth=//')" "unset" "key $key: …and no depth was set"
+done
+
+echo "T10 — a global folder is followed as it changes; one that names nothing chains nothing:"
+D=$(mk t10); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks default
+proj_hook "$T/g1/commit-msg" g1; proj_hook "$T/g2/commit-msg" g2
+git config --global core.hooksPath "$T/g1"; commit_in "$D"
+say "$RC/$(nown commit-msg)/$(nran g1 commit-msg)/$(nran g2 commit-msg)" "0/1/1/0" "global g1: g1's ran"
+git config --global core.hooksPath "$T/g2"; commit_in "$D"
+say "$RC/$(nown commit-msg)/$(nran g1 commit-msg)/$(nran g2 commit-msg)" "0/1/0/1" "changed to g2 after install: g2's ran, g1's did not"
+git config --global core.hooksPath "$T/gone"; commit_in "$D"
+say "$RC/$(nown commit-msg)/$(grep -c '^RAN' "$LOG")/${ERR:-quiet}" "0/1/0/quiet" "changed to a folder that is not there: exit 0, flight-rules' ran, nothing else, nothing said"
+git config --global --unset core.hooksPath
+D=$(mk t10b); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks "$T/nowhere"; commit_in "$D"
+say "$RC/$(nown commit-msg)/$(grep -c '^RAN' "$LOG")/${ERR:-quiet}" "0/1/0/quiet" "a recorded folder that is gone: exit 0, flight-rules' ran, nothing said"
+
+echo "T11 — no loops:"
+D=$(mk t11a); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks .flight-rules/hooks; commit_in "$D"
+say "$RC/$(nown commit-msg)/${ERR:-quiet}" "0/1/quiet" "key names flight-rules' own folder: its hook ran once, nothing said"
+D=$(mk t11b); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks default
+ln -s ../../.flight-rules/hooks/commit-msg "$D/.git/hooks/commit-msg" || die "could not link"
+commit_in "$D"
+say "$RC/$(nown commit-msg)/${ERR:-quiet}" "0/1/quiet" ".git/hooks/commit-msg is a link to flight-rules': it ran once, nothing said"
+D=$(mk t11c); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks default
+printf '#!/bin/sh\necho "WRAP $FLIGHT_RULES_CHAIN_DEPTH" >> "$LOG"\nexec .flight-rules/hooks/commit-msg "$@"\n' > "$D/.git/hooks/commit-msg"; chmod +x "$D/.git/hooks/commit-msg"
+commit_in "$D"
+say "$RC/$(grep -c '^WRAP' "$LOG")/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/5/1" "a project hook that calls flight-rules' back: five rounds, one line on stderr, exit 0"
+say "$(grep -c "git config flight-rules.projectHooks off" <<<"$ERR")" "1" "…and the line says how to stop it"
+
+echo "T12 — run by a manager in front (its hook calls flight-rules' by path): own check only, no chain back:"
+D=$(mk t12); arm "$D" commit-msg; mkdir -p "$D/mgr"
+printf '#!/bin/sh\necho "MGR" >> "$LOG"\n.flight-rules/hooks/commit-msg "$@"\n' > "$D/mgr/commit-msg"; chmod +x "$D/mgr/commit-msg"
+git -C "$D" config core.hooksPath mgr; git -C "$D" config flight-rules.projectHooks mgr; commit_in "$D"
+say "$RC/$(grep -c '^MGR' "$LOG")/$(nown commit-msg)/${ERR:-quiet}" "0/1/1/quiet" "the manager's hook ran once, flight-rules' once, nothing said"
+# The manager's folder named `hooks`, the end of .flight-rules/hooks, the key default and
+# a hook in .git/hooks: not git's run, so .git/hooks/commit-msg, which git was not running,
+# is not run either (fix review run 2, W4).
+D=$(mk t12h); arm "$D" commit-msg; mkdir -p "$D/hooks"; proj_hook "$D/.git/hooks/commit-msg" p
+printf '#!/bin/sh\necho "MGR" >> "$LOG"\n.flight-rules/hooks/commit-msg "$@"\n' > "$D/hooks/commit-msg"; chmod +x "$D/hooks/commit-msg"
+git -C "$D" config core.hooksPath hooks; git -C "$D" config flight-rules.projectHooks default; commit_in "$D"
+say "$RC/$(grep -c '^MGR' "$LOG")/$(nown commit-msg)/$(nran p commit-msg)" "0/1/1/0" "a manager's folder named hooks in front: flight-rules' ran, .git/hooks' did not"
+
+echo "T13 — the project's hook is there but not executable: not run, as git would not run it:"
+D=$(mk t13); proj_hook "$D/.git/hooks/commit-msg" p; chmod -x "$D/.git/hooks/commit-msg"
+arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks default; commit_in "$D"
+say "$RC/$(nown commit-msg)/$(nran p commit-msg)" "0/1/0" "exit 0, flight-rules' ran, the project's did not"
+
+echo "T14 — the chain file missing: flight-rules' check still runs, and the project's hook is said not to:"
+# It once refused (|| exit 1): with the file left uncommitted, every other clone's
+# commits, checkouts and pull-merges failed on a raw bash error with no way through
+# printed, and prepare-commit-msg has no --no-verify (#111 review, V1).
+D=$(mk t14); arm "$D" commit-msg; rm "$D/.flight-rules/hooks/flight-rules-chain.sh"; commit_in "$D"
+say "$RC/$(nown commit-msg)/$(nran p commit-msg)" "0/1/0" "the commit goes ahead, flight-rules' commit-msg runs, the project's does not"
+say "$(grep -c '^flight-rules: .flight-rules/hooks/flight-rules-chain.sh is missing or unreadable, so no project hook named commit-msg runs after this one — restore it' <<<"$ERR")/$(grep -c . <<<"$ERR")" "1/1" "…and one line says so, naming the file: flight-rules', not bash's raw error beside it (fix review run 2, W9)"
+# bash in POSIX mode exits on `.` of a missing file: the commit failed there still
+# (fix review run 2, W9). The file is read only once it is there.
+commit_in_posix() { : > "$LOG"; echo "x$RANDOM" >> "$1/a"; ERR=$(cd "$1" && POSIXLY_CORRECT=1 git commit -qam "feat: c" 2>&1 >/dev/null); RC=$?; }
+commit_in_posix "$D"
+say "$RC/$(nown commit-msg)" "0/1" "…in bash's POSIX mode too: the commit goes ahead, flight-rules' commit-msg runs"
+# A pass-through with the file missing: it has nothing else to run, so it exits 0.
+D=$(mk t14p); arm "$D" post-checkout; rm "$D/.flight-rules/hooks/flight-rules-chain.sh"
+J=$(cd "$D" && git checkout -q -b t14p 2>&1); RC=$?
+say "$RC/$(nran p post-checkout)/$(grep -c 'no project hook named post-checkout runs' <<<"$J")" "0/0/1" "a pass-through with the file missing: exit 0, nothing run, and it says so"
+
+echo "T16 — git without --show-scope (before 2.26): the same answers by asking each scope:"
+# Run by path: git puts its own exec-path first on a hook's PATH, past a stub.
+mkdir -p "$T/stub"; REALGIT=$(command -v git)
+printf '#!/bin/sh\nfor a; do [ "$a" = --show-scope ] && { echo "error: unknown option" >&2; exit 129; }; done\nexec %s "$@"\n' "$REALGIT" > "$T/stub/git"; chmod +x "$T/stub/git"
+for L in L1 L2 off; do
+  D=$(mk "t16$L"); arm "$D" commit-msg
+  case $L in
+    L1) proj_hook "$D/.git/hooks/commit-msg" p; git -C "$D" config flight-rules.projectHooks default; want=1 ;;
+    L2) proj_hook "$T/g16/commit-msg" p; proj_hook "$D/.git/hooks/commit-msg" wrong; git config --global core.hooksPath "$T/g16"; git -C "$D" config flight-rules.projectHooks default; want=1 ;;
+    off) proj_hook "$D/.git/hooks/commit-msg" p; proj_hook "$D/off/commit-msg" p; git -C "$D" config flight-rules.projectHooks off; want=0 ;;
+  esac
+  : > "$LOG"; (cd "$D" && PATH="$T/stub:$PATH" .flight-rules/hooks/commit-msg .git/COMMIT_EDITMSG </dev/null); RC=$?
+  say "$RC/$(nown commit-msg)/$(nran p commit-msg)/$(grep -c '^RAN wrong' "$LOG")" "0/1/$want/0" "$L: exit 0, flight-rules' ran, the project's ran $want time(s), from the right place"
+  git config --global --unset core.hooksPath 2>/dev/null
+done
+say "$(PATH="$T/stub:$PATH" git config --show-scope --get-regexp x >/dev/null 2>&1; echo $?)" "129" "…the stub does refuse --show-scope"
+
+# ── flight-rules' own hooks, as shipped ──────────────────────────────────────────────
+SIX='pre-merge-commit post-merge commit-msg pre-rebase pre-commit pre-push'
+NOHOOKS=(-c core.hooksPath=/dev/null)
+# mkreal <name>: a repo on feat/x with a bare origin holding main, flight-rules' six
+# chained hooks and the chain file in .flight-rules/hooks, and the chain on (default).
+mkreal() {
+  local d h; d=$(mk "$1")
+  git init -q --bare "$T/$1.git" || die "git init --bare failed in $T/$1.git"
+  [ "$(git -C "$T/$1.git" rev-parse --absolute-git-dir)" = "$T/$1.git" ] || die "$T/$1.git is not a repository of its own"
+  # The remote runs no hooks: a global core.hooksPath (L2) would otherwise fire there on a push.
+  git -C "$T/$1.git" config core.hooksPath /dev/null
+  git -C "$d" remote add origin "$T/$1.git" && git -C "$d" "${NOHOOKS[@]}" push -q origin main || die "could not push main from $d"
+  git -C "$d" checkout -qb feat/x || die "no feat/x in $d"
+  mkdir -p "$d/.flight-rules/hooks" || die "could not make $d/.flight-rules/hooks"
+  for h in $SIX flight-rules-chain.sh; do cp "$H/$h" "$d/.flight-rules/hooks/" || die "could not copy $h into $d"; done
+  chmod +x "$d"/.flight-rules/hooks/*
+  git -C "$d" config core.hooksPath .flight-rules/hooks; git -C "$d" config merge.ff false
+  git -C "$d" config flight-rules.projectHooks default
+  printf '%s' "$d"
+}
+# run_in <dir> <command…> → $RC, $ERR (stderr), the log cleared first.
+run_in() { local d="$1"; shift; : > "$LOG"; ERR=$(cd "$d" && "$@" 2>&1 >/dev/null); RC=$?; }
+# quiet_commit <dir> <file>: a commit made with no hook running, to set a case up.
+quiet_commit() { echo "q$RANDOM" >> "$1/$2" && git -C "$1" add "$2" && git -C "$1" "${NOHOOKS[@]}" commit -qm "feat: $2" || die "could not commit $2 in $1"; }
+# fire <dir> <hook>: the git command that makes git run <hook>, set up quietly first.
+fire() {
+  local d="$1" b="side$RANDOM"
+  case "$2" in
+    pre-commit|commit-msg) echo "x$RANDOM" >> "$d/a"; run_in "$d" git commit -qam "feat: c" ;;
+    pre-merge-commit|post-merge)
+      git -C "$d" "${NOHOOKS[@]}" checkout -qb "$b" && quiet_commit "$d" "$b" && git -C "$d" "${NOHOOKS[@]}" checkout -q feat/x \
+        || die "could not set up a merge in $d"
+      run_in "$d" git merge -q --no-edit "$b" ;;
+    pre-rebase)
+      git -C "$d" "${NOHOOKS[@]}" checkout -q main && quiet_commit "$d" m && git -C "$d" "${NOHOOKS[@]}" checkout -q feat/x \
+        && quiet_commit "$d" f || die "could not set up a rebase in $d"
+      run_in "$d" git rebase -q main ;;
+    pre-push) quiet_commit "$d" p; run_in "$d" git push -q origin feat/x ;;
+    *) die "no command fires $2" ;;
+  esac
+}
+
+echo "T4 — the project's hook refuses: the command is refused; after post-merge, whose status git ignores, it is not:"
+for h in $SIX; do
+  D=$(mkreal "t4$h"); proj_hook "$D/.git/hooks/$h" p 3; fire "$D" "$h"
+  if [ "$h" = post-merge ]; then
+    say "$RC/$(nran p "$h")" "0/1" "$h: the project's ran and exited 3, the merge stands (exit 0)"
+  else
+    say "$([ "$RC" -ne 0 ] && echo refused || echo "exit $RC")/$(nran p "$h")" "refused/1" "$h: the project's ran and exited 3, the command is refused"
+  fi
+done
+
+echo "T5 — flight-rules' own check refuses: the project's hook does not run, and the refusal is the command's:"
+D=$(mkreal t5pc); proj_hook "$D/.git/hooks/pre-commit" p
+printf -- '-----BEGIN RSA %s KEY-----\nabc\n' PRIVATE > "$D/k.pem"; git -C "$D" add k.pem
+run_in "$D" git commit -qm "feat: k"
+say "$([ "$RC" -ne 0 ] && echo refused)/$(nran p pre-commit)/$(grep -c 'commit refused' <<<"$ERR")" "refused/0/1" "pre-commit, a staged private key: refused by the scan, the project's pre-commit ran 0 times"
+D=$(mkreal t5pm); proj_hook "$D/.git/hooks/pre-merge-commit" p; quiet_commit "$D" f
+git -C "$D" "${NOHOOKS[@]}" checkout -q main || die "no main in $D"
+run_in "$D" git merge --no-edit feat/x
+say "$([ "$RC" -ne 0 ] && echo refused)/$(nran p pre-merge-commit)/$(grep -c 'LOCAL MERGE BLOCKED' <<<"$ERR")" "refused/0/1" "pre-merge-commit, a merge into PR-only main: refused, the project's ran 0 times"
+D=$(mkreal t5pr); proj_hook "$D/.git/hooks/pre-rebase" p; quiet_commit "$D" f
+git -C "$D" "${NOHOOKS[@]}" checkout -q main && quiet_commit "$D" m || die "could not set up main in $D"
+run_in "$D" git rebase -q feat/x
+say "$([ "$RC" -ne 0 ] && echo refused)/$(nran p pre-rebase)/$(grep -c 'REBASE BLOCKED' <<<"$ERR")" "refused/0/1" "pre-rebase, a rebase of main: refused, the project's ran 0 times"
+D=$(mkreal t5cm); proj_hook "$D/.git/hooks/commit-msg" p; quiet_commit "$D" f
+git -C "$D" "${NOHOOKS[@]}" checkout -qb dev main || die "no dev in $D"
+run_in "$D" git merge --no-edit feat/x
+say "$([ "$RC" -ne 0 ] && echo refused)/$(nran p commit-msg)/$(grep -c 'pre-merge-check' <<<"$ERR" | sed 's/^[1-9][0-9]*$/named/')" "refused/0/named" "commit-msg, a merge into note-gated dev with no note: refused, the project's ran 0 times"
+
+echo "T6 — FLIGHT_RULES_GO_AHEAD=1 goes past the scan only: the project's pre-commit still runs:"
+D=$(mkreal t6); proj_hook "$D/.git/hooks/pre-commit" p
+printf -- '-----BEGIN RSA %s KEY-----\nabc\n' PRIVATE > "$D/k.pem"; git -C "$D" add k.pem
+run_in "$D" env FLIGHT_RULES_GO_AHEAD=1 git commit -qm "feat: k"
+say "$RC/$(nran p pre-commit)/$(grep -c 'going ahead past a stop' <<<"$ERR")" "0/1/1" "the commit goes ahead, said so, and the project's pre-commit ran"
+D=$(mkreal t6b); proj_hook "$D/.git/hooks/pre-commit" p 3
+printf -- '-----BEGIN RSA %s KEY-----\nabc\n' PRIVATE > "$D/k.pem"; git -C "$D" add k.pem
+run_in "$D" env FLIGHT_RULES_GO_AHEAD=1 git commit -qm "feat: k"
+say "$([ "$RC" -ne 0 ] && echo refused)/$(nran p pre-commit)" "refused/1" "…and its refusal still refuses the commit"
+
+echo "T7 — post-merge: the project's runs whatever flight-rules' did, and the first failure is the status:"
+D=$(mk t7); arm "$D" post-merge; proj_hook "$D/.git/hooks/post-merge" p 5; git -C "$D" config flight-rules.projectHooks default
+git -C "$D" "${NOHOOKS[@]}" checkout -qb s && quiet_commit "$D" s && git -C "$D" "${NOHOOKS[@]}" checkout -q main || die "could not set up t7"
+git -C "$D" config merge.ff false
+: > "$LOG"; (cd "$D" && FAKE_OWN_RC=4 .flight-rules/hooks/post-merge 0 </dev/null); RC=$?
+say "$RC/$(nown post-merge)/$(nran p post-merge)" "4/1/1" "flight-rules' exits 4: the project's still runs; the status is flight-rules' 4"
+: > "$LOG"; (cd "$D" && .flight-rules/hooks/post-merge 0 </dev/null); RC=$?
+say "$RC/$(nown post-merge)/$(nran p post-merge)" "5/1/1" "flight-rules' passes, the project's exits 5: the status is 5"
+run_in "$D" git merge -q --no-edit s
+say "$RC/$(nown post-merge)/$(nran p post-merge)" "0/1/1" "…and through a real merge, git ignores it: exit 0, both ran"
+
+echo "T8 — pre-push: the project's hook gets the same lines git gave, two refs and none:"
+D=$(mkreal t8); proj_hook "$D/.git/hooks/pre-push" p
+git -C "$D" config --unset core.hooksPath   # the baseline: flight-rules not installed
+quiet_commit "$D" p1; git -C "$D" "${NOHOOKS[@]}" branch -q feat/y || die "no feat/y"
+run_in "$D" git push -q origin feat/x feat/y; b2=$(line p pre-push)
+run_in "$D" git push -q origin --delete feat/y; b0=$(line p pre-push)
+git -C "$D" config core.hooksPath .flight-rules/hooks
+git -C "$D" "${NOHOOKS[@]}" push -q origin --delete feat/x || die "could not reset origin in $D"
+run_in "$D" git push -q origin feat/x feat/y; a2=$(line p pre-push)
+say "$RC/$(nran p pre-push)" "0/1" "two refs: the push goes ahead and the project's pre-push ran once"
+say "$a2" "$b2" "…given the same arguments and the same two lines (checksum) as without flight-rules"
+say "$(sed 's/.*stdin=//; s/ .*//' <<<"$a2" | cut -d: -f2 | sed 's/^[1-9][0-9]*$/some/')" "some" "…which were not empty"
+run_in "$D" git push -q origin --delete feat/y; a0=$(line p pre-push)
+say "$RC/$(nran p pre-push)" "0/1" "a delete: the push goes ahead and the project's pre-push ran once"
+say "$a0" "$b0" "…given what it was given without flight-rules"
+
+echo "T9 — order: flight-rules' scan, then pre-commit.local, then the project's pre-commit:"
+D=$(mkreal t9); proj_hook "$D/.git/hooks/pre-commit" p; proj_hook "$D/.flight-rules/hooks/pre-commit.local" local
+fire "$D" pre-commit
+say "$RC/$(grep '^RAN' "$LOG" | cut -d' ' -f2 | tr '\n' ' ')" "0/local p " "exit 0; pre-commit.local ran, then the project's"
+say "$(grep '^RAN p ' "$LOG" | grep -c 'LC_ALL=unset')" "1" "…and the project's did not see the scan's LC_ALL=C (pre-commit.local runs inside the scan, as before)"
+
+# ── every hook name git runs, in each place a project's hook can live ───────────────
+PASSTHRU='applypatch-msg pre-applypatch post-applypatch prepare-commit-msg post-commit post-checkout post-rewrite pre-auto-gc'
+ALLH="$SIX reference-transaction $PASSTHRU"
+# arm_full <repo>: every file install.sh puts in flight-rules' folder that git runs, as shipped.
+arm_full() {
+  local d="$1" h
+  mkdir -p "$d/.flight-rules/hooks" || die "could not make $d/.flight-rules/hooks"
+  for h in $ALLH flight-rules-chain.sh; do cp "$H/$h" "$d/.flight-rules/hooks/" || die "could not copy $h into $d"; done
+  chmod +x "$d"/.flight-rules/hooks/*
+}
+# drive <dir> <tag>: nine git commands that fire all fifteen names, each set up quietly
+# first and left as it found things, so a second run gives the hooks the same shapes.
+# Each command's status goes into $T/rc.<tag>; the log is kept whole.
+drive() {
+  local d="$1" tag="$2" q=(git -C "$1" "${NOHOOKS[@]}") c
+  : > "$T/rc.$tag"
+  step() { local name="$1"; shift; (cd "$d" && "$@") >/dev/null 2>"$T/err.$tag.$name"; echo "$name $?" >> "$T/rc.$tag"; }
+  echo "c$RANDOM" >> "$d/a"; step commit git commit -qam "feat: c"
+  step amend git commit -q --amend -m "feat: amended"
+  "${q[@]}" checkout -qb s && quiet_commit "$d" s && "${q[@]}" checkout -q feat/x || die "could not set up a merge in $d"
+  step merge git merge -q --no-edit s
+  "${q[@]}" branch -q -D s || die "could not drop s in $d"
+  "${q[@]}" branch -q rbase && "${q[@]}" checkout -qb rb && quiet_commit "$d" rb && "${q[@]}" checkout -q rbase \
+    && quiet_commit "$d" rbase && "${q[@]}" checkout -q rb || die "could not set up a rebase in $d"
+  step rebase git rebase -q rbase
+  "${q[@]}" checkout -q feat/x && "${q[@]}" branch -q -D rb rbase || die "could not drop rb in $d"
+  step checkout git checkout -q -b co
+  "${q[@]}" checkout -q feat/x && "${q[@]}" branch -q -D co || die "could not drop co in $d"
+  # git worktree add runs post-checkout by the main checkout's full path, from the new
+  # worktree: a relative core.hooksPath resolved there named another folder, and the
+  # project's post-checkout never ran (#111 review, V3). One path for both runs, so the
+  # hook's cwd compares.
+  step worktree git worktree add -q -b wtb "$T/${d##*/}-wt"
+  "${q[@]}" worktree remove --force "$T/${d##*/}-wt" && "${q[@]}" branch -q -D wtb || die "could not drop the worktree in $d"
+  "${q[@]}" checkout -qb amsrc && echo p > "$d/pf" && git -C "$d" add pf && "${q[@]}" commit -qm "feat: pf" \
+    && "${q[@]}" format-patch -q -1 --stdout > "$T/p.patch" && "${q[@]}" checkout -q feat/x && "${q[@]}" branch -q -D amsrc \
+    || die "could not set up git am in $d"
+  step am git am -q "$T/p.patch"
+  "${q[@]}" reset -q --hard HEAD~1 || die "could not undo git am in $d"
+  "${q[@]}" push -q origin --delete feat/x >/dev/null 2>&1
+  step push git push -q origin feat/x
+  for c in 1 2; do quiet_commit "$d" "gc$c" && "${q[@]}" repack -q || die "could not make a pack in $d"; done
+  step autogc git -c gc.autoPackLimit=1 -c gc.autoDetach=false gc --auto -q
+}
+# what <log> <hook>: the project hook's runs in <log>, shas and the input's checksum
+# reduced to their shape (two runs make different commits), sorted.
+what() { grep "^RAN p $2 " "$1" | sed -E 's/[0-9a-f]{40}/SHA/g; s/stdin=[0-9]+:/stdin=/' | sort; }
+
+echo "T1-T3 — every name git runs, in every place a project's hook lives (L × H):"
+# L1 .git/hooks; L2 a global core.hooksPath; L3 a recorded folder, relative; L4 the same,
+# absolute; L5 L3 from a linked worktree; L6 key unset; L7 key off.
+for L in L1 L2 L3 L4 L5 L6 L7; do
+  D=$(mkreal "p$L"); W="$D"
+  git -C "$D" config --unset core.hooksPath; git -C "$D" config --unset flight-rules.projectHooks; rm -rf "$D/.flight-rules"
+  case $L in
+    L1) P="$D/.git/hooks"; key=default ;;
+    L2) P="$T/g$L"; git config --global core.hooksPath "$P"; key=default ;;
+    L3) P="$D/.githooks"; git -C "$D" config core.hooksPath .githooks; key=.githooks ;;
+    L4) P="$T/abs$L"; git -C "$D" config core.hooksPath "$P"; key="$P" ;;
+    L5) arm_full "$D"; git -C "$D" add .flight-rules && git -C "$D" "${NOHOOKS[@]}" commit -qm "chore: hooks" \
+          && git -C "$D" "${NOHOOKS[@]}" checkout -q main && git -C "$D" "${NOHOOKS[@]}" worktree add -q "$T/p${L}wt" feat/x \
+          || die "no worktree on feat/x for $L"
+        W="$T/p${L}wt"; P="$W/.githooks"; git -C "$D" config core.hooksPath .githooks; key=.githooks ;;
+    L6) P="$D/.git/hooks"; key="" ;;
+    L7) P="$D/.git/hooks"; key=off ;;
+  esac
+  for h in $ALLH; do proj_hook "$P/$h" p; done
+  # Before: flight-rules not installed. L6 and L7 expect no runs, so need none.
+  : > "$LOG"; case $L in L6|L7) ;; *) drive "$W" before ;; esac; cp "$LOG" "$T/log.before"
+  [ $L = L5 ] || arm_full "$D"
+  git -C "$D" config core.hooksPath .flight-rules/hooks; [ -z "$key" ] || git -C "$D" config flight-rules.projectHooks "$key"
+  : > "$LOG"; : > "$T/trace.$L"; GIT_TRACE="$T/trace.$L" drive "$W" after; cp "$LOG" "$T/log.after"
+  say "$(grep -cv ' 0$' "$T/rc.after")" "0" "$L: all nine commands exit 0$(grep -v ' 0$' "$T/rc.after" | tr '\n' ' ' | sed 's/^./ — failed: &/')"
+  for h in $ALLH; do
+    # flight-rules' own hook ran: git's trace names it, a pass-through's too, which says nothing.
+    fr=$(grep -c "run_command: .*\.flight-rules/hooks/$h\( \|$\)" "$T/trace.$L" | sed 's/^[1-9][0-9]*$/ran/')
+    if [ $L = L6 ] || [ $L = L7 ] || [ $h = reference-transaction ]; then
+      say "$fr/$(grep -c "^RAN p $h " "$T/log.after")" "ran/0" "$L $h: flight-rules' ran, the project's did not"
+    else
+      before=$(what "$T/log.before" "$h"); after=$(what "$T/log.after" "$h")
+      say "$fr/$([ -n "$before" ] && echo fired)/$([ "$after" = "$before" ] && echo same || printf 'differs: %s' "$after")" "ran/fired/same" \
+          "$L $h: flight-rules' ran, then the project's, as often and with what it had before"
+    fi
+  done
+  git config --global --unset core.hooksPath 2>/dev/null
+done
+
+echo "T15 — husky's shape (stubs in .husky/_ that run .husky/<name>), installed before flight-rules:"
+D=$(mkreal t15); git -C "$D" config --unset core.hooksPath; rm -rf "$D/.flight-rules"
+mkdir -p "$D/.husky/_"
+printf '%s\n' '#!/usr/bin/env sh' 'n=$(basename "$0"); s=$(dirname "$(dirname "$0")")/$n' '[ -f "$s" ] || exit 0' 'sh -e "$s" "$@"' > "$D/.husky/_/h"
+for h in $SIX $PASSTHRU; do printf '%s\n' '#!/usr/bin/env sh' '. "$(dirname "$0")/h"' > "$D/.husky/_/$h"; chmod +x "$D/.husky/_/$h"; done
+printf '%s\n' 'echo "RAN p husky-pre-commit" >> "$LOG"' > "$D/.husky/pre-commit"
+printf '%s\n' 'echo "RAN p husky-commit-msg" >> "$LOG"' 'exit "${HUSKY_CM_RC:-0}"' > "$D/.husky/commit-msg"
+arm_full "$D"; git -C "$D" config core.hooksPath .flight-rules/hooks; git -C "$D" config flight-rules.projectHooks .husky/_
+fire "$D" pre-commit
+say "$RC/$(grep -c '^RAN p husky-' "$LOG")" "0/2" "a commit runs husky's pre-commit and commit-msg scripts after flight-rules' checks"
+echo "x$RANDOM" >> "$D/a"; run_in "$D" env HUSKY_CM_RC=1 git commit -qam "feat: c"
+say "$([ "$RC" -ne 0 ] && echo refused)/$(grep -c '^RAN p husky-commit-msg' "$LOG")" "refused/1" "husky's commit-msg failing refuses the commit"
+git -C "$D" reset -q --hard
+printf -- '-----BEGIN RSA %s KEY-----\nabc\n' PRIVATE > "$D/k.pem"; git -C "$D" add k.pem; run_in "$D" git commit -qm "feat: k"
+say "$([ "$RC" -ne 0 ] && echo refused)/$(grep -c '^RAN p husky-' "$LOG")/$(grep -c 'commit refused' <<<"$ERR")" "refused/0/1" "a staged key is refused by flight-rules before any husky script runs"
+
+echo "T17 — the prologue is the same line in each chained hook; the pass-throughs are one file; reference-transaction chains nothing:"
+for h in $SIX; do say "$(sed -n 2p "$H/$h")" "$(prologue "$h")" "$h: line 2 is the prologue, naming $h"; done
+for h in $PASSTHRU; do say "$(cmp -s "$H/$h" "$H/post-checkout" && [ -x "$H/$h" ] && echo same)" "same" "$h: the pass-through, executable"; done
+say "$(tail -1 "$H/post-checkout")" "$(sed -n 2p "$H/commit-msg" | sed 's/^\[ "\${FLIGHT_RULES_OWN_CHECK:-}" = commit-msg \] || //; s/; unset FLIGHT_RULES_OWN_CHECK$//')" "…which sources the chain file as the six do, saying so without it"
+say "$(grep -c 'flight-rules-chain.sh' "$H/reference-transaction")" "0" "reference-transaction does not chain (owner, 2026-11-25, D2)"
+say "$(cd "$H" && ls | grep -v '\.' | sort | tr '\n' ' ')" \
+    "$(printf '%s\n' $ALLH | sort | tr '\n' ' ')" "the git hooks shipped are these fifteen: a new one is added to a list here"
+
+finish
