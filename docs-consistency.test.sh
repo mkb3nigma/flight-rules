@@ -423,14 +423,20 @@ else
   # must be named, as code (`KEY`), in every skill its Configuration row says reads
   # it (W8, W9): a rename in one of two readers, or a stray mention elsewhere, fails.
   HOOK_SRC=$(git ls-files hooks | grep -vE '\.test\.sh$|\.md$|\.json$|(^|/)conf\.example$|(^|/)flight-rules-doctor\.sh$|(^|/)test-lib\.sh$')
-  [ -n "$HOOK_SRC" ] || bad "listed no hook script under hooks/ — nothing to tell instruction keys from"
+  # Comment lines are dropped: a hook's comment naming a key is not a read (fix review 2
+  # of the branch: a comment made a /ux key "hook-read"). With no hook listed, the loop is
+  # skipped, never run: grep with no file reads stdin and hangs (fix review 2).
+  # shellcheck disable=SC2086
+  [ -n "$HOOK_SRC" ] && HOOK_CODE=$(grep -hvE '^[[:space:]]*#' $HOOK_SRC) || HOOK_CODE=""
+  if [ -z "$HOOK_CODE" ]; then bad "listed no hook script under hooks/ — nothing to tell instruction keys from"; else
   n_instr=0
   for k in $KNOWN; do
-    # shellcheck disable=SC2086
-    if grep -qwE "$k" $HOOK_SRC; then
+    # A here-string, not a pipe: grep -q stops reading early, and under pipefail the
+    # writer's broken pipe would turn every match into "not found".
+    if grep -qwE "$k" <<<"$HOOK_CODE"; then
       row=$(grep -E '^\|[^|]*\| `'"$k"'` \|' hooks/README.md | head -1 | cut -d'|' -f5)
       [[ "$row" == *"not a hook"* || "$row" == *"not hooks"* ]] \
-        && bad "$k is read by a hook, but its Configuration row says no hook reads it"
+        && bad "$k is named by a hook script outside a comment, but its Configuration row says no hook reads it — a read, or only a message?"
       continue
     fi
     n_instr=$((n_instr+1))
@@ -438,7 +444,8 @@ else
     [[ "$row" == *instruction* ]] || bad "no hook reads $k, but its Configuration row does not say an instruction does"
     readers=""
     for t in $(printf '%s' "$row" | grep -oE '`/?[a-z][a-z-]*`' | tr -d '`/'); do
-      [ -d "skills/$t" ] && readers="$readers $t"
+      if [ -d "skills/$t" ]; then readers="$readers $t"
+      else bad "$k: its Configuration row names \`$t\` as a reader, and there is no skills/$t"; fi
     done
     if [ -z "$readers" ]; then bad "$k: its Configuration row names no skill under skills/ that reads it"; continue; fi
     for r in $readers; do
@@ -448,6 +455,7 @@ else
     done
   done
   [ "$n_instr" -gt 0 ] || bad "found no key that only an instruction reads — the check above read nothing"
+  fi
 fi
 
 echo "DG_WAIT_MINUTES has one default:"
@@ -469,11 +477,14 @@ echo "DOCS_DIR has one default, and the design record one name:"
 # 8da8d81..2e6f2bd). Spaces squeezed, so a rewrap of the bullet still reads.
 R_SKILL=$(tr '\n' ' ' < skills/ux/SKILL.md | tr -s ' ' | sed -n -E 's/.*`\{DESIGN_RECORD\}` — `([^`]+)` in the folder `DOCS_DIR` names[^)]*default `([^`]+)`.*/\2|\1/p')
 R_TPL=$(sed -n -E 's/^# DOCS_DIR=(.*)$/\1/p' hooks/conf.example)
-R_TPL_NAME=$(grep -oE 'the design record, [a-z-]+\.md' hooks/conf.example | sed 's/.*, //')
+# The template's comment is joined and squeezed first, like the skill's bullet, so a
+# rewrap still reads (fix review 2).
+TPL_FLAT=$(sed -E 's/^#[[:space:]]?//' hooks/conf.example | tr '\n' ' ' | tr -s ' ')
+R_TPL_NAME=$(printf '%s' "$TPL_FLAT" | grep -oE 'the design record, [a-z-]+\.md' | sed 's/.*, //')
 R_README=$(sed -n -E 's/^\|[^|]*\| `DOCS_DIR` \|.*the design record, `([^`]+)`.*Default `([^`]+)`.*/\2|\1/p' hooks/README.md)
 # The older record it still reads, where it is the only one (W10 of the fix review).
 F_SKILL=$(tr '\n' ' ' < skills/ux/SKILL.md | tr -s ' ' | sed -n -E 's/.*`\{DESIGN_RECORD\}` — .* or `([^`]+)` where only that exists.*/\1/p')
-F_TPL=$(grep -oE 'An older [^ ]+, with no record' hooks/conf.example | sed -E 's/An older ([^ ]+),.*/\1/')
+F_TPL=$(printf '%s' "$TPL_FLAT" | grep -oE 'An older [^ ]+, with no record' | sed -E 's/An older ([^ ]+),.*/\1/')
 F_README=$(sed -n -E 's/^\|[^|]*\| `DOCS_DIR` \|.*record still at `([^`]+)`.*/\1/p' hooks/README.md)
 if [ -z "$R_SKILL" ] || [ -z "$R_TPL" ] || [ -z "$R_TPL_NAME" ] || [ -z "$R_README" ] || [ -z "$F_SKILL" ] || [ -z "$F_TPL" ] || [ -z "$F_README" ]; then
   bad "could not read the folder, name and older record from every place (skill '$R_SKILL' '$F_SKILL', template '$R_TPL|$R_TPL_NAME' '$F_TPL', hooks/README.md '$R_README' '$F_README')"
