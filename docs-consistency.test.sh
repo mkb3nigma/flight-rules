@@ -394,7 +394,7 @@ else
   [ "$n" -gt 0 ] && [ "$unbalanced" -eq 0 ] && ok "$n tracked .md files, every fence closed"
 fi
 
-echo "Every conf key doctor knows is documented, and every /dg or DOCS_DIR key a skill reads is one doctor knows:"
+echo "Every conf key doctor knows is documented, every /dg key a skill reads is one doctor knows, and every key an instruction reads is named in skills/:"
 # The /dg keys are read by an instruction, not a hook, so nothing fails when one is
 # renamed in the skill and not in doctor: the project's setting stops being read, and
 # doctor calls the old name unknown — or the new one (DG_WAIT_MINUTES, 2026-10-19).
@@ -409,12 +409,23 @@ else
   done
   [ "$undoc" -eq 0 ] && ok "$(printf '%s\n' $KNOWN | grep -c .) keys, each in the Configuration table"
   # An empty list asserts nothing, so it is a failure, not a pass (0.26.0 release review).
-  # DOCS_DIR too: /ux reads it, and no hook does (2026-11-27).
-  DG_KEYS=$(grep -rohE 'DG_[A-Z_]+|DOCS_DIR' skills | sort -u)
+  DG_KEYS=$(grep -rohE 'DG_[A-Z_]+' skills | sort -u)
   [ -n "$DG_KEYS" ] || bad "found no DG_* key named in skills/ — nothing to check"
   for k in $DG_KEYS; do
     [[ " $KNOWN " == *" $k "* ]] && ok "$k (named in skills/) is a key doctor knows" \
                                  || bad "$k is named in skills/, but doctor's KNOWN lacks it — doctor would call it unknown"
+  done
+  # The other way: a key only an instruction reads, renamed or dropped in the skill,
+  # leaves doctor and the docs agreeing on a name nothing reads, and the project's
+  # setting silently ignored (the /dg of 4bcbfd7: DOCS_DIR renamed in skills/ux passed).
+  # The Configuration table's "Read by" cell says which keys those are; each must be
+  # named in skills/ as a whole word, so UX_DOCS_DIR does not count as DOCS_DIR.
+  INSTR_KEYS=$(sed -n -E 's/^\|[^|]*\| `([A-Z_]+)` \|[^|]*\|[^|]*(an instruction, not a hook|instructions, not hooks)[^|]*\|.*/\1/p' hooks/README.md)
+  [ -n "$INSTR_KEYS" ] || bad "found no Configuration row read by an instruction — the row's wording moved"
+  for k in $INSTR_KEYS; do
+    grep -rqE "(^|[^A-Za-z0-9_])$k([^A-Za-z0-9_]|\$)" skills \
+      && ok "$k, read by an instruction, is named in skills/" \
+      || bad "$k is read by an instruction (hooks/README.md), but no skill names it — renamed or dropped there, the project's setting is ignored"
   done
 fi
 
