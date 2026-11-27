@@ -417,16 +417,37 @@ else
   done
   # The other way: a key only an instruction reads, renamed or dropped in the skill,
   # leaves doctor and the docs agreeing on a name nothing reads, and the project's
-  # setting silently ignored (V1 of the /dg of 8da8d81..2e6f2bd: DOCS_DIR renamed in skills/ux passed).
-  # The Configuration table's "Read by" cell says which keys those are; each must be
-  # named in skills/ as a whole word, so UX_DOCS_DIR does not count as DOCS_DIR.
-  INSTR_KEYS=$(sed -n -E 's/^\|[^|]*\| `([A-Z_]+)` \|[^|]*\|[^|]*(an instruction, not a hook|instructions, not hooks)[^|]*\|.*/\1/p' hooks/README.md)
-  [ -n "$INSTR_KEYS" ] || bad "found no Configuration row read by an instruction — the row's wording moved"
-  for k in $INSTR_KEYS; do
-    grep -rqE "(^|[^A-Za-z0-9_])$k([^A-Za-z0-9_]|\$)" skills \
-      && ok "$k, read by an instruction, is named in skills/" \
-      || bad "$k is read by an instruction (hooks/README.md), but no skill names it — renamed or dropped there, the project's setting is ignored"
+  # setting silently ignored (V1 of the /dg of 8da8d81..2e6f2bd: DOCS_DIR renamed in
+  # skills/ux passed). Which keys those are comes from the code, not the table's
+  # wording (W7 of its fix review): a KNOWN key no shipped hook script names. Each
+  # must be named, as code (`KEY`), in every skill its Configuration row says reads
+  # it (W8, W9): a rename in one of two readers, or a stray mention elsewhere, fails.
+  HOOK_SRC=$(git ls-files hooks | grep -vE '\.test\.sh$|\.md$|\.json$|(^|/)conf\.example$|(^|/)flight-rules-doctor\.sh$|(^|/)test-lib\.sh$')
+  [ -n "$HOOK_SRC" ] || bad "listed no hook script under hooks/ — nothing to tell instruction keys from"
+  n_instr=0
+  for k in $KNOWN; do
+    # shellcheck disable=SC2086
+    if grep -qwE "$k" $HOOK_SRC; then
+      row=$(grep -E '^\|[^|]*\| `'"$k"'` \|' hooks/README.md | head -1 | cut -d'|' -f5)
+      [[ "$row" == *"not a hook"* || "$row" == *"not hooks"* ]] \
+        && bad "$k is read by a hook, but its Configuration row says no hook reads it"
+      continue
+    fi
+    n_instr=$((n_instr+1))
+    row=$(grep -E '^\|[^|]*\| `'"$k"'` \|' hooks/README.md | head -1 | cut -d'|' -f5)
+    [[ "$row" == *instruction* ]] || bad "no hook reads $k, but its Configuration row does not say an instruction does"
+    readers=""
+    for t in $(printf '%s' "$row" | grep -oE '`/?[a-z][a-z-]*`' | tr -d '`/'); do
+      [ -d "skills/$t" ] && readers="$readers $t"
+    done
+    if [ -z "$readers" ]; then bad "$k: its Configuration row names no skill under skills/ that reads it"; continue; fi
+    for r in $readers; do
+      grep -rqF '`'"$k"'`' "skills/$r" \
+        && ok "$k, read by an instruction, is named in skills/$r" \
+        || bad "$k is read by /$r (hooks/README.md), but skills/$r never names \`$k\` — renamed or dropped there, the project's setting is ignored"
+    done
   done
+  [ "$n_instr" -gt 0 ] || bad "found no key that only an instruction reads — the check above read nothing"
 fi
 
 echo "DG_WAIT_MINUTES has one default:"
@@ -450,12 +471,16 @@ R_SKILL=$(tr '\n' ' ' < skills/ux/SKILL.md | tr -s ' ' | sed -n -E 's/.*`\{DESIG
 R_TPL=$(sed -n -E 's/^# DOCS_DIR=(.*)$/\1/p' hooks/conf.example)
 R_TPL_NAME=$(grep -oE 'the design record, [a-z-]+\.md' hooks/conf.example | sed 's/.*, //')
 R_README=$(sed -n -E 's/^\|[^|]*\| `DOCS_DIR` \|.*the design record, `([^`]+)`.*Default `([^`]+)`.*/\2|\1/p' hooks/README.md)
-if [ -z "$R_SKILL" ] || [ -z "$R_TPL" ] || [ -z "$R_TPL_NAME" ] || [ -z "$R_README" ]; then
-  bad "could not read the folder and name from every place (skill '$R_SKILL', template '$R_TPL|$R_TPL_NAME', hooks/README.md '$R_README')"
-elif [ "$R_SKILL" = "$R_TPL|$R_TPL_NAME" ] && [ "$R_SKILL" = "$R_README" ]; then
-  ok "skill, template and hooks/README.md all say ${R_SKILL%%|*}, ${R_SKILL##*|}"
+# The older record it still reads, where it is the only one (W10 of the fix review).
+F_SKILL=$(tr '\n' ' ' < skills/ux/SKILL.md | tr -s ' ' | sed -n -E 's/.*`\{DESIGN_RECORD\}` — .* or `([^`]+)` where only that exists.*/\1/p')
+F_TPL=$(grep -oE 'An older [^ ]+, with no record' hooks/conf.example | sed -E 's/An older ([^ ]+),.*/\1/')
+F_README=$(sed -n -E 's/^\|[^|]*\| `DOCS_DIR` \|.*record still at `([^`]+)`.*/\1/p' hooks/README.md)
+if [ -z "$R_SKILL" ] || [ -z "$R_TPL" ] || [ -z "$R_TPL_NAME" ] || [ -z "$R_README" ] || [ -z "$F_SKILL" ] || [ -z "$F_TPL" ] || [ -z "$F_README" ]; then
+  bad "could not read the folder, name and older record from every place (skill '$R_SKILL' '$F_SKILL', template '$R_TPL|$R_TPL_NAME' '$F_TPL', hooks/README.md '$R_README' '$F_README')"
+elif [ "$R_SKILL" = "$R_TPL|$R_TPL_NAME" ] && [ "$R_SKILL" = "$R_README" ] && [ "$F_SKILL" = "$F_TPL" ] && [ "$F_SKILL" = "$F_README" ]; then
+  ok "skill, template and hooks/README.md all say ${R_SKILL%%|*}, ${R_SKILL##*|}, else $F_SKILL"
 else
-  bad "they differ: skill $R_SKILL, template $R_TPL|$R_TPL_NAME, hooks/README.md $R_README"
+  bad "they differ: skill $R_SKILL $F_SKILL, template $R_TPL|$R_TPL_NAME $F_TPL, hooks/README.md $R_README $F_README"
 fi
 
 echo "A rule's (\`skill\` N) reference names the step it means:"
