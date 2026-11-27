@@ -442,6 +442,22 @@ else
   bad "the default differs: skill $W_SKILL, doctor $W_DOC, hooks/README.md $W_README"
 fi
 
+echo "DOCS_DIR has one default, and the design record one name:"
+# /ux reads the setting, the template and the table document it: a default changed in
+# one place has the docs naming a folder the skill does not write to (the /dg of
+# 4bcbfd7, Y4).
+R_SKILL=$(tr '\n' ' ' < skills/ux/SKILL.md | sed -n -E 's/.*`\{DESIGN_RECORD\}` — `([^`]+)` in `DOCS_DIR` [^)]*default `([^`]+)`.*/\2|\1/p')
+R_TPL=$(sed -n -E 's/^# DOCS_DIR=(.*)$/\1/p' hooks/conf.example)
+R_TPL_NAME=$(grep -oE 'the design record, [a-z-]+\.md' hooks/conf.example | sed 's/.*, //')
+R_README=$(sed -n -E 's/^\|[^|]*\| `DOCS_DIR` \|.*the design record, `([^`]+)`.*Default `([^`]+)`.*/\2|\1/p' hooks/README.md)
+if [ -z "$R_SKILL" ] || [ -z "$R_TPL" ] || [ -z "$R_TPL_NAME" ] || [ -z "$R_README" ]; then
+  bad "could not read the folder and name from every place (skill '$R_SKILL', template '$R_TPL|$R_TPL_NAME', hooks/README.md '$R_README')"
+elif [ "$R_SKILL" = "$R_TPL|$R_TPL_NAME" ] && [ "$R_SKILL" = "$R_README" ]; then
+  ok "skill, template and hooks/README.md all say ${R_SKILL%%|*}, ${R_SKILL##*|}"
+else
+  bad "they differ: skill $R_SKILL, template $R_TPL|$R_TPL_NAME, hooks/README.md $R_README"
+fi
+
 echo "A rule's (\`skill\` N) reference names the step it means:"
 # feature-start gained a step 5 (#108) and #109 rewrote Required 7 on the old numbering:
 # merged as either side wrote it, Required 6 pointed at "Create the worktree", and every

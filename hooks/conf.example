@@ -58,9 +58,12 @@
 # DG_WAIT_MINUTES=15
 
 # ── Records the skills keep ──────────────────────────────────────────────────
-# The folder where flight-rules' skills keep the records they write for this
-# project: the design record, design-record.md, kept by /ux. One file each, here
-# and nowhere else; point it at your own docs folder to keep them there instead.
+# The folder, from the project's top, where flight-rules' skills keep the records
+# they write for this project: the design record, design-record.md, kept by /ux.
+# One copy of each, never a second. Point it at your own docs folder to keep them
+# there; when you change it, move the record too (git mv), or /ux finds none and
+# starts a new one. An older .ai/design.md, with no record in this folder, is
+# read and kept up to date where it is.
 # DOCS_DIR=.flight-rules/docs
 
 # ── Opt-in rules ─────────────────────────────────────────────────────────────
