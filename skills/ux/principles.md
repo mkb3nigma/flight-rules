@@ -10,13 +10,15 @@ rule a finding cites.
 ## Choice
 
 - **UX-P01** [finding] The time to choose grows with the number of options (Hick 1952,
-  Hyman 1953): show fewer at once, put rare options behind an "advanced" step, and
-  break a hard decision into steps. The limit: it holds for picking among similar,
-  unfamiliar options, not for scanning a familiar or ordered list — a long
-  alphabetical list of countries is fine.
+  Hyman 1953): show fewer at once (UX-P22 says how to hold the rest back), and break a
+  hard decision into steps. The limit: it holds for picking among similar, unfamiliar
+  options, not for scanning a familiar or ordered list — a long alphabetical list of
+  countries is fine.
 - **UX-P02** [rule of thumb] Each screen has one purpose and one primary action, made
   visibly the most prominent; secondary actions look secondary. With two that look
-  primary, the person has to stop and work out which one moves them on.
+  primary, the person has to stop and work out which one moves them on. What the task
+  does not need is left off the screen: every extra item competes with the ones that
+  matter (Nielsen's heuristic 8). This is not minimalism: what the task needs stays.
 - **UX-P03** [finding] The item that differs is the one noticed (the isolation, or Von
   Restorff, effect, 1933): use emphasis for the one thing that matters on a screen.
   Emphasise everything and nothing stands out.
@@ -25,6 +27,11 @@ rule a finding cites.
 - **UX-P05** [rule of thumb] Complexity that cannot be removed is carried by the system,
   not handed to the person — compute it, default it, infer it (Tesler's law of
   conservation of complexity).
+- **UX-P22** [rule of thumb] Show first the few options most people need, and the rest on
+  request (progressive disclosure, Nielsen 2006). The way to the rest is plainly visible
+  — a labelled button or link, not a hidden gesture — and there are no more than two
+  levels: past two, people get lost. What comes first is decided from use or from the
+  task itself; a field the task requires is never held back.
 
 ## Familiarity
 
@@ -47,6 +54,12 @@ rule a finding cites.
   label, not an enum or column name (`PENDING_REVIEW`); a name, not an ID; dates, times
   and numbers in the person's format, not ISO strings or raw `true` and `false`
   (Nielsen's heuristic 2, *match between the system and the real world*).
+- **UX-P23** [rule of thumb] The main task works without a tour, tutorial or manual.
+  People start using an interface at once and skip the instructions (the paradox of the
+  active user: Carroll and Rosson 1987, as reported by Nielsen 1998; the chapter itself
+  is not read here), and a tutorial interrupts them and is soon forgotten (Laubheimer
+  2023). Help sits where it is needed, in context, easy to dismiss and to call back; a
+  tour, where there is one, is never the only way to learn a step.
 
 ## Grouping and layout
 
@@ -78,9 +91,13 @@ From Gestalt psychology (Wertheimer 1923, and later work):
 
 - **UX-P15** [finding] Working memory holds a few chunks at once — about three to five
   for young adults (Cowan 2001), revising the "seven, plus or minus two" often quoted
-  from Miller 1956. Design for recognition over recall: show what the person chose on
-  one screen when they need it on the next, and group long numbers and lists into
-  chunks. Never use this number to size a menu.
+  from Miller 1956. Group long numbers and lists into chunks. Never use this number to
+  size a menu.
+- **UX-P24** [rule of thumb] Show, rather than make people remember (recognition over
+  recall, Nielsen's heuristic 6): what the person chose or saw on one screen is shown
+  when they need it on the next, and recent items, recent searches and suggestions are
+  offered where they would otherwise recall and retype. Recognising is easier than
+  recalling because the screen supplies the cues (Budiu 2024).
 - **UX-P16** [rule of thumb] People remember the first and last items of a sequence best
   (the serial position effect): put the most important navigation items first and
   last. Applying it to menus is an extrapolation from list recall; treat it as a
