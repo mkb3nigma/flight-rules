@@ -173,3 +173,15 @@ findings register and can be recomputed), its totals and rating bands, its P0–
 severities (this guide rates Major, Medium and Minor by effect), the open-critique
 parts (gut reaction, personas, questions to consider, praise), its performance, theming
 and integrity areas, which have no rules here yet, and its saved-report scripts.
+
+UX-S01's worst-case content is adapted from **[`break-ui`](https://github.com/emilkowalski/skills)**
+by Emil Kowalski (`emilkowalski/skills`, MIT), `skills/break-ui/SKILL.md` read at
+`64eb3deb`; the idea and a few short phrases ("1 members", "a count of exactly 1").
+Taken: worst-case values enter where the real data does (the fixture, the mock, the API
+stub), never edited into the page; each is plausible or at the real limit from the
+schema, column or API, never nonsense; the short and odd cases beside the long ones (a
+one-letter name, a count of exactly 1, a missing optional value that leaves a stray
+dash, translated text), and that a missing value's space may be kept on purpose. Not
+taken: everything else, among it its "no limit found" finding, its demo-data toggle,
+its catalog, its failure-signature table, its truncation guide and its report format.
+Its warrant is the author's practice, so the rule stays a rule of thumb.

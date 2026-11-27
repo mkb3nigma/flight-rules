@@ -14,11 +14,19 @@ https://web.dev/articles/defining-core-web-vitals-thresholds
 
 - **UX-S01** [rule of thumb] Each screen or component that shows data is designed in five
   states: empty, loading, partial (some data, or some failed), error, and success. A
-  review lists any state that was not built. Each is also built and checked with the
-  longest and largest plausible content — a long name, an unbroken string, many more
-  rows than fit, a missing optional value: text wraps, or truncates with the full value
-  reachable, and a long list pages, loads in parts or filters. Built only against short
-  sample data, as an assistant's first version usually is, none of this shows.
+  review lists any state that was not built. Each is also built and checked with
+  worst-case content, entered where the real data enters (the fixture, the mock, the API
+  stub), never typed into the page. Each value is plausible, never nonsense such as one
+  letter repeated; a long one is at the real limit where one exists (the schema's, the
+  column's, the API's), else long but believable. The longest and largest: a long name,
+  an unbroken email or URL, many more rows than fit, translated text where the interface
+  is translated. The shortest and oddest: a one-letter name, a count of exactly 1, a
+  missing optional value. Text wraps, or truncates with the full value reachable; a short
+  value keeps the layout; a long list pages, loads in parts or filters; a count reads
+  right for its number ("1 member", not "1 members"); a missing value is left out or its
+  space kept on purpose, with no placeholder dash or gap left by accident. Built only
+  against short sample data, as an assistant's first version usually is, none of this
+  shows.
 - **UX-S02** [rule of thumb] An empty state says what will appear there and how to make the
   first one — a button to create it, or a line on how it fills — not a blank area or a
   bare "No data".

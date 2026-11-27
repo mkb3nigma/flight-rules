@@ -63,3 +63,4 @@ UX-S07 are retired — and it stays with its rule if the rule moves to another f
 | Nielsen (2000), Jakob's law | fixed | UX-P06 |
 | RFC 761 (1980), Postel's robustness principle | fixed | UX-F11 |
 | The UX laws in my CLAUDE.md, Adam Hayes, 2026-09-01 — the starting list, concept only | living | UX-P01 UX-P03 UX-P06 UX-P08 UX-P09 UX-P11 UX-P12 UX-P13 UX-P15 UX-P16 UX-S18 UX-S19 UX-F11 UX-F27 |
+| Emil Kowalski, `break-ui` (`emilkowalski/skills`, `skills/break-ui/SKILL.md`), worst-case data, concept only — https://github.com/emilkowalski/skills | living | UX-S01 |
