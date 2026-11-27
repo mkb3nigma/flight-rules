@@ -12,7 +12,7 @@ Read `.ai/skills/ux/EXTENSIONS.md` first if the project has one: its design syst
 accessibility target stricter than the default, the components to reuse, and
 `{PLACEHOLDER}` values. It overrides the defaults below.
 
-- `{DESIGN_RECORD}` — the project's design record (default `.ai/design.md`).
+- `{DESIGN_RECORD}` — the design record: `docs/design.md`, else the older `.ai/design.md`.
 
 ## What this is
 
