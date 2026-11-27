@@ -43,7 +43,11 @@ UX-S07 are retired — and it stays with its rule if the rule moves to another f
 | HTML Living Standard, form submission and interactive constraint validation — https://html.spec.whatwg.org/multipage/form-control-infrastructure.html | living | UX-F16 |
 | GDPR (Regulation (EU) 2016/679), recital 32 — https://gdpr-info.eu/recitals/no-32/ | fixed | UX-F07 |
 | web.dev, *Optimize Cumulative Layout Shift* — https://web.dev/articles/optimize-cls | living | UX-S06 |
-| Nielsen Norman Group, *10 Usability Heuristics for User Interface Design*, heuristic 2 — https://www.nngroup.com/articles/ten-usability-heuristics/ | living | UX-P20 |
+| Nielsen Norman Group, *10 Usability Heuristics for User Interface Design*, heuristics 2, 6 and 8 — https://www.nngroup.com/articles/ten-usability-heuristics/ | living | UX-P02 UX-P20 UX-P24 |
+| Nielsen Norman Group, Nielsen, *Progressive Disclosure* (2006) — https://www.nngroup.com/articles/progressive-disclosure/ | living | UX-P22 |
+| Nielsen Norman Group, Nielsen, *Paradox of the Active User* (1998; reports Carroll and Rosson 1987, not read here) — https://www.nngroup.com/articles/paradox-of-the-active-user/ | living | UX-P23 |
+| Nielsen Norman Group, Laubheimer, *Onboarding Tutorials vs. Contextual Help* (2023) — https://www.nngroup.com/articles/onboarding-tutorials/ | living | UX-P23 |
+| Nielsen Norman Group, Budiu, *Memory Recognition and Recall in User Interfaces* (2024) — https://www.nngroup.com/articles/recognition-and-recall/ | living | UX-P22 UX-P24 |
 | Nielsen Norman Group, *User Control and Freedom (Usability Heuristic #3)* — https://www.nngroup.com/articles/user-control-and-freedom/ | living | UX-P21 |
 | Baymard Institute, *4 Design Patterns That Violate "Back" Button UX Expectations* (2020) — https://baymard.com/blog/back-button-expectations | living | UX-P21 |
 | Core Web Vitals thresholds (Interaction to Next Paint) — https://web.dev/articles/defining-core-web-vitals-thresholds | living | UX-S10 |

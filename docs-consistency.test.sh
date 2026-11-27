@@ -394,7 +394,7 @@ else
   [ "$n" -gt 0 ] && [ "$unbalanced" -eq 0 ] && ok "$n tracked .md files, every fence closed"
 fi
 
-echo "Every conf key doctor knows is documented, and every /dg key a skill reads is one doctor knows:"
+echo "Every conf key doctor knows is documented, every /dg key a skill reads is one doctor knows, and every key an instruction reads is named in skills/:"
 # The /dg keys are read by an instruction, not a hook, so nothing fails when one is
 # renamed in the skill and not in doctor: the project's setting stops being read, and
 # doctor calls the old name unknown — or the new one (DG_WAIT_MINUTES, 2026-10-19).
@@ -415,6 +415,86 @@ else
     [[ " $KNOWN " == *" $k "* ]] && ok "$k (named in skills/) is a key doctor knows" \
                                  || bad "$k is named in skills/, but doctor's KNOWN lacks it — doctor would call it unknown"
   done
+  # The other way: a key only an instruction reads, renamed or dropped in the skill,
+  # leaves doctor and the docs agreeing on a name nothing reads, and the project's
+  # setting silently ignored (V1 of the /dg of 8da8d81..2e6f2bd: DOCS_DIR renamed in
+  # skills/ux passed). Which keys those are comes from the code, not the table's
+  # wording (W7 of its fix review): a KNOWN key no shipped hook script names. Each
+  # must be named in every skill its Configuration row says reads it (W8), and so
+  # must a key a hook reads too, in each skill its row names (#196, 3). A rename at
+  # one line, leaving the old name elsewhere, is caught by the next check (#196).
+  HOOK_SRC=$(git ls-files hooks | grep -vE '\.test\.sh$|\.md$|\.json$|(^|/)conf\.example$|(^|/)flight-rules-doctor\.sh$|(^|/)test-lib\.sh$')
+  # Comment lines are dropped: a hook's comment naming a key is not a read (fix review 2
+  # of the branch: a comment made a /ux key "hook-read"). With no hook listed, the loop is
+  # skipped, never run: grep with no file reads stdin and hangs (fix review 2).
+  # shellcheck disable=SC2086
+  # -s and no fallback: a listed file missing from disk (rm before git rm) is skipped,
+  # not taken to mean no hook was listed (fix review 3).
+  HOOK_CODE=""; [ -n "$HOOK_SRC" ] && HOOK_CODE=$(grep -hvsE '^[[:space:]]*#' $HOOK_SRC || true)
+  if [ -z "$HOOK_CODE" ]; then bad "listed no hook script under hooks/ — nothing to tell instruction keys from"; else
+  n_instr=0
+  for k in $KNOWN; do
+    # A here-string, not a pipe: grep -q stops reading early, and under pipefail the
+    # writer's broken pipe would turn every match into "not found".
+    if grep -qwE "$k" <<<"$HOOK_CODE"; then
+      row=$(grep -E '^\|[^|]*\| `'"$k"'` \|' hooks/README.md | head -1 | cut -d'|' -f5)
+      [[ "$row" == *"not a hook"* || "$row" == *"not hooks"* ]] \
+        && bad "$k is named by a hook script outside a comment, but its Configuration row says no hook reads it — a read, or only a message?"
+      for t in $(printf '%s' "$row" | grep -oE '`/?[a-z][a-z-]*`' | tr -d '`/'); do
+        [ -d "skills/$t" ] || continue
+        grep -rqwE "$k" "skills/$t" \
+          && ok "$k, read by a hook and by /$t, is named in skills/$t" \
+          || bad "$k is read by /$t too (hooks/README.md), but skills/$t never names it — renamed or dropped there, the project's setting is ignored"
+      done
+      continue
+    fi
+    n_instr=$((n_instr+1))
+    row=$(grep -E '^\|[^|]*\| `'"$k"'` \|' hooks/README.md | head -1 | cut -d'|' -f5)
+    [[ "$row" == *instruction* ]] || bad "no hook reads $k, but its Configuration row does not say an instruction does"
+    readers=""
+    for t in $(printf '%s' "$row" | grep -oE '`/?[a-z][a-z-]*`' | tr -d '`/'); do
+      if [ -d "skills/$t" ]; then readers="$readers $t"
+      else bad "$k: its Configuration row names \`$t\` as a reader, and there is no skills/$t"; fi
+    done
+    if [ -z "$readers" ]; then bad "$k: its Configuration row names no skill under skills/ that reads it"; continue; fi
+    for r in $readers; do
+      grep -rqwE "$k" "skills/$r" \
+        && ok "$k, read by an instruction, is named in skills/$r" \
+        || bad "$k is read by /$r (hooks/README.md), but skills/$r never names it — renamed or dropped there, the project's setting is ignored"
+    done
+  done
+  [ "$n_instr" -gt 0 ] || bad "found no key that only an instruction reads — the check above read nothing"
+  fi
+  # A key renamed at one line leaves its old name on the others, so every check above
+  # still passes; the new name is what shows it (#196, 1 and 2). In each skill folder a
+  # Configuration row names as a reader, a name shaped like a conf key — capitals with
+  # an underscore, not inside a {PLACEHOLDER}, not a FLIGHT_RULES_ variable — must be
+  # one doctor knows. NOT_KEYS lists the shapes that are not keys. Not seen (fix review
+  # 3): a rename to a name with no underscore (every key has one); a key dropped at its
+  # defining line while still named elsewhere in the folder; a line switched to another
+  # key doctor knows (DG_COMIC_PR to DG_COMIC); a rename inside a {PLACEHOLDER}, or in a
+  # ${KEY} shell read, skipped like one; a reader written in the table without
+  # backticks, which takes it out of scope.
+  NOT_KEYS='PENDING_REVIEW'   # skills/ux/principles.md: an enum name, as an example
+  READER_DIRS=$(grep -E '^\|[^|]*\| `[A-Z0-9_]+` \|' hooks/README.md | cut -d'|' -f5 \
+    | grep -oE '`/?[a-z][a-z-]*`' | tr -d '`/' | sort -u)
+  # Every reader the table names is a skill or a hook script; a typo is neither, and
+  # would take that reader out of every check here without a word (fix review 3).
+  for r in $READER_DIRS; do
+    [ -d "skills/$r" ] || [ -f "hooks/git/$r" ] || [ -f "hooks/agent/$r" ] || [ -f "hooks/$r" ] \
+      || bad "the Configuration table names \`$r\` as a reader, and it is neither a skill under skills/ nor a hook script"
+  done
+  n_dirs=0
+  for r in $READER_DIRS; do
+    [ -d "skills/$r" ] || continue
+    n_dirs=$((n_dirs+1)); unknown=""
+    for t in $(grep -rhoE '\{*[A-Z][A-Z0-9]*(_[A-Z0-9]+)+\}*' "skills/$r" | grep -vE '^\{|\}$|^FLIGHT_RULES_' | sort -u); do
+      [[ " $KNOWN $NOT_KEYS " == *" $t "* ]] || unknown="$unknown $t"
+    done
+    [ -z "$unknown" ] && ok "skills/$r names no conf-key-shaped name doctor does not know" \
+      || bad "skills/$r names$unknown, shaped like a conf key, and doctor knows no such key — a key renamed in one place, or a name for NOT_KEYS"
+  done
+  [ "$n_dirs" -gt 0 ] || bad "found no skill named as a reader in the Configuration table — the check above read nothing"
 fi
 
 echo "DG_WAIT_MINUTES has one default:"
@@ -428,6 +508,31 @@ elif [ "$W_SKILL" = "$W_DOC" ] && [ "$W_DOC" = "$W_README" ]; then
   ok "skill, doctor and hooks/README.md all say $W_SKILL"
 else
   bad "the default differs: skill $W_SKILL, doctor $W_DOC, hooks/README.md $W_README"
+fi
+
+echo "DOCS_DIR has one default, and the design record one name:"
+# /ux reads the setting, the template and the table document it: a default changed in
+# one place has the docs naming a folder the skill does not write to (V5 of the /dg of
+# 8da8d81..2e6f2bd). Spaces squeezed, so a rewrap of the bullet still reads.
+# Only the bullet itself: from its line to the first that is not its continuation (#196, 4).
+UX_BULLET=$(awk '/^- `\{DESIGN_RECORD\}` — /{on=1; print; next} on && /^  /{print; next} {on=0}' skills/ux/SKILL.md | tr '\n' ' ' | tr -s ' ')
+R_SKILL=$(printf '%s' "$UX_BULLET" | sed -n -E 's/.*`\{DESIGN_RECORD\}` — `([^`]+)` in the folder `DOCS_DIR` names[^)]*default `([^`]+)`.*/\2|\1/p')
+R_TPL=$(sed -n -E 's/^# DOCS_DIR=(.*)$/\1/p' hooks/conf.example)
+# The template's comment is joined and squeezed first, like the skill's bullet, so a
+# rewrap still reads (fix review 2).
+TPL_FLAT=$(sed -E 's/^#[[:space:]]?//' hooks/conf.example | tr '\n' ' ' | tr -s ' ')
+R_TPL_NAME=$(printf '%s' "$TPL_FLAT" | grep -oE 'the design record, [a-z-]+\.md' | sed 's/.*, //')
+R_README=$(sed -n -E 's/^\|[^|]*\| `DOCS_DIR` \|.*the design record, `([^`]+)`.*Default `([^`]+)`.*/\2|\1/p' hooks/README.md)
+# The older record it still reads, where it is the only one (W10 of the fix review).
+F_SKILL=$(printf '%s' "$UX_BULLET" | sed -n -E 's/.*`\{DESIGN_RECORD\}` — .* or `([^`]+)` where only that exists.*/\1/p')
+F_TPL=$(printf '%s' "$TPL_FLAT" | grep -oE 'An older [^ ]+, with no record' | sed -E 's/An older ([^ ]+),.*/\1/')
+F_README=$(sed -n -E 's/^\|[^|]*\| `DOCS_DIR` \|.*record still at `([^`]+)`.*/\1/p' hooks/README.md)
+if [ -z "$R_SKILL" ] || [ -z "$R_TPL" ] || [ -z "$R_TPL_NAME" ] || [ -z "$R_README" ] || [ -z "$F_SKILL" ] || [ -z "$F_TPL" ] || [ -z "$F_README" ]; then
+  bad "could not read the folder, name and older record from every place (skill '$R_SKILL' '$F_SKILL', template '$R_TPL|$R_TPL_NAME' '$F_TPL', hooks/README.md '$R_README' '$F_README')"
+elif [ "$R_SKILL" = "$R_TPL|$R_TPL_NAME" ] && [ "$R_SKILL" = "$R_README" ] && [ "$F_SKILL" = "$F_TPL" ] && [ "$F_SKILL" = "$F_README" ]; then
+  ok "skill, template and hooks/README.md all say ${R_SKILL%%|*}, ${R_SKILL##*|}, else $F_SKILL"
+else
+  bad "they differ: skill $R_SKILL $F_SKILL, template $R_TPL|$R_TPL_NAME $F_TPL, hooks/README.md $R_README $F_README"
 fi
 
 echo "A rule's (\`skill\` N) reference names the step it means:"

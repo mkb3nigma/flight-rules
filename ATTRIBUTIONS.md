@@ -148,8 +148,10 @@ revising Miller 1956); the serial position effect; the aesthetic-usability effec
 (Kivetz, Urminsky and Zheng 2006); the Zeigarnik and Ovsiankina effects as weighed by
 Ghibellini and Meier (2025); response-time limits as given by Nielsen Norman Group;
 the Core Web Vitals responsiveness threshold and the layout-shift guidance (web.dev);
-Jakob's law, the second of the ten usability heuristics and *User Control and Freedom*
-(Nielsen and Nielsen Norman Group); Baymard Institute's benchmark of Back button
+Jakob's law, the second, sixth and eighth of the ten usability heuristics, *User Control
+and Freedom*, *Progressive Disclosure* and the paradox of the active user (Nielsen and
+Nielsen Norman Group), with Laubheimer on onboarding tutorials and Budiu on recognition
+and recall; Baymard Institute's benchmark of Back button
 expectations; Tesler's law; Postel's robustness principle (RFC 761).
 
 The starting list was **[The UX laws in my CLAUDE.md](https://adamhayes.xyz/blog/the-ux-laws-in-my-claude-md)**
