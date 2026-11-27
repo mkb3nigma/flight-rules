@@ -394,7 +394,7 @@ else
   [ "$n" -gt 0 ] && [ "$unbalanced" -eq 0 ] && ok "$n tracked .md files, every fence closed"
 fi
 
-echo "Every conf key doctor knows is documented, and every /dg key a skill reads is one doctor knows:"
+echo "Every conf key doctor knows is documented, and every /dg or DOCS_DIR key a skill reads is one doctor knows:"
 # The /dg keys are read by an instruction, not a hook, so nothing fails when one is
 # renamed in the skill and not in doctor: the project's setting stops being read, and
 # doctor calls the old name unknown — or the new one (DG_WAIT_MINUTES, 2026-10-19).
@@ -409,7 +409,8 @@ else
   done
   [ "$undoc" -eq 0 ] && ok "$(printf '%s\n' $KNOWN | grep -c .) keys, each in the Configuration table"
   # An empty list asserts nothing, so it is a failure, not a pass (0.26.0 release review).
-  DG_KEYS=$(grep -rohE 'DG_[A-Z_]+' skills | sort -u)
+  # DOCS_DIR too: /ux reads it, and no hook does (2026-11-27).
+  DG_KEYS=$(grep -rohE 'DG_[A-Z_]+|DOCS_DIR' skills | sort -u)
   [ -n "$DG_KEYS" ] || bad "found no DG_* key named in skills/ — nothing to check"
   for k in $DG_KEYS; do
     [[ " $KNOWN " == *" $k "* ]] && ok "$k (named in skills/) is a key doctor knows" \

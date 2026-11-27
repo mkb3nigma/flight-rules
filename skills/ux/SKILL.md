@@ -12,7 +12,7 @@ Read `.ai/skills/ux/EXTENSIONS.md` first if the project has one: its design syst
 accessibility target stricter than the default, the components to reuse, and
 `{PLACEHOLDER}` values. It overrides the defaults below.
 
-- `{DESIGN_RECORD}` — the design record: `docs/design.md`, else the older `.ai/design.md`.
+- `{DESIGN_RECORD}` — the design record: `design-record.md` in the folder `DOCS_DIR` names (`.flight-rules/conf`, else `.ai/flight-rules.conf`; default `.flight-rules/docs`), or the older `.ai/design.md` where only that exists.
 
 ## What this is
 

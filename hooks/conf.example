@@ -57,6 +57,12 @@
 # How long a review waits for its independent pre-reviewer, in minutes.
 # DG_WAIT_MINUTES=15
 
+# ── Records the skills keep ──────────────────────────────────────────────────
+# The folder where flight-rules' skills keep the records they write for this
+# project: the design record, design-record.md, kept by /ux. One file each, here
+# and nowhere else; point it at your own docs folder to keep them there instead.
+# DOCS_DIR=.flight-rules/docs
+
 # ── Opt-in rules ─────────────────────────────────────────────────────────────
 # Rules from flight-rules' rules/opt-in/ that apply in this project. Name them,
 # separated by spaces or commas. The session-start hook adds each one to every
