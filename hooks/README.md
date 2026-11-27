@@ -565,10 +565,8 @@ run).
 - **Hook managers** that set `core.hooksPath` themselves (husky, on every
   `npm install`): flight-rules stays in front and runs the manager's folder by path.
   When the manager takes the setting back, flight-rules' hooks stop running until its
-  install runs again; doctor says so in one ❌, with the command — which first copies in
-  each file the install needs that the folder is missing, and this release's `install.sh`
-  over an older release's unchanged copy, then runs the plugin's `install.sh`; an
-  adapted, newer or project's own `install.sh` is left alone and named. The lasting fix is
+  install runs again; doctor says so in one ❌, with the command, which copies nothing, and says
+  the setup line below needs this release's `install.sh` in the folder. The lasting fix is
   the project's: run flight-rules' install after the manager's, in the same script —
   `"prepare": "husky && bash .flight-rules/hooks/install.sh"`; run so, it says one line
   when the setting was taken back, and exits 0 outside a git work tree. Managers that write

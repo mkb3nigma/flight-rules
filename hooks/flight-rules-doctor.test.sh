@@ -1343,56 +1343,20 @@ say "$( (cd "$D/.husky/_" && cksum *) )" "$BEFORE" "…writing nothing into .hus
 OUT=$(runp "$D")
 say "$(head -1 <<<"$OUT")/$(grep -c '❌' <<<"$OUT")" "0/0" "…and doctor then has no ❌"
 rm -rf "$D"
-# The command copies in only what is missing, and install.sh over an older release's
-# unchanged copy; it runs the plugin's install.sh. With --from it was a full install,
-# which overwrote an adapted hook as "synced" (fix review run 3, X4); copying install.sh
-# over any flight-rules copy that differed overwrote an adapted or newer one (run 4, Z1);
-# copying install.sh alone failed where the chain file was missing too (Z2).
-hcmd() { run "$1" | sed -n "s/.*To run both, flight-rules' hooks first and that folder's after them: \(.*\)   — then add.*/\1/p"; }
-husky() { mkdir -p "$1/.husky/_"; printf '#!/usr/bin/env sh\n' > "$1/.husky/_/pre-commit"; chmod +x "$1/.husky/_/pre-commit"; git -C "$1" config core.hooksPath .husky/_; }
-cpd() { printf '%s' "$1" | sed -n 's/^(cd [^)]* \&\& cp \(.*\) [^ ]*) \&\& bash .*/\1/p'; }   # the files the one cp copies
-runcmd() { [ -n "$2" ] && (cd "$1" && HOME="$1/fakehome" eval "$2" >/dev/null 2>&1); }
+# The command is the plugin's install.sh and copies nothing: copying in what the folder
+# lacked broke a different state in each of #111's fix review runs 3–5 (an adapted or
+# newer install.sh overwritten). The ❌ says, in one fixed line, that the setup line
+# needs this release's install.sh, with the cp (owner, 2026-11-27).
 F=.flight-rules/hooks
-# install.sh not committed, and an adapted commit-msg.
-D=$(mkrepo); rm -f "$D/$F/install.sh"; echo '# flight-rules: adapted' >> "$D/$F/commit-msg"; A=$(cksum < "$D/$F/commit-msg"); husky "$D"
-CMD=$(hcmd "$D")
-say "$(cpd "$CMD")/$(printf '%s' "$CMD" | grep -c -- '--from')/$(printf '%s' "$CMD" | grep -c "&& bash '*$H/git/install.sh'*\$")" "install.sh/0/1" "install.sh not committed: the command copies it in alone, no --from, and runs the plugin's install.sh"
-say "$(has "$D" "the first command copies install.sh into $F first; commit them")" "0" "…saying what it copies in"
-runcmd "$D" "$CMD"; RC=$?
-say "$RC/$(cmp -s "$D/$F/install.sh" "$H/git/install.sh" && echo same)/$(cksum < "$D/$F/commit-msg")/$(git -C "$D" config core.hooksPath)" "0/same/$A/$F" "…runs as printed: install.sh in place, the adapted commit-msg untouched, flight-rules in front"
-rm -rf "$D"
-# install.sh and the chain file both not committed, and a pass-through gone (Z2).
-D=$(mkrepo); rm -f "$D/$F/install.sh" "$D/$F/flight-rules-chain.sh" "$D/$F/post-checkout"; husky "$D"
-CMD=$(hcmd "$D")
-say "$(cpd "$CMD")" "flight-rules-chain.sh post-checkout install.sh" "the chain file, a pass-through and install.sh missing: the command copies in all three"
-runcmd "$D" "$CMD"; RC=$?
-say "$RC/$(git -C "$D" config core.hooksPath)/$(cmp -s "$D/$F/flight-rules-chain.sh" "$H/git/flight-rules-chain.sh" && cmp -s "$D/$F/post-checkout" "$H/git/post-checkout" && echo same)" "0/$F/same" "…and runs as printed, flight-rules in front"
-rm -rf "$D"
-# install.sh committed: this release's, an older release's, a newer one's, an adapted
-# one, the project's own, a link. Only the older release's is replaced.
-for kind in this older newer adapted own link; do
-  D=$(mkrepo); husky "$D"; cp "$H/git/install.sh" "$D/$F/install.sh"
-  case $kind in
-    older) mkcache "$D" install.sh; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/install.sh" "$D/$F/install.sh" ;;
-    newer) N="$D/fakehome/.claude/plugins/cache/mp/flight-rules/99.0.0/hooks/git"; mkdir -p "$N"
-           { cat "$H/git/install.sh"; echo "# flight-rules 99.0.0"; } > "$N/install.sh"; cp "$N/install.sh" "$D/$F/install.sh" ;;
-    adapted) echo '# flight-rules: adapted' >> "$D/$F/install.sh" ;;
-    own) printf '#!/bin/sh\necho our own installer\n' > "$D/$F/install.sh" ;;
-    link) printf '#!/bin/sh\necho elsewhere\n' > "$D/elsewhere.sh"; rm "$D/$F/install.sh"; ln -s ../../elsewhere.sh "$D/$F/install.sh" ;;
-  esac
-  B=$(cksum < "$D/$F/install.sh"); E=$( [ -f "$D/elsewhere.sh" ] && cksum < "$D/elsewhere.sh")
-  CMD=$(hcmd "$D"); OUT=$(run "$D")
-  case $kind in this|older) want=0 ;; *) want=1 ;; esac
-  say "$(printf '%s' "$CMD" | grep -c '^(cd .* && cp ')/$(grep -c "$F/install.sh differs from .* and is left as it is" <<<"$OUT")" "$([ $kind = older ] && echo 1 || echo 0)/$want" "install.sh $kind: $([ $kind = older ] && echo 'copied over' || echo 'not copied over')$([ $want = 1 ] && echo ', and named as left alone')"
-  runcmd "$D" "$CMD"; RC=$?
-  if [ $kind = older ]; then got=$(cmp -s "$D/$F/install.sh" "$H/git/install.sh" && echo this); want2=this
-  else got=$(cksum < "$D/$F/install.sh"); want2=$B; fi
-  say "$RC/$(git -C "$D" config core.hooksPath)/$([ "$got" = "$want2" ] && echo ok)/$( [ -f "$D/elsewhere.sh" ] && cksum < "$D/elsewhere.sh")" "0/$F/ok/$E" "…runs as printed, flight-rules in front, $([ $kind = older ] && echo "this release's install.sh in place" || echo 'the file there untouched')"
-  rm -rf "$D"
-done
-# The folder itself a link: nothing is copied through it (Z5).
-D=$(mkrepo); husky "$D"; rm -f "$D/$F/install.sh"; mv "$D/$F" "$D/real"; ln -s ../real "$D/$F"
-say "$(hcmd "$D" | grep -c ' cp ')" "0" "flight-rules' folder a link: the command copies nothing through it"
+D=$(mkrepo); cp "$H/git/install.sh" "$D/$F/install.sh"; echo '# flight-rules: adapted' >> "$D/$F/install.sh"; echo '# flight-rules: adapted' >> "$D/$F/commit-msg"
+A=$( (cd "$D/$F" && cksum install.sh commit-msg) )
+mkdir -p "$D/.husky/_"; printf '#!/usr/bin/env sh\n' > "$D/.husky/_/pre-commit"; chmod +x "$D/.husky/_/pre-commit"; git -C "$D" config core.hooksPath .husky/_
+OUT=$(run "$D")
+CMD=$(sed -n "s/.*To run both, flight-rules' hooks first and that folder's after them: \(.*\)   — then add.*/\1/p" <<<"$OUT")
+say "$CMD" "bash $H/git/install.sh" "an adapted install.sh and commit-msg: the command is the plugin's install.sh alone, no cp, no --from"
+say "$(grep -c "That line needs this release's install.sh in $F: an older one fails after the manager's step (cp $H/git/install.sh $F/, then commit it)" <<<"$OUT")" "1" "…and the ❌ says the setup line needs this release's install.sh, with the cp"
+(cd "$D" && HOME="$D/fakehome" eval "$CMD" >/dev/null 2>&1); RC=$?
+say "$RC/$( (cd "$D/$F" && cksum install.sh commit-msg) )/$(git -C "$D" config core.hooksPath)" "0/$A/$F" "…which runs as printed, touching neither, flight-rules in front"
 rm -rf "$D"
 # A project's own .githooks with no flight-rules folder yet (#97's case): one ❌ with the
 # full install, not a cp per hook into .githooks and an update line that wrote nothing
