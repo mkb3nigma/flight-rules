@@ -428,7 +428,9 @@ else
   # of the branch: a comment made a /ux key "hook-read"). With no hook listed, the loop is
   # skipped, never run: grep with no file reads stdin and hangs (fix review 2).
   # shellcheck disable=SC2086
-  [ -n "$HOOK_SRC" ] && HOOK_CODE=$(grep -hvE '^[[:space:]]*#' $HOOK_SRC) || HOOK_CODE=""
+  # -s and no fallback: a listed file missing from disk (rm before git rm) is skipped,
+  # not taken to mean no hook was listed (fix review 3).
+  HOOK_CODE=""; [ -n "$HOOK_SRC" ] && HOOK_CODE=$(grep -hvsE '^[[:space:]]*#' $HOOK_SRC || true)
   if [ -z "$HOOK_CODE" ]; then bad "listed no hook script under hooks/ — nothing to tell instruction keys from"; else
   n_instr=0
   for k in $KNOWN; do
@@ -467,11 +469,21 @@ else
   # still passes; the new name is what shows it (#196, 1 and 2). In each skill folder a
   # Configuration row names as a reader, a name shaped like a conf key — capitals with
   # an underscore, not inside a {PLACEHOLDER}, not a FLIGHT_RULES_ variable — must be
-  # one doctor knows. NOT_KEYS lists the shapes that are not keys. A rename to a name
-  # with no underscore is not seen: every key has one.
+  # one doctor knows. NOT_KEYS lists the shapes that are not keys. Not seen (fix review
+  # 3): a rename to a name with no underscore (every key has one); a key dropped at its
+  # defining line while still named elsewhere in the folder; a line switched to another
+  # key doctor knows (DG_COMIC_PR to DG_COMIC); a rename inside a {PLACEHOLDER}, or in a
+  # ${KEY} shell read, skipped like one; a reader written in the table without
+  # backticks, which takes it out of scope.
   NOT_KEYS='PENDING_REVIEW'   # skills/ux/principles.md: an enum name, as an example
-  READER_DIRS=$(grep -E '^\|[^|]*\| `[A-Z_]+` \|' hooks/README.md | cut -d'|' -f5 \
+  READER_DIRS=$(grep -E '^\|[^|]*\| `[A-Z0-9_]+` \|' hooks/README.md | cut -d'|' -f5 \
     | grep -oE '`/?[a-z][a-z-]*`' | tr -d '`/' | sort -u)
+  # Every reader the table names is a skill or a hook script; a typo is neither, and
+  # would take that reader out of every check here without a word (fix review 3).
+  for r in $READER_DIRS; do
+    [ -d "skills/$r" ] || [ -f "hooks/git/$r" ] || [ -f "hooks/agent/$r" ] || [ -f "hooks/$r" ] \
+      || bad "the Configuration table names \`$r\` as a reader, and it is neither a skill under skills/ nor a hook script"
+  done
   n_dirs=0
   for r in $READER_DIRS; do
     [ -d "skills/$r" ] || continue
