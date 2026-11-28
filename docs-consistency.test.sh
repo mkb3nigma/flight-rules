@@ -426,6 +426,23 @@ else
   # git grep, not grep -r: only files git tracks count as naming a key. A stray copy
   # beside them (a sed -i.bak backup, a merge's .orig) kept the old name, and a key
   # dropped from the skill still read as named (2026-11-27, in a probe of skills/ux).
+  # A new file counts once git-added. Not seen: a file marked assume-unchanged (or
+  # added under core.ignoreStat) is read as git holds it, not as it is on disk.
+  named_in() { git grep -qwE "$1" -- "$2"; }
+  # The helper is checked first, in a repo of its own: a tracked file read as it is on
+  # disk, and a stray untracked copy not read at all (V3 of the /dg of 57c6414: going
+  # back to grep -r failed nothing, since CI and mutation copies hold no stray file).
+  NT=$(mktemp -d "${TMPDIR:-/tmp}/named.XXXXXX") && NT=$(cd -P "$NT" && pwd -P) || die "could not make the named_in fixture"
+  NT_OUT=$(cd "$NT" && unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE \
+    && git init -q && [ "$(git rev-parse --absolute-git-dir)" = "$NT/.git" ] \
+    && mkdir -p skills/x && echo 'reads KEPT_KEY' > skills/x/SKILL.md && git add skills/x/SKILL.md \
+    && echo 'reads KEPT_KEY and EDITED_KEY' > skills/x/SKILL.md && echo 'reads OLD_KEY' > skills/x/SKILL.md.bak \
+    && { named_in KEPT_KEY skills/x && echo kept; named_in EDITED_KEY skills/x && echo edited
+         named_in OLD_KEY skills/x && echo stray; } 2>&1)
+  rm -rf "$NT"; NT_OUT=$(printf '%s' "$NT_OUT" | tr '\n' ' ')
+  [ "$NT_OUT" = "kept edited" ] \
+    && ok "named_in reads a tracked file as it is on disk, and not a stray untracked copy beside it" \
+    || bad "named_in should find kept and edited, not stray; it said: '$NT_OUT' — the key checks below cannot be trusted"
   HOOK_SRC=$(git ls-files hooks | grep -vE '\.test\.sh$|\.md$|\.json$|(^|/)conf\.example$|(^|/)flight-rules-doctor\.sh$|(^|/)test-lib\.sh$')
   # Comment lines are dropped: a hook's comment naming a key is not a read (fix review 2
   # of the branch: a comment made a /ux key "hook-read"). With no hook listed, the loop is
@@ -445,9 +462,9 @@ else
         && bad "$k is named by a hook script outside a comment, but its Configuration row says no hook reads it — a read, or only a message?"
       for t in $(printf '%s' "$row" | grep -oE '`/?[a-z][a-z-]*`' | tr -d '`/'); do
         [ -d "skills/$t" ] || continue
-        git grep -qwE "$k" -- "skills/$t" \
+        named_in "$k" "skills/$t" \
           && ok "$k, read by a hook and by /$t, is named in skills/$t" \
-          || bad "$k is read by /$t too (hooks/README.md), but skills/$t never names it — renamed or dropped there, the project's setting is ignored"
+          || bad "$k is read by /$t too (hooks/README.md), but no file git tracks under skills/$t names it (a new file counts once git-added) — renamed or dropped there, the project's setting is ignored"
       done
       continue
     fi
@@ -461,9 +478,9 @@ else
     done
     if [ -z "$readers" ]; then bad "$k: its Configuration row names no skill under skills/ that reads it"; continue; fi
     for r in $readers; do
-      git grep -qwE "$k" -- "skills/$r" \
+      named_in "$k" "skills/$r" \
         && ok "$k, read by an instruction, is named in skills/$r" \
-        || bad "$k is read by /$r (hooks/README.md), but skills/$r never names it — renamed or dropped there, the project's setting is ignored"
+        || bad "$k is read by /$r (hooks/README.md), but no file git tracks under skills/$r names it (a new file counts once git-added) — renamed or dropped there, the project's setting is ignored"
     done
   done
   [ "$n_instr" -gt 0 ] || bad "found no key that only an instruction reads — the check above read nothing"
