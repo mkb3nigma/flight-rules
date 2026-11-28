@@ -560,12 +560,13 @@ else
   bad "they differ: skill $R_SKILL $F_SKILL, template $R_TPL|$R_TPL_NAME $F_TPL, hooks/README.md $R_README $F_README"
 fi
 
-echo "A rule's (\`skill\` N) reference names the step it means:"
+echo "A rule's or mission-ready's (\`skill\` N) reference names the step it means:"
 # feature-start gained a step 5 (#108) and #109 rewrote Required 7 on the old numbering:
 # merged as either side wrote it, Required 6 pointed at "Create the worktree", and every
 # suite passed (fix review, 2026-10-24). Each reference is pinned to a word of its step's
 # title, so a renumber that leaves a reference behind fails, and so does a new reference
 # nobody pinned: add it here. <skill> <step> <a word of the title>
+# skills/mission-ready/SKILL.md is read too: it points at pre-merge-check's items by number.
 STEPS='commit 4 Validate
 feature-start 3 branch name
 feature-start 4 Sync the base
@@ -573,20 +574,24 @@ feature-start 5 open branches
 feature-start 7 Symlink
 pre-merge-check 1 test suite
 pre-merge-check 3 E2E
+pre-merge-check 6 Secrets scan
 pre-merge-check 8 Conventional
 pre-merge-check 9 Single-purpose
+pre-merge-check 11 Dependency audits
+pre-merge-check 14 Migrations present
+pre-merge-check 19 Datetimes stored
 pre-merge-check 21 checks started'
-REFS=$(grep -o -E '`[a-z-]+` [0-9]+(–[0-9]+)?' rules/*.md rules/opt-in/*.md | sed -E 's/^[^:]*://; s/`//g; s/–/ /' \
+REFS=$(grep -o -E '`[a-z-]+` [0-9]+(–[0-9]+)?' rules/*.md rules/opt-in/*.md skills/mission-ready/SKILL.md | sed -E 's/^[^:]*://; s/`//g; s/–/ /' \
   | awk '{print $1, $2; if ($3 != "") print $1, $3}' | sort -u)
-[ -n "$REFS" ] || bad "no (\`skill\` N) references found in rules/ — the extraction broke"
+[ -n "$REFS" ] || bad "no (\`skill\` N) references found in rules/ or mission-ready — the extraction broke"
 while read -r sk n; do
   [ -n "$sk" ] || continue
   want=$(printf '%s\n' "$STEPS" | awk -v s="$sk" -v n="$n" '$1==s && $2==n {$1=""; $2=""; sub(/^  /, ""); print}')
-  if [ -z "$want" ]; then bad "rules/ cites \`$sk\` $n, which this test has not pinned — add it to STEPS"; continue; fi
+  if [ -z "$want" ]; then bad "a rule or mission-ready cites \`$sk\` $n, which this test has not pinned — add it to STEPS"; continue; fi
   title=$(grep -E "^ {0,3}$n\. \*\*" "skills/$sk/SKILL.md" | head -1)
-  if [ -z "$title" ]; then bad "rules/ cites \`$sk\` $n; skills/$sk/SKILL.md has no step $n"
+  if [ -z "$title" ]; then bad "a rule or mission-ready cites \`$sk\` $n; skills/$sk/SKILL.md has no step $n"
   elif printf '%s' "$title" | grep -qiF -e "$want"; then ok "\`$sk\` $n is \"${want}…\""
-  else bad "rules/ cites \`$sk\` $n for \"$want\"; step $n is now: $(printf '%s' "$title" | cut -c1-60)"; fi
+  else bad "a rule or mission-ready cites \`$sk\` $n for \"$want\"; step $n is now: $(printf '%s' "$title" | cut -c1-60)"; fi
 done <<<"$REFS"
 
 echo "CLAUDE.md and GEMINI.md import MISSION.md and AGENTS.md:"

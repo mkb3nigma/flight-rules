@@ -98,6 +98,7 @@ A **guide** is a skill with topic files beside it, read on demand: `/ux` loads o
 | [`/pre-merge-check`](skills/pre-merge-check/SKILL.md) | Automated pre-merge checklist — tests, secrets, docs-match-the-change, and more; stamps a git note the merge-gate verifies | Before merging a branch |
 | [`/ux`](skills/ux/SKILL.md) | Interface guidance — accessibility, states, forms and the basic UX principles, plus the project's design record; loads only the topics a task needs | Building, changing or auditing anything a person sees or operates |
 | [`/pr-create`](skills/pr-create/SKILL.md) | Push the branch and open a GitHub PR with the checklist in the body | Ready to raise a PR |
+| [`/mission-ready`](skills/mission-ready/SKILL.md) | **Pre-deployment check.** The commit, the artefact, the target's config, the data, the way back and the check afterwards, each reported with its evidence; advisory — it stamps nothing and nothing enforces it; it checks a release and runs no deploy, printing the deploy command | A build is about to go where people use it — a server, a package registry, an app store |
 | [`/commit`](skills/commit/SKILL.md) | Guarded commit — protected-branch, secret-scan, and test-coverage checks | Every commit |
 | [`/docs-lint`](skills/docs-lint/SKILL.md) | Health-check living docs for drift, contradictions, and stale claims | Docs start to rot |
 | [`/rules-sync`](skills/rules-sync/SKILL.md) | Pull the latest playbook and reconcile a project's local copies | After the playbook updates |
