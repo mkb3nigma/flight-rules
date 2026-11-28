@@ -423,6 +423,9 @@ else
   # must be named in every skill its Configuration row says reads it (W8), and so
   # must a key a hook reads too, in each skill its row names (#196, 3). A rename at
   # one line, leaving the old name elsewhere, is caught by the next check (#196).
+  # git grep, not grep -r: only files git tracks count as naming a key. A stray copy
+  # beside them (a sed -i.bak backup, a merge's .orig) kept the old name, and a key
+  # dropped from the skill still read as named (2026-11-27, in a probe of skills/ux).
   HOOK_SRC=$(git ls-files hooks | grep -vE '\.test\.sh$|\.md$|\.json$|(^|/)conf\.example$|(^|/)flight-rules-doctor\.sh$|(^|/)test-lib\.sh$')
   # Comment lines are dropped: a hook's comment naming a key is not a read (fix review 2
   # of the branch: a comment made a /ux key "hook-read"). With no hook listed, the loop is
@@ -442,7 +445,7 @@ else
         && bad "$k is named by a hook script outside a comment, but its Configuration row says no hook reads it — a read, or only a message?"
       for t in $(printf '%s' "$row" | grep -oE '`/?[a-z][a-z-]*`' | tr -d '`/'); do
         [ -d "skills/$t" ] || continue
-        grep -rqwE "$k" "skills/$t" \
+        git grep -qwE "$k" -- "skills/$t" \
           && ok "$k, read by a hook and by /$t, is named in skills/$t" \
           || bad "$k is read by /$t too (hooks/README.md), but skills/$t never names it — renamed or dropped there, the project's setting is ignored"
       done
@@ -458,7 +461,7 @@ else
     done
     if [ -z "$readers" ]; then bad "$k: its Configuration row names no skill under skills/ that reads it"; continue; fi
     for r in $readers; do
-      grep -rqwE "$k" "skills/$r" \
+      git grep -qwE "$k" -- "skills/$r" \
         && ok "$k, read by an instruction, is named in skills/$r" \
         || bad "$k is read by /$r (hooks/README.md), but skills/$r never names it — renamed or dropped there, the project's setting is ignored"
     done
