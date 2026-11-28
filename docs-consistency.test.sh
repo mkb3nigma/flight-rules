@@ -432,11 +432,16 @@ else
   # The helper is checked first, in a repo of its own: a tracked file read as it is on
   # disk, and a stray untracked copy not read at all (V3 of the /dg of 57c6414: going
   # back to grep -r failed nothing, since CI and mutation copies hold no stray file).
+  # Not seen: a check that reads skills/ without named_in (X2 of its fix review).
+  # A fixture that cannot be built aborts the run rather than failing the helper (X1),
+  # and is added with -f: a developer's global ignore file can hold *.md.
   NT=$(mktemp -d "${TMPDIR:-/tmp}/named.XXXXXX") && NT=$(cd -P "$NT" && pwd -P) || die "could not make the named_in fixture"
-  NT_OUT=$(cd "$NT" && unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE \
+  (cd "$NT" && unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE \
     && git init -q && [ "$(git rev-parse --absolute-git-dir)" = "$NT/.git" ] \
-    && mkdir -p skills/x && echo 'reads KEPT_KEY' > skills/x/SKILL.md && git add skills/x/SKILL.md \
-    && echo 'reads KEPT_KEY and EDITED_KEY' > skills/x/SKILL.md && echo 'reads OLD_KEY' > skills/x/SKILL.md.bak \
+    && mkdir -p skills/x && echo 'reads KEPT_KEY' > skills/x/SKILL.md && git add -f skills/x/SKILL.md \
+    && echo 'reads KEPT_KEY and EDITED_KEY' > skills/x/SKILL.md && echo 'reads OLD_KEY' > skills/x/SKILL.md.bak) \
+    || { rm -rf "$NT"; die "could not build the named_in fixture (git init or git add failed, above)"; }
+  NT_OUT=$(cd "$NT" && unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE \
     && { named_in KEPT_KEY skills/x && echo kept; named_in EDITED_KEY skills/x && echo edited
          named_in OLD_KEY skills/x && echo stray; } 2>&1)
   rm -rf "$NT"; NT_OUT=$(printf '%s' "$NT_OUT" | tr '\n' ' ')
