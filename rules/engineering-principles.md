@@ -87,6 +87,12 @@ trigger: always_on
   the decision while the reason holds; if you cannot tell, leave it and say so
 - Unfinished work is an issue, not a TODO. If the code must mark the spot, the comment
   cites the issue; if you cannot file one, say so in your report
+- When something fails, find out why before going round it; if you cannot, say what you
+  tried. Go round it only once the cause, or what is still unknown of it, is filed as an
+  issue (if you cannot file one, put it in your report), or is found outside the
+  project — a platform, an upstream — and named in your report; say what the workaround
+  gives up. One that weakens a test or check is the person's to choose — with no one to
+  ask, don't, and report it; a blocked command is Stops', not this
 - A loop that isn't converging is evidence the frame is wrong, not that it needs another
   turn — after repeated failure, re-examine the assumption every attempt shared
 
