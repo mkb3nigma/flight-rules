@@ -24,6 +24,17 @@ die() { printf '  ❌ harness: %s\n' "$1" >&2; kill -s TERM "$MAINPID"; exit 2; 
 # git reports as /private/var/….
 tmpd() { local d; d=$(mktemp -d) && (cd "$d" && pwd -P); }
 
+# opt_in_names <rules/opt-in dir>: its rules by name, space-separated and sorted, as the
+# session-start hook and doctor print them after "Available:". Read here, so a new opt-in
+# rule does not mean editing a test. A folder that yields no communication-style-sbar has
+# been misread, and stops the suite.
+opt_in_names() {
+  local f n
+  n=$(for f in "$1"/*.md; do [ -f "$f" ] && basename "$f" .md; done | tr '\n' ' ' | sed 's/ $//')
+  case " $n " in *" communication-style-sbar "*) ;; *) die "could not read the opt-in rules from $1 (got '$n')" ;; esac
+  printf '%s' "$n"
+}
+
 # utf8_locale: a UTF-8 locale this machine has, for a case that means something only under
 # one — en_US first, then C.UTF-8, then any. Named without checking, a missing one ran the
 # case under C, where it passed against the bug it tests; looking for two names only, the
