@@ -74,4 +74,7 @@
 # Available:
 #   communication-style-sbar — replies in Situation, Background, Assessment,
 #                              Recommendation order, in plain language
+#   code-design — rules for the code an assistant writes: one definition per fact,
+#                 failures, partial updates, repeats, deploys, structure, names,
+#                 comments, tests
 # OPT_IN_RULES=

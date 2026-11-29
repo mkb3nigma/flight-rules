@@ -187,7 +187,7 @@ grep -qF 'The opt-in rule `communication-style-sbar` applies in this project: .f
 printf 'OPT_IN_RULES=communication-style-sbar,nope ../engineering-principles * -rf Communication-Style-SBAR\n' > "$LAB/proj/.flight-rules/conf"
 OOUT=$(inject "$ROOT")
 say "$(grep -c '^# Engineering Principles' <<<"$OOUT"):$(grep -c '^## The shape' <<<"$OOUT")" "1:1" "a list with names it does not have: the principles, and the one that exists"
-grep -qF 'does not have: nope ../engineering-principles * -rf Communication-Style-SBAR. Available: communication-style-sbar.' <<<"$OOUT"; say "$?" 0 "…and the rest named to the assistant, as written, with what is available — capitals too, in any locale"
+grep -qF 'does not have: nope ../engineering-principles * -rf Communication-Style-SBAR. Available: code-design communication-style-sbar.' <<<"$OOUT"; say "$?" 0 "…and the rest named to the assistant, as written, with what is available — capitals too, in any locale"
 rm -f "$LAB/proj/x.md" "$LAB/proj/.flight-rules/conf"; mkdir -p "$LAB/proj/.ai"
 printf 'OPT_IN_RULES=communication-style-sbar\n' > "$LAB/proj/.ai/flight-rules.conf"
 OOUT=$(inject "$ROOT")

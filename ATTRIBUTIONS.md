@@ -88,6 +88,19 @@ distilled into this playbook. Noting it here rather than quietly backfilling: a 
 that sells provenance as a system should show what its own system missed. See the
 completeness sweep added to `/upstream-check` for the mechanism that would have caught it.
 
+## rules/opt-in/code-design.md — CD13 — concept credit
+
+CD13 (*Pass in the outside*) takes two ideas from the `codebase-design` skill in
+**[mattpocock/skills](https://github.com/mattpocock/skills)** by
+**[@mattpocock](https://github.com/mattpocock)**, licensed under
+**[MIT](https://github.com/mattpocock/skills/blob/main/LICENSE)**, read at `4ae2317d`,
+the ref `UPSTREAMS.md` pins: *"Accept dependencies, don't create them"*, and the limit on
+it, *"One adapter means a hypothetical seam. Two adapters means a real one."* Wording
+original. As upstream does (an in-memory fake is one of its adapters), CD13 counts a
+test's stand-in as the second. Not adopted: the skill's vocabulary (deep
+modules, seams, adapters) and its refactoring process, which are a design method, not a
+rule.
+
 ## skills/diagnose/ — step 4a — concept credit
 
 The reorientation tripwire (step 4a, and the matching bullet in principle 4) takes the

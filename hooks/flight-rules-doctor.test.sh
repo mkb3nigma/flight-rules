@@ -844,7 +844,7 @@ printf 'OPT_IN_RULES=communication-style-sbar, nope ../engineering-principles Co
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")" "0" "…naming ones it does not have: exit 0, a warning only"
 grep -qF "⚠️  OPT_IN_RULES names opt-in rules this flight-rules does not have: nope ../engineering-principles Communication-Style-SBAR" <<<"$OUT"; say "$?" 0 "…naming each — a path not taken for a name, nor capitals, in any locale"
-grep -qF "Available: communication-style-sbar" <<<"$OUT"; say "$?" 0 "…and what is available"
+grep -qF "Available: code-design communication-style-sbar" <<<"$OUT"; say "$?" 0 "…and what is available"
 # Read as the session-start hook reads it (read_conf): a # with no space before it is part
 # of the value, and the last line wins. name#x passed here while the hook missed it.
 printf 'OPT_IN_RULES=communication-style-sbar#x\n' > "$D/.flight-rules/conf"
