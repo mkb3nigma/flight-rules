@@ -200,19 +200,21 @@ echo "The code-design rules and the skill that checks them carry the same rule I
 # A rule line is "- **CDn Title.** …" and a breaches.md section "### CDn": written once
 # here, and read by both checks below. A line that looks like one and is not in its
 # shape is reported, not skipped (MISSION.md: a construct seen but not read is stopped).
-RULE_ID_SED='s/^- \*\*(CD[0-9]+) .*/\1/p'
+RULE_ID_SED='s/^- \*\*(CD[0-9]+) .*/\1/p'; SECTION_ID_SED='s/^### (CD[0-9]+)$/\1/p'
 rule_ids() { sed -n -E "$RULE_ID_SED" "$1"; }
 # id_drift <rules file> <breaches file>: one line per problem.
 id_drift() {
   local r b f
   for f in "$1" "$2"; do [ -r "$f" ] || { echo "could not read $f"; return; }; done
-  r=$(rule_ids "$1" | sort); b=$(sed -n -E 's/^### (CD[0-9]+)$/\1/p' "$2" | sort)
+  r=$(rule_ids "$1" | sort); b=$(sed -n -E "$SECTION_ID_SED" "$2" | sort)
   [ -n "$r" ] || { echo "no rule IDs read from $1"; return; }
   [ -n "$b" ] || { echo "no rule IDs read from $2"; return; }
   grep -nE '^[[:space:]]*([-*][[:space:]]*(\*\*)?|\*\*)CD[0-9]+' "$1" | while IFS=: read -r n l; do
     [ -n "$(sed -n -E "$RULE_ID_SED" <<<"$l")" ] || echo "a rule line not in the shape \"- **CDn Title.**\", so not read: line $n of the rules file"
   done
-  grep -nE '^#+[[:space:]]*(\*\*)?CD[0-9]+' "$2" | grep -vE '^[0-9]+:### CD[0-9]+$' | sed -E 's/^([0-9]+):.*/a section heading not in the shape "### CDn", so not read: line \1 of breaches.md/'
+  grep -nE '^#+[[:space:]]*(\*\*)?CD[0-9]+' "$2" | while IFS=: read -r n l; do
+    [ -n "$(sed -n -E "$SECTION_ID_SED" <<<"$l")" ] || echo "a section heading not in the shape \"### CDn\", so not read: line $n of breaches.md"
+  done
   [ -z "$(uniq -d <<<"$r")" ] || echo "a rule ID is used twice in the rules file: $(uniq -d <<<"$r" | tr '\n' ' ')"
   [ -z "$(uniq -d <<<"$b")" ] || echo "a rule ID is used twice in breaches.md: $(uniq -d <<<"$b" | tr '\n' ' ')"
   comm -3 <(uniq <<<"$r") <(uniq <<<"$b") | tr -d '\t' | sed '/^$/d; s|^|in only one of the rules file and breaches.md: |'
@@ -222,15 +224,16 @@ id_drift() {
 id_unknown() {
   local r f
   for f in "$@"; do [ -r "$f" ] || { echo "could not read $f"; return; }; done
-  r=$(rule_ids "$1"); shift
-  [ -n "$r" ] || { echo "no rule IDs read from the rules file"; return; }
+  r=$(rule_ids "$1")
+  [ -n "$r" ] || { echo "no rule IDs read from $1"; return; }
+  shift
   grep -oHE '\bCD[0-9]+\b' "$@" | sort -u | while IFS=: read -r f i; do
     grep -qx "$i" <<<"$r" || echo "$f names $i, which the rules file does not have"
   done
 }
 CDR=rules/opt-in/code-design.md; CDS=skills/code-design-check
 v=$(id_drift "$CDR" "$CDS/breaches.md")
-[ -z "$v" ] && ok "$(grep -c '^### CD' "$CDS/breaches.md") rules, the same IDs in both" || while IFS= read -r l; do bad "$l"; done <<<"$v"
+[ -z "$v" ] && ok "$(sed -n -E "$SECTION_ID_SED" "$CDS/breaches.md" | grep -c .) rules, the same IDs in both" || while IFS= read -r l; do bad "$l"; done <<<"$v"
 v=$(id_unknown "$CDR" "$CDR" "$CDS/SKILL.md" "$CDS/breaches.md")
 [ -z "$v" ] && ok "…and every rule ID the rules and the skill name exists" || while IFS= read -r l; do bad "$l"; done <<<"$v"
 SEC='The rules are one file'
@@ -253,7 +256,7 @@ if [ -n "$T" ]; then
   printf 'See CD3 and CD9.\n' > "$T/skill.md"
   say "$(id_unknown "$T/rules.md" "$T/skill.md")" "$T/skill.md names CD9, which the rules file does not have" "…and an ID a skill names that no rule has is caught, with the file that names it"
   say "$(id_unknown "$T/rules.md" "$T/skill.md" "$T/none.md")" "could not read $T/none.md" "…and a file it cannot read is named, not passed"
-  say "$(id_unknown "$T/empty.md" "$T/skill.md")" "no rule IDs read from the rules file" "…and a rules file with no IDs is named, not every ID called unknown"
+  say "$(id_unknown "$T/empty.md" "$T/skill.md")" "no rule IDs read from $T/empty.md" "…and a rules file with no IDs is named, not every ID called unknown"
   rm -rf "$T"
 fi
 

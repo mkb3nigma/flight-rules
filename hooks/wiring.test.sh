@@ -189,11 +189,14 @@ CDH=$(grep -m1 '^## ' "$ROOT/rules/opt-in/code-design.md"); CDL=$(tail -n 1 "$RO
 [ -n "$CDH" ] && [ -n "$CDL" ] || die "could not read the heading and last line of rules/opt-in/code-design.md"
 say "$(grep -c '^# Engineering Principles' <<<"$OOUT"):$(grep -c '^## The shape' <<<"$OOUT"):$(grep -cxF "$CDH" <<<"$OOUT")" "1:1:1" "two rules on one line: the principles, and each rule once"
 say "$(grep -c '^OPT_IN_RULES=' <<<"$OOUT"):$(grep -cxF -- "$CDL" <<<"$OOUT")" "0:1" "…code-design from its first ## to its last line, how to opt in left out"
+# The list is read from rules/opt-in/, so a new opt-in rule does not mean editing this test.
+AV=$(for f in "$ROOT/rules/opt-in"/*.md; do [ -f "$f" ] && basename "$f" .md; done | tr '\n' ' ' | sed 's/ $//')
+case " $AV " in *" communication-style-sbar "*) ;; *) die "could not read the opt-in rules from $ROOT/rules/opt-in (got '$AV')" ;; esac
 : > "$LAB/proj/x.md"   # a file a glob would match, had a name been expanded as one
 printf 'OPT_IN_RULES=communication-style-sbar,nope ../engineering-principles * -rf Communication-Style-SBAR\n' > "$LAB/proj/.flight-rules/conf"
 OOUT=$(inject "$ROOT")
 say "$(grep -c '^# Engineering Principles' <<<"$OOUT"):$(grep -c '^## The shape' <<<"$OOUT")" "1:1" "a list with names it does not have: the principles, and the one that exists"
-grep -qF 'does not have: nope ../engineering-principles * -rf Communication-Style-SBAR. Available: code-design communication-style-sbar.' <<<"$OOUT"; say "$?" 0 "…and the rest named to the assistant, as written, with what is available — capitals too, in any locale"
+grep -qF "does not have: nope ../engineering-principles * -rf Communication-Style-SBAR. Available: $AV." <<<"$OOUT"; say "$?" 0 "…and the rest named to the assistant, as written, with what is available — capitals too, in any locale"
 rm -f "$LAB/proj/x.md" "$LAB/proj/.flight-rules/conf"; mkdir -p "$LAB/proj/.ai"
 printf 'OPT_IN_RULES=communication-style-sbar\n' > "$LAB/proj/.ai/flight-rules.conf"
 OOUT=$(inject "$ROOT")
