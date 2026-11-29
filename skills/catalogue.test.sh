@@ -190,36 +190,54 @@ if [ -n "$T" ]; then
   rm -rf "$T"
 fi
 
-echo "The code-design rules are written once, and the skill that checks them names each by ID:"
+echo "The code-design rules and the skill that checks them carry the same rule IDs:"
 # rules/opt-in/code-design.md is the one place the rules are written (owner, 2026-11-28:
 # a rule restated elsewhere is changed in one place and not the other). The checking
-# skill's breaches.md is keyed by rule ID and /dg sends the rules by naming the skill's
-# section that finds the file, so: the two ID lists are the same, and that section exists.
+# skill's breaches.md is keyed by rule ID, the skill and the rules name rules by ID, and
+# /dg sends the rules by naming the skill's section that finds the file. So: the two ID
+# lists are the same, every ID named exists, and that section exists. This compares IDs;
+# it cannot see a rule restated in other words, which /dg is asked to look for.
 # id_drift <rules file> <breaches file>: one line per problem.
 id_drift() {
-  local r b
-  r=$(sed -n -E 's/^- \*\*(CD[0-9]+) .*/\1/p' "$1" 2>/dev/null | sort); b=$(sed -n -E 's/^### (CD[0-9]+)$/\1/p' "$2" 2>/dev/null | sort)
-  [ -n "$r" ] || echo "no rule IDs read from $1"
-  [ -n "$b" ] || echo "no rule IDs read from $2"
-  [ -z "$(uniq -d <<<"$r")$(uniq -d <<<"$b")" ] || echo "a rule ID is used twice: $(uniq -d <<<"$r" | tr '\n' ' ')$(uniq -d <<<"$b" | tr '\n' ' ')"
+  local r b f
+  for f in "$1" "$2"; do [ -r "$f" ] || { echo "could not read $f"; return; }; done
+  r=$(sed -n -E 's/^- \*\*(CD[0-9]+) .*/\1/p' "$1" | sort); b=$(sed -n -E 's/^### (CD[0-9]+)$/\1/p' "$2" | sort)
+  [ -n "$r" ] || { echo "no rule IDs read from $1"; return; }
+  [ -n "$b" ] || { echo "no rule IDs read from $2"; return; }
+  grep -nE '^[[:space:]]*[-*][[:space:]]+(\*\*)?CD[0-9]+' "$1" | grep -vE '^[0-9]+:- \*\*CD[0-9]+ ' | sed -E 's/^([0-9]+):.*/a rule line not in the shape "- **CDn Title.**", so not read: line \1 of the rules file/'
+  grep -nE '^#+[[:space:]]*CD[0-9]+' "$2" | grep -vE '^[0-9]+:### CD[0-9]+$' | sed -E 's/^([0-9]+):.*/a section heading not in the shape "### CDn", so not read: line \1 of breaches.md/'
+  [ -z "$(uniq -d <<<"$r")" ] || echo "a rule ID is used twice in the rules file: $(uniq -d <<<"$r" | tr '\n' ' ')"
+  [ -z "$(uniq -d <<<"$b")" ] || echo "a rule ID is used twice in breaches.md: $(uniq -d <<<"$b" | tr '\n' ' ')"
   comm -3 <(uniq <<<"$r") <(uniq <<<"$b") | tr -d '\t' | sed '/^$/d; s|^|in only one of the rules file and breaches.md: |'
+}
+# id_unknown <rules file> <file>…: each rule ID the files name that the rules file lacks.
+id_unknown() {
+  local r f="$1"; shift
+  r=$(sed -n -E 's/^- \*\*(CD[0-9]+) .*/\1/p' "$f")
+  grep -ohE '\bCD[0-9]+\b' "$@" | sort -u | while IFS= read -r i; do grep -qx "$i" <<<"$r" || echo "names $i, which the rules file does not have"; done
 }
 CDR=rules/opt-in/code-design.md; CDS=skills/code-design-check
 v=$(id_drift "$CDR" "$CDS/breaches.md")
 [ -z "$v" ] && ok "$(grep -c '^### CD' "$CDS/breaches.md") rules, the same IDs in both" || while IFS= read -r l; do bad "$l"; done <<<"$v"
+v=$(id_unknown "$CDR" "$CDR" "$CDS/SKILL.md" "$CDS/breaches.md")
+[ -z "$v" ] && ok "…and every rule ID the rules and the skill name exists" || while IFS= read -r l; do bad "$l"; done <<<"$v"
 SEC='The rules are one file'
-grep -qx "## $SEC" "$CDS/SKILL.md" && grep -qF "*$SEC*" skills/dg/SKILL.md && ok "/dg names the section of the skill that finds the rules file, and it is there" \
-  || bad "skills/dg/SKILL.md must name *$SEC*, and $CDS/SKILL.md must have that heading"
-T=$(mktemp -d) || { bad "could not make a temp dir for the rule-ID fixture"; T=""; }
+grep -qx "## $SEC" "$CDS/SKILL.md" && ok "$CDS/SKILL.md has the section /dg relies on, *$SEC*" || bad "$CDS/SKILL.md has no '## $SEC' heading, which skills/dg/SKILL.md step 2 points at"
+grep -qF "*$SEC*" skills/dg/SKILL.md && ok "…and /dg points at it by that name" || bad "skills/dg/SKILL.md step 2 no longer names *$SEC*, so /dg's way to the rules file is gone"
+T=$(mktemp -d "${TMPDIR:-/tmp}/cd-ids.XXXXXX") || { bad "could not make a temp dir for the rule-ID fixture"; T=""; }
 if [ -n "$T" ]; then
-  printf -- '- **CD1 One.** x\n- **CD2 Two.** x\n- **CD3 Three.** x\n' > "$T/rules.md"
-  printf '### CD1\n### CD3\n### CD3\n### CD4\n' > "$T/breaches.md"; : > "$T/empty.md"
+  printf -- '- **CD1 One.** x\n- **CD2 Two.** x\n- **CD2 Again.** x\n- **CD3 Three.** x\n- **CD5: Bad shape.** x\n' > "$T/rules.md"
+  printf '### CD1\n### CD3\n### CD3\n### CD4\n## CD6 extra\n' > "$T/breaches.md"; : > "$T/empty.md"
   v=$(id_drift "$T/rules.md" "$T/breaches.md")
-  for want in "only one of the rules file and breaches.md: CD2" "only one of the rules file and breaches.md: CD4" "used twice: CD3"; do
+  for want in "only one of the rules file and breaches.md: CD2" "only one of the rules file and breaches.md: CD4" \
+      "used twice in the rules file: CD2" "used twice in breaches.md: CD3" "not read: line 5 of the rules file" "not read: line 5 of breaches.md"; do
     grep -qF -- "$want" <<<"$v" && ok "the fixture's \"$want\" is caught" || bad "the fixture's \"$want\" was not caught: $v"
   done
-  grep -q 'CD1' <<<"$v" && bad "an ID both files have was reported: $v" || ok "…and an ID both have is not reported"
-  grep -qF "no rule IDs read from $T/empty.md" <<<"$(id_drift "$T/empty.md" "$T/breaches.md")" && ok "…and a rules file with no IDs is named, not passed" || bad "an empty rules file passed"
+  grep -qw 'CD1' <<<"$v" && bad "an ID both files have was reported: $v" || ok "…and an ID both have is not reported"
+  say "$(id_drift "$T/empty.md" "$T/breaches.md")" "no rule IDs read from $T/empty.md" "…a rules file with no IDs is named, and nothing else said"
+  say "$(id_drift "$T/rules.md" "$T/none.md")" "could not read $T/none.md" "…a file that is not there is named as such"
+  printf 'See CD3 and CD9.\n' > "$T/skill.md"
+  say "$(id_unknown "$T/rules.md" "$T/skill.md")" "names CD9, which the rules file does not have" "…and an ID a skill names that no rule has is caught"
   rm -rf "$T"
 fi
 

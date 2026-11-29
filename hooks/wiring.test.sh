@@ -183,6 +183,10 @@ say "$(grep -c '^# Engineering Principles' <<<"$OOUT"):$(grep -c '^## The shape'
 say "$(grep -n -e '^# Engineering Principles' -e '^## The shape' <<<"$OOUT" | cut -d: -f2- | head -1)" "# Engineering Principles for AI Assistants" "…the principles first"
 say "$(grep -c 'mkdir -p .ai/rules/opt-in' <<<"$OOUT"):$(grep -c '§7 says what a reply must hold' <<<"$OOUT")" "0:1" "…the rule's body only, from its first ## — not how to opt in (review, 2026-11-17)"
 grep -qF 'The opt-in rule `communication-style-sbar` applies in this project: .flight-rules/conf names it' <<<"$OOUT"; say "$?" 0 "…introduced by where it is named"
+printf 'OPT_IN_RULES=communication-style-sbar code-design\n' > "$LAB/proj/.flight-rules/conf"
+OOUT=$(inject "$ROOT")
+say "$(grep -c '^# Engineering Principles' <<<"$OOUT"):$(grep -c '^## The shape' <<<"$OOUT"):$(grep -c '^## Code design' <<<"$OOUT")" "1:1:1" "two rules on one line: the principles, and each rule once"
+say "$(grep -c '^OPT_IN_RULES=' <<<"$OOUT"):$(grep -c 'CD22 ' <<<"$OOUT")" "0:1" "…code-design from its first ## — its last rule in, how to opt in left out"
 : > "$LAB/proj/x.md"   # a file a glob would match, had a name been expanded as one
 printf 'OPT_IN_RULES=communication-style-sbar,nope ../engineering-principles * -rf Communication-Style-SBAR\n' > "$LAB/proj/.flight-rules/conf"
 OOUT=$(inject "$ROOT")

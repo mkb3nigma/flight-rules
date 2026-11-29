@@ -863,8 +863,8 @@ TPL_KEYS=$(sed -n 's/^# \([A-Z_][A-Z_]*\)=.*/\1/p' "$TPL" | sort)
   || bad "the template and doctor's KNOWN differ: $(diff <(printf '%s\n' "$KNOWN_KEYS") <(printf '%s\n' "$TPL_KEYS") | grep '^[<>]' | tr '\n' ' ')"
 [ -z "$(grep -vE '^(#.*)?$' "$TPL")" ] && ok "…every line a comment or blank, so it sets nothing" \
   || bad "the template sets a value: $(grep -vE '^(#.*)?$' "$TPL" | head -2 | tr '\n' ' ')"
-# optin_shape <file>: what is wrong with an opt-in rule's layout, or nothing.
-optin_shape() {
+# optin_drift <file>: what is wrong with an opt-in rule's layout, or nothing.
+optin_drift() {
   local n; n=$(basename "$1" .md)
   grep -q '^## ' "$1" || { echo "$1 has no ## heading: the hook would inject it whole, how to opt in included"; return; }
   awk '/^## /{exit} {print}' "$1" | grep -qx "OPT_IN_RULES=$n" || echo "$1 does not show OPT_IN_RULES=$n above its first ## heading"
@@ -873,16 +873,18 @@ N=0
 for f in rules/opt-in/*.md; do
   [ -f "$f" ] || continue; N=$((N+1)); n=$(basename "$f" .md)
   grep -qE "^#   $n — " "$TPL" && ok "…lists the opt-in rule $n" || bad "the template's Available list lacks the opt-in rule $n"
-  v=$(optin_shape "$f"); [ -z "$v" ] && ok "…and $n says how to opt in above its first ## heading, by its own name" || bad "$v"
+  v=$(optin_drift "$f"); [ -z "$v" ] && ok "…and $n says how to opt in above its first ## heading, by its own name" || bad "$v"
 done
 # The hook injects a rule from its first `## `, and what is above says how to opt in. A
 # new rule starts as a copy of another: one with no `## ` is injected whole, how-to
 # included, and one still showing the other's name tells a project to name the wrong rule.
-OT=$(mktemp -d) || die "could not make the opt-in fixture"
+OT=$(mktemp -d "${TMPDIR:-/tmp}/optin.XXXXXX") || die "could not make the opt-in fixture"
 printf '# T\n\nOPT_IN_RULES=other-rule\n\n## Body\n' > "$OT/wrong-name.md"; printf '# T\n\nOPT_IN_RULES=no-heading\n' > "$OT/no-heading.md"
-printf '# T\n\nOPT_IN_RULES=fine\n\n## Body\n' > "$OT/fine.md"
-[ -n "$(optin_shape "$OT/wrong-name.md")" ] && [ -n "$(optin_shape "$OT/no-heading.md")" ] && [ -z "$(optin_shape "$OT/fine.md")" ] \
-  && ok "…a rule naming another, and one with no ## heading, are each refused; a well-formed one is not" || bad "the opt-in fixture was misread: $(optin_shape "$OT/wrong-name.md") / $(optin_shape "$OT/no-heading.md") / $(optin_shape "$OT/fine.md")"
+printf '# T\n\n## Body\n\nOPT_IN_RULES=below\n' > "$OT/below.md"; printf '# T\n\nOPT_IN_RULES=fine\n\n## Body\n' > "$OT/fine.md"
+say "$(optin_drift "$OT/wrong-name.md")" "$OT/wrong-name.md does not show OPT_IN_RULES=wrong-name above its first ## heading" "…a rule still naming the one it was copied from is refused"
+say "$(optin_drift "$OT/below.md")" "$OT/below.md does not show OPT_IN_RULES=below above its first ## heading" "…and one whose opt-in line is below the heading, where the hook would inject it"
+say "$(optin_drift "$OT/no-heading.md")" "$OT/no-heading.md has no ## heading: the hook would inject it whole, how to opt in included" "…and one with no ## heading"
+say "$(optin_drift "$OT/fine.md")" "" "…and a well-formed one is not"
 rm -rf "$OT"
 [ "$N" -gt 0 ] || bad "found no rules/opt-in/*.md — the check above read nothing"
 

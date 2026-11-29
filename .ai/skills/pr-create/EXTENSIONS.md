@@ -16,6 +16,15 @@ leaves it (an issue). The `release review` check fails a PR into `main` without 
 section filled. Owner's instruction, 2026-11-01: the release is the moment a change
 upstream can still reach the batch.
 
+After step 2a and before 2b, in this repo: run `/code-design-check origin/main...<sha>`
+on the sha 2a tested, and put its report in the release PR body under `## Code-design
+check`. Its findings go to 2b as a pre-review's do, each dispositioned there once. This
+repo opts in to the rules, and the owner asked for the release review to carry them
+(2026-11-28). `/dg`'s reviewers are sent the rules alone; the skill goes rule by rule
+with its searches. Advisory: no check reads the section, since whether code keeps a
+rule is a judgement. A run over the whole codebase is the owner's call, and the skill
+asks first.
+
 Last, in this repo — after step 2b and every finding it applied, on the final head:
 run `mutation/run.sh -j 4` from a worktree of that commit (`mutation/README.md` gives the
 commands). Run earlier, each applied finding would move the head and cost another run of

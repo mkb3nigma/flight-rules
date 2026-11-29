@@ -100,11 +100,12 @@ defends; Gilfoyle tears it apart. You get both takes, then a merged verdict.
    (critical/important/minor) and confidence. When the subject is code, the brief carries
    § Review Domains verbatim: a reviewer starts with nothing but its brief, and a class
    it is not shown is one it is not asked to look for (group B review, 2026-10-22: no
-   brief in that run carried them). Where the project has opted in to the `code-design`
-   rule (its conf names it in `OPT_IN_RULES`, or its rules entry point names the file),
-   the brief also carries that file's rules, found as `/code-design-check` finds them,
-   under *The rules are one file*; a breach is a finding that cites the rule's ID. Where
-   the project has not, they are not sent: it did not choose them.
+   brief in that run carried them). When the subject is code and the project has opted
+   in to the `code-design` rules, the brief also carries that file from *Code design*
+   on; whether it has opted in, and which file, are as `/code-design-check` says under
+   *The rules are one file*. A breach is a finding that cites the rule's ID. Not opted
+   in, they are not sent: it did not choose them. The file not found, the header says
+   so and the review goes on without it.
 
    **A second model being unavailable never stops the review.** A cross-family reviewer
    the project wires (Codex, say) that is out of quota, missing, or failing is a

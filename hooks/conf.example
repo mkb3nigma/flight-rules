@@ -72,9 +72,9 @@
 # session, from the installed plugin, so nothing is copied to fall out of date. (A
 # hook hand-wired in .flight-rules/hooks/ reads .ai/rules/opt-in/ instead.)
 # Available:
-#   communication-style-sbar — replies in Situation, Background, Assessment,
-#                              Recommendation order, in plain language
 #   code-design — rules for the code an assistant writes: one definition per fact,
 #                 failures, partial updates, repeats, deploys, structure, names,
 #                 comments, tests
+#   communication-style-sbar — replies in Situation, Background, Assessment,
+#                              Recommendation order, in plain language
 # OPT_IN_RULES=

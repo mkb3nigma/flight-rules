@@ -97,7 +97,7 @@ A **guide** is a skill with topic files beside it, read on demand: `/ux` loads o
 | [`/diagnose`](skills/diagnose/SKILL.md) | Structured debugging — reproduce, minimise, fix, verify | A bug you can't one-shot |
 | [`/feature-start`](skills/feature-start/SKILL.md) | Open a new branch as an isolated git worktree | Starting any unit of work |
 | [`/pre-merge-check`](skills/pre-merge-check/SKILL.md) | Automated pre-merge checklist — tests, secrets, docs-match-the-change, and more; stamps a git note the merge-gate verifies | Before merging a branch |
-| [`/code-design-check`](skills/code-design-check/SKILL.md) | Check a change, or a whole codebase, against the `code-design` rules; reports findings and changes nothing. A whole codebase asks first, since it costs a lot of time and AI tokens | Before review, or to see how an existing codebase stands against the rules |
+| [`/code-design-check`](skills/code-design-check/SKILL.md) | Check a change, or a whole codebase, against the `code-design` rules; reports findings and changes nothing. A large codebase asks first, since it costs a lot of time and AI tokens | Before review, or to see how an existing codebase stands against the rules |
 | [`/ux`](skills/ux/SKILL.md) | Interface guidance — accessibility, states, forms and the basic UX principles, plus the project's design record; loads only the topics a task needs | Building, changing or auditing anything a person sees or operates |
 | [`/pr-create`](skills/pr-create/SKILL.md) | Push the branch and open a GitHub PR with the checklist in the body | Ready to raise a PR |
 | [`/commit`](skills/commit/SKILL.md) | Guarded commit — protected-branch, secret-scan, and test-coverage checks | Every commit |
