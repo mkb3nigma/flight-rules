@@ -8,6 +8,7 @@
 # changes in a later release; a key you set stays as you set it.
 #
 # The file is read as data, never run. `#` starts a comment, but only after a space.
+# A key set on two lines takes the last one: a second line does not add to the first.
 # Each key is described in full in flight-rules' hooks/README.md → Configuration.
 # flight-rules-doctor.sh checks each value you set and names a key it does not know.
 # install.sh writes this file when a project has none, and never overwrites one.
@@ -67,8 +68,8 @@
 # DOCS_DIR=.flight-rules/docs
 
 # ── Opt-in rules ─────────────────────────────────────────────────────────────
-# Rules from flight-rules' rules/opt-in/ that apply in this project. Name them,
-# separated by spaces or commas. The session-start hook adds each one to every
+# Rules from flight-rules' rules/opt-in/ that apply in this project. Name them on one
+# line, separated by spaces or commas. The session-start hook adds each one to every
 # session, from the installed plugin, so nothing is copied to fall out of date. (A
 # hook hand-wired in .flight-rules/hooks/ reads .ai/rules/opt-in/ instead.)
 # Available:

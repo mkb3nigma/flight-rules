@@ -9,9 +9,7 @@ yet), beside any rule already named there:
 OPT_IN_RULES=code-design
 ```
 
-A second rule goes on the same line, `OPT_IN_RULES=communication-style-sbar code-design`:
-the conf's last line for a key is the one read, so a second `OPT_IN_RULES=` line drops
-the first.
+A second rule goes on the same line: `OPT_IN_RULES=communication-style-sbar code-design`.
 
 The session-start hook then adds this file, from *Code design* on, to every session,
 from the installed plugin, so nothing is copied. For an assistant without the hook, or a
@@ -37,14 +35,15 @@ limits there.
 
 For code you write or change. `engineering-principles.md` takes priority; say which rule
 here gave way to it. So existing code that breaks a rule is reported, not rewritten (§3,
-§5); where new code could keep a rule only by changing existing code, write it the
-existing way and report the rule it breaks. Nothing here asks for an interface, a layer
-or a helper with one user (§2); a test that calls it, or passes a stand-in for it, is a
-second user. A rule about a failure, a repeat or a cleared field applies only where that
-can happen, and a rule from CD6 on only where breaking it costs something you can name:
-to the next change, its reader or its user. Where two rules here pull against each
-other, ask the person; with nobody to ask, pick one and say in the report which you
-followed, which gave way, and why.
+§5); where new code could keep a rule only by changing existing code, ask first; with
+nobody to ask, write it the existing way and report the rule it breaks. Nothing here
+asks for an interface, a layer or a helper with one user (§2); for the splits CD7 and
+CD13 ask for, a test that calls it, or passes a stand-in for it, is a second user. A
+rule about a failure, a repeat or a cleared field applies only where that can happen,
+and a rule from CD6 on only where breaking it costs something you can name: to the next
+change, its reader or its user. Where two rules here pull against each other, ask the
+person; with nobody to ask, pick one and say in the report which you followed, which
+gave way, and why.
 
 - **CD1 One definition per fact.** A record's fields, a rule (what counts as a
   duplicate), a meaning ("today"), a limit or a list of allowed values is defined once;
@@ -91,10 +90,10 @@ followed, which gave way, and why.
   new kind misses a branch and falls through its default, no error.
 - **CD9 A subtype keeps its type's promises.** It accepts what its type accepts, returns
   what it promises, and has no method that refuses, or does nothing where its type
-  promises an effect; if it cannot, it is not that type. A type whose promise is to do
-  nothing (a null object, a stand-in) keeps it, and a method left abstract for a subtype
-  to fill is not a refusal. Otherwise code passes with one implementation and fails with
-  another.
+  promises an effect; if it cannot, it is not that type. A subtype made to do nothing in
+  its type's place (a null object such as a `NullMailer`, a test's stand-in) is not a
+  breach, nor is a method left abstract for a subtype to fill. Otherwise code passes
+  with one implementation and fails with another.
 - **CD10 Hold, do not inherit, to reuse.** To reuse behaviour, hold the object that has
   it and call it; inherit only where CD9 holds, or where a framework requires it. A
   subclass made for reuse takes on every later change to its parent, the defaults that
@@ -133,11 +132,10 @@ followed, which gave way, and why.
   and the line that looks odd, with no reason beside it, is tidied away by the next
   change.
 - **CD17 Use the way the codebase has.** Where the code already has a way to do a thing
-  (its HTTP client, its error type, its date helper, its test set-up), use it; where
-  that way breaks a rule here, use it and say so, so the person can decide. A better way
-  is proposed (§5), not started beside the old one until the person agrees and the old
-  one's removal is filed where the project tracks work. Otherwise there are two ways,
-  and a fix to one (a timeout, a header) misses every call made the other way.
+  (its HTTP client, its error type, its date helper, its test set-up), use it. A better
+  way is proposed (§5), not started beside the old one until the person agrees and the
+  old one's removal is filed where the project tracks work. Otherwise there are two
+  ways, and a fix to one (a timeout, a header) misses every call made the other way.
 - **CD18 An error says what failed and what to do.** Its message names the operation,
   the thing it failed on (which file, field or id) and, where the reader can act, the
   next step. The log gets the cause; a person outside gets only what they may see.

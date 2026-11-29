@@ -209,7 +209,7 @@ id_drift() {
   r=$(rule_ids "$1" | sort); b=$(sed -n -E 's/^### (CD[0-9]+)$/\1/p' "$2" | sort)
   [ -n "$r" ] || { echo "no rule IDs read from $1"; return; }
   [ -n "$b" ] || { echo "no rule IDs read from $2"; return; }
-  grep -nE '^[[:space:]]*([-*][[:space:]]*)?(\*\*)?CD[0-9]+' "$1" | while IFS=: read -r n l; do
+  grep -nE '^[[:space:]]*([-*][[:space:]]*(\*\*)?|\*\*)CD[0-9]+' "$1" | while IFS=: read -r n l; do
     [ -n "$(sed -n -E "$RULE_ID_SED" <<<"$l")" ] || echo "a rule line not in the shape \"- **CDn Title.**\", so not read: line $n of the rules file"
   done
   grep -nE '^#+[[:space:]]*(\*\*)?CD[0-9]+' "$2" | grep -vE '^[0-9]+:### CD[0-9]+$' | sed -E 's/^([0-9]+):.*/a section heading not in the shape "### CDn", so not read: line \1 of breaches.md/'
@@ -238,7 +238,7 @@ grep -qx "## $SEC" "$CDS/SKILL.md" && ok "$CDS/SKILL.md has the section /dg reli
 grep -qF "*$SEC*" skills/dg/SKILL.md && ok "…and /dg points at it by that name" || bad "skills/dg/SKILL.md step 2 no longer names *$SEC*, so /dg's way to the rules file is gone"
 T=$(mktemp -d "${TMPDIR:-/tmp}/cd-ids.XXXXXX") || { bad "could not make a temp dir for the rule-ID fixture"; T=""; }
 if [ -n "$T" ]; then
-  printf -- '- **CD1 One.** x\n- **CD2 Two.** x\n- **CD2 Again.** x\n- **CD3 Three.** x\n- **CD5: Bad shape.** x\n**CD7 No bullet.** x\n-**CD8 No space.** x\n' > "$T/rules.md"
+  printf -- '- **CD1 One.** x\n- **CD2 Two.** x\n- **CD2 Again.** x\n- **CD3 Three.** x\n- **CD5: Bad shape.** x\n**CD7 No bullet.** x\n-**CD8 No space.** x\nCD13 at the start of a wrapped line\n' > "$T/rules.md"
   printf '### CD1\n### CD3\n### CD3\n### CD4\n## CD6 extra\n### **CD1**\n' > "$T/breaches.md"; : > "$T/empty.md"
   v=$(id_drift "$T/rules.md" "$T/breaches.md")
   for want in "only one of the rules file and breaches.md: CD2" "only one of the rules file and breaches.md: CD4" \
@@ -247,6 +247,7 @@ if [ -n "$T" ]; then
     grep -qF -- "$want" <<<"$v" && ok "the fixture's \"$want\" is caught" || bad "the fixture's \"$want\" was not caught: $v"
   done
   grep -qw 'CD1' <<<"$v" && bad "an ID both files have was reported: $v" || ok "…and an ID both have is not reported"
+  grep -qF 'line 8 of the rules file' <<<"$v" && bad "a prose line that starts with a rule ID was read as a rule line: $v" || ok "…nor a prose line that only starts with a rule ID"
   say "$(id_drift "$T/empty.md" "$T/breaches.md")" "no rule IDs read from $T/empty.md" "…a rules file with no IDs is named, and nothing else said"
   say "$(id_drift "$T/rules.md" "$T/none.md")" "could not read $T/none.md" "…a file that is not there is named as such"
   printf 'See CD3 and CD9.\n' > "$T/skill.md"
