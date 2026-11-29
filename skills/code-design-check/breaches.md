@@ -10,7 +10,7 @@ searches list candidates to read; they prove nothing.
 - **Shapes**: a second type, schema or struct that repeats another's fields by hand; a
   literal (a limit, a status name) typed in two files; a status compared as a retyped
   string where an enum or constant names it; the same condition written in two
-  functions under different names.
+  functions under different names; a kept copy with no test that compares it.
 - **Look**: types whose field names mostly overlap; a constant's value searched as a
   literal; each status or kind name searched across the codebase; files named `*_copy`,
   `legacy`, `v2`; a client's types against the server's.
@@ -36,8 +36,8 @@ searches list candidates to read; they prove nothing.
 ### CD4
 
 - **Shapes**: a send, a charge or an insert with nothing that recognises the second run;
-  a count read in one step and written in another; a job that restarts from the top
-  after stopping partway.
+  a check and a later write as two steps (read the count, then add; look for the row,
+  then insert); a job that restarts from the top after stopping partway.
 - **Look**: job, queue, cron and webhook handlers; retry wrappers; sends of email and
   notices; counters, quotas and caps; POST handlers with no unique constraint behind
   them.
@@ -95,7 +95,7 @@ searches list candidates to read; they prove nothing.
 ### CD13
 
 - **Shapes**: logic that calls the outside directly and is tested only by patching, or
-  not at all.
+  not at all; an interface with one implementation and no test stand-in.
 - **Look**: `now()`, `random`, client constructors and `open(` inside functions that
   also decide something; the mocks and patches in tests.
 
@@ -133,7 +133,7 @@ searches list candidates to read; they prove nothing.
 - **Shapes**: a second library or helper for a job the codebase already does one way
   (HTTP, dates, validation, logging, configuration); an error raised or returned in a
   shape the neighbouring code does not use; a test with its own set-up beside a shared
-  one.
+  one; an existing way that breaks another rule here, used and not reported.
 - **Look**: new entries in the dependency file, and what already covers their job; the
   imports of the changed files against those of their neighbours; how the same folder
   already does the thing the change does.

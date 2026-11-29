@@ -185,8 +185,10 @@ say "$(grep -c 'mkdir -p .ai/rules/opt-in' <<<"$OOUT"):$(grep -c '§7 says what 
 grep -qF 'The opt-in rule `communication-style-sbar` applies in this project: .flight-rules/conf names it' <<<"$OOUT"; say "$?" 0 "…introduced by where it is named"
 printf 'OPT_IN_RULES=communication-style-sbar code-design\n' > "$LAB/proj/.flight-rules/conf"
 OOUT=$(inject "$ROOT")
-say "$(grep -c '^# Engineering Principles' <<<"$OOUT"):$(grep -c '^## The shape' <<<"$OOUT"):$(grep -c '^## Code design' <<<"$OOUT")" "1:1:1" "two rules on one line: the principles, and each rule once"
-say "$(grep -c '^OPT_IN_RULES=' <<<"$OOUT"):$(grep -c 'CD22 ' <<<"$OOUT")" "0:1" "…code-design from its first ## — its last rule in, how to opt in left out"
+CDH=$(grep -m1 '^## ' "$ROOT/rules/opt-in/code-design.md"); CDL=$(tail -n 1 "$ROOT/rules/opt-in/code-design.md")
+[ -n "$CDH" ] && [ -n "$CDL" ] || die "could not read the heading and last line of rules/opt-in/code-design.md"
+say "$(grep -c '^# Engineering Principles' <<<"$OOUT"):$(grep -c '^## The shape' <<<"$OOUT"):$(grep -cxF "$CDH" <<<"$OOUT")" "1:1:1" "two rules on one line: the principles, and each rule once"
+say "$(grep -c '^OPT_IN_RULES=' <<<"$OOUT"):$(grep -cxF -- "$CDL" <<<"$OOUT")" "0:1" "…code-design from its first ## to its last line, how to opt in left out"
 : > "$LAB/proj/x.md"   # a file a glob would match, had a name been expanded as one
 printf 'OPT_IN_RULES=communication-style-sbar,nope ../engineering-principles * -rf Communication-Style-SBAR\n' > "$LAB/proj/.flight-rules/conf"
 OOUT=$(inject "$ROOT")
