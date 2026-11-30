@@ -2,8 +2,7 @@
 
 Opt-in: this applies only where a project names it. Reading a whole rules directory,
 flight-rules' or a project's copy of it, does not opt in. To opt in, name it in the
-project's `.flight-rules/conf` (or `.ai/flight-rules.conf`, where the conf has not moved
-yet):
+project's `.flight-rules/conf`:
 
 ```ini
 OPT_IN_RULES=communication-style-sbar

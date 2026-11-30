@@ -548,16 +548,12 @@ R_TPL=$(sed -n -E 's/^# DOCS_DIR=(.*)$/\1/p' hooks/conf.example)
 TPL_FLAT=$(sed -E 's/^#[[:space:]]?//' hooks/conf.example | tr '\n' ' ' | tr -s ' ')
 R_TPL_NAME=$(printf '%s' "$TPL_FLAT" | grep -oE 'the design record, [a-z-]+\.md' | sed 's/.*, //')
 R_README=$(sed -n -E 's/^\|[^|]*\| `DOCS_DIR` \|.*the design record, `([^`]+)`.*Default `([^`]+)`.*/\2|\1/p' hooks/README.md)
-# The older record it still reads, where it is the only one (W10 of the fix review).
-F_SKILL=$(printf '%s' "$UX_BULLET" | sed -n -E 's/.*`\{DESIGN_RECORD\}` — .* or `([^`]+)` where only that exists.*/\1/p')
-F_TPL=$(printf '%s' "$TPL_FLAT" | grep -oE 'An older [^ ]+, with no record' | sed -E 's/An older ([^ ]+),.*/\1/')
-F_README=$(sed -n -E 's/^\|[^|]*\| `DOCS_DIR` \|.*record still at `([^`]+)`.*/\1/p' hooks/README.md)
-if [ -z "$R_SKILL" ] || [ -z "$R_TPL" ] || [ -z "$R_TPL_NAME" ] || [ -z "$R_README" ] || [ -z "$F_SKILL" ] || [ -z "$F_TPL" ] || [ -z "$F_README" ]; then
-  bad "could not read the folder, name and older record from every place (skill '$R_SKILL' '$F_SKILL', template '$R_TPL|$R_TPL_NAME' '$F_TPL', hooks/README.md '$R_README' '$F_README')"
-elif [ "$R_SKILL" = "$R_TPL|$R_TPL_NAME" ] && [ "$R_SKILL" = "$R_README" ] && [ "$F_SKILL" = "$F_TPL" ] && [ "$F_SKILL" = "$F_README" ]; then
-  ok "skill, template and hooks/README.md all say ${R_SKILL%%|*}, ${R_SKILL##*|}, else $F_SKILL"
+if [ -z "$R_SKILL" ] || [ -z "$R_TPL" ] || [ -z "$R_TPL_NAME" ] || [ -z "$R_README" ]; then
+  bad "could not read the folder and name from every place (skill '$R_SKILL', template '$R_TPL|$R_TPL_NAME', hooks/README.md '$R_README')"
+elif [ "$R_SKILL" = "$R_TPL|$R_TPL_NAME" ] && [ "$R_SKILL" = "$R_README" ]; then
+  ok "skill, template and hooks/README.md all say ${R_SKILL%%|*}, ${R_SKILL##*|}"
 else
-  bad "they differ: skill $R_SKILL $F_SKILL, template $R_TPL|$R_TPL_NAME $F_TPL, hooks/README.md $R_README $F_README"
+  bad "they differ: skill $R_SKILL, template $R_TPL|$R_TPL_NAME, hooks/README.md $R_README"
 fi
 
 echo "A rule's (\`skill\` N) reference names the step it means:"

@@ -62,8 +62,7 @@
 # they write for this project: the design record, design-record.md, kept by /ux.
 # One copy of each, never a second. Point it at your own docs folder to keep them
 # there; when you change it, move the record too (git mv), or /ux finds none and
-# offers to start a new one. An older .ai/design.md, with no record in this
-# folder, is read and kept up to date where it is.
+# offers to start a new one.
 # DOCS_DIR=.flight-rules/docs
 
 # ── Opt-in rules ─────────────────────────────────────────────────────────────

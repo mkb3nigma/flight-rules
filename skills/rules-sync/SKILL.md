@@ -56,8 +56,7 @@ Classify every local file:
 - **Project-only** — no upstream match (e.g. a project-specific rule) → skip, list as
   "local-only, not from the playbook".
 - **Adopted by the conf** — an upstream `rules/opt-in/` rule the conf names in
-  `OPT_IN_RULES` (read it from `.flight-rules/conf`, or `.ai/flight-rules.conf` where
-  that is absent) → list as "adopted by the conf, injected from the plugin; nothing to
+  `OPT_IN_RULES` (read it from `.flight-rules/conf`) → list as "adopted by the conf, injected from the plugin; nothing to
   sync". It has no copy by design, so it is not the next class.
 - **Available-but-not-adopted** — an upstream rule/skill the project has no local copy
   of → list as "available upstream; adopt if useful". For a rule in `rules/opt-in/`,
@@ -85,7 +84,7 @@ one, report ✖ if: a step it replaces or inserts after no longer exists upstrea
 `{PLACEHOLDER}` it fills is no longer used, or is one of the five branch/path
 parameters (those live in the conf only — the hooks never read an extension); a rule it
 overrides has since become a hook.
-Then the conf (`.flight-rules/conf`, or `.ai/flight-rules.conf` where that is absent): the hooks ignore unknown keys, so a typo silently falls
+Then the conf (`.flight-rules/conf`): the hooks ignore unknown keys, so a typo silently falls
 back to the default. ✖ any key outside those `hooks/flight-rules-doctor.sh` lists in `KNOWN` — read it rather than hard-coding a count. An absent key is NOT an error: every one has a default, and `NOTE_GATED_BRANCHES` is deliberately absent in the playbook itself.
 
 ## Step 3c — The git hooks
