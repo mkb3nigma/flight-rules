@@ -133,7 +133,7 @@ searches list candidates to read; they prove nothing.
 - **Shapes**: a second library or helper for a job the codebase already does one way
   (HTTP, dates, validation, logging, configuration); an error raised or returned in a
   shape the neighbouring code does not use; a test with its own set-up beside a shared
-  one; an existing way that breaks another rule here, used and not reported.
+  one.
 - **Look**: new entries in the dependency file, and what already covers their job; the
   imports of the changed files against those of their neighbours; how the same folder
   already does the thing the change does.

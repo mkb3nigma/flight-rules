@@ -18,17 +18,18 @@ it (owner, 2026-11-29).
 This skill holds no rule. Read the file the session's assistant is given, so that the
 session, this check and `/dg` hold one text. The first of these that holds:
 
-- `.flight-rules/hooks/session-start-rules.sh` exists: the hook is hand-wired, and it
-  injects `.ai/rules/opt-in/code-design.md`;
-- the plugin's hook started the session (its start message names the flight-rules
-  plugin): `rules/opt-in/code-design.md`, two folders up from this file;
-- no hook: the file the rules entry point (CLAUDE.md, AGENTS.md, …) points at, or
+- the assistant's hook settings (`.claude/settings.json`, or another tool's) run
+  `.flight-rules/hooks/session-start-rules.sh`: the hook is hand-wired, and it injects
+  `.ai/rules/opt-in/code-design.md`;
+- `rules/opt-in/code-design.md`, two folders up from this file, is there: the plugin's,
+  which its hook injects;
+- otherwise the file the rules entry point (CLAUDE.md, AGENTS.md, …) points at, or
   `.ai/rules/opt-in/code-design.md` where it points at none.
 
 Read it even where the session was given the rule at its start: an update since then is
 in the file, not in the session. If it is not there, stop and say so; do not check from
-memory. Where an entry point points another assistant at a copy elsewhere and it differs
-from the one read, the report says so (*Report*): that assistant works to other rules. A
+memory. Where another of these paths also holds a copy and it differs from the one read,
+the report says so (*Report*): an assistant reading that copy works to other rules. A
 finding cites a rule by its ID and quotes nothing the file does not say.
 
 The project has opted in where `OPT_IN_RULES` in `.flight-rules/conf` (or
@@ -43,8 +44,9 @@ and where to look for them.
 ## Two modes
 
 **A change**: the argument is a PR number, a git range, or nothing: this branch against
-the destination `/pre-merge-check` names for it, as `git diff <dest>...HEAD`, plus the
-changes not yet committed (`git diff HEAD`).
+the destination `/pre-merge-check` names for it, as `git diff <dest>...HEAD`, plus what
+`/dg` step 1 reads for an empty argument. Where that destination is one to ask about and
+nobody can be asked, say so and stop.
 
 1. Read the diff, and enough of each changed file to follow it.
 2. For each rule, decide from the rule whether its case arises in the changed lines. A
@@ -72,7 +74,8 @@ changes not yet committed (`git diff HEAD`).
    long time and a lot of AI tokens; how many cannot be estimated honestly. Go ahead?"*
    Go on only on a yes. With nobody to ask, do not go on: report the map, the choice and
    the question.
-5. For each rule that applies, read its candidates before calling one a breach. A search
+5. For each rule that applies, run its searches in `breaches.md` (past about 200 files,
+   step 3 has run them), and read each candidate before calling it a breach. A search
    hit is not a finding. Report at most five findings a rule in full; one shape that
    recurs is one finding that names its places and its count.
 6. Say what was read and what was not. Never report that a codebase follows a rule:

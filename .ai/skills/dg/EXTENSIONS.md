@@ -28,10 +28,7 @@ persona's — carries `MISSION.md` → *The five questions* verbatim, and:
   docs (READMEs, CHANGELOG, attributions). A test is reviewed with the subsystem it
   tests; a file that fits none goes to the nearest, and is named. A review of the
   codebase has no diff: there, question 3 is answered with what the subsystem holds —
-  its lines by class, and what it costs to read and to keep. At a release, the PR
-  body's `## Code-design check` report (`.ai/skills/pr-create/EXTENSIONS.md`) is one
-  more pre-review: each of its findings is answered in round 2 and dispositioned once
-  in the verdict.
+  its lines by class, and what it costs to read and to keep.
 
 The verdict's register carries a `Mission` column for the change and for each such
 finding: the question it fails, or `—`.
@@ -43,7 +40,8 @@ which run, and when Fable runs beside them, is `AGENTS.md` → *Which model does
 quota or a failure in one is step 2's warning; the others still run. Give each the brief
 and the subject as files, both checked to hold more than whitespace first: a missing
 subject once let a reviewer answer "0 findings" about nothing and pass step 2's check
-(/dg of 9ecbacd, K6).
+(/dg of 9ecbacd, K6). At a release, the PR body's `## Code-design check` report counts
+as one more pre-review.
 
 - **Codex**: `skills/dg/pre-review-cli.md`'s example from Claude Code, as written: it
   writes the prompt whole from checked files before Codex starts (piped, a `cat` that

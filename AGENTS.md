@@ -73,7 +73,7 @@ a `chore/release-<v>` branch, merge that to `dev`, then open the promotion PR: r
 `/upstream-check` (its report under `## Upstream check` in the PR body), then
 `pr-create` step 2a (every `{TEST_COMMANDS}` entry on the exact commit being
 pushed, reporting the sha), then `/code-design-check origin/main...<that sha>`
-(`.ai/skills/pr-create/EXTENSIONS.md` says where its report goes, and why), then 2b (`/dg origin/main...<that sha>`, verdict and
+(`.ai/skills/pr-create/EXTENSIONS.md` says where its report goes, when it runs again, and why), then 2b (`/dg origin/main...<that sha>`, verdict and
 dispositions in the PR body, with the release's added and net lines by class — `MISSION.md`
 question 3's count, each file in the first class it matches: tests = `**/*.test.sh`;
 hooks = `hooks/**` minus `*.md`, `*.json`; CI = `.github/**`; session-reaching = `rules/**`, `skills/**` (a body and the files beside it, read on its pointer as `rules/` is),
