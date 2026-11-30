@@ -106,17 +106,12 @@ git -C "$D" worktree add -q "$D/elsewhere/merged" fix/merged
 OUT=$( (cd "$D" && FLIGHT_RULES_WORKTREE_DIR=elsewhere HOME="$D/fakehome" bash "$HOOK" 2>/dev/null) | ctx)
 say "$(grep -c 'Branch: fix/merged  →  elsewhere/merged' <<<"$OUT")" "1" "FLIGHT_RULES_WORKTREE_DIR: the merged worktree there is reported"
 rm -rf "$D"
-# .ai/worktrees/, the default before 0.29.0, with none after: a worktree left there was
-# reminded of nowhere once the default moved (0.29.0 release review, D1).
+# WORKTREE_DIR unset: the default folder.
 D=$(mkrepo); sed -i.bak '/^WORKTREE_DIR=/d' "$D/.flight-rules/conf" && rm "$D/.flight-rules/conf.bak"
-branch "$D" fix/merged merge; branch "$D" fix/new merge
-git -C "$D" worktree add -q "$D/.ai/worktrees/merged" fix/merged
+branch "$D" fix/new merge
 git -C "$D" worktree add -q "$D/.flight-rules/worktrees/new" fix/new
 OUT=$(run "$D")
-say "$(grep -c 'Branch: fix/merged  →  .ai/worktrees/merged$' <<<"$OUT")$(grep -c 'Branch: fix/new  →  .flight-rules/worktrees/new$' <<<"$OUT")" "11" "WORKTREE_DIR unset: a merged worktree left in .ai/worktrees/ is reported, beside one in the new folder"
-printf 'WORKTREE_DIR=.ai/worktrees\n' >> "$D/.flight-rules/conf"; rm -rf "$D/fakehome"   # the once-a-day flag
-OUT=$(run "$D")
-say "$(grep -c 'Branch: fix/merged' <<<"$OUT")" "1" "…and WORKTREE_DIR=.ai/worktrees: reported once, not twice"
+say "$(grep -c 'Branch: fix/new  →  .flight-rules/worktrees/new$' <<<"$OUT")" "1" "WORKTREE_DIR unset: a merged worktree in .flight-rules/worktrees/ is reported"
 rm -rf "$D"
 
 echo "A longer branch name is not the merged one (regression 2026-09-12):"
@@ -280,38 +275,6 @@ printf "HOOK_SYNC='auto'\nPROTECTED_BRANCHES=^main\$\n" >> "$D2/.flight-rules/co
 J=$( (cd "$D2" && HOME="$D2/fakehome" bash "$T2/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
 say "$(ctx <<<"$J" | grep -c 'HOOK_SYNC=auto updated git hooks')" "1" "HOOK_SYNC='auto', quoted, syncs as doctor reads it"
 rm -rf "$D2" "$T2"
-# Moved, but this clone's core.hooksPath still names .ai/hooks, the folder before
-# 0.29.0: the sync wrote each update into the folder the project left, a diff to commit
-# there (owner, 2026-11-11, #162). Left alone and unsaid; doctor's ❌ on the same run
-# gives the git config line, and is asserted so that silence is not a dead hook.
-# oldnamed <repo> <core.hooksPath>: both folders hold the hooks, a stale commit-msg in .ai/hooks.
-oldnamed() {
-  stale "$1" commit-msg; mkdir -p "$1/.ai/hooks"
-  cp "$1/.flight-rules/hooks/commit-msg" "$1/.ai/hooks/" && cp "$H/../git/commit-msg" "$1/.flight-rules/hooks/" \
-    && cp "$H"/../git/pre-merge-commit "$H"/../git/pre-rebase "$H"/../git/post-merge "$H"/../git/reference-transaction \
-          "$H"/../git/pre-commit "$H"/../git/pre-push "$1/.ai/hooks/" && chmod +x "$1"/.ai/hooks/* \
-    || die "could not lay out .ai/hooks in $1"
-  git -C "$1" config core.hooksPath "$2"
-  printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$1/.flight-rules/conf"
-}
-for hp in .ai/hooks ./.ai/hooks/; do
-  D=$(mkrepo); oldnamed "$D" "$hp"; cp "$D/.ai/hooks/commit-msg" "$D/fakehome/commit-msg.before"
-  J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-  say "$(ctx <<<"$J" | grep -c '^rc=0$')" "1" "core.hooksPath=$hp, the moved set beside it, auto: the hook exits 0"
-  say "$(cmp -s "$D/.ai/hooks/commit-msg" "$D/fakehome/commit-msg.before" && echo same)" "same" "…the stale copy in .ai/hooks is byte-identical after"
-  say "$(ctx <<<"$J" | grep -c '🔁\|HOOK_SYNC=auto')" "0" "…and the sync says nothing"
-  say "$(usr <<<"$J" | grep -cF "core.hooksPath=$hp, the folder before 0.29.0, but the hooks moved to .flight-rules/hooks/")" "1" "…while doctor's ❌ for the move is on screen"
-  rm -rf "$D"
-done
-# Control: nothing moved — the seven hooks are not in .flight-rules/hooks/ (the folder
-# itself is, holding agent/) — and the sync updates .ai/hooks as before.
-D=$(mkrepo); oldnamed "$D" .ai/hooks
-for h in pre-merge-commit commit-msg pre-rebase post-merge reference-transaction pre-commit pre-push; do rm -f "$D/.flight-rules/hooks/$h"; done
-J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-say "$(ctx <<<"$J" | grep -c '^rc=0$')" "1" "core.hooksPath=.ai/hooks, nothing moved, auto: the hook exits 0"
-say "$(cmp -s "$D/.ai/hooks/commit-msg" "$T/hooks/git/commit-msg" && echo same)" "same" "…the stale copy in .ai/hooks is updated"
-say "$(ctx <<<"$J" | grep -c 'synced commit-msg (flight-rules 9.9.9)')" "1" "…and the sync says so"
-rm -rf "$D"
 # T45 (#111): core.hooksPath taken back by the project's own folder (a hook manager's
 # install does this): not flight-rules' to sync, nor its changes to report.
 D=$(mkrepo); stale "$D" commit-msg; printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$D/.flight-rules/conf"
@@ -1459,21 +1422,5 @@ if git merge-tree --write-tree HEAD HEAD >/dev/null 2>&1; then
 else
   echo "  (skipped: git merge-tree --write-tree needs git 2.38)"
 fi
-
-echo "The conf where it lived before 0.29.0, .ai/flight-rules.conf, is read until it is moved (#153):"
-D=$(mkrepo); open "$D" fix/a; open "$D" fix/b; printf 'OPEN_BRANCH_LIMIT=2\n' >> "$D/.flight-rules/conf"
-mkdir -p "$D/.ai"; mv "$D/.flight-rules/conf" "$D/.ai/flight-rules.conf" || die "could not move the conf to its old place"
-J=$(OB)
-say "$(ctx <<<"$J" | grep -c '^rc=0$')" "1" "the conf in its old place: exits 0"
-say "$(usr <<<"$J" | grep -c '2 branches are open and not yet merged into trunk (OPEN_BRANCH_LIMIT is 2, in .ai/flight-rules.conf)')" "1" "…its limit and its integration branch are read, and it is named as where the limit is set"
-rm -rf "$D"
-# A repo of its own: the limit is said once a day, so a second run of the one above
-# says nothing whichever conf it read.
-D=$(mkrepo); open "$D" fix/a; open "$D" fix/b
-mkdir -p "$D/.ai"; { cat "$D/.flight-rules/conf"; printf 'OPEN_BRANCH_LIMIT=2\n'; } > "$D/.ai/flight-rules.conf"
-printf 'OPEN_BRANCH_LIMIT=off\n' >> "$D/.flight-rules/conf"
-J=$(OB)
-say "$(ctx <<<"$J" | grep -c '^rc=0$')$(usr <<<"$J" | grep -c 'OPEN_BRANCH_LIMIT')" "10" "…and once a conf is in the new place, that one decides: its limit is off, and nothing is said"
-rm -rf "$D"
 
 finish

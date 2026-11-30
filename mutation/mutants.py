@@ -355,7 +355,7 @@ mut('S063', SS, "&& _show='❌|^[[:space:]]+to update:'", '', 'session-start', w
 mut('S072', SS, 'HP=$(git config --path core.hooksPath', 'HP=$(git config core.hooksPath', 'session-start', what='hooksPath ~ not expanded')
 mut('S071', SS, 'case "$HP" in ""|/*) HP_DIR="$HP" ;; *) HP_DIR="$TOP/$HP" ;; esac', 'HP_DIR="$TOP/$HP"', 'session-start', what='hooksPath absolute joined to top')
 mut('S065', SS, 'if [ -z "$TOP" ]; then', 'if false; then', 'session-start', what='no repo: screen not cleared')
-mut('S066', SS, 'elif [ -f "$TOP/$(conf_rel "$TOP")" ] || ', 'elif ', 'session-start', what='conf not adoption')
+mut('S066', SS, 'elif [ -f "$TOP/$CONF_REL" ] || ', 'elif ', 'session-start', what='conf not adoption')
 mut('S067', SS, ' || { [ -n "$HP_DIR" ] && fr_hooks "$HP_DIR"; }', '', 'session-start', what='fr hooksPath not adoption')
 mut('S068', SS, 'elif [ -n "$HP" ]; then', 'elif false; then', 'session-start', what='foreign hooksPath gets hint')
 mut('S069', SS, '_common=$(cd -P "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null && pwd -P)', '_common=""', 'session-start', what='hint keyed on worktree')
@@ -974,11 +974,6 @@ mut('misc-R21', RR, '          if ! git fetch -q origin ' 'refs/notes/mutation:r
 
 # ---- #153: the conf, the hook copies and the worktree default in their places before
 # 0.29.0 (.ai/), read or named while a project has not moved them.
-mut('P221', PCC, "; CONF_NAME='.ai/flight-rules.conf'\n", '\n', 'pre-commit-check', what='guard: the refusal names the new conf over an old one')
-mut('P222', PCC, '[[ ! -f "$CONF_FILE" && -f "${CONF_FILE%/$CONF_NAME}/.ai/flight-rules.conf" ]]', 'false', 'pre-commit-check', what='guard: the old conf is not read')
-mut('P223', PCC, '[[ ! -f "$CONF_FILE" && -f "${CONF_FILE%/$CONF_NAME}/.ai/flight-rules.conf" ]]', '[[ -f "${CONF_FILE%/$CONF_NAME}/.ai/flight-rules.conf" ]]', 'pre-commit-check', what='guard: an old conf beats the new one')
-mut('S113', SS, "then printf '.ai/flight-rules.conf'", "then printf '.flight-rules/conf'", 'session-start', what='session-start: the old conf is not read')
-mut('S114', SS, 'if [ ! -f "$1/.flight-rules/conf" ] && [ -f "$1/.ai/flight-rules.conf" ]; then printf', 'if [ -f "$1/.ai/flight-rules.conf" ]; then printf', 'session-start', what='session-start: an old conf beats the new one')
 mut('I116', INS, 'if [ ! -d "$HOOKS_DIR" ] && [ -d "$REPO_ROOT/.ai/hooks" ]; then HOOKS_DIR="$REPO_ROOT/.ai/hooks"; fi', ':', 'install flight-rules-doctor', what='install: hooks committed in .ai/hooks are not wired')
 mut('I117', INS, 'if [ "$STALE_ONLY" -eq 0 ] && [ "$FIRST_INSTALL" -eq 1 ]', 'if [ "$FIRST_INSTALL" -eq 1 ]', 'install', what='install: the daily sync writes a conf')
 mut('I120', INS, ' && [ "$FIRST_INSTALL" -eq 1 ] && ', ' && ', 'install', what='install: a conf written on a clone, an update or a re-run')
@@ -999,7 +994,6 @@ mut('D135', DOC, '  warn ".ai/flight-rules.conf is not read:', '  : ".ai/flight-
 mut('D136', DOC, '    warn "WORKTREE_DIR is not set, so new worktrees go to', '    : "WORKTREE_DIR is not set, so new worktrees go to', 'install flight-rules-doctor', what='doctor: a worktree folder git does not ignore is not said')
 mut('D145', DOC, '  for _g in .ai/hooks/agent/pre-commit-check.sh .flight-rules/hooks/agent/pre-commit-check.sh; do', '  for _g in .flight-rules/hooks/agent/pre-commit-check.sh; do', 'flight-rules-doctor', what='doctor: a pre-conf guard copy in .ai/hooks/agent/ is not looked for')
 mut('D144', DOC, '  if [[ $_ig -eq 1 ]]; then', '  if [[ $_ig -eq 1 && -n "$(ls -A .ai/worktrees 2>/dev/null)" ]]; then', 'install flight-rules-doctor', what='doctor: the un-ignored worktree folder is said only while the old one holds worktrees')
-mut('S120', SS, '[ "${WORKTREE_DIR%/}" = "$OLD_WORKTREE_DIR" ] && OLD_WORKTREE_DIR=""', 'OLD_WORKTREE_DIR=""', 'session-start', what='session start: merged worktrees left in .ai/worktrees/ are not reminded of')
 mut('D137', DOC, '_wtd="${FLIGHT_RULES_WORKTREE_DIR:-$(read_conf WORKTREE_DIR "$CONF")}"', '_wtd="${FLIGHT_RULES_WORKTREE_DIR:-}"', 'install flight-rules-doctor', what='doctor: the old worktree folder is said though WORKTREE_DIR is set')
 mut('D138', DOC, '; [[ ! -d "$ROOT/$_hd" && -d "$ROOT/.ai/hooks" ]] && _hd=.ai/hooks', '', 'install flight-rules-doctor', what='doctor: hooks committed in .ai/hooks are not named')
 mut('D139', DOC, ' — git runs NO hooks — the hooks moved to .flight-rules/hooks/: git config core.hooksPath .flight-rules/hooks"', ' — git runs NO hooks"', 'install flight-rules-doctor', what='doctor: a core.hooksPath left on .ai/hooks gets no command')
@@ -1010,7 +1004,6 @@ mut('D150', DOC, '      _old_run=1\n', '      HOOKS_PATH=.flight-rules/hooks; HO
 mut('D151', DOC, '        if [[ -n "$_old_run" ]]; then\n          :\n        elif', '        if false; then\n          :\n        elif', 'flight-rules-doctor', what='doctor: a hook gone from the old folder is copied back into it')
 mut('D152', DOC, '    if [[ -n "$_old_run" ]]; then\n      NEEDS_SYNC=0\n    elif', '    if false; then\n      NEEDS_SYNC=0\n    elif', 'flight-rules-doctor', what='doctor: on the old folder, install.sh is offered into it')
 mut('D153', DOC, '      NEEDS_SYNC=0\n', '      :\n', 'flight-rules-doctor', what='doctor: on the old folder, the sync is offered into it')
-mut('S121', SS, '      [ -f "$PROJECT_ROOT/.flight-rules/hooks/$_h" ] && exit 0', '      :', 'session-start', what='session start: with the hooks moved, the sync still writes into .ai/hooks (#162)')
 
 # ---- #127: the doctor reads the conf with the hooks' reader.
 mut('D140', DOC, 'if [[ -z "$_prot" || "$_prot" == "off" || "$_prot" == "none" ]]; then', 'if [[ -z "$_prot" || "$_prot" == "off" ]]; then', 'install flight-rules-doctor', what='doctor: none derives a note gate')

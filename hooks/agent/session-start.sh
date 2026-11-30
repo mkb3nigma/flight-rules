@@ -53,13 +53,7 @@ read_conf() {
 # single quotes: INTEGRATION_BRANCH='dev' counted open branches against a branch named
 # 'dev', quotes and all, while doctor showed ✅ (0.27.0 release review).
 conf_get() { read_conf "$1" "$PROJECT_ROOT/$CONF_REL"; }
-# conf_rel <root>: the conf's path under it — .flight-rules/conf, or .ai/flight-rules.conf,
-# its home before 0.29.0, while a project has not moved it (#153).
-conf_rel() {
-  if [ ! -f "$1/.flight-rules/conf" ] && [ -f "$1/.ai/flight-rules.conf" ]; then printf '.ai/flight-rules.conf'
-  else printf '.flight-rules/conf'; fi
-}
-CONF_REL=$(conf_rel "$PROJECT_ROOT")
+CONF_REL=.flight-rules/conf
 # shq <s>: <s> quoted for a shell to paste, bare when it is plain, else in '…' with each
 # ' written '\''. Not printf %q: macOS bash 3.2's splits a multibyte character and
 # leaves a raw byte, so `fix/ü-ß` printed as invalid UTF-8 (fix review, 2026-10-24).
@@ -315,31 +309,22 @@ sync_route() {
 SYNC_MSG=$(
 if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
    && [ -n "$(git config --local core.hooksPath 2>/dev/null)" ]; then
-  # Moved, and this clone still names the old folder: install.sh writes where
-  # core.hooksPath points, so each update landed in the folder the project left, a diff
-  # to commit there (owner, 2026-11-11, #162). Nothing run, nothing said, in any mode
-  # below: doctor's ❌ on this run gives the git config line. The state as doctor's
-  # `_old_named` decides it, so the two agree; the pattern in a variable for bash 3.2.
+  # core.hooksPath as a path from /, /./ folded; the pattern in a variable for bash 3.2.
   _ohp=$(git config --path core.hooksPath 2>/dev/null)
   [ "${_ohp#/}" != "$_ohp" ] || _ohp="$PROJECT_ROOT/$_ohp"
   _ohp="${_ohp%/}"; _dot='/./'; _ohp="${_ohp//"$_dot"//}"
-  if [ "$_ohp" = "$PROJECT_ROOT/.ai/hooks" ]; then
-    for _h in pre-merge-commit commit-msg pre-rebase post-merge reference-transaction pre-commit pre-push; do
-      [ -f "$PROJECT_ROOT/.flight-rules/hooks/$_h" ] && exit 0
-    done
-  fi
   # A folder of the project's own hooks or a hook manager's (.githooks, husky's .husky/_)
   # that took core.hooksPath back after the install: not flight-rules' to sync, and not
   # its changes to report. Nothing said; doctor's ❌ on this run gives the command
   # (#111). install.sh's ours_folder, kept in step: the folder is flight-rules' when it
-  # is .flight-rules/hooks or .ai/hooks, holds one of flight-rules' hooks (not pre-commit)
+  # is .flight-rules/hooks, holds one of flight-rules' hooks (not pre-commit)
   # or its chain file, by its marker, or holds nothing git would run.
   _ours=0
   for _m in pre-merge-commit:PR_ONLY pre-rebase:PR_ONLY reference-transaction:PR_ONLY post-merge:post-merge-note \
             commit-msg:pre-merge-check pre-push:pre-push.local flight-rules-chain.sh:flight-rules.projectHooks; do
     grep -qF "${_m#*:}" "$_ohp/${_m%%:*}" 2>/dev/null && { _ours=1; break; }
   done
-  if [ -d "$_ohp" ] && [ "$_ohp" != "$PROJECT_ROOT/.flight-rules/hooks" ] && [ "$_ohp" != "$PROJECT_ROOT/.ai/hooks" ] \
+  if [ -d "$_ohp" ] && [ "$_ohp" != "$PROJECT_ROOT/.flight-rules/hooks" ] \
      && [ "$_ours" -eq 0 ]; then
     for _f in "$_ohp"/*; do
       [ -f "$_f" ] && [ -x "$_f" ] && [ "${_f%.sample}" = "$_f" ] || continue
@@ -535,7 +520,7 @@ if [ -n "$DOCTOR_SCREEN" ]; then
   case "$HP" in ""|/*) HP_DIR="$HP" ;; *) HP_DIR="$TOP/$HP" ;; esac
   if [ -z "$TOP" ]; then
     DOCTOR_SCREEN=""
-  elif [ -f "$TOP/$(conf_rel "$TOP")" ] || { [ -n "$HP_DIR" ] && fr_hooks "$HP_DIR"; }; then
+  elif [ -f "$TOP/$CONF_REL" ] || { [ -n "$HP_DIR" ] && fr_hooks "$HP_DIR"; }; then
     :   # adopted: shown daily
   elif [ -n "$HP" ]; then
     DOCTOR_SCREEN=""   # another tool's hooks; adopting flight-rules there is a choice
@@ -621,16 +606,10 @@ FOR_USER="$FOR_USER${FOR_USER:+${OPEN_MSG:+
 
 WORKTREES_DIR="$PROJECT_ROOT/$WORKTREE_DIR"
 
-# .ai/worktrees/ was the default before 0.29.0, with no fallback after it: the worktrees
-# left there are still read, until they are gone, or they would be reminded of nowhere
-# (0.29.0 release review, D1).
-OLD_WORKTREE_DIR=.ai/worktrees
-[ "${WORKTREE_DIR%/}" = "$OLD_WORKTREE_DIR" ] && OLD_WORKTREE_DIR=""
-
 REMINDER=$(
 # Find worktrees whose branches have been merged into the integration branch
 STALE=""
-for WORKTREE_PATH in "$WORKTREES_DIR"/*/ ${OLD_WORKTREE_DIR:+"$PROJECT_ROOT/$OLD_WORKTREE_DIR"/*/}; do
+for WORKTREE_PATH in "$WORKTREES_DIR"/*/; do
   [ -d "$WORKTREE_PATH" ] || continue
 
   BRANCH=$(git -C "$WORKTREE_PATH" branch --show-current 2>/dev/null)
