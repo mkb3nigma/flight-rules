@@ -97,9 +97,8 @@ whitespace, so a `#` inside a value (`^feature#1$`) is kept.
 | Records folder | `DOCS_DIR` | — | `/ux` (an instruction, not a hook) | The folder, from the project's top, where the skills keep the records they write for the project: today the design record, `design-record.md`. One copy of each, never a second; set it to the project's own docs folder to keep them there. Changing it moves no file: move the record too (`git mv`), or `/ux` finds none and offers to start a new one. Default `.flight-rules/docs`. A design record still at `.ai/design.md`, with none in this folder, is read and kept up to date there. |
 | Opt-in rules | `OPT_IN_RULES` | — | `session-start-rules.sh`, doctor | Rules from `rules/opt-in/` that apply in this project, by file name without `.md`, separated by spaces or commas. Only the rule's body is injected, from its first `## `, after the principles and from the copy beside them: the plugin's, so nothing is copied into the project. A hook hand-wired in `.flight-rules/hooks/` reads the project's `.ai/rules/opt-in/` instead, and says so when a named rule is not there. A name that is not a plain file name, or that names no rule, is skipped and said to the assistant, and doctor warns with the names that exist. Default: none. Where the hook does not run (Antigravity, Codex without its `SessionStart` entry), the rule's own file says how to name it by pointer instead. |
 
-Resolution order is **environment → `.flight-rules/conf` (or, where it is absent,
-`.ai/flight-rules.conf`, its place before 0.29.0) → built-in default**, and
-the conf file is read from the repo the command targets, so a session spanning several
+Resolution order is **environment → `.flight-rules/conf` → built-in default**, and the
+conf file is read from the repo the command targets, so a session spanning several
 repos gets each project's own policy.
 
 > ⚠️ **The gate hooks read the conf from a state an incoming branch cannot edit — `reference-transaction` from the upstream, `pre-merge-commit`/`commit-msg`/`pre-rebase` from `HEAD`, not the working tree.** During a
@@ -143,10 +142,7 @@ Worked examples:
 
 - **`.flight-rules/conf`** (recommended) — tool-agnostic and committed with the
   project, so every assistant and every contributor gets the same policy. This is the
-  one to use. Before 0.29.0 it was `.ai/flight-rules.conf`: every hook still reads that
-  one where `.flight-rules/conf` is absent — as committed, for the hooks that read the
-  conf from a commit — and where both exist the new one alone is read. The doctor says
-  which it found, with the move.
+  one to use.
 - **`.claude/settings.json` `"env"`** — a Claude-Code-only override, for when a policy
   should apply to Claude sessions but not to the git hooks.
 - **The shell environment** — `export FLIGHT_RULES_PROTECTED_BRANCHES='^main$'`. Useful
