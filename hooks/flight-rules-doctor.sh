@@ -118,6 +118,89 @@ hook_marker() {
   esac
 }
 
+# flight-rules read a folder of its own until 0.30.0 and reads nothing there now (#201).
+# A project that has not moved has its guard and skills on the built-in defaults with
+# nothing else said — a branch only its old conf protects is open to them — and its skill
+# extensions, rules and design record go unread. old_layout_check names what is left
+# there, each with its new home, and points at the steps in the CHANGELOG: printed moves
+# grew a case per layout and still went wrong (owner, 2026-11-30, D26: "No point
+# overengineering this"). Files, not folders: a stray .DS_Store or a project's own skill
+# is not what the old readers read (/dg of #201, run one). It says only what the doctor
+# can see (run 4): the confs present, and the hook copies git runs that still read the
+# old conf — a copy from before 0.29.0, whose CONF_PATH line at column 0 names it. A
+# 0.29.0 copy names it only in an indented fallback, and is not one (run three, H1).
+# The order it gives has two steps, each checked throughout (run 4, F3). git runs the
+# incoming branch's hooks during a merge, and pre-merge-commit reads the target's conf at
+# HEAD, so hooks updated and the conf moved in one commit leave the merge that lands them
+# unchecked. First $CONF is added beside the old conf and landed: 0.29.0 copies prefer it,
+# 0.28.0's go on reading the old one. Then the copies are updated, and the old conf goes
+# once no copy reads it. The update is the --stale-only line, never the bare form, which
+# overwrote an adapted copy (fix review, 2026-10-13; run two, D-1).
+# Worked out once, where first asked — the stale-copy update line in section 1 needs the
+# old-conf state — and said as a ❌ in section 3. It also sets OLD_RULES_NOTE for the
+# hand-wired rules ⚠️ in section 4, so the folder is named in one place here.
+# Temporary: #202 removes it, and the folder's name with it (owner, 2026-11-30).
+OLD_DONE=""; OLD_MSG=""; OLD_CONF_LEFT=""; OLD_UPD_FIRST=""; OLD_RULES_NOTE=""
+old_layout_check() {
+  [[ -z "$OLD_DONE" ]] || return 0; OLD_DONE=1
+  local o=.ai   # old_layout_check: docs-consistency.test.sh lists this line; #202 removes it
+  local map="" e n r dd hp f readers="" why="" upd="" dot='/./'
+  if [[ -n "${HOOKS_DIR:-}" ]]; then
+    for f in "$HOOKS_DIR"/*; do
+      [[ -f "$f" ]] || continue
+      grep "^CONF_PATH=" "$f" 2>/dev/null | grep -qF "CONF_PATH='$o/flight-rules.conf'" || continue
+      readers="$readers${readers:+; }${f#"$ROOT"/} reads only $o/flight-rules.conf (a copy from before 0.29.0)"
+    done
+  fi
+  if [[ -f "$o/flight-rules.conf" ]]; then
+    OLD_CONF_LEFT=1
+    if [[ -e "$CONF" ]]; then map="$o/flight-rules.conf → carry its values into $CONF; remove it once no hook copy reads it"
+    else
+      map="$o/flight-rules.conf → copy it to $CONF, and keep it until no hook copy reads it"
+      why=" flight-rules' agent guard and skills (and any hook copy from 0.30.0) read only $CONF, so until it exists they are on the built-in defaults. In two steps: first add $CONF, keep the old one, and land that; then update the hook copies and remove the old conf."
+      OLD_UPD_FIRST="First copy $o/flight-rules.conf to $CONF and land that (the ❌ below); then "
+    fi
+  fi
+  for e in "$o"/skills/*/EXTENSIONS.md; do
+    [[ -f "$e" ]] || continue
+    n=${e#"$o"/skills/}; n=${n%/EXTENSIONS.md}
+    map="$map${map:+; }$e → .flight-rules/skills/$n/"
+  done
+  for r in "$o"/rules/*.md "$o"/rules/opt-in/*.md; do
+    [[ -f "$r" ]] && { map="$map${map:+; }$o/rules/ → .flight-rules/rules/ (if these are flight-rules' copies)"; break; }
+  done
+  [[ -f "$o/rules/engineering-principles.md" ]] && OLD_RULES_NOTE="The project's copies may be in $o/rules/, which flight-rules no longer reads: if these are flight-rules' copies, they go to .flight-rules/rules/ (the steps are in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading)"
+  if [[ -f "$o/design.md" ]]; then
+    # Where /ux will look once the conf is moved: the new conf's DOCS_DIR, else the old's.
+    if [[ -f "$CONF" ]]; then dd=$(read_conf DOCS_DIR "$CONF" || true); else dd=$(read_conf DOCS_DIR "$o/flight-rules.conf" || true); fi
+    dd="${dd:-.flight-rules/docs}"
+    map="$map${map:+; }$o/design.md → ${dd%/}/design-record.md (if these are flight-rules' copies)"
+  fi
+  # core.hooksPath on the old hooks folder: git runs what is there, moved set or not
+  # (run one, G-6; run two, G-4). With no moved set, the folder moves first (run three).
+  hp="${HOOKS_DIR:-}"; hp="${hp%/}"; hp="${hp//"$dot"//}"
+  if [[ "$hp" == "$ROOT/$o/hooks" ]]; then
+    if [[ -f .flight-rules/hooks/pre-merge-commit ]]; then map="$map${map:+; }core.hooksPath=$HOOKS_PATH → .flight-rules/hooks"
+    else map="$map${map:+; }$o/hooks/ → .flight-rules/hooks/, then core.hooksPath=$HOOKS_PATH → .flight-rules/hooks"; fi
+  fi
+  # A reader is named after everything else moved too: then the ❌ is all that says those
+  # hooks enforce nothing the project set (run 4, G-1).
+  [[ -n "$map$readers" ]] || return 0
+  if [[ -n "$readers" ]]; then
+    [[ -n "$OLD_CONF_LEFT" ]] || readers="$readers — with that file gone, those hooks run on the built-in defaults, so a branch only $CONF protects is open to them"
+    readers=" $readers."
+    # The update only where the hooks git runs are flight-rules': into another tool's
+    # folder it would put flight-rules' hooks in front of it (run 4, F1/D-3). With no
+    # installer beside the doctor, the folder named, not a command that exits 1 (C1).
+    if grep -q "$(hook_marker pre-merge-commit)" "$HOOKS_DIR/pre-merge-commit" 2>/dev/null; then
+      if [[ -f "$GIT_HOOKS_SRC/install.sh" ]]; then upd=" On a branch, once $CONF has landed: $SYNC_CMD"
+      else upd=" On a branch, once $CONF has landed, run install.sh from flight-rules' hooks/git folder with --from <that folder> --stale-only --this-checkout"; fi
+      upd="$upd; a copy it leaves alone (adapted, or matching no release in the plugin cache) is changed by hand."
+    fi
+  fi
+  OLD_MSG="flight-rules no longer reads $o/${map:+, and this project still has what it read there — each goes to its new home: $map}.$why$readers$upd The steps are in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading"
+}
+
 # ── 1. Git hooks: path set, directory present, every bare-named hook executable ──
 # What flight-rules ships beside the seven (#111): the file six of them source, which
 # runs the project's own hook of the same name, and the pass-throughs.
@@ -379,9 +462,12 @@ else
       # from a worktree it sent the user back to that checkout (#99, 2026-10-21).
       # The path is this version's, said so: copied from an older day's report it named
       # a release the cache may no longer hold (#179). Hand-wired, there is no version.
+      # While the old conf is the only conf, its copy lands first: updated before it, the
+      # hooks read a conf that is not there (old_layout_check; run 4, D-1).
+      old_layout_check
       _vnote=""; [ -z "$SRC_VERSION" ] || _vnote="The path is flight-rules $SRC_VERSION's; after a plugin update, use the one printed then. "
-      printf '     to update: %s   (%sRun it on a branch — in a worktree when this checkout is on a protected branch — then commit and merge it; replaces only copies identical to an older release, and copies in missing ones; a hook that differs is left alone and named — diff it, then mark it '"'"'# flight-rules: adapted'"'"' or re-run without --stale-only to replace every copy that differs, adapted ones included. HOOK_SYNC=auto in %s runs this in the first session each day and after an update, except in a checkout on a protected branch, where it only reports)\n' \
-        "$SYNC_CMD" "$_vnote" "$CONF"
+      printf '     to update: %s%s   (%sRun it on a branch — in a worktree when this checkout is on a protected branch — then commit and merge it; replaces only copies identical to an older release, and copies in missing ones; a hook that differs is left alone and named — diff it, then mark it '"'"'# flight-rules: adapted'"'"' or re-run without --stale-only to replace every copy that differs, adapted ones included. HOOK_SYNC=auto in %s runs this in the first session each day and after an update, except in a checkout on a protected branch, where it only reports)\n' \
+        "$OLD_UPD_FIRST" "$SYNC_CMD" "$_vnote" "$CONF"
     fi
     # pre-commit and pre-push run their .local only if it is executable, and skip it
     # without a word otherwise — a project's linter, or git-lfs, would stop unnoticed.
@@ -490,63 +576,9 @@ if [[ "${FLIGHT_RULES_GO_AHEAD-}" == 1 ]]; then
 fi
 
 # ── 3. The conf: known keys only, values that compile ─────────────────────────
-# flight-rules read a folder of its own until 0.30.0 and reads nothing there now (#201).
-# A project that has not moved has its guard and skills on the built-in defaults with
-# nothing else said — a branch only its old conf protects is open to them — and its skill
-# extensions, rules and design record go unread. old_layout_check names what is left
-# there, each with its new home, and points at the steps in the CHANGELOG: printed moves
-# grew a case per layout and still went wrong (owner, 2026-11-30, D26: "No point
-# overengineering this"). Files, not folders: a stray .DS_Store or a project's own skill
-# is not what the old readers read (/dg of #201, run one). It also sets OLD_RULES_NOTE
-# for the hand-wired rules ⚠️ in section 4, so the folder is named in one place here.
-# Temporary: #202 removes it, and the folder's name with it (owner, 2026-11-30).
-OLD_CONF_LEFT=""; OLD_RULES_NOTE=""
-old_layout_check() {
-  local o=.ai   # old_layout_check: docs-consistency.test.sh lists this line; #202 removes it
-  local map="" e n r dd hp sync why="" dot='/./'
-  if [[ -f "$o/flight-rules.conf" ]]; then
-    OLD_CONF_LEFT=1
-    # Beside a conf that exists, it is not a file to move there (run three).
-    if [[ -e "$CONF" ]]; then map="$o/flight-rules.conf → carry its values into $CONF, then remove it"
-    else map="$o/flight-rules.conf → $CONF"; fi
-  fi
-  for e in "$o"/skills/*/EXTENSIONS.md; do
-    [[ -f "$e" ]] || continue
-    n=${e#"$o"/skills/}; n=${n%/EXTENSIONS.md}
-    map="$map${map:+; }$e → .flight-rules/skills/$n/"
-  done
-  for r in "$o"/rules/*.md "$o"/rules/opt-in/*.md; do
-    [[ -f "$r" ]] && { map="$map${map:+; }$o/rules/ → .flight-rules/rules/ (if these are flight-rules' copies)"; break; }
-  done
-  [[ -f "$o/rules/engineering-principles.md" ]] && OLD_RULES_NOTE="The project's copies may be in $o/rules/, which flight-rules no longer reads: if these are flight-rules' copies, they go to .flight-rules/rules/ (the steps are in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading)"
-  if [[ -f "$o/design.md" ]]; then
-    # Where /ux will look once the conf is moved: the new conf's DOCS_DIR, else the old's.
-    if [[ -f "$CONF" ]]; then dd=$(read_conf DOCS_DIR "$CONF" || true); else dd=$(read_conf DOCS_DIR "$o/flight-rules.conf" || true); fi
-    dd="${dd:-.flight-rules/docs}"
-    map="$map${map:+; }$o/design.md → ${dd%/}/design-record.md (if these are flight-rules' copies)"
-  fi
-  # core.hooksPath on the old hooks folder: git runs what is there, moved set or not
-  # (run one, G-6; run two, G-4). With no moved set, the folder moves first (run three).
-  hp="${HOOKS_DIR:-}"; hp="${hp%/}"; hp="${hp//"$dot"//}"
-  if [[ "$hp" == "$ROOT/$o/hooks" ]]; then
-    if [[ -f .flight-rules/hooks/pre-merge-commit ]]; then map="$map${map:+; }core.hooksPath=$HOOKS_PATH → .flight-rules/hooks"
-    else map="$map${map:+; }$o/hooks/ → .flight-rules/hooks/, then core.hooksPath=$HOOKS_PATH → .flight-rules/hooks"; fi
-  fi
-  [[ -n "$map" ]] || return 0
-  # Why it matters, and the one order that keeps a branch protected throughout: hook copies
-  # from before 0.30.0 read the old conf, 0.30.0's only the new one, so the copies are
-  # updated in the same commit as the move — updated first, a branch only the old conf
-  # protects is open until the move lands (run three, G-2). Said whenever the old conf is
-  # left, not from a scan of the copies, which named 0.29.0's fallback as a reader (run
-  # three, H1). The update is the --stale-only line, never the bare form, which overwrote
-  # an adapted copy (fix review, 2026-10-13; run two, D-1).
-  if [[ -n "$OLD_CONF_LEFT" ]]; then
-    sync="$SYNC_CMD"; [[ -f "$GIT_HOOKS_SRC/install.sh" ]] || sync="flight-rules' hooks/git/install.sh --stale-only --this-checkout"
-    why=" Until it is moved, flight-rules is on its built-in defaults, and a branch only that file protects is open. Update hook copies older than 0.30.0 in the same commit as the move: $sync; a copy it leaves alone (adapted, or matching no release in the plugin cache) is changed by hand."
-  fi
-  bad "flight-rules no longer reads $o/, and this project still has what it read there — each goes to its new home: $map.$why The steps are in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading"
-}
+# The old-layout ❌ (old_layout_check, before section 1): temporary, #202 removes it.
 old_layout_check
+[[ -z "$OLD_MSG" ]] || bad "$OLD_MSG"
 # The default worktree folder has no fallback (owner, 2026-11-11). A
 # project that never set WORKTREE_DIR puts its next worktree in .flight-rules/worktrees/;
 # un-ignored, that checkout shows in `git status` and goes in with a `git add -A`. Said

@@ -143,10 +143,12 @@ Worked examples:
 - **`.flight-rules/conf`** (recommended) — tool-agnostic and committed with the
   project, so every assistant and every contributor gets the same policy. This is the
   one to use. A conf left where it was before 0.29.0 is not read by the agent guard, the
-  skills or 0.30.0's git hooks; hook copies committed before 0.30.0 read it until they
-  are updated. The doctor names it ❌, with its new home, why it matters, and the update
-  line for the hook copies, run in the same commit as the move; the steps are in the
-  CHANGELOG, section 0.30.0, under Upgrading.
+  skills or 0.30.0's git hooks; hook copies from before 0.29.0 read only it until they
+  are updated. The doctor names it ❌, with its new home and the order that keeps every
+  merge checked: first add `.flight-rules/conf` beside it and land that, then update the
+  hook copies and remove the old conf once no copy reads it. Each copy that still reads
+  it is named, with the update line where the hooks are flight-rules'. The steps are in
+  the CHANGELOG, section 0.30.0, under Upgrading.
 - **`.claude/settings.json` `"env"`** — a Claude-Code-only override, for when a policy
   should apply to Claude sessions but not to the git hooks.
 - **The shell environment** — `export FLIGHT_RULES_PROTECTED_BRANCHES='^main$'`. Useful
@@ -672,8 +674,8 @@ Guards that fire on the assistant's own events, before git ever runs:
   failed silently before. It also checks a conf, skill extensions, rules or a design
   record left in the folder flight-rules read before 0.30.0, or `core.hooksPath` left on
   its hooks folder (❌: not read, each with its new home and a pointer at the CHANGELOG's
-  steps; for the conf, the hook copies' update line, run in the same commit as the
-  move), a worktree
+  steps; a hook copy that reads only the old conf named, with the update line, even once
+  everything else has moved), a worktree
   folder `.gitignore` does not cover, a
   hand-wired `session-start-rules.sh` with no rules to inject, and
   `FLIGHT_RULES_GO_AHEAD` left set in the environment (❌: it passes every stop). `session-start.sh` runs it daily and prints only problems.
@@ -688,9 +690,10 @@ Guards that fire on the assistant's own events, before git ever runs:
   no plugin to reload, so the snippet above does not wire it, and without `--plugin` a
   copy records nothing. Doctor's ❌ problems, the command that fixes them, and a hook sync
   are printed as `systemMessage`, so they appear on the user's screen — in a project
-  that uses flight-rules (a conf at the root, `.flight-rules/conf`, or flight-rules'
-  hooks installed — until #202, also a conf, a skill extension or the principles' copy
-  left in the folder flight-rules read before 0.30.0). A repo with no `core.hooksPath` is shown the install hint
+  that uses flight-rules (a conf at the root, `.flight-rules/conf`, flight-rules' hooks
+  installed, or its gate committed in `.flight-rules/hooks/` unless the clone runs
+  another tool's global hooks — until #202, also a conf, a skill extension or the
+  principles' copy left in the folder flight-rules read before 0.30.0). A repo with no `core.hooksPath` is shown the install hint
   once; one running another tool's hooks (husky), or a directory outside a repo, nothing.
   ⚠️ warnings never go on screen, since some are true by choice and would repeat daily.
   Everything goes to the assistant as `additionalContext` (with neither `jq` nor `python3`, plain stdout, which only the

@@ -532,9 +532,15 @@ if [ -n "$DOCTOR_SCREEN" ]; then
   TOP=$(git rev-parse --show-toplevel 2>/dev/null)
   HP=$(git config --path core.hooksPath 2>/dev/null)   # --path: git expands a leading ~
   case "$HP" in ""|/*) HP_DIR="$HP" ;; *) HP_DIR="$TOP/$HP" ;; esac
+  # flight-rules' gate committed in .flight-rules/hooks/ is adoption too, whatever this
+  # clone's own core.hooksPath says — unset, or a folder that is gone (run 4, F6) — but
+  # not beside another tool's global or system hooksPath, where the doctor's line is a
+  # daily cp into that tool's folder (the "foreign global hooksPath" case).
+  _committed=""
+  fr_hooks "$TOP/.flight-rules/hooks" && { [ -z "$HP" ] || [ -n "$(git config --local --get core.hooksPath 2>/dev/null)" ]; } && _committed=1
   if [ -z "$TOP" ]; then
     DOCTOR_SCREEN=""
-  elif [ -f "$TOP/$CONF_REL" ] || { [ -n "$HP_DIR" ] && fr_hooks "$HP_DIR"; } || old_layout "$TOP"; then
+  elif [ -f "$TOP/$CONF_REL" ] || { [ -n "$HP_DIR" ] && fr_hooks "$HP_DIR"; } || [ -n "$_committed" ] || old_layout "$TOP"; then
     :   # adopted: shown daily
   elif [ -n "$HP" ]; then
     DOCTOR_SCREEN=""   # another tool's hooks; adopting flight-rules there is a choice

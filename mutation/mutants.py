@@ -987,7 +987,7 @@ mut('D136', DOC, '    warn "WORKTREE_DIR is not set, so new worktrees go to', ' 
 mut('D137', DOC, '_wtd="${FLIGHT_RULES_WORKTREE_DIR:-$(read_conf WORKTREE_DIR "$CONF")}"', '_wtd="${FLIGHT_RULES_WORKTREE_DIR:-}"', 'install flight-rules-doctor', what='doctor: the old worktree folder is said though WORKTREE_DIR is set')
 # #201: the doctor's ❌ for a project still on the folder flight-rules left. Temporary: #202
 # removes it, with these two.
-mut('D191', DOC, '  bad "flight-rules no longer reads $o/, and this project still has', '  : "flight-rules no longer reads $o/, and this project still has', 'flight-rules-doctor session-start', what='doctor: a project still on the folder flight-rules left is not told what it read there goes unread')
+mut('D191', DOC, '[[ -z "$OLD_MSG" ]] || bad "$OLD_MSG"', '[[ -z "$OLD_MSG" ]] || : "$OLD_MSG"', 'flight-rules-doctor session-start', what='doctor: a project still on the folder flight-rules left is not told what it read there goes unread')
 mut('D192', DOC, '  if [[ -f "$o/flight-rules.conf" ]]; then\n    OLD_CONF_LEFT=1', '  if [[ -f "$o/flight-rules.conf" && ! -e "$CONF" ]]; then\n    OLD_CONF_LEFT=1', 'flight-rules-doctor', what='doctor: an old conf beside a template conf goes unnamed (0.29.0 release review, D4)')
 
 # ---- #127: the doctor reads the conf with the hooks' reader.
@@ -1076,12 +1076,22 @@ mut('D198', DOC, '    if [[ -f "$CONF" ]]; then dd=$(read_conf DOCS_DIR "$CONF" 
 mut('D199', DOC, '  if [[ "$hp" == "$ROOT/$o/hooks" ]]; then', '  if false; then', 'flight-rules-doctor', what='doctor: core.hooksPath left on the old hooks folder, unsaid (G-6, G-4)')
 mut('D200', DOC, '  elif [[ -f "$RULES_SRC/engineering-principles.md" ]]; then', '  elif true; then', 'flight-rules-doctor', what='doctor: a cp from a rules folder that is not there (H3, F4)')
 mut('D201', DOC, '  [[ -f "$o/rules/engineering-principles.md" ]] && OLD_RULES_NOTE=', '  false && OLD_RULES_NOTE=', 'flight-rules-doctor', what='doctor: a fresh cp offered over the project\'s adapted rules (G-5)')
-mut('D202', DOC, '  if [[ -n "$OLD_CONF_LEFT" ]]; then\n    sync=', '  if false; then\n    sync=', 'flight-rules-doctor', what='doctor: the old conf named without why it matters, or the copies updated in the same commit as the move (run three, G-2, G-3)')
+mut('D202', DOC, '      why=" flight-rules\' agent guard and skills', '      : " flight-rules\' agent guard and skills', 'flight-rules-doctor', what='doctor: the old conf alone named without why it matters or the two steps (run three, G-3; run 4, F3)')
 mut('D203', DOC, '    if [[ -e "$CONF" ]]; then map=', '    if false; then map=', 'flight-rules-doctor', what='doctor: an old conf beside an existing one given it as a home to move onto (run three)')
 mut('D204', DOC, '    if [[ -f .flight-rules/hooks/pre-merge-commit ]]; then map=', '    if true; then map=', 'flight-rules-doctor', what='doctor: core.hooksPath pointed at a hooks folder that is not there yet (run three)')
+mut('D205', DOC, '      grep "^CONF_PATH=" "$f" 2>/dev/null | grep -qF "CONF_PATH=\'$o/flight-rules.conf\'" || continue\n', '      continue\n', 'flight-rules-doctor', what='doctor: a hook copy that reads only the old conf, unnamed (run 4, G-1)')
+mut('D206', DOC, 'grep "^CONF_PATH=" "$f"', 'grep "CONF_PATH=" "$f"', 'flight-rules-doctor', what='doctor: a 0.29.0 copy\'s indented fallback taken for a reader (run three, H1)')
+mut('D207', DOC, '    [[ -n "$OLD_CONF_LEFT" ]] || readers=', '    true || readers=', 'flight-rules-doctor', what='doctor: hooks on the built-in defaults once the old conf is gone, unsaid (run 4, G-1)')
+mut('D208', DOC, '    if grep -q "$(hook_marker pre-merge-commit)" "$HOOKS_DIR/pre-merge-commit" 2>/dev/null; then', '    if true; then', 'flight-rules-doctor', what='doctor: an update into another tool\'s hooks folder (run 4, F1/D-3)')
+mut('D209', DOC, '      if [[ -f "$GIT_HOOKS_SRC/install.sh" ]]; then upd=', '      if true; then upd=', 'flight-rules-doctor', what='doctor: an update command that exits 1, with no installer beside the doctor (run 4, C1)')
+mut('D210', DOC, '      OLD_UPD_FIRST="First copy', '      : "First copy', 'flight-rules-doctor', what='doctor: hooks updated before the old conf\'s copy lands (run 4, D-1)')
+mut('D211', DOC, '  [[ -n "$map$readers" ]] || return 0', '  [[ -n "$map" ]] || return 0', 'flight-rules-doctor', what='doctor: everything moved but a copy that reads only the old conf, and a ✅ (run 4, G-1)')
 mut('S144', SS, ' || old_layout "$TOP"; then', '; then', 'session-start', what='session start: the old-layout ❌ off screen beside a hook manager, and after the first day (H1, F1)')
 mut('S145', SS, '  _ohp="${_ohp%/}"; _dot=\'/./\'; _ohp="${_ohp//"$_dot"//}"\n', '  :\n', 'session-start', what='session start: ./.flight-rules/hooks/ not taken for .flight-rules/hooks, and the sync stands down (F6)')
 mut('S146', SS, ' "$1/$old/rules/engineering-principles.md" ', ' ', 'session-start', what='session start: the principles\' copy left in the old folder off screen after the first day (H3, F4)')
+mut('S147', SS, ' "$1/$old"/skills/*/EXTENSIONS.md; do', '; do', 'session-start', what='session start: an extension left in the old folder off screen after the first day (run 4, F4)')
+mut('S148', SS, ' || [ -n "$_committed" ] ||', ' ||', 'session-start', what='session start: the gate committed in .flight-rules/hooks not taken for adoption (run 4, F6)')
+mut('S149', SS, '[ -n "$(git config --local --get core.hooksPath 2>/dev/null)" ]; } && _committed=1', 'true; } && _committed=1', 'session-start', what='session start: committed hooks beside a foreign global hooksPath taken for adoption, a daily cp on screen')
 mut('D172', DOC, '        if [[ "$key" == NOTE_GATED_BRANCHES && -z "$val" ]]; then', '        if false; then', 'flight-rules-doctor', what='doctor: an empty NOTE_GATED_BRANCHES a false ❌')
 
 

@@ -943,7 +943,7 @@ say "$(ctx <<<"$J" | grep -c "Already on the user's screen at session start: doc
 rm -rf "$D"
 # A conf left in the folder flight-rules no longer reads (#201; temporary, #202): the
 # project is on the built-in defaults, so the person is told, not only the assistant.
-OLD_RE="flight-rules no longer reads $OLD_DIR/, and this project still has what it read there — each goes to its new home: $OLD_DIR/flight-rules.conf → .flight-rules/conf"
+OLD_RE="flight-rules no longer reads $OLD_DIR/, and this project still has what it read there — each goes to its new home: $OLD_DIR/flight-rules.conf → copy it to .flight-rules/conf"
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $D"
 J=$(raw "$D")
 say "$(usr <<<"$J" | grep -cF "$OLD_RE")" "1" "a conf left in the old folder, flight-rules' hooks installed: doctor's ❌ for it is on screen"
@@ -952,22 +952,32 @@ rm -rf "$D"
 # on screen once, as the install hint, then never; beside a hook manager's folder, never
 # (/dg of #201, run one: H1, F1, D-1, G-4).
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $D"
-git -C "$D" config --unset core.hooksPath
+git -C "$D" config --unset core.hooksPath; rm "$D/.flight-rules/hooks/pre-merge-commit"   # not adopted by the committed gate
 say "$(raw "$D" | usr | grep -cF "$OLD_RE")" "1" "the old conf, no core.hooksPath: the ❌ is on screen"
 rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; any hint flag is kept
 say "$(raw "$D" | usr | grep -cF "$OLD_RE")" "1" "…and again the next day"
 rm -rf "$D"
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $D"
-mkdir -p "$D/.husky"; printf '#!/bin/sh\nnpx lint-staged\n' > "$D/.husky/pre-commit"; chmod +x "$D/.husky/pre-commit"; git -C "$D" config core.hooksPath .husky
+mkdir -p "$D/.husky"; printf '#!/bin/sh\nnpx lint-staged\n' > "$D/.husky/pre-commit"; chmod +x "$D/.husky/pre-commit"; git -C "$D" config core.hooksPath .husky; rm "$D/.flight-rules/hooks/pre-merge-commit"   # not adopted by the committed gate
 say "$(raw "$D" | usr | grep -cF "$OLD_RE")" "1" "the old conf, core.hooksPath on a hook manager's folder: the ❌ is on screen"
 rm -rf "$D"
-D=$(mkrepo); mkdir -p "$D/$OLD_DIR/skills/x"; printf 'An extra check.\n' > "$D/$OLD_DIR/skills/x/EXTENSIONS.md"; rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR/skills/x"; printf 'An extra check.\n' > "$D/$OLD_DIR/skills/x/EXTENSIONS.md"; rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath; rm "$D/.flight-rules/hooks/pre-merge-commit"   # not adopted by the committed gate
 say "$(raw "$D" | usr | grep -cF "$OLD_DIR/skills/x/EXTENSIONS.md → .flight-rules/skills/x/")" "1" "an extension left in the old folder, no conf, no core.hooksPath: the ❌ is on screen"
+rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; the hint flag kept
+J=$(raw "$D")
+say "$(usr <<<"$J" | grep -cF "$OLD_DIR/skills/x/EXTENSIONS.md → .flight-rules/skills/x/")$(ctx <<<"$J" | grep -c 'flight-rules doctor')" "11" "…and again the next day (run 4, F4)"
+rm -rf "$D"
+# flight-rules' gate committed in .flight-rules/hooks/ is adoption, whatever this clone's
+# core.hooksPath says: on one left naming the old folder, gone, git runs no hooks, and
+# that ❌ stayed off the screen (run 4, F6).
+D=$(mkrepo); rm "$D/.flight-rules/conf"; git -C "$D" config core.hooksPath "$OLD_DIR/hooks"
+J=$(raw "$D")
+say "$(usr <<<"$J" | grep -c "core.hooksPath=$OLD_DIR/hooks but that directory does not exist")$(ctx <<<"$J" | grep -c 'flight-rules doctor')" "11" "no conf, core.hooksPath on a missing old folder, the gate committed in .flight-rules/hooks: the hooks-path ❌ is on screen"
 rm -rf "$D"
 # Only flight-rules' own names count as adoption: a design record, or any rules/*.md, may be
 # another tool's, and counted, a repo that never adopted flight-rules got the doctor's ❌
 # on screen daily — with husky's hooks, eleven of them (2026-10-13; run three, D-1, G-1).
-D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; printf 'the record\n' > "$D/$OLD_DIR/design.md"; rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; printf 'the record\n' > "$D/$OLD_DIR/design.md"; rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath; rm "$D/.flight-rules/hooks/pre-merge-commit"   # not adopted by the committed gate
 raw "$D" >/dev/null; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; the hint flag kept
 J=$(raw "$D")
 say "$(ctx <<<"$J" | grep -c "$OLD_DIR/design.md → ")$(jq -r 'has("systemMessage")' <<<"$J")" "1false" "only an old design record, no conf, no core.hooksPath: the assistant is told, the screen is not, the next day"
@@ -978,7 +988,7 @@ printf 'x\n' > "$F/$OLD_DIR/rules/x.md"; git -C "$F" config core.hooksPath .husk
 J=$( (cd "$F" && HOME="$F/fakehome" bash "$HOOK" 2>/dev/null) )
 say "$(ctx <<<"$J" | grep -c 'flight-rules doctor')$(jq -r 'has("systemMessage")' <<<"$J")" "1false" "husky's core.hooksPath and a rules/x.md in the old folder: the doctor runs for the assistant, nothing on screen"
 rm -rf "$F"
-D=$(mkrepo); mkdir -p "$D/$OLD_DIR/rules"; printf '# Engineering Principles\n' > "$D/$OLD_DIR/rules/engineering-principles.md"; rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR/rules"; printf '# Engineering Principles\n' > "$D/$OLD_DIR/rules/engineering-principles.md"; rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath; rm "$D/.flight-rules/hooks/pre-merge-commit"   # not adopted by the committed gate
 raw "$D" >/dev/null; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; the hint flag kept
 say "$(raw "$D" | usr | grep -cF "$OLD_DIR/rules/ → .flight-rules/rules/")" "1" "the principles' copy in the old folder, no conf, no core.hooksPath: on screen the next day too"
 rm -rf "$D"
