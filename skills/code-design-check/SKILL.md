@@ -45,8 +45,10 @@ and where to look for them.
 
 **A change**: the argument is a PR number, a git range, or nothing: this branch against
 the destination `/pre-merge-check` names for it, as `git diff <dest>...HEAD`, plus what
-`/dg` step 1 reads for an empty argument. Where that destination is one to ask about and
-nobody can be asked, say so and stop.
+`/dg` step 1 reads for an empty argument. Where that destination is one to ask about,
+ask, listing each candidate as the range it would check (the conf's `INTEGRATION_BRANCH`
+as `<it>...HEAD`, and `main...HEAD`); with nobody to ask, stop and print that list, so
+the next run can name one.
 
 1. Read the diff, and enough of each changed file to follow it.
 2. For each rule, decide from the rule whether its case arises in the changed lines. A
