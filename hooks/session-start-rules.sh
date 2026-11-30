@@ -23,13 +23,11 @@ set -euo pipefail
 # hooks/ in the playbook repo itself.
 RULES_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 RULES="$RULES_ROOT/rules/engineering-principles.md"
-# Not for a copy hand-wired from .flight-rules/hooks/: beside it is .flight-rules/rules/,
-# which nothing creates, since a project's copied rules stay in .ai/rules/ — and the
-# hook exited 0 having injected nothing (0.29.0 release review, second pass, V2).
-if [ -z "${CLAUDE_PLUGIN_ROOT:-}" ] && [ ! -r "$RULES" ]; then
-  _top=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel 2>/dev/null) || _top=""
-  [ -z "$_top" ] || { RULES="$_top/.ai/rules/engineering-principles.md"; HAND_WIRED=1; }
-fi
+# A copy hand-wired in a project's .flight-rules/hooks/ has .flight-rules/ for its root,
+# so it reads the project's own copies of the rules, .flight-rules/rules/
+# (rules/multi-ai-setup.md, Layout). Marked for the opt-in message below.
+HAND_WIRED=""
+[ -n "${CLAUDE_PLUGIN_ROOT:-}" ] || [ "${RULES_ROOT##*/}" != .flight-rules ] || HAND_WIRED=1
 [ -r "$RULES" ] || exit 0
 
 # Name the version in the header. The rules are injected ONCE, at session start, and
@@ -72,7 +70,6 @@ read_conf() {
 }
 PROJECT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || PROJECT_ROOT=$(pwd)
 CONF_REL=.flight-rules/conf
-if [ ! -f "$PROJECT_ROOT/$CONF_REL" ] && [ -f "$PROJECT_ROOT/.ai/flight-rules.conf" ]; then CONF_REL=.ai/flight-rules.conf; fi
 OPT_DIR="$(dirname "$RULES")/opt-in"
 # The letters are spelled out: a range like a-z follows the locale, and under bash 3.2 in
 # a UTF-8 one it let capitals through, which inject on a Mac and not on Linux (review,
@@ -101,9 +98,9 @@ if [ -n "$MISSING" ]; then
   AVAIL=$( (ls "$OPT_DIR" 2>/dev/null || :) | sed -n 's/\.md$//p' | tr '\n' ' ' | sed 's/ $//')
   if [ -n "${HAND_WIRED:-}" ]; then
     # A copy hand-wired in .flight-rules/hooks/ reads the project's copies of the rules,
-    # and nothing makes .ai/rules/opt-in/: "this flight-rules does not have" a rule that
-    # exists sent the person to fix a conf that was right (review, 2026-11-17).
-    WHERE="${OPT_DIR#"$_top"/}"
+    # and nothing makes .flight-rules/rules/opt-in/: "this flight-rules does not have" a
+    # rule that exists sent the person to fix a conf that was right (review, 2026-11-17).
+    WHERE=.flight-rules/rules/opt-in
     BODY="$BODY
 
 ---

@@ -95,7 +95,7 @@ whitespace, so a `#` inside a value (`^feature#1$`) is kept.
 | `/dg` comic in PRs | `DG_COMIC_PR` | — | `/dg`, `pr-create` (instructions, not hooks) | Whether a review that is for a PR puts the comic, banter score included, in it. Strictly opt-in: `never` (default) keeps it out without asking, `ask` asks at the end of the verdict, `always` adds it. Ignored with `DG_COMIC=never`. |
 | `/dg` round-2 wait | `DG_WAIT_MINUTES` | — | `/dg` (an instruction, not a hook) | Round 2 of the debate waits for the pre-review and the dependency scan; a run with no result after this many minutes counts as failed. A positive whole number; default `15`. |
 | Records folder | `DOCS_DIR` | — | `/ux` (an instruction, not a hook) | The folder, from the project's top, where the skills keep the records they write for the project: today the design record, `design-record.md`. One copy of each, never a second; set it to the project's own docs folder to keep them there. Changing it moves no file: move the record too (`git mv`), or `/ux` finds none and offers to start a new one. Default `.flight-rules/docs`. A design record still at `.ai/design.md`, with none in this folder, is read and kept up to date there. |
-| Opt-in rules | `OPT_IN_RULES` | — | `session-start-rules.sh`, doctor | Rules from `rules/opt-in/` that apply in this project, by file name without `.md`, separated by spaces or commas. Only the rule's body is injected, from its first `## `, after the principles and from the copy beside them: the plugin's, so nothing is copied into the project. A hook hand-wired in `.flight-rules/hooks/` reads the project's `.ai/rules/opt-in/` instead, and says so when a named rule is not there. A name that is not a plain file name, or that names no rule, is skipped and said to the assistant, and doctor warns with the names that exist. Default: none. Where the hook does not run (Antigravity, Codex without its `SessionStart` entry), the rule's own file says how to name it by pointer instead. |
+| Opt-in rules | `OPT_IN_RULES` | — | `session-start-rules.sh`, doctor | Rules from `rules/opt-in/` that apply in this project, by file name without `.md`, separated by spaces or commas. Only the rule's body is injected, from its first `## `, after the principles and from the copy beside them: the plugin's, so nothing is copied into the project. A hook hand-wired in `.flight-rules/hooks/` reads the project's `.flight-rules/rules/opt-in/` instead, and says so when a named rule is not there. A name that is not a plain file name, or that names no rule, is skipped and said to the assistant, and doctor warns with the names that exist. Default: none. Where the hook does not run (Antigravity, Codex without its `SessionStart` entry), the rule's own file says how to name it by pointer instead. |
 
 Resolution order is **environment → `.flight-rules/conf` → built-in default**, and the
 conf file is read from the repo the command targets, so a session spanning several
@@ -165,9 +165,10 @@ the scripts in `.flight-rules/hooks/` and point `.claude/settings.json` at them:
 
 Register all **three**: without `session-start-rules.sh` **no rules are injected at
 all**, and without `session-start.sh` there is no install health check. Wired so,
-`session-start-rules.sh` reads `rules/engineering-principles.md` beside its own folder,
-and where there is none — a copy in `.flight-rules/hooks/` — the project's
-`.ai/rules/engineering-principles.md`; with neither, it injects nothing.
+`session-start-rules.sh` reads `rules/engineering-principles.md` beside its own folder —
+for a copy in `.flight-rules/hooks/`, the project's
+`.flight-rules/rules/engineering-principles.md`; with none, it injects nothing, and the
+doctor warns.
 
 ```json
 {
@@ -666,7 +667,8 @@ Guards that fire on the assistant's own events, before git ever runs:
   (⚠️; a file with a line starting ``Read and follow `…skills/<name>/SKILL.md` `` or
   ``Use the `flight-rules:<name>` skill`` is a pointer, not a shadow) — every one a state that has
   failed silently before. It also checks a conf or skill extensions left in `.ai/` (❌: not
-  read, with the move printed), a worktree folder `.gitignore` does not cover, and
+  read, with the move printed), a worktree folder `.gitignore` does not cover, a
+  hand-wired `session-start-rules.sh` with no rules to inject, and
   `FLIGHT_RULES_GO_AHEAD` left set in the environment (❌: it passes every stop). `session-start.sh` runs it daily and prints only problems.
   Tests: `flight-rules-doctor.test.sh`.
 - **`session-start.sh`** — SessionStart banner: once a day per project (a headless session spends no

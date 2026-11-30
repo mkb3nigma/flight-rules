@@ -70,7 +70,7 @@
 # Rules from flight-rules' rules/opt-in/ that apply in this project. Name them,
 # separated by spaces or commas. The session-start hook adds each one to every
 # session, from the installed plugin, so nothing is copied to fall out of date. (A
-# hook hand-wired in .flight-rules/hooks/ reads .ai/rules/opt-in/ instead.)
+# hook hand-wired in .flight-rules/hooks/ reads .flight-rules/rules/opt-in/ instead.)
 # Available:
 #   communication-style-sbar — replies in Situation, Background, Assessment,
 #                              Recommendation order, in plain language

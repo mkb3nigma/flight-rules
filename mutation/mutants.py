@@ -412,7 +412,7 @@ mut('R014', SSR, "  case \"$n\" in ''|-*|*[!abcdefghijklmnopqrstuvwxyz0123456789
 mut('R017', SSR, '*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) MISSING=', '*[!a-z0-9-]*) MISSING=', 'wiring', what='opt-in: the name check follows the locale')
 mut('R018', SSR, "OPT_BODY=$(sed -n '/^## /,$p' \"$OPT_DIR/$n.md\" 2>/dev/null)", 'OPT_BODY=$(cat "$OPT_DIR/$n.md" 2>/dev/null)', 'wiring', what='opt-in: how to opt in injected with the rule')
 mut('R020', SSR, '  if [ -n "${HAND_WIRED:-}" ]; then', '  if false; then', 'wiring', what='opt-in: hand-wired told the rule does not exist')
-mut('R015', SSR, 'then CONF_REL=.ai/flight-rules.conf; fi', 'then :; fi', 'wiring', what='opt-in: the pre-0.29.0 conf not read')
+mut('R021', SSR, '[ "${RULES_ROOT##*/}" != .flight-rules ] || HAND_WIRED=1', 'HAND_WIRED=1', 'wiring', what='opt-in: a plugin told its rule is missing from the project\'s copies')
 mut('R016', SSR, '"$PROJECT_ROOT/$CONF_REL" || :)', '"$PROJECT_ROOT/$CONF_REL")', 'wiring', what='opt-in: no conf aborts the principles')
 
 # ---- hooks/hooks.json
@@ -1051,7 +1051,6 @@ mut('misc-V7', MP, "bad += ['%s: no row — the run did not cover it' % i " "for
 mut('misc-V8', MP, "bad.append('%s is not a mutant at this commit' % f[0]); " "continue", 'continue', 'docs-consistency', what='verify: a row for no such mutant passes')
 
 # ---- 0.29.0 release review, second pass (#163).
-mut('R012', SSR, '  [ -z "$_top" ] || { RULES="$_top/.ai/rules/engineering-principles.md"; HAND_WIRED=1; }', '  :', 'wiring', what='hand-wired from .flight-rules/hooks/, the rules in .ai/rules/ are not read (V2)')
 mut('misc-V11', MP, "if f[1] not in " "RESULTS:", 'if False:', 'docs-consistency', what='verify: a result run.sh never writes passes (V4)')
 mut('misc-R1', 'mutation/run.sh', 'if [ "$cv" != survived ]; then', 'if false; then', 'docs-consistency', what='run.sh: mutants judged down a path that fails with nothing mutated (V4)')
 mut('C77', CM, 'elif [ -n "$NOTE_PASSED" ]; then _past="not the clean merge its pre-merge-check note checked"', 'elif false; then :', 'merge-gate', what='note gate: going ahead past a stamped, unclean merge records "no note" (V11)')
@@ -1069,7 +1068,8 @@ mut('C80', CM, 'elif [ -n "$NOT_CLEAN" ] && [ "$CLEAN" -eq 1 ]; then _past=', 'e
 mut('D168', DOC, "          case \"$_n\" in ''|-*|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) _bad=\"$_bad $_n\"; continue ;; esac", '          :', 'flight-rules-doctor', what='doctor: a path in OPT_IN_RULES taken for a name')
 mut('D169', DOC, '[[ -f "$_od/$_n.md" ]] || { _bad="$_bad $_n"; continue; }', ':', 'flight-rules-doctor', what='doctor: an OPT_IN_RULES name it does not have passes')
 mut('D170', DOC, '        val=$(read_conf OPT_IN_RULES "$CONF" || true)', '        :', 'flight-rules-doctor', what='doctor: OPT_IN_RULES read otherwise than the hook reads it')
-mut('D171', DOC, '[[ -f .flight-rules/hooks/session-start-rules.sh && ! -f ".ai/rules/opt-in/$_n.md" ]] && _uncopied="$_uncopied $_n"', ':', 'flight-rules-doctor', what='doctor: ✅ while the hand-wired hook lacks the copy')
+mut('D171', DOC, '[[ -f .flight-rules/hooks/session-start-rules.sh && ! -f ".flight-rules/rules/opt-in/$_n.md" ]] && _uncopied="$_uncopied $_n"', ':', 'flight-rules-doctor', what='doctor: ✅ while the hand-wired hook lacks the copy')
+mut('D193', DOC, '  warn ".flight-rules/hooks/session-start-rules.sh has no rules to inject:', '  : ".flight-rules/hooks/session-start-rules.sh has no rules to inject:', 'flight-rules-doctor', what='doctor: a hand-wired rules hook with no rules to inject, unsaid (0.29.0 release review, second pass, V2)')
 mut('D172', DOC, '        if [[ "$key" == NOTE_GATED_BRANCHES && -z "$val" ]]; then', '        if false; then', 'flight-rules-doctor', what='doctor: an empty NOTE_GATED_BRANCHES a false ❌')
 
 

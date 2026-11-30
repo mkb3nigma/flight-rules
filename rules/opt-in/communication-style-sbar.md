@@ -16,10 +16,10 @@ copy the file into the project and name it in the rules entry point (CLAUDE.md,
 AGENTS.md, `.ai/master-rules.md`, …):
 
 ```bash
-mkdir -p .ai/rules/opt-in && cp <flight-rules>/rules/opt-in/communication-style-sbar.md .ai/rules/opt-in/
+mkdir -p .flight-rules/rules/opt-in && cp <flight-rules>/rules/opt-in/communication-style-sbar.md .flight-rules/rules/opt-in/
 ```
 
-> Replies follow `.ai/rules/opt-in/communication-style-sbar.md`.
+> Replies follow `.flight-rules/rules/opt-in/communication-style-sbar.md`.
 
 Here `<flight-rules>` is a clone, or the installed plugin's folder. `/rules-sync`
 reports when the copy has drifted, each time you run it. A clone's path or the repo URL
@@ -27,7 +27,7 @@ works in that line too. A plugin's own copy does not: it sits in a versioned fol
 moves with every update.
 
 A hand-wired hook (in `.flight-rules/hooks/`) reads the project's copies of the rules,
-so there the conf route needs the copy in `.ai/rules/opt-in/` too.
+so there the conf route needs the copy in `.flight-rules/rules/opt-in/` too.
 
 ## The shape
 

@@ -615,8 +615,8 @@ else
         [[ -n "${_oir_seen:-}" ]] && continue; _oir_seen=1
         val=$(read_conf OPT_IN_RULES "$CONF" || true)
         # The names the hook injects from rules/opt-in/ beside the principles it injects:
-        # the plugin's, else a hand-wired project's .ai/rules/opt-in/.
-        _od="$(dirname "${BASH_SOURCE[0]}")/../rules/opt-in"; [[ -d "$_od" ]] || _od=".ai/rules/opt-in"
+        # the plugin's, else a hand-wired project's .flight-rules/rules/opt-in/.
+        _od="$(dirname "${BASH_SOURCE[0]}")/../rules/opt-in"; [[ -d "$_od" ]] || _od=".flight-rules/rules/opt-in"
         _avail=$( (ls "$_od" 2>/dev/null || true) | sed -n 's/\.md$//p' | tr '\n' ' ' | sed 's/ $//')
         _bad=""; _uncopied=""
         set -f   # a name is a word, never a glob
@@ -624,12 +624,13 @@ else
           # Spelled out: a-z follows the locale, and let capitals through (review, 2026-11-17).
           case "$_n" in ''|-*|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) _bad="$_bad $_n"; continue ;; esac
           [[ -f "$_od/$_n.md" ]] || { _bad="$_bad $_n"; continue; }
-          # A hook hand-wired in .flight-rules/hooks/ reads .ai/rules/opt-in/, not this one.
-          [[ -f .flight-rules/hooks/session-start-rules.sh && ! -f ".ai/rules/opt-in/$_n.md" ]] && _uncopied="$_uncopied $_n"
+          # A hook hand-wired in .flight-rules/hooks/ reads .flight-rules/rules/opt-in/,
+          # not this one.
+          [[ -f .flight-rules/hooks/session-start-rules.sh && ! -f ".flight-rules/rules/opt-in/$_n.md" ]] && _uncopied="$_uncopied $_n"
         done
         set +f
         if [[ -n "$_bad" ]]; then warn "$key names opt-in rules this flight-rules does not have:$_bad — the session-start hook skips them and tells the assistant. Available: ${_avail:-none}"
-        elif [[ -n "$_uncopied" ]]; then warn "$key names opt-in rules that .ai/rules/opt-in/ does not hold:$_uncopied — the session-start hook hand-wired in .flight-rules/hooks/ reads the project's copies of the rules. Copy each in: mkdir -p .ai/rules/opt-in && cp $(shq "$_od")/<name>.md .ai/rules/opt-in/"
+        elif [[ -n "$_uncopied" ]]; then warn "$key names opt-in rules that .flight-rules/rules/opt-in/ does not hold:$_uncopied — the session-start hook hand-wired in .flight-rules/hooks/ reads the project's copies of the rules. Copy each in: mkdir -p .flight-rules/rules/opt-in && cp $(shq "$_od")/<name>.md .flight-rules/rules/opt-in/"
         else ok "$key=${val:-(none)}"; fi ;;
       *) ok "$key=$val" ;;
     esac
@@ -735,6 +736,12 @@ elif [[ $LOCAL_WIRED -eq 1 ]]; then
   fi
 else
   warn "no agent guard wired: neither the plugin nor .claude/settings.json runs pre-commit-check.sh — only the git hooks are protecting you"
+fi
+# A session-start-rules.sh hand-wired in .flight-rules/hooks/ injects the project's copy
+# of the principles and, with none, exits 0 having injected nothing (0.29.0 release
+# review, second pass, V2). The copies' folder changed in 0.30.0 (#201).
+if [[ -f .flight-rules/hooks/session-start-rules.sh && ! -f .flight-rules/rules/engineering-principles.md ]]; then
+  warn ".flight-rules/hooks/session-start-rules.sh has no rules to inject: where .claude/settings.json wires it, it reads .flight-rules/rules/engineering-principles.md, which is not there, and a session starts without the principles. Copy the rules in: mkdir -p .flight-rules/rules && cp $(shq "$(dirname "${BASH_SOURCE[0]}")/../rules")/*.md .flight-rules/rules/"
 fi
 
 # ── 5. No command or skill of the user's or project's own shadows a plugin skill ──

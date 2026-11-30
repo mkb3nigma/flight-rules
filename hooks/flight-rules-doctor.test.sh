@@ -838,14 +838,22 @@ say "$(head -1 <<<"$OUT"):$(grep -c '✅ OPT_IN_RULES' <<<"$OUT"):$(grep -c 'doe
 printf 'OPT_IN_RULES=nope\nOPT_IN_RULES=communication-style-sbar\n' > "$D/.flight-rules/conf"
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT"):$(grep -c 'OPT_IN_RULES' <<<"$OUT"):$(grep -c '✅ OPT_IN_RULES=communication-style-sbar' <<<"$OUT")" "0:1:1" "…named on two lines: one line about it, the last, as the hook acts on"
-# Hand-wired in .flight-rules/hooks/, the hook reads .ai/rules/opt-in/: a ✅ here beside its
-# "not held" was the two disagreeing (review, 2026-11-17).
+# Hand-wired in .flight-rules/hooks/, the hook reads .flight-rules/rules/opt-in/: a ✅
+# here beside its "not held" was the two disagreeing (review, 2026-11-17).
 mkdir -p "$D/.flight-rules/hooks"; : > "$D/.flight-rules/hooks/session-start-rules.sh"
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT"):$(grep -c '✅ OPT_IN_RULES' <<<"$OUT")" "0:0" "hand-wired, the copy not made: exit 0, and no ✅"
-grep -qF "names opt-in rules that .ai/rules/opt-in/ does not hold: communication-style-sbar" <<<"$OUT"; say "$?" 0 "…a warning naming the folder the hook reads, with the cp"
-mkdir -p "$D/.ai/rules/opt-in" && cp "$H/../rules/opt-in/communication-style-sbar.md" "$D/.ai/rules/opt-in/" || die "could not copy the rule into $D"
+grep -qF "names opt-in rules that .flight-rules/rules/opt-in/ does not hold: communication-style-sbar" <<<"$OUT"; say "$?" 0 "…a warning naming the folder the hook reads, with the cp"
+mkdir -p "$D/.flight-rules/rules/opt-in" && cp "$H/../rules/opt-in/communication-style-sbar.md" "$D/.flight-rules/rules/opt-in/" || die "could not copy the rule into $D"
 say "$(has "$D" "✅ OPT_IN_RULES=communication-style-sbar")" "0" "…and with the copy made: ✅"
+# With no copy of the principles beside it, the hand-wired hook injects nothing and exits
+# 0 (0.29.0 release review, second pass, V2); #201 moved the copies' folder.
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT"):$(grep -c 'session-start-rules.sh has no rules to inject: where .claude/settings.json wires it, it reads .flight-rules/rules/engineering-principles.md, which is not there' <<<"$OUT")" "0:1" "hand-wired, no copy of the principles: exit 0, and a warning"
+CMD=$(printf '%s\n' "$OUT" | sed -n 's/.*Copy the rules in: \(mkdir -p .flight-rules\/rules && cp .*\)$/\1/p')
+[ -n "$CMD" ] && (cd "$D" && eval "$CMD" >/dev/null 2>&1); say "$?$([ -f "$D/.flight-rules/rules/engineering-principles.md" ] && echo copied)" "0copied" "…whose cp, run as printed, copies them in"
+OUT=$(run "$D")
+say "$(grep -c 'has no rules to inject' <<<"$OUT"):$(grep -c '✅ OPT_IN_RULES' <<<"$OUT")" "0:1" "…after which no warning, from a run that printed its ✅"
 rm -rf "$D"
 
 echo "NOTE_GATED_BRANCHES= uncommented from the template, empty, is unset — as commit-msg reads it:"
