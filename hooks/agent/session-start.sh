@@ -445,15 +445,12 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
   # move: .flight-rules/conf added beside it and landed first, then the copies updated.
   # Its copy carries HOOK_SYNC=auto, and the next session rewrote the copies on that
   # branch, so conf and hooks landed together and the merge that carried them ran
-  # unchecked — a PR-only branch moved without review (run 5, F1). Compared only, and
-  # said in one line when something is behind. Temporary: #202 removes it.
+  # unchecked — a PR-only branch moved without review (run 5, F1). Compared only, as on a
+  # protected branch, so a copy it could not read, a check that failed and uncommitted
+  # changes are still said (run 6, F1); behind, in one line of its own. Temporary: #202
+  # removes it.
   _oldconf=$(old_layout "$PROJECT_ROOT" conf)
-  if [ -n "$_oldconf" ]; then
-    bash "$GIT_HOOKS_SRC/install.sh" --from "$GIT_HOOKS_SRC" --stale-only --check-only >/dev/null 2>&1
-    [ "$?" -eq 3 ] && printf '⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while %s is still there. On a branch, once %s has landed: bash %s --from %s --stale-only --this-checkout\n\n' \
-      "$_oldconf" "$CONF_REL" "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"   # shq: it is pasted
-    exit 0
-  fi
+  [ -z "$_oldconf" ] || _check=--check-only
   SYNC_OUT=$(bash "$GIT_HOOKS_SRC/install.sh" --from "$GIT_HOOKS_SRC" --stale-only $_check 2>&1); SYNC_RC=$?
   # Behind is stale or missing; the rest — adapted, differing, unreadable — the command
   # leaves alone, and listing them as behind beside it misled (fix review, F3).
@@ -469,7 +466,10 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     echo "$_left" | grep 'could not check it'
     echo ""
   fi
-  if [ -n "$_check" ] && [ "$SYNC_RC" -eq 3 ]; then
+  if [ -n "$_check" ] && [ "$SYNC_RC" -eq 3 ] && [ -n "$_oldconf" ]; then
+    printf '⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while %s is still there. On a branch, once %s has landed: bash %s --from %s --stale-only --this-checkout\n\n' \
+      "$_oldconf" "$CONF_REL" "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"   # shq: it is pasted
+  elif [ -n "$_check" ] && [ "$SYNC_RC" -eq 3 ]; then
     if [ -n "$_bad" ]; then
       echo "⏸️ flight-rules HOOK_SYNC=auto did not update the git hooks: PROTECTED_BRANCHES ($_prot) is not a pattern bash can read, so \"$_br\" is taken as protected. It is the project owner's to fix, in $CONF_REL (or FLIGHT_RULES_PROTECTED_BRANCHES); an assistant does not edit it. Behind or missing:"
     else

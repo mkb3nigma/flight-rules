@@ -297,7 +297,26 @@ B=$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )
 J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
 say "$(ctx <<<"$J" | grep -c '^rc=0$')/$( [ "$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )" = "$B" ] && echo same)" "1/same" "auto, the old conf still there, a stale copy: exit 0, and no hook copy changed"
 say "$(ctx <<<"$J" | grep -c "^⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while $OLD_DIR/flight-rules.conf is still there. On a branch, once .flight-rules/conf has landed: bash .* --stale-only --this-checkout$")$(ctx <<<"$J" | grep -c '🔁\|cannot update the git hooks here')" "10" "…said in one line, with the command for once the conf has landed, and not as a protected branch"
-rm -rf "$D"
+# Every copy current: the hold says nothing (run 6).
+cp "$T/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
+J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(ctx <<<"$J" | grep -c '^rc=0$')$(ctx <<<"$J" | grep -c 'HOOK_SYNC')$(ctx <<<"$J" | grep -c 'no longer reads')" "101" "auto, the old conf still there, every copy current: exit 0, nothing from the sync, beside the doctor's ❌"
+# …and what the sync says elsewhere it says here too: a copy it could not read, and
+# uncommitted changes (run 6, F1). Root reads a mode-000 file: skipped there.
+chmod 000 "$D/.flight-rules/hooks/post-merge"; : > "$D/.flight-rules/hooks/notes.txt"
+if [ -r "$D/.flight-rules/hooks/post-merge" ]; then
+  echo "  ⏭️  the hold, an unreadable hook: skipped — running as root, a mode-000 file is readable"
+else
+  rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
+  J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+  say "$(ctx <<<"$J" | grep -c '^rc=0$')$(usr <<<"$J" | grep -c 'HOOK_SYNC=auto could not check every git hook')$(usr <<<"$J" | grep -c 'post-merge: unreadable — could not check it')$(usr <<<"$J" | grep -c 'git hooks have uncommitted changes')" "1111" "auto, the old conf still there, an unreadable copy and an uncommitted file: exit 0, both said"
+fi
+chmod 644 "$D/.flight-rules/hooks/post-merge"
+# …and a check that failed: core.hooksPath outside the repository (run 6, F1).
+X=$(tmpd); cp -R "$D/.flight-rules/hooks/." "$X/"; rm -f "$X/notes.txt"; git -C "$D" config core.hooksPath "$X"; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
+J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(ctx <<<"$J" | grep -c '^rc=0$')$(ctx <<<"$J" | grep -c 'HOOK_SYNC=auto could not update the git hooks')" "11" "auto, the old conf still there, core.hooksPath outside the repository: exit 0, the failed check said"
+rm -rf "$D" "$X"
 # T45 (#111): core.hooksPath taken back by the project's own folder (a hook manager's
 # install does this): not flight-rules' to sync, nor its changes to report.
 D=$(mkrepo); stale "$D" commit-msg; printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$D/.flight-rules/conf"

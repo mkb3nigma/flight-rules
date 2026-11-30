@@ -1090,6 +1090,13 @@ say "$(head -1 <<<"$OUT")$(grep -cF "$UPD_WAIT" <<<"$OUT")" "11" "the old conf a
 cp "$D/$OLD_DIR/flight-rules.conf" "$D/.flight-rules/conf"
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")$(grep -cF "$UPD_WAIT" <<<"$OUT")" "11" "…and with the new conf made beside it, not yet landed, still"
+# …and does not say auto will run it: session-start holds auto back meanwhile (run 6, F2).
+say "$(grep -F "$UPD_WAIT" <<<"$OUT" | grep -c 'HOOK_SYNC=auto does not run this while the old conf is still there)$')$(grep -c 'runs this in the first session' <<<"$OUT")" "10" "…saying auto does not run it meanwhile, not that it does"
+rm -rf "$D"
+# Moved, a stale copy: the update line says auto runs it, as before.
+D=$(mkrepo); mkcache "$D" commit-msg; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep 'to update: bash ' <<<"$OUT" | grep -c 'HOOK_SYNC=auto in .flight-rules/conf runs this in the first session each day')$(grep -c 'does not run this while' <<<"$OUT")" "110" "moved, a stale copy: the update line says auto runs it"
 rm -rf "$D"
 # Only the hooks git runs are read, by name: a backup beside them (commit-msg.orig, which
 # git mergetool keeps) named a reader in a moved project, a false daily ❌ (run 5, G-1/D-1).

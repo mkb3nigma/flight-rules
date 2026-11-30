@@ -475,8 +475,11 @@ else
       # hooks read a conf that is not there (old_layout_check; run 4, D-1).
       old_layout_check
       _vnote=""; [ -z "$SRC_VERSION" ] || _vnote="The path is flight-rules $SRC_VERSION's; after a plugin update, use the one printed then. "
-      printf '     to update: %s%s   (%sRun it on a branch — in a worktree when this checkout is on a protected branch — then commit and merge it; replaces only copies identical to an older release, and copies in missing ones; a hook that differs is left alone and named — diff it, then mark it '"'"'# flight-rules: adapted'"'"' or re-run without --stale-only to replace every copy that differs, adapted ones included. HOOK_SYNC=auto in %s runs this in the first session each day and after an update, except in a checkout on a protected branch, where it only reports)\n' \
-        "$OLD_UPD_FIRST" "$SYNC_CMD" "$_vnote" "$CONF"
+      # session-start holds auto back while the old conf is there (run 6, F2).
+      _auto="HOOK_SYNC=auto in $CONF runs this in the first session each day and after an update, except in a checkout on a protected branch, where it only reports"
+      [ -z "$OLD_UPD_FIRST" ] || _auto="HOOK_SYNC=auto does not run this while the old conf is still there"
+      printf '     to update: %s%s   (%sRun it on a branch — in a worktree when this checkout is on a protected branch — then commit and merge it; replaces only copies identical to an older release, and copies in missing ones; a hook that differs is left alone and named — diff it, then mark it '"'"'# flight-rules: adapted'"'"' or re-run without --stale-only to replace every copy that differs, adapted ones included. %s)\n' \
+        "$OLD_UPD_FIRST" "$SYNC_CMD" "$_vnote" "$_auto"
     fi
     # pre-commit and pre-push run their .local only if it is executable, and skip it
     # without a word otherwise — a project's linter, or git-lfs, would stop unnoticed.
