@@ -695,7 +695,7 @@ if [[ -f .claude/settings.json ]]; then
     case "$tail" in /*|.*|@*) [[ "$tail" = "$cap" ]] || cap="$tail" ;; esac
     bad ".claude/settings.json wires $(wired_name "$cap"), which does not exist — that hook never runs"
     # The whole path before `hooks/` is captured, not a list of known prefixes: the list
-    # knew `.ai/` and missed `.claude/`, so `.claude/hooks/x.sh` was tested as `hooks/x.sh`
+    # knew one folder and missed `.claude/`, so `.claude/hooks/x.sh` was tested as `hooks/x.sh`
     # and reported missing while it ran (#66). A root prefix is marked first, then
     # captured with the path: `$(git rev-parse --show-toplevel)` IS $ROOT, and so is any
     # `$VAR` or `${VAR}` — $CLAUDE_PROJECT_DIR, Claude Code's documented form, or the

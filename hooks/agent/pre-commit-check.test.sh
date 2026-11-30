@@ -89,7 +89,7 @@ check_wt() {
 }
 
 echo "Protected branch — destructive commands must be blocked:"
-check "git rm on dev"                    deny  dev  'git rm .ai/rules/x.md'
+check "git rm on dev"                    deny  dev  'git rm .flight-rules/rules/x.md'
 check "git rm with -C on dev"            deny  dev  "git -C . rm f.txt"
 check "git reset --hard on main"         deny  main 'git reset --hard HEAD~1'
 check "git clean -fd on dev"             deny  dev  'git clean -fd'

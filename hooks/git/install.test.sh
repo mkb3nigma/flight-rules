@@ -499,7 +499,7 @@ say "$(grep -c -- '--this-checkout' <<<"$OUT")" "0" "…and not --this-checkout,
 # review). The missing directory sits below wt/.flight-rules: below wt itself, the deepest existing
 # directory is the worktree root, which is never "inside" it, and the case passed with
 # the walk past it deleted (test sweep). So below a directory the worktree has: the
-# move to .flight-rules/ left this path on wt/.ai, which the worktree no longer has,
+# move to .flight-rules/ left this path on a folder the worktree no longer has,
 # and the case passed with the walk deleted again (0.29.0 mutation run, I08).
 [ -d "$D/.flight-rules/worktrees/wt/.flight-rules" ] || die "the worktree has no .flight-rules: the case below tests nothing"
 git -C "$D" config core.hooksPath "$D/.flight-rules/worktrees/wt/.flight-rules/missing/../../../../hooks-dd"
@@ -715,10 +715,10 @@ say "$PRC" "0" "a plugin whose path holds \$(…) and spaces: the pasted command
 say "$(same "$D/.flight-rules/worktrees/wt/.flight-rules/hooks/commit-msg" "$P/hooks/git/commit-msg")" "same" "…syncs the stale copy"
 say "$([ -e "$D/.flight-rules/worktrees/wt/pwned" ] && echo ran || echo not)" "not" "…and runs nothing the path spells out"
 rm -rf "$D" "$(dirname "$P")"
-D=$(mkrepo); P=$(mkplugin); git -C "$D" config core.hooksPath .ai/gone
+D=$(mkrepo); P=$(mkplugin); git -C "$D" config core.hooksPath gone-hooks
 OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only)
 say "$(head -1 <<<"$OUT")" "1" "a hooksPath that does not exist: --stale-only refuses rather than re-pointing"
-say "$(git -C "$D" config --local core.hooksPath)" ".ai/gone" "…and leaves the path alone"
+say "$(git -C "$D" config --local core.hooksPath)" "gone-hooks" "…and leaves the path alone"
 rm -rf "$D" "$P"
 
 echo "A copy that fails is an exit, not a 'synced' line:"

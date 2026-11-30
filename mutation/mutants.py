@@ -987,8 +987,8 @@ mut('D136', DOC, '    warn "WORKTREE_DIR is not set, so new worktrees go to', ' 
 mut('D137', DOC, '_wtd="${FLIGHT_RULES_WORKTREE_DIR:-$(read_conf WORKTREE_DIR "$CONF")}"', '_wtd="${FLIGHT_RULES_WORKTREE_DIR:-}"', 'install flight-rules-doctor', what='doctor: the old worktree folder is said though WORKTREE_DIR is set')
 # #201: the doctor's ❌ for a project still on the folder flight-rules left. Temporary: #202
 # removes it, with these two.
-mut('D191', DOC, '[[ -z "$_left" ]] || bad "flight-rules no longer reads', '[[ -z "$_left" ]] || : "flight-rules no longer reads', 'flight-rules-doctor session-start', what='doctor: a project still on .ai/ is not told it is on the built-in defaults')
-mut('D192', DOC, 'if [[ -f .ai/flight-rules.conf ]]; then', 'if [[ -f .ai/flight-rules.conf && ! -e .flight-rules/conf ]]; then', 'flight-rules-doctor', what='doctor: an old conf beside a template conf goes unnamed (0.29.0 release review, D4)')
+mut('D191', DOC, '[[ -z "$_left" ]] || bad "flight-rules no longer reads', '[[ -z "$_left" ]] || : "flight-rules no longer reads', 'flight-rules-doctor session-start', what='doctor: a project still on the folder flight-rules left is not told it is on the built-in defaults')
+mut('D192', DOC, '  if [[ -e .flight-rules/conf ]]; then\n    _left="', '  if [[ -e .flight-rules/conf ]]; then\n    : "', 'flight-rules-doctor', what='doctor: an old conf beside a template conf goes unnamed (0.29.0 release review, D4)')
 
 # ---- #127: the doctor reads the conf with the hooks' reader.
 mut('D140', DOC, 'if [[ -z "$_prot" || "$_prot" == "off" || "$_prot" == "none" ]]; then', 'if [[ -z "$_prot" || "$_prot" == "off" ]]; then', 'install flight-rules-doctor', what='doctor: none derives a note gate')

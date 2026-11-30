@@ -72,10 +72,9 @@ fi
 echo "{TEST_COMMANDS} lists every suite that exists, and only those:"
 # session-start.test.sh was written on 2026-09-12 and had to be added here, to CI and to
 # hooks/README.md by hand. A suite nobody runs is a suite that rots. Not a worktree's
-# copies: the worktrees moved to .flight-rules/ in 0.29.0 and only .ai/ was left out, so
-# from a main checkout holding a worktree every suite in it read as unlisted (found at
-# the release's full run, 2026-11-11).
-ON_DISK=$(find . -name '*.test.sh' -not -path './.ai/*' -not -path './.flight-rules/*' | sed 's|^\./||' | sort)
+# copies: from a main checkout holding a worktree every suite in it read as unlisted
+# (found at the release's full run, 2026-11-11).
+ON_DISK=$(find . -name '*.test.sh' -not -path './.flight-rules/*' | sed 's|^\./||' | sort)
 LISTED=$(sed -n -E 's/^\| `\{TEST_COMMANDS\}` \| (.*)$/\1/p' AGENTS.md \
          | grep -oE '[A-Za-z0-9_./-]+\.test\.sh' | sort -u)
 for f in $ON_DISK; do
@@ -865,6 +864,25 @@ for f in rules/opt-in/*.md; do
   grep -qE "^#   $n — " "$TPL" && ok "…lists the opt-in rule $n" || bad "the template's Available list lacks the opt-in rule $n"
 done
 [ "$N" -gt 0 ] || bad "found no rules/opt-in/*.md — the check above read nothing"
+
+echo "No tracked file names the folder flight-rules left in 0.30.0 (#201):"
+# A reference that comes back — a merged branch written before the move, a habit — is a
+# path nothing reads. CHANGELOG.md is the record of what past releases did, and its
+# 0.30.0 entry has to name the folder to say what moves (owner, 2026-11-30). The
+# doctor's ❌ for a project still on it names it too, with its suite, the session-start
+# case that shows it on screen and hooks/README.md's sentences on it: temporary, and
+# left out here until #202 removes them.
+OLD='\.a''i'
+OLD_RE="(^|[^[:alnum:]])${OLD}(/|[^[:alnum:]_]|\$)"
+printf 'see .a%s/skills\n' i | grep -qE "$OLD_RE" && ! printf 'example.a%s\n' i | grep -qE "$OLD_RE" \
+  && ok "the pattern finds the folder's name, and not a word that ends the same" || bad "the pattern for the old folder is misread"
+HITS=$(git grep -nIE "$OLD_RE" -- . ':!CHANGELOG.md' \
+  ':!hooks/flight-rules-doctor.sh' ':!hooks/flight-rules-doctor.test.sh' ':!hooks/agent/session-start.test.sh' ':!hooks/README.md'); RC=$?
+case $RC in
+  1) ok "no tracked file names it, but CHANGELOG.md and the #202 files" ;;
+  0) while IFS= read -r l; do bad "names the folder flight-rules left: $l"; done <<<"$HITS" ;;
+  *) bad "git grep exited $RC — nothing was checked" ;;
+esac
 
 echo "Every mutation mutant's anchor occurs exactly once:"
 # A hook edit that moved an anchor and not its mutant passed every suite, and surfaced

@@ -95,7 +95,7 @@ say "$(run "$D" | grep -cE 'core.hooksPath is not set|missing from|merge.ff is')
 say "$(has "$D" "core.hooksPath=.flight-rules/hooks")" "0" "…with the relative path installed"
 rm -rf "$D" "$(dirname "$P")"
 
-D=$(mkrepo); git -C "$D" config core.hooksPath .ai/gone
+D=$(mkrepo); git -C "$D" config core.hooksPath gone-hooks
 say "$(rc "$D")" "1" "hooksPath at a missing directory → problem"
 say "$(has "$D" "git runs NO hooks")" "0" "…and says git runs nothing"
 rm -rf "$D"
@@ -237,7 +237,7 @@ say "$(rc "$D")" "0" "a plugin-rooted path is not reported as missing"
 rm -rf "$D"
 
 # 2c. A script wired from a prefix the regex did not list (#66). The optional prefix group
-#     knew `.ai/` and `${CLAUDE_PLUGIN_ROOT}/`, so `.claude/hooks/x.sh` was captured as
+#     knew one project folder and `${CLAUDE_PLUGIN_ROOT}/`, so `.claude/hooks/x.sh` was captured as
 #     `hooks/x.sh` and tested at the wrong place — three ❌ lines about files that
 #     existed and ran, in the layout hooks/README.md itself recommends. Seen 2026-10-04.
 D=$(mkrepo); mkdir -p "$D/.claude/hooks"
