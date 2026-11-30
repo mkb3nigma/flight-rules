@@ -1003,6 +1003,12 @@ D=$(mkrepo); rm "$D/.flight-rules/conf"; git -C "$D" config core.hooksPath "$OLD
 J=$(raw "$D")
 say "$(usr <<<"$J" | grep -c "core.hooksPath=$OLD_DIR/hooks but that directory does not exist")$(ctx <<<"$J" | grep -c 'flight-rules doctor')" "11" "no conf, core.hooksPath on a missing old folder, the gate committed in .flight-rules/hooks: the hooks-path ❌ is on screen"
 rm -rf "$D"
+# …and the same set in this worktree's own config (extensions.worktreeConfig), which
+# --local does not read (run 5, Antigravity).
+D=$(mkrepo); rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath; git -C "$D" config extensions.worktreeConfig true; git -C "$D" config --worktree core.hooksPath "$OLD_DIR/hooks"
+J=$(raw "$D")
+say "$(usr <<<"$J" | grep -c "core.hooksPath=$OLD_DIR/hooks but that directory does not exist")$(ctx <<<"$J" | grep -c 'flight-rules doctor')" "11" "…set in the worktree's config: the hooks-path ❌ is on screen"
+rm -rf "$D"
 # Only flight-rules' own names count as adoption: a design record, or any rules/*.md, may be
 # another tool's, and counted, a repo that never adopted flight-rules got the doctor's ❌
 # on screen daily — with husky's hooks, eleven of them (2026-10-13; run three, D-1, G-1).

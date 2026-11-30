@@ -557,7 +557,11 @@ if [ -n "$DOCTOR_SCREEN" ]; then
   # got the doctor's daily cp into it (#111 V4), husky's the same — nor another tool's
   # global or system hooksPath (run 5, F3/D-2).
   _committed=""
-  fr_hooks "$TOP/.flight-rules/hooks" && { [ -z "$HP" ] || { [ -n "$(git config --local --get core.hooksPath 2>/dev/null)" ] && [ ! -d "$HP_DIR" ]; }; } && _committed=1
+  # A local value: this clone's own config, or this worktree's (extensions.worktreeConfig),
+  # which --local does not read (/dg of #201, run 5). --worktree first, as git ranks it;
+  # without the extension it exits 128 where the repo has worktrees, and --local is read.
+  local_hp() { git config --worktree --get core.hooksPath 2>/dev/null || git config --local --get core.hooksPath 2>/dev/null; }
+  fr_hooks "$TOP/.flight-rules/hooks" && { [ -z "$HP" ] || { [ -n "$(local_hp)" ] && [ ! -d "$HP_DIR" ]; }; } && _committed=1
   if [ -z "$TOP" ]; then
     DOCTOR_SCREEN=""
   elif [ -f "$TOP/$CONF_REL" ] || { [ -n "$HP_DIR" ] && fr_hooks "$HP_DIR"; } || [ -n "$_committed" ] || old_layout "$TOP"; then

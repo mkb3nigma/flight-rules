@@ -150,14 +150,19 @@ OLD_DONE=""; OLD_MSG=""; OLD_CONF_LEFT=""; OLD_UPD_FIRST=""; OLD_RULES_NOTE=""
 old_layout_check() {
   [[ -z "$OLD_DONE" ]] || return 0; OLD_DONE=1
   local o=.ai   # old_layout_check: docs-consistency.test.sh lists this line; #202 removes it
-  local map="" e n r dd hp h f readers="" why="" upd="" dot='/./'
+  local map="" e n r dd hp h f readers="" pm="" inold="" why="" upd="" dot='/./'
   if [[ -n "${HOOKS_DIR:-}" ]]; then
     for h in pre-merge-commit commit-msg pre-rebase reference-transaction; do
-      f="$HOOKS_DIR/$h"
+      f="${HOOKS_DIR%/}/$h"
       [[ -f "$f" ]] || continue
       grep "^CONF_PATH=" "$f" 2>/dev/null | grep -qF "CONF_PATH='$o/flight-rules.conf'" || continue
       readers="$readers${readers:+; }${f#"$ROOT"/} reads only $o/flight-rules.conf (a copy from before 0.29.0)"
     done
+    # post-merge before 0.29.0 read the old conf by its path, with no CONF_PATH line. It
+    # stops nothing, but its branch names come from there (/dg of #201, run 5).
+    f="${HOOKS_DIR%/}/post-merge"
+    grep -qF "show-toplevel)/$o/flight-rules.conf\"" "$f" 2>/dev/null \
+      && pm="${f#"$ROOT"/} reads its branch names only from $o/flight-rules.conf (a copy from before 0.29.0: it stops nothing, but with that file gone it can list a branch the project protects as safe to delete)"
   fi
   if [[ -f "$o/flight-rules.conf" ]]; then
     OLD_CONF_LEFT=1
@@ -189,15 +194,16 @@ old_layout_check() {
   # (run one, G-6; run two, G-4). With no moved set, the folder moves first (run three).
   hp="${HOOKS_DIR:-}"; hp="${hp%/}"; hp="${hp//"$dot"//}"
   if [[ "$hp" == "$ROOT/$o/hooks" ]]; then
+    inold=1
     if [[ -f .flight-rules/hooks/pre-merge-commit ]]; then map="$map${map:+; }core.hooksPath=$HOOKS_PATH → .flight-rules/hooks"
     else map="$map${map:+; }$o/hooks/ → .flight-rules/hooks/, then core.hooksPath=$HOOKS_PATH → .flight-rules/hooks"; fi
   fi
   # A reader is named after everything else moved too: then the ❌ is all that says those
   # hooks enforce nothing the project set (run 4, G-1).
-  [[ -n "$map$readers" ]] || return 0
-  if [[ -n "$readers" ]]; then
-    [[ -n "$OLD_CONF_LEFT" ]] || readers="$readers — with that file gone, those hooks run on the built-in defaults, so a branch only $CONF protects is open to them"
-    readers=" $readers."
+  [[ -n "$map$readers$pm" ]] || return 0
+  if [[ -n "$readers$pm" ]]; then
+    [[ -z "$readers" || -n "$OLD_CONF_LEFT" ]] || readers="$readers — with that file gone, those hooks run on the built-in defaults, so a branch only $CONF protects is open to them"
+    readers=" $readers${readers:+${pm:+; }}$pm."
     # The update only where the hooks git runs are flight-rules': into another tool's
     # folder it would put flight-rules' hooks in front of it (run 4, F1/D-3). With no
     # installer beside the doctor, the folder named, not a command that exits 1 (C1).
@@ -205,6 +211,9 @@ old_layout_check() {
       if [[ -f "$GIT_HOOKS_SRC/install.sh" ]]; then upd=" On a branch, once $CONF has landed: $SYNC_CMD"
       else upd=" On a branch, once $CONF has landed, run install.sh from flight-rules' hooks/git folder with --from <that folder> --stale-only --this-checkout"; fi
       upd="$upd; a copy it leaves alone (adapted, or matching no release in the plugin cache) is changed by hand."
+      # Which comes first in the 0.28.0 layout, unsaid until run 5: the copies are updated
+      # where git runs them, so the folder that moves holds current ones.
+      [[ -z "$inold" ]] || upd="$upd Update the copies in $o/hooks/ first, then move the folder."
     fi
   fi
   OLD_MSG="flight-rules no longer reads $o/${map:+, and this project still has what it read there — each goes to its new home: $map}.$why$readers$upd The steps are in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading"
@@ -240,8 +249,13 @@ ours_folder() {
 # copies with a cp into it (seven of them, probed with husky 9.1.7). It needed
 # flight-rules' hooks committed beside it once: without them, a project's own .githooks
 # got a cp per hook into it and an update line that wrote nothing (#111 review, V4).
+# core.hooksPath set in this clone: its own config, or this worktree's
+# (extensions.worktreeConfig), which --local does not read (/dg of #201, run 5).
+# --worktree first, as git ranks it; without the extension it exits 128 in a repo with
+# worktrees, and the clone's own is read. install.sh reads and writes --local only (#207).
+local_hp() { git config --worktree --get core.hooksPath 2>/dev/null || git config --local --get core.hooksPath 2>/dev/null; }
 displaced() {
-  [[ -n "$(git config --local core.hooksPath 2>/dev/null)" ]] || return 1
+  [[ -n "$(local_hp)" ]] || return 1
   _frd=""; [[ -f "$ROOT/.flight-rules/hooks/pre-merge-commit" ]] && _frd=.flight-rules/hooks
   ! ours_folder "$HOOKS_DIR"
 }

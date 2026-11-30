@@ -1104,6 +1104,19 @@ D=$(mkrepo); old_copy "$H/git/commit-msg" "$D/.flight-rules/hooks/commit-msg.ori
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")$(grep -c '✅' <<<"$OUT" | sed 's/^[1-9][0-9]*$/ran/')" "00ran" "fully moved, a 0.28.0-shaped commit-msg.orig beside the hooks: exit 0, no ❌, from a doctor that ran"
 rm -rf "$D"
+# core.hooksPath spelled with a trailing slash: the copy named once, without a doubled
+# slash (run 5, Antigravity).
+D=$(mkrepo); old_copy "$H/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"; git -C "$D" config core.hooksPath .flight-rules/hooks/
+OUT=$(run "$D")
+say "$(grep -cF "$(reader .flight-rules/hooks/commit-msg)" <<<"$OUT")$(grep 'no longer reads' <<<"$OUT" | grep -c 'hooks//')" "10" "core.hooksPath with a trailing slash: the reader named, no doubled slash"
+rm -rf "$D"
+# A post-merge from before 0.29.0 read the old conf by its path, with no CONF_PATH line: it
+# is named too, as a hook that stops nothing (run 5, Fable). Built by appending 0.28.0's
+# line: a CI checkout may hold no tags.
+D=$(mkrepo); printf '_conf() { read_conf "$1" "$(git rev-parse --show-toplevel)/%s/flight-rules.conf"; }\n' "$OLD_DIR" >> "$D/.flight-rules/hooks/post-merge"
+OUT=$(run "$D")
+say "$(grep -cF ".flight-rules/hooks/post-merge reads its branch names only from $OLD_DIR/flight-rules.conf (a copy from before 0.29.0: it stops nothing, but with that file gone it can list a branch the project protects as safe to delete)." <<<"$OUT")$(grep -c 'run on the built-in defaults\|Update the copies in' <<<"$OUT")" "10" "fully moved, a pre-0.29.0 post-merge: named as reading its branch names there, not as a gate on defaults"
+rm -rf "$D"
 # The layout 0.28.0 left: the copies in the old hooks folder, core.hooksPath there, one
 # that reads only the old conf, adapted (run two, G-4). The folder moves before
 # core.hooksPath points at it (run three); the update line leaves the adapted copy alone.
@@ -1112,6 +1125,7 @@ old_copy "$H/git/commit-msg" "$D/$OLD_DIR/hooks/commit-msg"; printf '# a local t
 git -C "$D" config core.hooksPath "$OLD_DIR/hooks"; cp "$D/$OLD_DIR/hooks/commit-msg" "$D/commit-msg.before"
 OUT=$(run "$D")
 say "$(old_says "$OUT" "$OLD_DIR/flight-rules.conf → copy it to .flight-rules/conf, and keep it until no hook copy reads it; $OLD_DIR/hooks/ → .flight-rules/hooks/, then core.hooksPath=$OLD_DIR/hooks → .flight-rules/hooks.")$(grep -F "$(reader "$OLD_DIR/hooks/commit-msg")." <<<"$OUT" | grep -cE "$UPD_RE")" "111" "the 0.28.0 layout: the conf and the hooks folder each with its new home, the reader named, and the update line"
+say "$(grep -F "$(reader "$OLD_DIR/hooks/commit-msg")." <<<"$OUT" | grep -cF "is changed by hand. Update the copies in $OLD_DIR/hooks/ first, then move the folder.")" "1" "…saying the copies are updated where they are before the folder moves (run 5)"
 CMD=$(printf '%s\n' "$OUT" | sed -n 's/.*On a branch, once \.flight-rules\/conf has landed: \(bash .* --stale-only --this-checkout\); a copy it leaves alone.*/\1/p')
 [ -n "$CMD" ] && (cd "$D" && HOME="$D/fakehome" eval "$CMD" >/dev/null 2>&1); RC=$?
 say "$([ -n "$CMD" ] && echo printed):$RC:$(cmp -s "$D/$OLD_DIR/hooks/commit-msg" "$D/commit-msg.before" && echo kept)" "printed:0:kept" "…whose update line, run as printed, exits 0 and leaves the adapted copy as it was"
@@ -1371,6 +1385,13 @@ CMD=$(run "$D" | sed -n "s/.*run those after its own checks: \(bash .* --from [^
 say "$(git -C "$D" config core.hooksPath)/$(git -C "$D" config flight-rules.projectHooks)/$( (cd "$D/.githooks" && cksum *) | cmp -s - <(printf '%s\n' "$BEFORE") && echo untouched)" ".flight-rules/hooks/.githooks/untouched" "…puts flight-rules in front, recording .githooks, which it leaves as it was"
 OUT=$(runp "$D")
 say "$(head -1 <<<"$OUT")/$(grep -c '❌' <<<"$OUT")" "0/0" "…and doctor then has no ❌"
+rm -rf "$D"
+# …and the same with core.hooksPath set in this worktree's own config
+# (extensions.worktreeConfig), which --local does not read (run 5, Antigravity).
+D=$(mkrepo); rm -rf "$D/.flight-rules/hooks"; mkdir -p "$D/.githooks"; own "$D/.githooks/pre-commit"; own "$D/.githooks/commit-msg"
+git -C "$D" config --unset core.hooksPath; git -C "$D" config extensions.worktreeConfig true; git -C "$D" config --worktree core.hooksPath .githooks
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")/$(grep -c '❌' <<<"$OUT")/$(grep -c "❌ core.hooksPath=.githooks holds hooks that are not flight-rules'" <<<"$OUT")/$(grep -c 'cp ' <<<"$OUT")" "1/1/1/0" "the project's own .githooks set in the worktree's config: one ❌ saying so, no cp into it"
 rm -rf "$D"
 # A 0.29.0 clone: the key unset and its copies without the chain line. The line that
 # turns the chain on is still given — it was dropped, leaving only how to say no (fix
