@@ -333,7 +333,7 @@ mut('S140', SS, '      printf \'  cd %s && git pull --ff-only\\n\' "$(shq "$PROJ
 mut('S141', SS, '&& git pull --ff-only\\n', '&& git pull\\n', 'session-start', what='a plain pull: under merge.ff false a merge commit the gates refuse')
 mut('S127', SS, 'While it stays on one, \\`auto\\` only reports, and these copies change when a person runs the commands below. ', '', 'session-start', what='notice does not say auto cannot act here')
 mut('D173', DOC, '_vnote=""; [ -z "$SRC_VERSION" ] || _vnote=', '_vnote=""; false && _vnote=', 'flight-rules-doctor', what='doctor: hint does not say its path is this version\'s')
-mut('S048', SS, '[ -z "$_left" ] || ', 'true || ', 'session-start', what='protected: left-alone list dropped')
+mut('S048', SS, '    sync_route "$_br" "$_ohp"\n    left_alone\n', '    sync_route "$_br" "$_ohp"\n', 'session-start', what='protected: left-alone list dropped')
 mut('S049', SS, 'elif [ "$SYNC_RC" -ne 0 ]; then', 'elif false; then', 'session-start', what='sync failure not said')
 mut('S050', SS, 'elif echo "$SYNC_OUT" | grep -q \'^   synced \'; then', 'elif false; then', 'session-start', what='sync success not said')
 mut('S051', SS, 'elif [ "${CLAUDE_CODE_SESSION_ATTENDED-}" != "0" ]; then', 'else', 'session-start', expect='survives: not held — a headless session runs the uncommitted-hooks check', what='headless runs uncommitted check')
@@ -1103,6 +1103,7 @@ mut('S152', SS, '  if [ -n "$_check" ] && [ "$SYNC_RC" -eq 3 ] && [ -n "$_oldcon
 mut('S153', SS, '  [ -z "$_oldconf" ] || _check=--check-only\n', '  [ -z "$_oldconf" ] || exit 0\n', 'session-start', what='session start: the hold silences an unreadable copy, a failed check and uncommitted changes (run 6, F1)')
 mut('S154', SS, ' && [ "$SYNC_RC" -eq 3 ] && [ -n "$_oldconf" ]; then\n', ' && [ "$SYNC_RC" -eq 3 ] && false; then\n', 'session-start', what='session start: the hold reported as a protected branch (run 5, F1)')
 mut('S155', SS, '  local_hp() { git config --worktree --get core.hooksPath 2>/dev/null || ', '  local_hp() { ', 'session-start', what='session start: a gone hooks folder set in the worktree\'s config, the gate committed, off screen (run 5, Antigravity)')
+mut('S156', SS, '    left_alone\n    echo ""\n  elif [ -n "$_check" ]', '    echo ""\n  elif [ -n "$_check" ]', 'session-start', what='session start: under the hold, a copy the sync left alone unsaid whenever another is behind (run 7, F1)')
 mut('S151', SS, '{ [ -z "$HP" ] || { [ -n "$(local_hp)"', '{ { [ -n "$(local_hp)"', 'session-start', what='session start: the gate committed with no core.hooksPath at all not taken for adoption (run 5, F3)')
 mut('D172', DOC, '        if [[ "$key" == NOTE_GATED_BRANCHES && -z "$val" ]]; then', '        if false; then', 'flight-rules-doctor', what='doctor: an empty NOTE_GATED_BRANCHES a false ❌')
 

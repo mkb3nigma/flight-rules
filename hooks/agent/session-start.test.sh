@@ -311,6 +311,13 @@ else
   J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
   say "$(ctx <<<"$J" | grep -c '^rc=0$')$(usr <<<"$J" | grep -c 'HOOK_SYNC=auto could not check every git hook')$(usr <<<"$J" | grep -c 'post-merge: unreadable — could not check it')$(usr <<<"$J" | grep -c 'git hooks have uncommitted changes')" "1111" "auto, the old conf still there, an unreadable copy and an uncommitted file: exit 0, both said"
 fi
+# …and with a copy behind as well, the usual state during the move: the one line, and
+# the copy it could not read still named (run 7, F1).
+if [ ! -r "$D/.flight-rules/hooks/post-merge" ]; then
+  rm -f "$D/.flight-rules/hooks/notes.txt"; stale "$D" commit-msg; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
+  J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+  say "$(ctx <<<"$J" | grep -c '^rc=0$')$(usr <<<"$J" | grep -c '^⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while')$(usr <<<"$J" | grep -c 'post-merge: unreadable — could not check it')" "111" "auto, the old conf still there, a copy behind and one unreadable: exit 0, the one line, and the unreadable copy named"
+fi
 chmod 644 "$D/.flight-rules/hooks/post-merge"
 # …and a check that failed: core.hooksPath outside the repository (run 6, F1).
 X=$(tmpd); cp -R "$D/.flight-rules/hooks/." "$X/"; rm -f "$X/notes.txt"; git -C "$D" config core.hooksPath "$X"; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
