@@ -37,13 +37,13 @@ For code you write or change. `engineering-principles.md` takes priority; say wh
 here gave way to it. So existing code that breaks a rule is reported, not rewritten (§3,
 §5); where new code could keep a rule only by changing existing code, ask first; with
 nobody to ask, write it the existing way and report the rule it breaks. Nothing here
-asks for an interface, a layer or a helper with one user (§2); for the splits CD7 and
-CD13 ask for, a test that calls it, or passes a stand-in for it, is a second user. A
-rule about a failure, a repeat or a cleared field applies only where that can happen,
-and a rule from CD6 on only where breaking it costs something you can name: to the next
-change, its reader or its user. Where two rules here pull against each other, ask the
-person; with nobody to ask, pick one and say in the report which you followed, which
-gave way, and why.
+asks for an interface, a class, a module or a layer with one user (§2). A function that
+does one unit of work is not one of those, wherever a rule here asks for it: it stays
+beside its caller until a second caller needs it elsewhere. A rule about a failure, a
+repeat or a cleared field applies only where that can happen, and a rule from CD6 on
+only where breaking it costs something you can name: to the next change, its reader or
+its user. Where two rules here pull against each other, ask the person; with nobody to
+ask, pick one and say in the report which you followed, which gave way, and why.
 
 - **CD1 One definition per fact.** A record's fields, a rule (what counts as a
   duplicate), a meaning ("today"), a limit or a list of allowed values is defined once;
