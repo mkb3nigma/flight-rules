@@ -16,16 +16,19 @@
 # screen, a systemMessage the screen and not the model).
 #
 # The screen is for projects that use flight-rules — a .flight-rules/conf at the
-# repo root, or flight-rules' gate where git runs hooks from. (Committed .flight-rules/hooks/ alone
-# is not adoption: beside another tool's global hooksPath it put a daily `cp` into that
-# tool's directory on screen — fix review, 2026-10-13. A clone of that kind has no
-# hooksPath and gets the once-ever hint, which is where its wire-up command belongs.) A plugin
+# repo root, flight-rules' gate where git runs hooks from, or its gate committed in
+# .flight-rules/hooks/ where this clone runs no hooks: core.hooksPath unset at every
+# scope, or a local one naming a folder that is gone (#201, runs 4 and 5). Beside a
+# hooks folder that is there, or another tool's global hooksPath, the committed folder
+# is not adoption: it put a daily `cp` into that tool's directory on screen (fix review,
+# 2026-10-13; #111 V4). (Until #202, a conf or skill extension left in the folder
+# flight-rules read before 0.30.0 is adoption too.) A plugin
 # enabled for the whole account opens every repo, and a daily ❌ there, or in a
 # directory that is no repo at all, is the nag that gets it switched off (fix review,
 # 2026-10-13). Any core.hooksPath counted as adoption at first, and a husky repo got
 # eight ❌ a day and a command that wrote the gates into .husky/ (fix review, same
-# day). A repo with no core.hooksPath at any scope is shown the install hint once,
-# ever; one whose hooks are someone else's, or no repo, is shown nothing. The
+# day). A repo with no core.hooksPath at any scope and no gate committed is shown the
+# install hint once, ever; one whose hooks are someone else's, or no repo, is shown nothing. The
 # assistant gets all of it daily.
 
 # An exported CDPATH holding `.` makes cd print where it went, so a $(cd … && pwd -P)
@@ -306,6 +309,23 @@ sync_route() {
   printf '  git add %s && git commit -m %s\n' "$(shq "${rel:--A}")" "$(shq "$msg")"
   echo "Then merge $br into \"$1\" the way this project merges into it."
 }
+# old_layout <top> [conf]: a conf, a skill extension or the principles' copy still in the
+# folder flight-rules reads no more (#201): adoption, so the doctor's ❌ for them is on
+# screen daily, as it was while the old conf was read (/dg of #201, runs one and two).
+# Only flight-rules' own names: any rules/*.md or design.md took a repo that never
+# adopted flight-rules for one, the 2026-10-13 bug back (run three, D-1). With `conf`,
+# the old conf alone, its path printed: HOOK_SYNC=auto holds back while it is there (run
+# 5, F1). Temporary: #202 removes it with that ❌. Without its folder line it stops, not
+# passes.
+old_layout() {
+  local x old=.ai   # old_layout: docs-consistency.test.sh lists this line; #202 removes it
+  : "${old:?old_layout: no folder named}"
+  if [ "${2:-}" = conf ]; then [ -f "$1/$old/flight-rules.conf" ] && printf '%s' "$old/flight-rules.conf"; return; fi
+  for x in "$1/$old/flight-rules.conf" "$1/$old/rules/engineering-principles.md" "$1/$old"/skills/*/EXTENSIONS.md; do
+    [ -f "$x" ] && return 0
+  done
+  return 1
+}
 SYNC_MSG=$(
 if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
    && [ -n "$(git config --local core.hooksPath 2>/dev/null)" ]; then
@@ -421,6 +441,19 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     echo ""
     exit 0
   fi
+  # While the old conf is still in the checkout, nothing is written. It is step 1 of the
+  # move: .flight-rules/conf added beside it and landed first, then the copies updated.
+  # Its copy carries HOOK_SYNC=auto, and the next session rewrote the copies on that
+  # branch, so conf and hooks landed together and the merge that carried them ran
+  # unchecked — a PR-only branch moved without review (run 5, F1). Compared only, and
+  # said in one line when something is behind. Temporary: #202 removes it.
+  _oldconf=$(old_layout "$PROJECT_ROOT" conf)
+  if [ -n "$_oldconf" ]; then
+    bash "$GIT_HOOKS_SRC/install.sh" --from "$GIT_HOOKS_SRC" --stale-only --check-only >/dev/null 2>&1
+    [ "$?" -eq 3 ] && printf '⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while %s is still there. On a branch, once %s has landed: bash %s --from %s --stale-only --this-checkout\n\n' \
+      "$_oldconf" "$CONF_REL" "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"   # shq: it is pasted
+    exit 0
+  fi
   SYNC_OUT=$(bash "$GIT_HOOKS_SRC/install.sh" --from "$GIT_HOOKS_SRC" --stale-only $_check 2>&1); SYNC_RC=$?
   # Behind is stale or missing; the rest — adapted, differing, unreadable — the command
   # leaves alone, and listing them as behind beside it misled (fix review, F3).
@@ -513,31 +546,18 @@ $(printf '%s\n' "$PROBLEMS" | grep -E "$_show")"
 fi
 # fr_hooks <dir>: does it hold flight-rules' gate? Its marker, as doctor's hook_marker.
 fr_hooks() { [ -f "$1/pre-merge-commit" ] && grep -q 'PR_ONLY' "$1/pre-merge-commit" 2>/dev/null; }
-# old_layout <top>: a conf, a skill extension or the principles' copy still in the folder
-# flight-rules reads no more (#201): adoption, so the doctor's ❌ for them is on screen
-# daily, as it was while the old conf was read (/dg of #201, runs one and two). Only
-# flight-rules' own names: any rules/*.md or design.md took a repo that never adopted
-# flight-rules for one, the 2026-10-13 bug back (run three, D-1). Temporary: #202 removes
-# it with that ❌. Without its folder line it stops, not passes.
-old_layout() {
-  local x old=.ai   # old_layout: docs-consistency.test.sh lists this line; #202 removes it
-  : "${old:?old_layout: no folder named}"
-  for x in "$1/$old/flight-rules.conf" "$1/$old/rules/engineering-principles.md" "$1/$old"/skills/*/EXTENSIONS.md; do
-    [ -f "$x" ] && return 0
-  done
-  return 1
-}
 HINT_FILE=""
 if [ -n "$DOCTOR_SCREEN" ]; then
   TOP=$(git rev-parse --show-toplevel 2>/dev/null)
   HP=$(git config --path core.hooksPath 2>/dev/null)   # --path: git expands a leading ~
   case "$HP" in ""|/*) HP_DIR="$HP" ;; *) HP_DIR="$TOP/$HP" ;; esac
-  # flight-rules' gate committed in .flight-rules/hooks/ is adoption too, whatever this
-  # clone's own core.hooksPath says — unset, or a folder that is gone (run 4, F6) — but
-  # not beside another tool's global or system hooksPath, where the doctor's line is a
-  # daily cp into that tool's folder (the "foreign global hooksPath" case).
+  # flight-rules' gate committed in .flight-rules/hooks/ is adoption too where this clone
+  # runs no hooks: core.hooksPath unset at every scope, or a local one naming a folder
+  # that is gone (run 4, F6). Not beside a folder that is there — a project's .githooks
+  # got the doctor's daily cp into it (#111 V4), husky's the same — nor another tool's
+  # global or system hooksPath (run 5, F3/D-2).
   _committed=""
-  fr_hooks "$TOP/.flight-rules/hooks" && { [ -z "$HP" ] || [ -n "$(git config --local --get core.hooksPath 2>/dev/null)" ]; } && _committed=1
+  fr_hooks "$TOP/.flight-rules/hooks" && { [ -z "$HP" ] || { [ -n "$(git config --local --get core.hooksPath 2>/dev/null)" ] && [ ! -d "$HP_DIR" ]; }; } && _committed=1
   if [ -z "$TOP" ]; then
     DOCTOR_SCREEN=""
   elif [ -f "$TOP/$CONF_REL" ] || { [ -n "$HP_DIR" ] && fr_hooks "$HP_DIR"; } || [ -n "$_committed" ] || old_layout "$TOP"; then

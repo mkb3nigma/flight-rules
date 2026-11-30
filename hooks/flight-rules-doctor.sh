@@ -129,13 +129,19 @@ hook_marker() {
 # can see (run 4): the confs present, and the hook copies git runs that still read the
 # old conf — a copy from before 0.29.0, whose CONF_PATH line at column 0 names it. A
 # 0.29.0 copy names it only in an indented fallback, and is not one (run three, H1).
-# The order it gives has two steps, each checked throughout (run 4, F3). git runs the
+# Only the four hooks that carried that line in 0.22.0–0.28.0 are read: a backup git
+# never runs (commit-msg.orig, kept by git mergetool) was named, a false daily ❌ (run 5,
+# G-1/D-1).
+# The order it gives has two steps, each checked (run 4, F3). git runs the
 # incoming branch's hooks during a merge, and pre-merge-commit reads the target's conf at
 # HEAD, so hooks updated and the conf moved in one commit leave the merge that lands them
 # unchecked. First $CONF is added beside the old conf and landed: 0.29.0 copies prefer it,
 # 0.28.0's go on reading the old one. Then the copies are updated, and the old conf goes
-# once no copy reads it. The update is the --stale-only line, never the bare form, which
-# overwrote an adapted copy (fix review, 2026-10-13; run two, D-1).
+# once no copy reads it. Checked throughout only because session-start's HOOK_SYNC=auto
+# holds back while the old conf is there: step 1's conf carries HOOK_SYNC=auto, and the
+# next session rewrote the copies on that branch, landing both unchecked (run 5, F1).
+# The update is the --stale-only line, never the bare form, which overwrote an adapted
+# copy (fix review, 2026-10-13; run two, D-1).
 # Worked out once, where first asked — the stale-copy update line in section 1 needs the
 # old-conf state — and said as a ❌ in section 3. It also sets OLD_RULES_NOTE for the
 # hand-wired rules ⚠️ in section 4, so the folder is named in one place here.
@@ -144,9 +150,10 @@ OLD_DONE=""; OLD_MSG=""; OLD_CONF_LEFT=""; OLD_UPD_FIRST=""; OLD_RULES_NOTE=""
 old_layout_check() {
   [[ -z "$OLD_DONE" ]] || return 0; OLD_DONE=1
   local o=.ai   # old_layout_check: docs-consistency.test.sh lists this line; #202 removes it
-  local map="" e n r dd hp f readers="" why="" upd="" dot='/./'
+  local map="" e n r dd hp h f readers="" why="" upd="" dot='/./'
   if [[ -n "${HOOKS_DIR:-}" ]]; then
-    for f in "$HOOKS_DIR"/*; do
+    for h in pre-merge-commit commit-msg pre-rebase reference-transaction; do
+      f="$HOOKS_DIR/$h"
       [[ -f "$f" ]] || continue
       grep "^CONF_PATH=" "$f" 2>/dev/null | grep -qF "CONF_PATH='$o/flight-rules.conf'" || continue
       readers="$readers${readers:+; }${f#"$ROOT"/} reads only $o/flight-rules.conf (a copy from before 0.29.0)"
@@ -154,11 +161,13 @@ old_layout_check() {
   fi
   if [[ -f "$o/flight-rules.conf" ]]; then
     OLD_CONF_LEFT=1
+    # Keyed on the old conf, not on $CONF in the working tree: that is there the moment the
+    # copy is made, before it has landed (run 5, F2).
+    OLD_UPD_FIRST="Once $CONF has landed beside $o/flight-rules.conf (the ❌ below): "
     if [[ -e "$CONF" ]]; then map="$o/flight-rules.conf → carry its values into $CONF; remove it once no hook copy reads it"
     else
       map="$o/flight-rules.conf → copy it to $CONF, and keep it until no hook copy reads it"
       why=" flight-rules' agent guard and skills (and any hook copy from 0.30.0) read only $CONF, so until it exists they are on the built-in defaults. In two steps: first add $CONF, keep the old one, and land that; then update the hook copies and remove the old conf."
-      OLD_UPD_FIRST="First copy $o/flight-rules.conf to $CONF and land that (the ❌ below); then "
     fi
   fi
   for e in "$o"/skills/*/EXTENSIONS.md; do

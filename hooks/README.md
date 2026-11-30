@@ -146,7 +146,9 @@ Worked examples:
   skills or 0.30.0's git hooks; hook copies from before 0.29.0 read only it until they
   are updated. The doctor names it ❌, with its new home and the order that keeps every
   merge checked: first add `.flight-rules/conf` beside it and land that, then update the
-  hook copies and remove the old conf once no copy reads it. Each copy that still reads
+  hook copies and remove the old conf once no copy reads it. While the old conf is there,
+  `HOOK_SYNC=auto` reports instead of updating the copies, which would otherwise land
+  with the conf, unchecked. Each copy that still reads
   it is named, with the update line where the hooks are flight-rules'. The steps are in
   the CHANGELOG, section 0.30.0, under Upgrading.
 - **`.claude/settings.json` `"env"`** — a Claude-Code-only override, for when a policy
@@ -691,9 +693,10 @@ Guards that fire on the assistant's own events, before git ever runs:
   copy records nothing. Doctor's ❌ problems, the command that fixes them, and a hook sync
   are printed as `systemMessage`, so they appear on the user's screen — in a project
   that uses flight-rules (a conf at the root, `.flight-rules/conf`, flight-rules' hooks
-  installed, or its gate committed in `.flight-rules/hooks/` unless the clone runs
-  another tool's global hooks — until #202, also a conf, a skill extension or the
-  principles' copy left in the folder flight-rules read before 0.30.0). A repo with no `core.hooksPath` is shown the install hint
+  installed, or its gate committed in `.flight-rules/hooks/` where this clone runs no
+  hooks — `core.hooksPath` unset at every scope, or a local one naming a folder that is
+  gone — until #202, also a conf, a skill extension or the principles' copy left in the
+  folder flight-rules read before 0.30.0). A repo with no `core.hooksPath` is shown the install hint
   once; one running another tool's hooks (husky), or a directory outside a repo, nothing.
   ⚠️ warnings never go on screen, since some are true by choice and would repeat daily.
   Everything goes to the assistant as `additionalContext` (with neither `jq` nor `python3`, plain stdout, which only the

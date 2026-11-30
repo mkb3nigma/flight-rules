@@ -1079,12 +1079,23 @@ old_copy "$H/git/commit-msg" "$D/.husky/commit-msg"; chmod +x "$D/.husky/commit-
 OUT=$(run "$D")
 say "$(old_says "$OUT" "copy it to .flight-rules/conf")$(grep -cF "$(reader .husky/commit-msg)" <<<"$OUT")$(grep -c 'On a branch, once' <<<"$OUT")" "1110" "the old conf alone, hooks that are not flight-rules': the reader named, no update line"
 rm -rf "$D"
-# While the old conf is the only conf, the stale-copy update line says to land its copy
-# first (run 4, D-1).
+# While the old conf is there, the stale-copy update line waits for .flight-rules/conf to
+# land beside it (run 4, D-1) — keyed on the old conf, not on a new one in the working
+# tree, which is there before it has landed (run 5, F2).
+UPD_WAIT="to update: Once .flight-rules/conf has landed beside $OLD_DIR/flight-rules.conf (the ❌ below): bash "
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $D"
 mkcache "$D" commit-msg; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"
 OUT=$(run "$D")
-say "$(head -1 <<<"$OUT")$(grep -cF "to update: First copy $OLD_DIR/flight-rules.conf to .flight-rules/conf and land that (the ❌ below); then bash " <<<"$OUT")" "11" "the old conf alone and a stale copy: the update line lands the conf's copy first"
+say "$(head -1 <<<"$OUT")$(grep -cF "$UPD_WAIT" <<<"$OUT")" "11" "the old conf alone and a stale copy: the update line waits for the new conf to land"
+cp "$D/$OLD_DIR/flight-rules.conf" "$D/.flight-rules/conf"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -cF "$UPD_WAIT" <<<"$OUT")" "11" "…and with the new conf made beside it, not yet landed, still"
+rm -rf "$D"
+# Only the hooks git runs are read, by name: a backup beside them (commit-msg.orig, which
+# git mergetool keeps) named a reader in a moved project, a false daily ❌ (run 5, G-1/D-1).
+D=$(mkrepo); old_copy "$H/git/commit-msg" "$D/.flight-rules/hooks/commit-msg.orig"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")$(grep -c '✅' <<<"$OUT" | sed 's/^[1-9][0-9]*$/ran/')" "00ran" "fully moved, a 0.28.0-shaped commit-msg.orig beside the hooks: exit 0, no ❌, from a doctor that ran"
 rm -rf "$D"
 # The layout 0.28.0 left: the copies in the old hooks folder, core.hooksPath there, one
 # that reads only the old conf, adapted (run two, G-4). The folder moves before

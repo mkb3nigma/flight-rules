@@ -288,6 +288,16 @@ git -C "$D" config core.hooksPath ./.flight-rules/hooks/
 J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
 say "$(ctx <<<"$J" | grep -c '^rc=0$')/$(cmp -s "$D/.flight-rules/hooks/pre-merge-commit" "$T/hooks/git/pre-merge-commit" && echo back)" "1/back" "core.hooksPath=./.flight-rules/hooks/, no marker hook in it, auto: the sync puts the gate back"
 rm -rf "$D"
+# While the old conf is still in the checkout, auto writes nothing: step 1 of the move
+# carries HOOK_SYNC=auto, and the copies rewritten on its branch landed with the conf,
+# unchecked (run 5, F1). Reported in one line, with the command for once it has landed.
+D=$(mkrepo); stale "$D" commit-msg; printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$D/.flight-rules/conf"
+mkdir -p "$D/$OLD_DIR"; cp "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not copy the conf in $D"
+B=$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )
+J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(ctx <<<"$J" | grep -c '^rc=0$')/$( [ "$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )" = "$B" ] && echo same)" "1/same" "auto, the old conf still there, a stale copy: exit 0, and no hook copy changed"
+say "$(ctx <<<"$J" | grep -c "^⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while $OLD_DIR/flight-rules.conf is still there. On a branch, once .flight-rules/conf has landed: bash .* --stale-only --this-checkout$")$(ctx <<<"$J" | grep -c '🔁\|cannot update the git hooks here')" "10" "…said in one line, with the command for once the conf has landed, and not as a protected branch"
+rm -rf "$D"
 # T45 (#111): core.hooksPath taken back by the project's own folder (a hook manager's
 # install does this): not flight-rules' to sync, nor its changes to report.
 D=$(mkrepo); stale "$D" commit-msg; printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$D/.flight-rules/conf"
@@ -1074,6 +1084,23 @@ J=$( (cd "$F" && HOME="$F/fakehome" bash "$HOOK" 2>/dev/null) )
 say "$(ctx <<<"$J" | grep -c 'missing from')" "7" "committed hooks + a foreign global hooksPath: the assistant is told"
 say "$(jq -r 'has("systemMessage")' <<<"$J")" "false" "…and nothing is put on screen"
 rm -rf "$F"
+# The gate committed is adoption only where this clone runs no hooks (run 4, F6; run 5,
+# F3/D-2): core.hooksPath unset at every scope — on screen daily, not once — but beside a
+# local folder that is there, a project's own or husky's, nothing on screen, as before.
+F=$(mkrepo); git -C "$F" config --unset core.hooksPath; rm "$F/.flight-rules/conf"
+GIT_CONFIG_NOSYSTEM=1 raw "$F" >/dev/null; rm -f "$F"/fakehome/.claude/hooks/.worktree-check-*    # the next day; the hint flag kept
+J=$( (cd "$F" && GIT_CONFIG_NOSYSTEM=1 HOME="$F/fakehome" bash "$HOOK" 2>/dev/null) )
+say "$(usr <<<"$J" | grep -c 'core.hooksPath is not set')$(ctx <<<"$J" | grep -c 'flight-rules doctor')" "11" "the gate committed, no conf, no core.hooksPath at any scope: on screen the next day"
+rm -rf "$F"
+for own in githooks husky; do
+  F=$(mkrepo); rm "$F/.flight-rules/conf"; mkdir -p "$F/.$own"
+  if [ "$own" = husky ]; then printf '#!/bin/sh\nnpx lint-staged\n' > "$F/.husky/pre-commit"; chmod +x "$F/.husky/pre-commit"
+  else printf 'notes\n' > "$F/.githooks/README"; fi
+  git -C "$F" config core.hooksPath ".$own"
+  J=$( (cd "$F" && HOME="$F/fakehome" bash "$HOOK" 2>/dev/null) )
+  say "$(ctx <<<"$J" | grep -c 'flight-rules doctor')$(jq -r 'has("systemMessage")' <<<"$J")" "1false" "the gate committed beside a local .$own that is there: the assistant is told, nothing on screen"
+  rm -rf "$F"
+done
 # The hint is once per repository, not per worktree.
 F=$(tmpd); git -C "$F" init -q -b trunk && git -C "$F" -c user.email=t@t.t -c user.name=t commit -q --allow-empty -m base || die "repo in $F"
 git -C "$F" worktree add -q "$F/wt" -b other || die "worktree in $F"
