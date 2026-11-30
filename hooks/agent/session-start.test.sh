@@ -964,11 +964,23 @@ rm -rf "$D"
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR/skills/x"; printf 'An extra check.\n' > "$D/$OLD_DIR/skills/x/EXTENSIONS.md"; rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath
 say "$(raw "$D" | usr | grep -cF "$OLD_DIR/skills/x/EXTENSIONS.md → .flight-rules/skills/x/")" "1" "an extension left in the old folder, no conf, no core.hooksPath: the ❌ is on screen"
 rm -rf "$D"
-# Everything the ❌ names counts, the design record and rules too: with only those, it
-# was on screen once, as the install hint, then never (run two: H3, F4, G-5, D-7).
+# Only flight-rules' own names count as adoption: a design record, or any rules/*.md, may be
+# another tool's, and counted, a repo that never adopted flight-rules got the doctor's ❌
+# on screen daily — with husky's hooks, eleven of them (2026-10-13; run three, D-1, G-1).
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; printf 'the record\n' > "$D/$OLD_DIR/design.md"; rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath
-raw "$D" >/dev/null; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; any hint flag is kept
-say "$(raw "$D" | usr | grep -cF "$OLD_DIR/design.md → .flight-rules/docs/design-record.md")" "1" "only the old design record, no conf, no core.hooksPath: the ❌ is on screen the next day too"
+raw "$D" >/dev/null; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; the hint flag kept
+J=$(raw "$D")
+say "$(ctx <<<"$J" | grep -c "$OLD_DIR/design.md → ")$(jq -r 'has("systemMessage")' <<<"$J")" "1false" "only an old design record, no conf, no core.hooksPath: the assistant is told, the screen is not, the next day"
+rm -rf "$D"
+F=$(tmpd); git -C "$F" init -q || die "git init failed in $F"
+mkdir -p "$F/.husky" "$F/fakehome" "$F/$OLD_DIR/rules"; printf '#!/bin/sh\nnpx lint-staged\n' > "$F/.husky/pre-commit"; chmod +x "$F/.husky/pre-commit"
+printf 'x\n' > "$F/$OLD_DIR/rules/x.md"; git -C "$F" config core.hooksPath .husky
+J=$( (cd "$F" && HOME="$F/fakehome" bash "$HOOK" 2>/dev/null) )
+say "$(ctx <<<"$J" | grep -c 'flight-rules doctor')$(jq -r 'has("systemMessage")' <<<"$J")" "1false" "husky's core.hooksPath and a rules/x.md in the old folder: the doctor runs for the assistant, nothing on screen"
+rm -rf "$F"
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR/rules"; printf '# Engineering Principles\n' > "$D/$OLD_DIR/rules/engineering-principles.md"; rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath
+raw "$D" >/dev/null; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; the hint flag kept
+say "$(raw "$D" | usr | grep -cF "$OLD_DIR/rules/ → .flight-rules/rules/")" "1" "the principles' copy in the old folder, no conf, no core.hooksPath: on screen the next day too"
 rm -rf "$D"
 # A ⚠️ alone stays off the screen: no conf is a choice in a main-only project, and a
 # warning only the project can silence would repeat every day (review, 2026-10-13).

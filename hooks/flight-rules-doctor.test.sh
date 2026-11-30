@@ -864,7 +864,7 @@ rm -rf "$D"
 D=$(mkrepo); mkdir -p "$D/.flight-rules/hooks" "$D/$OLD_DIR/rules"; : > "$D/.flight-rules/hooks/session-start-rules.sh"
 printf '# Engineering Principles, adapted\n' > "$D/$OLD_DIR/rules/engineering-principles.md"
 OUT=$(run "$D")
-say "$(head -1 <<<"$OUT")$(grep -cF "has no rules to inject: where .claude/settings.json wires it, it reads .flight-rules/rules/engineering-principles.md, which is not there, and a session starts without the principles. The project's copies may be in $OLD_DIR/rules/, which flight-rules no longer reads: if these are flight-rules' copies, they go to .flight-rules/rules/ (the steps are in flight-rules' CHANGELOG, 0.30.0, Upgrading)" <<<"$OUT")$(grep -c 'cp .*\.flight-rules/rules/' <<<"$OUT")" "110" "hand-wired, the copies in the old rules/: their new home, and no cp over them"
+say "$(head -1 <<<"$OUT")$(grep -cF "has no rules to inject: where .claude/settings.json wires it, it reads .flight-rules/rules/engineering-principles.md, which is not there, and a session starts without the principles. The project's copies may be in $OLD_DIR/rules/, which flight-rules no longer reads: if these are flight-rules' copies, they go to .flight-rules/rules/ (the steps are in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading)" <<<"$OUT")$(grep -c 'cp .*\.flight-rules/rules/' <<<"$OUT")" "110" "hand-wired, the copies in the old rules/: their new home, and no cp over them"
 rm -rf "$D"
 # The cp's source is worked out before the doctor's cd to the top: after it, a doctor run
 # by a relative path from a subfolder printed a cp that failed (run one, H3/F4/D-5).
@@ -1028,43 +1028,49 @@ echo "A project still on the folder flight-rules left in 0.30.0 is told (#201):"
 # Temporary, as the doctor's check is: #202 removes both. OLD_DIR is set at the top. Each
 # case reads the ❌'s mapping and its pointer at the CHANGELOG's steps, with the exit.
 OLD_HEAD="flight-rules no longer reads $OLD_DIR/, and this project still has what it read there — each goes to its new home: "
-STEPS="The steps are in flight-rules' CHANGELOG, 0.30.0, Upgrading"
+STEPS="The steps are in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading"
+WHY="Until it is moved, flight-rules is on its built-in defaults, and a branch only that file protects is open. Update hook copies older than 0.30.0 in the same commit as the move: bash "
 # old_says <output> <mapping>: exit 1, the mapping in the ❌, and its pointer at the steps.
 old_says() { echo "$(head -1 <<<"$1")$(grep -F "$OLD_HEAD" <<<"$1" | grep -F -- "$2" | grep -cF "$STEPS")"; }
+# why_says <output>: the ❌'s sentence on the old conf — why it matters, and the one order
+# that keeps a branch protected (run three) — and no command that moves or removes a file.
+why_says() { echo "$(grep -F "$OLD_HEAD" <<<"$1" | grep -F "$WHY" | grep -c 'stale-only --this-checkout; a copy it leaves alone (adapted, or matching no release in the plugin cache) is changed by hand.')$(grep -c 'git mv\|git rm' <<<"$1")"; }
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not move the conf to the old folder in $D"
 OUT=$(run "$D")
 say "$(old_says "$OUT" "$OLD_DIR/flight-rules.conf → .flight-rules/conf.")" "11" "the old conf only: a problem, with its new home and the steps"
-say "$(grep -c 'install.sh.* --conf' <<<"$OUT")$(grep -c 'present' <<<"$OUT")$(grep -c 'git mv\|git rm' <<<"$OUT")" "000" "…and no template conf offered beside it, no conf said present, no command to move it"
+say "$(why_says "$OUT")" "10" "…why it matters, and the hook copies updated in the same commit as the move, with no command that moves a file"
+say "$(grep -c 'install.sh.* --conf' <<<"$OUT")$(grep -c 'present' <<<"$OUT")" "00" "…and no template conf offered beside it, nor a conf said present"
 mv "$D/$OLD_DIR/flight-rules.conf" "$D/.flight-rules/conf" || die "could not move the conf in $D"
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")$(grep -c 'conf present' <<<"$OUT")" "001" "…once moved, the doctor passes, with no word of the old folder"
 rm -rf "$D"
 # Named whether or not a new conf exists: a template written beside it would otherwise
-# silence the ❌ with the project still on defaults (0.29.0 release review, D4).
+# silence the ❌ with the project still on defaults (0.29.0 release review, D4). Beside a
+# conf that exists, it is carried over, not moved onto it (run three).
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; printf 'PROTECTED_BRANCHES=^trunk$\n' > "$D/$OLD_DIR/flight-rules.conf"
-say "$(old_says "$(run "$D")" "$OLD_DIR/flight-rules.conf → .flight-rules/conf.")" "11" "a conf in both places: the old one is still named"
+OUT=$(run "$D")
+say "$(old_says "$OUT" "$OLD_DIR/flight-rules.conf → carry its values into .flight-rules/conf, then remove it.")$(why_says "$OUT")" "1110" "a conf in both places: the old one named, its values to carry over, with the same sentence"
 rm -rf "$D"
 # The layout 0.28.0 left: the hook copies in the old hooks folder, core.hooksPath there,
-# one that reads only the old conf, adapted. Updated first, with the --stale-only line,
-# which leaves an adapted copy alone; no conf moved until then (run one, G-1; run two,
-# D-1, G-4). Built with sed: a CI checkout may hold no tags.
+# one that reads only the old conf, adapted (run two, G-4; built with sed: a CI checkout
+# may hold no tags). The folder moves before core.hooksPath points at it (run three).
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" && mv "$D/.flight-rules/hooks" "$D/$OLD_DIR/hooks" || die "could not lay out the old folder in $D"
 sed "s|^CONF_PATH='.flight-rules/conf'|CONF_PATH='$OLD_DIR/flight-rules.conf'|" "$H/git/commit-msg" > "$D/$OLD_DIR/hooks/commit-msg" && printf '# a local tweak\n' >> "$D/$OLD_DIR/hooks/commit-msg" || die "could not write the old copy in $D"
 grep -qF "CONF_PATH='$OLD_DIR/flight-rules.conf'" "$D/$OLD_DIR/hooks/commit-msg" || die "the old copy reads the new conf: the case below tests nothing"
 git -C "$D" config core.hooksPath "$OLD_DIR/hooks"; cp "$D/$OLD_DIR/hooks/commit-msg" "$D/commit-msg.before"
 OUT=$(run "$D")
-say "$(old_says "$OUT" "$OLD_DIR/flight-rules.conf → .flight-rules/conf; core.hooksPath=$OLD_DIR/hooks → .flight-rules/hooks.")" "11" "the 0.28.0 layout: the conf and core.hooksPath named, each with its new home, and the steps"
-say "$(grep -cF "The git hook copies in $OLD_DIR/hooks still read $OLD_DIR/flight-rules.conf: update them first, on a branch — bash " <<<"$OUT")$(grep -c 'stale-only --this-checkout; a copy it leaves alone, adapted or matching no release, is changed by hand — and move or remove no conf until then' <<<"$OUT")$(grep -c 'git mv\|git rm' <<<"$OUT")" "110" "…the copies updated first, with the --stale-only line, and no conf moved until then"
-CMD=$(printf '%s\n' "$OUT" | sed -n 's/.*update them first, on a branch — \(bash .* --stale-only --this-checkout\); a copy it leaves alone.*/\1/p')
-[ -n "$CMD" ] && (cd "$D" && HOME="$D/fakehome" eval "$CMD" >/dev/null 2>&1)
-say "$([ -n "$CMD" ] && echo printed)$(cmp -s "$D/$OLD_DIR/hooks/commit-msg" "$D/commit-msg.before" && echo kept)" "printedkept" "…which, run as printed, leaves the adapted copy as it was"
+say "$(old_says "$OUT" "$OLD_DIR/flight-rules.conf → .flight-rules/conf; $OLD_DIR/hooks/ → .flight-rules/hooks/, then core.hooksPath=$OLD_DIR/hooks → .flight-rules/hooks.")$(why_says "$OUT")" "1110" "the 0.28.0 layout: the conf, and the hooks folder before core.hooksPath, each with its new home, and the same sentence"
+CMD=$(printf '%s\n' "$OUT" | sed -n 's/.*in the same commit as the move: \(bash .* --stale-only --this-checkout\); a copy it leaves alone.*/\1/p')
+[ -n "$CMD" ] && (cd "$D" && HOME="$D/fakehome" eval "$CMD" >/dev/null 2>&1); RC=$?
+say "$([ -n "$CMD" ] && echo printed):$RC:$(cmp -s "$D/$OLD_DIR/hooks/commit-msg" "$D/commit-msg.before" && echo kept)" "printed:0:kept" "…whose update line, run as printed, exits 0 and leaves the adapted copy as it was"
 rm -rf "$D"
 # What the old readers read, and nothing else: an extension, not the project's own skill
-# (run one); its new home, not a git mv onto an existing folder (run one, C1).
+# (run one); its new home, not a git mv onto an existing folder (run one, C1). No old conf,
+# so no word of one (run three, H1).
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR/skills/x" "$D/$OLD_DIR/skills/z" "$D/.flight-rules/skills/y"
 printf 'An extra check.\n' > "$D/$OLD_DIR/skills/x/EXTENSIONS.md"; printf 'Its own skill.\n' > "$D/$OLD_DIR/skills/z/SKILL.md"; printf 'y\n' > "$D/.flight-rules/skills/y/EXTENSIONS.md"
 OUT=$(run "$D")
-say "$(old_says "$OUT" "$OLD_DIR/skills/x/EXTENSIONS.md → .flight-rules/skills/x/.")$(grep -c 'skills/z\|skills/y\|flight-rules\.conf' <<<"$OUT")" "110" "an extension in the old folder: a problem, with its new home, and no word of the project's own skill or a conf"
+say "$(old_says "$OUT" "$OLD_DIR/skills/x/EXTENSIONS.md → .flight-rules/skills/x/.")$(grep -c 'skills/z\|skills/y\|flight-rules\.conf\|Until it is moved' <<<"$OUT")" "110" "an extension in the old folder: a problem, with its new home, and no word of the project's own skill, a conf or its sentence"
 rm "$D/$OLD_DIR/skills/x/EXTENSIONS.md"
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")" "00" "…the project's own skill alone draws no ❌"
@@ -1074,18 +1080,26 @@ OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")$(grep -c '✅' <<<"$OUT" | sed 's/^[1-9][0-9]*$/ran/')" "00ran" "the old skills folder kept alive by a .DS_Store: no ❌, from a doctor that ran"
 rm -rf "$D"
 # The project's rules and the design record, if they are flight-rules' (run one: D-4,
-# G-2; run two, D-8: another tool may own them).
-D=$(mkrepo); mkdir -p "$D/$OLD_DIR/rules/opt-in"; printf 'x\n' > "$D/$OLD_DIR/rules/opt-in/x.md"
-say "$(old_says "$(run "$D")" "$OLD_DIR/rules/ → .flight-rules/rules/ (if these are flight-rules' copies).")" "11" "rules in the old folder: a problem, with their new home, if they are flight-rules'"
-rm -rf "$D"
+# G-2; run two, D-8: another tool may own them). Each clears once moved (run three).
+for f in mine.md opt-in/x.md; do
+  D=$(mkrepo); mkdir -p "$D/$OLD_DIR/rules/opt-in"; printf 'x\n' > "$D/$OLD_DIR/rules/$f"
+  say "$(old_says "$(run "$D")" "$OLD_DIR/rules/ → .flight-rules/rules/ (if these are flight-rules' copies).")" "11" "rules/$f in the old folder: a problem, with their new home, if they are flight-rules'"
+  mkdir -p "$D/.flight-rules/rules/opt-in"; mv "$D/$OLD_DIR/rules/$f" "$D/.flight-rules/rules/$f" || die "could not move rules/$f in $D"
+  OUT=$(run "$D")
+  say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")" "00" "…and once moved, the doctor passes"
+  rm -rf "$D"
+done
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; printf 'the record\n' > "$D/$OLD_DIR/design.md"; printf 'DOCS_DIR=docs/\n' >> "$D/.flight-rules/conf"
 say "$(old_says "$(run "$D")" "$OLD_DIR/design.md → docs/design-record.md (if these are flight-rules' copies).")" "11" "the design record in the old folder: a problem, with its new home in DOCS_DIR"
+mkdir -p "$D/docs"; mv "$D/$OLD_DIR/design.md" "$D/docs/design-record.md" || die "could not move the record in $D"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")" "00" "…and once moved, the doctor passes"
 rm -rf "$D"
 # core.hooksPath left on the old hooks folder beside the moved set (#162; run one, G-6).
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR/hooks"; cp -p "$D"/.flight-rules/hooks/* "$D/$OLD_DIR/hooks/" || die "could not copy the hooks in $D"
 git -C "$D" config core.hooksPath "$OLD_DIR/hooks"
 OUT=$(run "$D")
-say "$(old_says "$OUT" "core.hooksPath=$OLD_DIR/hooks → .flight-rules/hooks.")$(grep -c 'update them first' <<<"$OUT")" "110" "core.hooksPath on the old hooks beside the moved set: a problem, with its new home, and no update asked of current copies"
+say "$(old_says "$OUT" "core.hooksPath=$OLD_DIR/hooks → .flight-rules/hooks.")$(grep -c 'Until it is moved' <<<"$OUT")" "110" "core.hooksPath on the old hooks beside the moved set: a problem, with its new home, and no conf sentence"
 git -C "$D" config core.hooksPath .flight-rules/hooks
 say "$(head -1 <<<"$(run "$D")")" "0" "…after which the doctor passes"
 rm -rf "$D"

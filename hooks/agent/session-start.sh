@@ -513,14 +513,16 @@ $(printf '%s\n' "$PROBLEMS" | grep -E "$_show")"
 fi
 # fr_hooks <dir>: does it hold flight-rules' gate? Its marker, as doctor's hook_marker.
 fr_hooks() { [ -f "$1/pre-merge-commit" ] && grep -q 'PR_ONLY' "$1/pre-merge-commit" 2>/dev/null; }
-# old_layout <top>: a conf, a skill extension, rules or a design record still in the folder
-# flight-rules reads no more (#201) — what the doctor's ❌ names: adoption, so that ❌ is
-# on screen daily, as it was while the old conf was read (/dg of #201, runs one and two).
-# Temporary: #202 removes it with that ❌. Without its folder line it stops, not passes.
+# old_layout <top>: a conf, a skill extension or the principles' copy still in the folder
+# flight-rules reads no more (#201): adoption, so the doctor's ❌ for them is on screen
+# daily, as it was while the old conf was read (/dg of #201, runs one and two). Only
+# flight-rules' own names: any rules/*.md or design.md took a repo that never adopted
+# flight-rules for one, the 2026-10-13 bug back (run three, D-1). Temporary: #202 removes
+# it with that ❌. Without its folder line it stops, not passes.
 old_layout() {
-  local x old=.ai   # docs-consistency.test.sh lists this line; #202 removes it
+  local x old=.ai   # old_layout: docs-consistency.test.sh lists this line; #202 removes it
   : "${old:?old_layout: no folder named}"
-  for x in "$1/$old/flight-rules.conf" "$1/$old/design.md" "$1/$old"/skills/*/EXTENSIONS.md "$1/$old"/rules/*.md "$1/$old"/rules/opt-in/*.md; do
+  for x in "$1/$old/flight-rules.conf" "$1/$old/rules/engineering-principles.md" "$1/$old"/skills/*/EXTENSIONS.md; do
     [ -f "$x" ] && return 0
   done
   return 1
