@@ -154,7 +154,7 @@ locally, the commit message of the change itself.
   specific message, not the enforcement (`hooks/README.md` → the layering lesson).
 - Where the questions are asked: `pre-merge-check` item 18 asks a rules-file diff for
   its warrant and its enforcement; `/dg` asks every change in this repo the questions
-  that apply to it (`.ai/skills/dg/EXTENSIONS.md`), and the whole release diff at
+  that apply to it (`.flight-rules/skills/dg/EXTENSIONS.md`), and the whole release diff at
   `pr-create` 2b, subsystem by subsystem. No hook checks any of them, and questions 2, 3
   and 4 only `/dg` asks — advisory, and said so.
 

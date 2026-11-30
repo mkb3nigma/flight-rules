@@ -958,7 +958,7 @@ printf -- '---\nname: dg\n---\n# an old full copy\n' > "$D/fakehome/.claude/comm
 printf -- '---\nname: diagnose\n---\n# a copy\n' > "$D/fakehome/.claude/skills/diagnose/SKILL.md"
 printf '# mine\n' > "$D/fakehome/.claude/commands/standup.md"
 # A pointer at the project's copy-in is the documented pattern, not a shadow.
-printf -- '---\nname: dg\n---\nRead and follow `.ai/skills/dg/SKILL.md`.\n' > "$D/.claude/skills/dg/SKILL.md"
+printf -- '---\nname: dg\n---\nRead and follow `.flight-rules/skills/dg/SKILL.md`.\n' > "$D/.claude/skills/dg/SKILL.md"
 # A command that hands over to the plugin's skill by name is a wrapper, not a shadow:
 # AppliHawk's .claude/commands/*.md each say "Use the `flight-rules:<name>` skill" and
 # were all flagged on the first real run (2026-10-17).
@@ -978,7 +978,7 @@ printf -- '---\nname: docs-lint\n---\nAdapted from skills/docs-lint/SKILL.md in 
 # reads (frontmatter, a comment, the handover line, an arguments line; 2026-10-19).
 mkdir -p "$D/.claude/skills/rules-sync"
 printf -- '---\nname: rules-sync\n---\n\nRead and follow `skills/rules-sync/SKILL.md` (path relative to the repository root; this repository\nis the playbook, so the file is the skill itself, not a copy). Arguments: $ARGUMENTS\n' > "$D/.claude/skills/rules-sync/SKILL.md"
-printf -- '---\ndescription: x\nmodel: opus\n---\n<!-- description: states the invariant. -->\n\nUse the `flight-rules:feature-start` skill. It reads `.ai/skills/feature-start/EXTENSIONS.md` for the branch parameters.\n\nArguments: $ARGUMENTS\n' > "$D/.claude/commands/feature-start.md"
+printf -- '---\ndescription: x\nmodel: opus\n---\n<!-- description: states the invariant. -->\n\nUse the `flight-rules:feature-start` skill. It reads `.flight-rules/skills/feature-start/EXTENSIONS.md` for the branch parameters.\n\nArguments: $ARGUMENTS\n' > "$D/.claude/commands/feature-start.md"
 say "$(has "$D" "⚠️  .claude/commands/pre-merge-check.md shadows flight-rules' /pre-merge-check")" "0" "…a copy that names flight-rules:<name> in prose still shadows"
 say "$(has "$D" "⚠️  .claude/commands/docs-lint.md shadows flight-rules' /docs-lint")" "0" "…so does one that names skills/<name>/SKILL.md in prose"
 say "$(has "$D" "rules-sync/SKILL.md shadows")" "1" "…this repo's own pointer shape is not a shadow"

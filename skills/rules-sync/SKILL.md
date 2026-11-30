@@ -7,12 +7,12 @@ description: Pull the latest playbook (flight-rules) and diff a project's local 
 
 ## Project extensions
 
-Read `.ai/skills/rules-sync/EXTENSIONS.md` first if the project has one: extra or
+Read `.flight-rules/skills/rules-sync/EXTENSIONS.md` first if the project has one: extra or
 replacement steps, project rules, and `{PLACEHOLDER}` values. It overrides the
 defaults below.
 
 A project that adopts flight-rules keeps **local copies** of some rules/skills under
-`{LOCAL_RULES_DIRS}` (default: `.ai/rules/`, `.ai/skills/`), adapted with filled-in
+`{LOCAL_RULES_DIRS}` (default: `.flight-rules/rules/`, `.flight-rules/skills/`), adapted with filled-in
 `{PLACEHOLDER}` values and `## <Project> Extensions` sections. Those forks drift as the
 playbook evolves — nothing keeps them in sync automatically. This skill **pulls the
 latest playbook, then diffs each local copy against its upstream counterpart** and
@@ -23,7 +23,7 @@ Project parameters:
   installed plugin dir (often `${CLAUDE_PLUGIN_ROOT}` for `flight-rules`) or a local
   clone (e.g. `~/Projects/flight-rules`).
 - `{LOCAL_RULES_DIRS}` — where the project keeps its adapted copies (default
-  `.ai/rules/`, `.ai/skills/`).
+  `.flight-rules/rules/`, `.flight-rules/skills/`).
 
 ---
 
@@ -41,13 +41,13 @@ the sync is reproducible.
 Match by path/basename:
 - `{LOCAL_RULES_DIRS}/<name>.md` ↔ `{PLAYBOOK_PATH}/rules/<name>.md`, and
   `{LOCAL_RULES_DIRS}/opt-in/<name>.md` ↔ `{PLAYBOOK_PATH}/rules/opt-in/<name>.md`
-- `.ai/skills/<name>/SKILL.md` ↔ `{PLAYBOOK_PATH}/skills/<name>/SKILL.md` (copy-in)
-- `.ai/skills/<name>/<file>` ↔ `{PLAYBOOK_PATH}/skills/<name>/<file>` — the files a
+- `.flight-rules/skills/<name>/SKILL.md` ↔ `{PLAYBOOK_PATH}/skills/<name>/SKILL.md` (copy-in)
+- `.flight-rules/skills/<name>/<file>` ↔ `{PLAYBOOK_PATH}/skills/<name>/<file>` — the files a
   copied-in skill reads from its own directory — each one its SKILL.md, or a file its
   SKILL.md names, names as "`<file>` beside this file". One upstream has and the copy lacks is
   **Available-but-not-adopted** with its `cp` command: the copied SKILL.md looks for it
   beside itself, and the step that reads it cannot run without it.
-- `.ai/skills/<name>/EXTENSIONS.md` ↔ `{PLAYBOOK_PATH}/skills/<name>/SKILL.md`
+- `.flight-rules/skills/<name>/EXTENSIONS.md` ↔ `{PLAYBOOK_PATH}/skills/<name>/SKILL.md`
   (the recommended model — the project holds only a delta, so there is nothing to
   diff line-by-line; see Step 3b)
 

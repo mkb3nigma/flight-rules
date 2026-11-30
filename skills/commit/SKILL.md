@@ -8,7 +8,7 @@ argument-hint: "[commit message]"
 
 ## Project extensions
 
-Read `.ai/skills/commit/EXTENSIONS.md` first if the project has one: extra or
+Read `.flight-rules/skills/commit/EXTENSIONS.md` first if the project has one: extra or
 replacement steps, project rules, and `{PLACEHOLDER}` values. It overrides the
 defaults below. Branch and path parameters (`{PROTECTED_BRANCHES}`,
 `{PR_ONLY_BRANCHES}`, `{NOTE_GATED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_DIR}`)

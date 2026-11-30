@@ -8,7 +8,7 @@ argument-hint: "[file | topic] [rounds]"
 
 ## Project extensions
 
-Read `.ai/skills/dg/EXTENSIONS.md` first if the project has one: extra or
+Read `.flight-rules/skills/dg/EXTENSIONS.md` first if the project has one: extra or
 replacement steps, project rules, and `{PLACEHOLDER}` values. It overrides the
 defaults below.
 

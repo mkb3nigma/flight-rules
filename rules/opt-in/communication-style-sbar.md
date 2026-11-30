@@ -13,7 +13,7 @@ The session-start hook then adds this file, from *The shape* on, to every sessio
 from the installed plugin, so nothing is copied. That needs the hook: Claude Code with
 the plugin, or Codex with README's `SessionStart` entry. For an assistant without it,
 copy the file into the project and name it in the rules entry point (CLAUDE.md,
-AGENTS.md, `.ai/master-rules.md`, …):
+AGENTS.md, `.flight-rules/master-rules.md`, …):
 
 ```bash
 mkdir -p .flight-rules/rules/opt-in && cp <flight-rules>/rules/opt-in/communication-style-sbar.md .flight-rules/rules/opt-in/

@@ -8,7 +8,7 @@ argument-hint: "<bug description, error, stack trace, or issue link>"
 
 ## Project extensions
 
-Read `.ai/skills/diagnose/EXTENSIONS.md` first if the project has one: extra or
+Read `.flight-rules/skills/diagnose/EXTENSIONS.md` first if the project has one: extra or
 replacement steps, project rules, and `{PLACEHOLDER}` values. It overrides the
 defaults below.
 

@@ -7,7 +7,7 @@ description: Run the automated pre-merge checklist for the current feature branc
 
 ## Project extensions
 
-Read `.ai/skills/pre-merge-check/EXTENSIONS.md` first if the project has one: extra or
+Read `.flight-rules/skills/pre-merge-check/EXTENSIONS.md` first if the project has one: extra or
 replacement steps, project rules, and `{PLACEHOLDER}` values. It overrides the
 defaults below. Branch and path parameters (`{PROTECTED_BRANCHES}`,
 `{PR_ONLY_BRANCHES}`, `{NOTE_GATED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_DIR}`)
@@ -129,7 +129,7 @@ locally with no PR, its commit messages.
     that carries an anchor (issue, PR, sha, date) is ⚠️ unless the PR names the reason
     that went — age is not a reason.
 18. **Rules earn their place** — for every item the diff adds to or widens in a rules
-    file (`rules/`, `.ai/rules/`, `master-rules.md`, `CLAUDE.md`, `AGENTS.md`): the PR names the
+    file (`rules/`, `.flight-rules/rules/`, `master-rules.md`, `CLAUDE.md`, `AGENTS.md`): the PR names the
     warrant, what goes wrong without it, and how it is enforced. The warrant is an
     event (commit/PR/sha/date/probe — a private-repo sha and date counts; a probe for a
     refusal or a check, one a slip could also reach), an

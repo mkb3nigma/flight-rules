@@ -8,7 +8,7 @@ argument-hint: "[dir or file]"
 
 ## Project extensions
 
-Read `.ai/skills/docs-lint/EXTENSIONS.md` first if the project has one: extra or
+Read `.flight-rules/skills/docs-lint/EXTENSIONS.md` first if the project has one: extra or
 replacement steps, project rules, and `{PLACEHOLDER}` values. It overrides the
 defaults below.
 
