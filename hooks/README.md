@@ -142,8 +142,10 @@ Worked examples:
 
 - **`.flight-rules/conf`** (recommended) — tool-agnostic and committed with the
   project, so every assistant and every contributor gets the same policy. This is the
-  one to use. A conf still at `.ai/flight-rules.conf`, where it was before 0.29.0, is not
-  read: the doctor names it ❌, with the move.
+  one to use. A conf left where it was before 0.29.0 is not read by the agent guard, the
+  skills or 0.30.0's git hooks; hook copies committed before 0.30.0 read it until they
+  are updated. The doctor names it ❌, with the move: the hook copies updated first, in
+  the same commit.
 - **`.claude/settings.json` `"env"`** — a Claude-Code-only override, for when a policy
   should apply to Claude sessions but not to the git hooks.
 - **The shell environment** — `export FLIGHT_RULES_PROTECTED_BRANCHES='^main$'`. Useful
@@ -449,12 +451,12 @@ the same checks in that tool's hook protocol; the point of keeping them in
   and exits 0 too; doctor, run there, says "not inside a git repository" as its ❌, since
   git refuses it every command.
   A first install — one that puts the hooks in from
-  nothing — in a project with no conf (at either path) also gets `.flight-rules/conf`,
+  nothing — in a project with no conf also gets `.flight-rules/conf`,
   written from `../conf.example`. Nothing else writes one unasked: a conf is what tells
   `session-start.sh` a project uses flight-rules, and switches on the open-branch
   limit, so a clone, an update or a re-run that wrote one changed a project that had
-  chosen none. `--conf` writes it and does nothing else: never over a conf at either
-  path, where it names the template instead, and from the template beside `--from`'s
+  chosen none. `--conf` writes it and does nothing else: never over a conf, where it
+  names the template instead, and from the template beside `--from`'s
   directory or its own, failing when there is none there (a project's own copy).
   **After a plugin update**, `bash <plugin>/hooks/git/install.sh --from <plugin>/hooks/git`
   copies the seven hooks, `flight-rules-chain.sh`, the eight pass-throughs and itself
@@ -666,8 +668,9 @@ Guards that fire on the assistant's own events, before git ever runs:
   skill of the user's or project's own, named like a plugin skill, runs in its place
   (⚠️; a file with a line starting ``Read and follow `…skills/<name>/SKILL.md` `` or
   ``Use the `flight-rules:<name>` skill`` is a pointer, not a shadow) — every one a state that has
-  failed silently before. It also checks a conf or skill extensions left in `.ai/` (❌: not
-  read, with the move printed), a worktree folder `.gitignore` does not cover, a
+  failed silently before. It also checks a conf, skill extensions, rules or a design
+  record left in the folder flight-rules read before 0.30.0, or `core.hooksPath` left on
+  its hooks beside the moved set (❌: not read, with the move printed), a worktree folder `.gitignore` does not cover, a
   hand-wired `session-start-rules.sh` with no rules to inject, and
   `FLIGHT_RULES_GO_AHEAD` left set in the environment (❌: it passes every stop). `session-start.sh` runs it daily and prints only problems.
   Tests: `flight-rules-doctor.test.sh`.
@@ -682,7 +685,8 @@ Guards that fire on the assistant's own events, before git ever runs:
   copy records nothing. Doctor's ❌ problems, the command that fixes them, and a hook sync
   are printed as `systemMessage`, so they appear on the user's screen — in a project
   that uses flight-rules (a conf at the root, `.flight-rules/conf`, or flight-rules'
-  hooks installed). A repo with no `core.hooksPath` is shown the install hint
+  hooks installed — until #202, also a conf or skill extension left in the folder
+  flight-rules read before 0.30.0). A repo with no `core.hooksPath` is shown the install hint
   once; one running another tool's hooks (husky), or a directory outside a repo, nothing.
   ⚠️ warnings never go on screen, since some are true by choice and would repeat daily.
   Everything goes to the assistant as `additionalContext` (with neither `jq` nor `python3`, plain stdout, which only the

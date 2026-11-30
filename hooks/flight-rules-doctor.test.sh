@@ -39,6 +39,10 @@ rc()  { run "$1" | head -1; }
 has() { run "$1" | tail -n +2 | grep -qF -- "$2"; echo $?; }
 # git with no hooks, to build a fixture's history: the hooks under test are not its subject.
 GN=(git -c core.hooksPath=/dev/null)
+# The folder flight-rules read until 0.30.0, for the doctor's ❌ about a project still on
+# it (#201). Temporary: #202 removes this line with those cases (docs-consistency.test.sh
+# lists it).
+OLD_DIR=.ai
 
 echo "Healthy install:"
 D=$(mkrepo)
@@ -855,6 +859,31 @@ CMD=$(printf '%s\n' "$OUT" | sed -n 's/.*Copy the rules in: \(mkdir -p .flight-r
 OUT=$(run "$D")
 say "$(grep -c 'has no rules to inject' <<<"$OUT"):$(grep -c '✅ OPT_IN_RULES' <<<"$OUT")" "0:1" "…after which no warning, from a run that printed its ✅"
 rm -rf "$D"
+# The project's copies still in the old rules/: moved, not replaced by a fresh cp, which
+# drops what the project adapted (run one, G-5).
+D=$(mkrepo); mkdir -p "$D/.flight-rules/hooks" "$D/$OLD_DIR/rules"; : > "$D/.flight-rules/hooks/session-start-rules.sh"
+printf '# Engineering Principles, adapted\n' > "$D/$OLD_DIR/rules/engineering-principles.md"
+"${GN[@]}" -C "$D" add -A && "${GN[@]}" -C "$D" commit -qm "chore: hand-wired, rules in the old folder" || die "could not commit in $D"
+OUT=$(run "$D")
+say "$(grep -cF "The project's copies are in $OLD_DIR/rules/, which nothing reads now; move them, on a branch: mkdir -p .flight-rules && git mv $OLD_DIR/rules .flight-rules/rules — then commit" <<<"$OUT")$(grep -c 'Copy the rules in' <<<"$OUT")" "10" "hand-wired, the copies in the old rules/: the move, not a cp"
+CMD=$(printf '%s\n' "$OUT" | sed -n 's/.*move them, on a branch: \(.*\) — then commit$/\1/p')
+[ -n "$CMD" ] && (cd "$D" && eval "$CMD" >/dev/null 2>&1); say "$?$(grep -c 'adapted' "$D/.flight-rules/rules/engineering-principles.md" 2>/dev/null)" "01" "…which, run as printed, keeps the project's own copy"
+say "$(run "$D" | grep -c 'has no rules to inject')" "0" "…after which no warning"
+rm -rf "$D"
+# The cp's source is worked out before the doctor's cd to the top: after it, a doctor run
+# by a relative path from a subfolder printed a cp that failed (run one, H3/F4/D-5).
+D=$(mkrepo); mkdir -p "$D/.flight-rules/hooks" "$D/sub/plug/hooks" "$D/sub/plug/rules"; : > "$D/.flight-rules/hooks/session-start-rules.sh"
+cp "$DOCTOR" "$D/sub/plug/hooks/" && cp "$H"/../rules/*.md "$D/sub/plug/rules/" || die "could not lay out the plugin copy in $D"
+OUT=$(cd "$D/sub" && HOME="$D/fakehome" bash plug/hooks/flight-rules-doctor.sh 2>&1)
+CMD=$(printf '%s\n' "$OUT" | sed -n 's/.*Copy the rules in: \(mkdir -p .flight-rules\/rules && cp .*\)$/\1/p')
+say "$([ -n "$CMD" ] && echo printed)" "printed" "a doctor run by a relative path from a subfolder: the cp is printed"
+[ -n "$CMD" ] && (cd "$D" && eval "$CMD" >/dev/null 2>&1); say "$?$([ -f "$D/.flight-rules/rules/engineering-principles.md" ] && echo copied)" "0copied" "…and works from the project's top"
+rm -rf "$D"
+P=$(tmpd); mkdir -p "$P/hooks"; cp "$DOCTOR" "$P/hooks/" || die "could not copy the doctor alone"
+D=$(mkrepo); mkdir -p "$D/.flight-rules/hooks"; : > "$D/.flight-rules/hooks/session-start-rules.sh"
+OUT=$(cd "$D" && HOME="$D/fakehome" bash "$P/hooks/flight-rules-doctor.sh" 2>&1)
+say "$(grep -cF "has no rules to inject: where .claude/settings.json wires it, it reads .flight-rules/rules/engineering-principles.md, which is not there, and a session starts without the principles. Copy them in from flight-rules' rules/, into .flight-rules/rules/" <<<"$OUT")$(grep -c ' cp ' <<<"$OUT")" "10" "a doctor copied in alone, no rules beside it: named, and no cp that would fail"
+rm -rf "$D" "$P"
 
 echo "NOTE_GATED_BRANCHES= uncommented from the template, empty, is unset — as commit-msg reads it:"
 D=$(mkrepo); printf 'PROTECTED_BRANCHES=^(main|dev)$\nNOTE_GATED_BRANCHES=\n' > "$D/.flight-rules/conf"
@@ -1000,26 +1029,92 @@ say "$(grep -c 'warning(s)' <<<"$OUT")" "1" "…and doctor ran to its summary"
 rm -rf "$D"
 
 echo "A project still on the folder flight-rules left in 0.30.0 is told (#201):"
-# Temporary, as the doctor's check is: #202 removes both.
-OLDCONF_RE='flight-rules no longer reads .ai/, and this project still has .ai/flight-rules.conf (not read — every hook and skill is on its built-in defaults, so a branch only that file protects is open)'
-D=$(mkrepo); mkdir -p "$D/.ai"; mv "$D/.flight-rules/conf" "$D/.ai/flight-rules.conf" || die "could not move the conf to the old folder in $D"
+# Temporary, as the doctor's check is: #202 removes both. OLD_DIR is set at the top.
+# moved <repo> <output>: the ❌'s move, run as printed, from the repo's top (HOME kept
+# off the real one: the chain may run install.sh).
+moved() { local c; c=$(printf '%s\n' "$2" | sed -n 's/.*On a branch: \(.*\) — then commit\..*/\1/p'); [ -n "$c" ] && (cd "$1" && HOME="$1/fakehome" eval "$c" >/dev/null 2>&1); }
+OLDCONF_RE="flight-rules no longer reads $OLD_DIR/, and this project still has $OLD_DIR/flight-rules.conf (not read — the agent guard, the git hooks and every skill are on their built-in defaults, so a branch only that file protects is open)"
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not move the conf to the old folder in $D"
 "${GN[@]}" -C "$D" add -A && "${GN[@]}" -C "$D" commit -qm "chore: the old layout" || die "could not commit the old layout in $D"
 OUT=$(run "$D")
-say "$(head -1 <<<"$OUT")$(grep -cF "$OLDCONF_RE" <<<"$OUT")" "11" "the conf only in .ai/: a problem, said to be unread and the branch it alone protects open"
-say "$(grep -cF 'On a branch: mkdir -p .flight-rules && git mv .ai/flight-rules.conf .flight-rules/conf — then commit.' <<<"$OUT")" "1" "…with the move"
+say "$(head -1 <<<"$OUT")$(grep -cF "$OLDCONF_RE" <<<"$OUT")" "11" "the old conf only: a problem, said to be unread and the branch it alone protects open"
+say "$(grep -cF "On a branch: mkdir -p .flight-rules && git mv $OLD_DIR/flight-rules.conf .flight-rules/conf — then commit." <<<"$OUT")" "1" "…with the move"
 say "$(grep -c 'install.sh.* --conf' <<<"$OUT")$(grep -c 'present' <<<"$OUT")" "00" "…and no hint to write a template conf beside it, nor a conf said present"
-CMD=$(printf '%s\n' "$OUT" | sed -n 's/.*On a branch: \(mkdir -p .flight-rules && git mv [^—]*\) — then commit\..*/\1/p')
-[ -n "$CMD" ] && (cd "$D" && eval "$CMD" >/dev/null 2>&1); say "$?$([ -f "$D/.flight-rules/conf" ] && [ ! -e "$D/.ai/flight-rules.conf" ] && echo moved)" "0moved" "…and the move, run as printed, puts the conf in .flight-rules/"
+moved "$D" "$OUT"; say "$?$([ -f "$D/.flight-rules/conf" ] && [ ! -e "$D/$OLD_DIR/flight-rules.conf" ] && echo moved)" "0moved" "…and the move, run as printed, puts the conf in .flight-rules/"
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")$(grep -c 'conf present' <<<"$OUT")" "001" "…after which the doctor passes, with no word of the old folder"
 rm -rf "$D"
-D=$(mkrepo); mkdir -p "$D/.ai"; printf 'PROTECTED_BRANCHES=^trunk$\n' > "$D/.ai/flight-rules.conf"
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; printf 'PROTECTED_BRANCHES=^trunk$\n' > "$D/$OLD_DIR/flight-rules.conf"
 OUT=$(run "$D")
-say "$(head -1 <<<"$OUT")$(grep -cF '.ai/flight-rules.conf (not read — .flight-rules/conf is: put what the old file sets there, then git rm .ai/flight-rules.conf)' <<<"$OUT")$(grep -c 'git mv .ai/flight-rules.conf' <<<"$OUT")" "110" "a conf in both places: a problem, told to carry the old settings over, and no git mv over the new conf"
+say "$(head -1 <<<"$OUT")$(grep -cF "$OLD_DIR/flight-rules.conf (not read — .flight-rules/conf is: put what the old file sets there, then git rm $OLD_DIR/flight-rules.conf)" <<<"$OUT")$(grep -c "git mv $OLD_DIR/flight-rules.conf" <<<"$OUT")" "110" "a conf in both places: a problem, told to carry the old settings over, and no git mv over the new conf"
 rm -rf "$D"
-D=$(mkrepo); mkdir -p "$D/.ai/skills/x"; printf 'An extra check.\n' > "$D/.ai/skills/x/EXTENSIONS.md"
+# Committed hook copies from before 0.30.0 read the old conf: moved first, it is taken from
+# hooks that enforce it (G-1, F7). A copy that reads only the old conf, as 0.28.0's did.
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $D"
+sed "s|^CONF_PATH='.flight-rules/conf'|CONF_PATH='$OLD_DIR/flight-rules.conf'|" "$H/git/commit-msg" > "$D/.flight-rules/hooks/commit-msg" || die "could not write the old copy in $D"
+grep -qF "CONF_PATH='$OLD_DIR/flight-rules.conf'" "$D/.flight-rules/hooks/commit-msg" || die "the old copy reads the new conf: the case below tests nothing"
+"${GN[@]}" -C "$D" add -A && "${GN[@]}" -C "$D" commit -qm "chore: the old layout, an old hook copy" || die "could not commit in $D"
 OUT=$(run "$D")
-say "$(head -1 <<<"$OUT")$(grep -cF ".ai/skills/ (not read — no skill sees this project's EXTENSIONS.md). On a branch: mkdir -p .flight-rules && git mv .ai/skills .flight-rules/skills — then commit." <<<"$OUT")$(grep -c '\.ai/flight-rules\.conf' <<<"$OUT")" "110" "skill extensions in .ai/skills/: a problem, with their move, and no word of a conf"
+say "$(head -1 <<<"$OUT")$(grep -cF "not read by the agent guard or any skill, which are on their built-in defaults, so a branch only that file protects is open to them; the git hook copies in .flight-rules/hooks are from before 0.30.0 and read it until they are updated — update them first, in the same commit as the move" <<<"$OUT")" "11" "a hook copy that reads the old conf: said, and to update the copies first, in the same commit"
+say "$(grep -c "On a branch: bash .*install\.sh.* --from .* && mkdir -p \.flight-rules && git mv $OLD_DIR/flight-rules\.conf" <<<"$OUT")" "1" "…the update first in the printed chain"
+moved "$D" "$OUT"; say "$?$(grep -c "$OLD_DIR/flight-rules.conf" "$D/.flight-rules/hooks/commit-msg")$([ -f "$D/.flight-rules/conf" ] && echo moved)" "00moved" "…which, run as printed, updates the copy and moves the conf"
+say "$(head -1 <<<"$(run "$D")")" "0" "…after which the doctor passes"
+rm -rf "$D"
+# What the old readers read, one move per extension: a git mv of the folder onto an
+# existing .flight-rules/skills/ nested it, and took a project's own skills along (run one).
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR/skills/x" "$D/$OLD_DIR/skills/z" "$D/.flight-rules/skills/y"
+printf 'An extra check.\n' > "$D/$OLD_DIR/skills/x/EXTENSIONS.md"; printf 'Its own skill.\n' > "$D/$OLD_DIR/skills/z/SKILL.md"; printf 'y\n' > "$D/.flight-rules/skills/y/EXTENSIONS.md"
+"${GN[@]}" -C "$D" add -A && "${GN[@]}" -C "$D" commit -qm "chore: an extension in the old folder" || die "could not commit in $D"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -cF "$OLD_DIR/skills/x/EXTENSIONS.md (not read — no skill sees this project's extensions to it). On a branch: mkdir -p .flight-rules && mkdir -p .flight-rules/skills/x && git mv $OLD_DIR/skills/x/EXTENSIONS.md .flight-rules/skills/x/ — then commit." <<<"$OUT")$(grep -c 'skills/z\|flight-rules\.conf' <<<"$OUT")" "110" "an extension in the old folder, beside .flight-rules/skills/: a problem, its own move, and no word of the project's skill or a conf"
+moved "$D" "$OUT"; say "$?$([ -f "$D/.flight-rules/skills/x/EXTENSIONS.md" ] && [ -f "$D/.flight-rules/skills/y/EXTENSIONS.md" ] && [ ! -e "$D/.flight-rules/skills/skills" ] && echo moved)" "0moved" "…which, run as printed, puts it beside the others, nesting nothing"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")$([ -f "$D/$OLD_DIR/skills/z/SKILL.md" ] && echo kept)" "00kept" "…after which the project's own skill, left there, draws no ❌"
+rm -rf "$D"
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR/skills"; : > "$D/$OLD_DIR/skills/.DS_Store"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")$(grep -c '✅' <<<"$OUT" | sed 's/^[1-9][0-9]*$/ran/')" "00ran" "the old skills folder kept alive by a .DS_Store: no ❌, from a doctor that ran"
+rm -rf "$D"
+# The project's rules and the design record (/dg of #201, run one: D-4, G-2).
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR/rules/opt-in"; printf 'mine\n' > "$D/$OLD_DIR/rules/mine.md"; printf 'x\n' > "$D/$OLD_DIR/rules/opt-in/x.md"
+"${GN[@]}" -C "$D" add -A && "${GN[@]}" -C "$D" commit -qm "chore: rules in the old folder" || die "could not commit in $D"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -cF "$OLD_DIR/rules/ (not read — pre-merge-check item 18 and /rules-sync look in .flight-rules/rules/, as a hand-wired session-start-rules.sh does). On a branch: mkdir -p .flight-rules && git mv $OLD_DIR/rules .flight-rules/rules — then commit." <<<"$OUT")" "11" "rules in the old folder: a problem, with the folder's move"
+moved "$D" "$OUT"; say "$?$([ -f "$D/.flight-rules/rules/mine.md" ] && [ -f "$D/.flight-rules/rules/opt-in/x.md" ] && echo moved)" "0moved" "…which, run as printed, moves them"
+say "$(head -1 <<<"$(run "$D")")" "0" "…after which the doctor passes"
+rm -rf "$D"
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR/rules/opt-in" "$D/.flight-rules/rules"; printf 'mine\n' > "$D/$OLD_DIR/rules/mine.md"; printf 'x\n' > "$D/$OLD_DIR/rules/opt-in/x.md"; printf 'k\n' > "$D/.flight-rules/rules/keep.md"
+"${GN[@]}" -C "$D" add -A && "${GN[@]}" -C "$D" commit -qm "chore: rules in both folders" || die "could not commit in $D"
+OUT=$(run "$D")
+say "$(grep -cF "git mv $OLD_DIR/rules/mine.md .flight-rules/rules/mine.md && mkdir -p .flight-rules/rules/opt-in && git mv $OLD_DIR/rules/opt-in/x.md .flight-rules/rules/opt-in/x.md — then commit." <<<"$OUT")$(grep -c "git mv $OLD_DIR/rules .flight-rules/rules" <<<"$OUT")" "10" "…beside an existing .flight-rules/rules/: moved file by file, not as a folder"
+moved "$D" "$OUT"; say "$?$([ -f "$D/.flight-rules/rules/mine.md" ] && [ -f "$D/.flight-rules/rules/opt-in/x.md" ] && [ -f "$D/.flight-rules/rules/keep.md" ] && [ ! -e "$D/.flight-rules/rules/rules" ] && echo moved)" "0moved" "…which, run as printed, nests nothing"
+rm -rf "$D"
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; printf 'the record\n' > "$D/$OLD_DIR/design.md"; printf 'DOCS_DIR=docs/\n' >> "$D/.flight-rules/conf"
+"${GN[@]}" -C "$D" add -A && "${GN[@]}" -C "$D" commit -qm "chore: the record in the old folder" || die "could not commit in $D"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -cF "$OLD_DIR/design.md (not read — /ux looks for docs/design-record.md, and with none offers to start a second record). On a branch: mkdir -p .flight-rules && mkdir -p docs && git mv $OLD_DIR/design.md docs/design-record.md — then commit." <<<"$OUT")" "11" "the design record in the old folder: a problem, with its move to DOCS_DIR"
+moved "$D" "$OUT"; say "$?$([ -f "$D/docs/design-record.md" ] && echo moved)" "0moved" "…which, run as printed, puts it where /ux reads it"
+rm -rf "$D"
+# A branch cut before the move, where the integration branch has it (owner, 2026-11-30).
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $D"
+printf 'INTEGRATION_BRANCH=dev\n' >> "$D/$OLD_DIR/flight-rules.conf"
+"${GN[@]}" -C "$D" add -A && "${GN[@]}" -C "$D" commit -qm "chore: the old layout" || die "could not commit in $D"
+"${GN[@]}" -C "$D" branch feature/old && "${GN[@]}" -C "$D" checkout -q -b dev \
+  && "${GN[@]}" -C "$D" mv "$OLD_DIR/flight-rules.conf" .flight-rules/conf && "${GN[@]}" -C "$D" commit -qm "chore: the move" \
+  && "${GN[@]}" -C "$D" checkout -q feature/old || die "could not lay out the branches in $D"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -cF 'This branch predates the move, which dev has: merge dev in (or rebase onto it), and resolve what conflicts.' <<<"$OUT")$(grep -c 'On a branch:' <<<"$OUT")" "110" "a branch cut before the move: merge the integration branch in, not the move again"
+"${GN[@]}" -C "$D" checkout -q dev; "${GN[@]}" -C "$D" checkout -q -b feature/new; "${GN[@]}" -C "$D" checkout -q feature/old
+"${GN[@]}" -C "$D" branch -q -D dev >/dev/null 2>&1
+say "$(run "$D" | grep -c 'On a branch: mkdir -p .flight-rules && git mv')" "1" "…and with no integration branch that has it, the move"
+rm -rf "$D"
+# core.hooksPath left on the old hooks/ beside the moved set (#162; run one, G-6).
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR/hooks"; cp -p "$D"/.flight-rules/hooks/* "$D/$OLD_DIR/hooks/" || die "could not copy the hooks in $D"
+git -C "$D" config core.hooksPath "$OLD_DIR/hooks"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -cF "core.hooksPath=$OLD_DIR/hooks (git runs the hooks left there, not the moved set in .flight-rules/hooks/). In this clone: git config core.hooksPath .flight-rules/hooks." <<<"$OUT")" "11" "core.hooksPath on the old hooks beside the moved set: a problem, with the git config line"
+git -C "$D" config core.hooksPath .flight-rules/hooks
+say "$(head -1 <<<"$(run "$D")")" "0" "…after which the doctor passes"
 rm -rf "$D"
 D=$(mkrepo)
 OUT=$(run "$D")

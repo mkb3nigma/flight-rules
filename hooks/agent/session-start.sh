@@ -513,6 +513,15 @@ $(printf '%s\n' "$PROBLEMS" | grep -E "$_show")"
 fi
 # fr_hooks <dir>: does it hold flight-rules' gate? Its marker, as doctor's hook_marker.
 fr_hooks() { [ -f "$1/pre-merge-commit" ] && grep -q 'PR_ONLY' "$1/pre-merge-commit" 2>/dev/null; }
+# old_layout <top>: a conf or a skill extension still in the folder flight-rules reads no
+# more (#201): adoption, so the doctor's ❌ for them is on screen daily, as it was while
+# the old conf was read (/dg of #201, run one). Temporary: #202 removes it with that ❌.
+old_layout() {
+  local x old=.ai   # docs-consistency.test.sh lists this line; #202 removes it
+  [ -f "$1/$old/flight-rules.conf" ] && return 0
+  for x in "$1/$old"/skills/*/EXTENSIONS.md; do [ -f "$x" ] && return 0; done
+  return 1
+}
 HINT_FILE=""
 if [ -n "$DOCTOR_SCREEN" ]; then
   TOP=$(git rev-parse --show-toplevel 2>/dev/null)
@@ -520,7 +529,7 @@ if [ -n "$DOCTOR_SCREEN" ]; then
   case "$HP" in ""|/*) HP_DIR="$HP" ;; *) HP_DIR="$TOP/$HP" ;; esac
   if [ -z "$TOP" ]; then
     DOCTOR_SCREEN=""
-  elif [ -f "$TOP/$CONF_REL" ] || { [ -n "$HP_DIR" ] && fr_hooks "$HP_DIR"; }; then
+  elif [ -f "$TOP/$CONF_REL" ] || { [ -n "$HP_DIR" ] && fr_hooks "$HP_DIR"; } || old_layout "$TOP"; then
     :   # adopted: shown daily
   elif [ -n "$HP" ]; then
     DOCTOR_SCREEN=""   # another tool's hooks; adopting flight-rules there is a choice

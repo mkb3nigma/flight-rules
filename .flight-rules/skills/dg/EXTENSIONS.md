@@ -44,7 +44,9 @@ quota or a failure in one is step 2's warning; the others still run.
 - **Antigravity**: `prereview/agy.sh <brief> <subject>`. Exit 0 means the run counts:
   the reply is on stdout, `model: <name>` on stderr. The script's header says what it
   refuses, and why.
-- **Fable**, a subagent: where `AGENTS.md` says so.
+- **Fable**, a subagent: where `AGENTS.md` says so, given the brief and the subject as
+  files, each checked to hold more than whitespace first, as the CLI ones are: a missing
+  subject once let a reviewer answer "0 findings" about nothing (/dg of 9ecbacd, K6).
 
 Why written here: on 2026-11-24 Codex was out of quota, and three `/dg` runs on a git
 hook (#182) fell back to Fable alone without trying `agy`, which was installed; none had

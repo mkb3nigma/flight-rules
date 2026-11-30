@@ -865,24 +865,48 @@ for f in rules/opt-in/*.md; do
 done
 [ "$N" -gt 0 ] || bad "found no rules/opt-in/*.md — the check above read nothing"
 
-echo "No tracked file names the folder flight-rules left in 0.30.0 (#201):"
+echo "No tracked file names the folder flight-rules left in 0.30.0, but the lines listed for #202 (#201):"
 # A reference that comes back — a merged branch written before the move, a habit — is a
-# path nothing reads. CHANGELOG.md is the record of what past releases did, and its
-# 0.30.0 entry has to name the folder to say what moves (owner, 2026-11-30). The
-# doctor's ❌ for a project still on it names it too, with its suite, the session-start
-# case that shows it on screen and hooks/README.md's sentences on it: temporary, and
-# left out here until #202 removes them.
-OLD='\.a''i'
+# path nothing reads, and is fixed, not let through (owner, 2026-11-30: "If issues are
+# found, they need to be addressed, not suppressed"). CHANGELOG.md is the record of what
+# past releases did, and its 0.30.0 entry names the folder to say what moves. The doctor's
+# ❌ for a project still on it needs the name: each file that does holds it once, in the
+# line listed here, exactly, and reads it from there. #202 deletes the ❌, those lines and
+# this list together; a listed line that is gone fails, so the list cannot go stale.
+OLD='\.a''i'; OLD_LIT='.a''i'
 OLD_RE="(^|[^[:alnum:]])${OLD}(/|[^[:alnum:]_]|\$)"
 printf 'see .a%s/skills\n' i | grep -qE "$OLD_RE" && ! printf 'example.a%s\n' i | grep -qE "$OLD_RE" \
   && ok "the pattern finds the folder's name, and not a word that ends the same" || bad "the pattern for the old folder is misread"
-HITS=$(git grep -nIE "$OLD_RE" -- . ':!CHANGELOG.md' \
-  ':!hooks/flight-rules-doctor.sh' ':!hooks/flight-rules-doctor.test.sh' ':!hooks/agent/session-start.test.sh' ':!hooks/README.md'); RC=$?
-case $RC in
-  1) ok "no tracked file names it, but CHANGELOG.md and the #202 files" ;;
-  0) while IFS= read -r l; do bad "names the folder flight-rules left: $l"; done <<<"$HITS" ;;
-  *) bad "git grep exited $RC — nothing was checked" ;;
-esac
+OLD_ALLOW="hooks/agent/session-start.sh:  local x old=$OLD_LIT   # docs-consistency.test.sh lists this line; #202 removes it
+hooks/agent/session-start.test.sh:OLD_DIR=$OLD_LIT
+hooks/flight-rules-doctor.sh:OLD_DIR=$OLD_LIT
+hooks/flight-rules-doctor.test.sh:OLD_DIR=$OLD_LIT"
+# old_dir_check <hits, file:text a line> <list>: a line for each hit not on the list, and
+# for each listed line that no longer occurs. A second copy of a listed line is a hit.
+old_dir_check() {
+  local h l
+  h=$(printf '%s\n' "$1" | sed '/^$/d' | LC_ALL=C sort); l=$(printf '%s\n' "$2" | LC_ALL=C sort)
+  LC_ALL=C comm -23 <(printf '%s\n' "$h") <(printf '%s\n' "$l") | sed '/^$/d; s/^/names the folder flight-rules left: /'
+  LC_ALL=C comm -13 <(printf '%s\n' "$h") <(printf '%s\n' "$l") | sed '/^$/d; s/^/listed for #202 but no longer there (take it off the list): /'
+}
+HITS=$(git grep -nIE "$OLD_RE" -- . ':!CHANGELOG.md'); RC=$?
+if [ "$RC" -gt 1 ]; then
+  bad "git grep exited $RC — nothing was checked"
+else
+  P=$(old_dir_check "$(printf '%s\n' "$HITS" | sed -E 's/^([^:]*):[0-9]+:/\1:/')" "$OLD_ALLOW")
+  if [ -z "$P" ]; then ok "no tracked file names it, but CHANGELOG.md and the $(grep -c . <<<"$OLD_ALLOW") lines listed for #202"
+  else while IFS= read -r l; do bad "$l"; done <<<"$P"; fi
+fi
+# The comparison, read on fixtures: a stray hit in a listed file fails, a listed line gone
+# fails, and the list alone passes.
+F1=$(old_dir_check "$OLD_ALLOW
+hooks/flight-rules-doctor.sh:echo $OLD_LIT/x" "$OLD_ALLOW")
+F2=$(old_dir_check "$(sed 1d <<<"$OLD_ALLOW")" "$OLD_ALLOW")
+F3=$(old_dir_check "$OLD_ALLOW" "$OLD_ALLOW")
+[ "$(grep -c . <<<"$F1")" = 1 ] && grep -q '^names the folder flight-rules left: hooks/flight-rules-doctor.sh:echo ' <<<"$F1" \
+  && [ "$(grep -c . <<<"$F2")" = 1 ] && grep -q '^listed for #202 but no longer there' <<<"$F2" && [ -z "$F3" ] \
+  && ok "…and the list is read: a stray hit in a listed file fails, a listed line gone fails, the list alone passes" \
+  || bad "the #202 list is misread: '$F1' '$F2' '$F3'"
 
 echo "Every mutation mutant's anchor occurs exactly once:"
 # A hook edit that moved an anchor and not its mutant passed every suite, and surfaced

@@ -87,6 +87,10 @@ run() {
 }
 # raw <dir> → the hook's stdout as it is, for the JSON assertions.
 raw() { (cd "$1" && HOME="$1/fakehome" bash "$HOOK" 2>/dev/null); }
+# The folder flight-rules read until 0.30.0, for the doctor's ❌ about a project still on
+# it (#201). Temporary: #202 removes this line with those cases (docs-consistency.test.sh
+# lists it).
+OLD_DIR=.ai
 
 echo "Stale-worktree reminder names the worktrees that are actually merged:"
 D=$(mkrepo)
@@ -275,6 +279,15 @@ printf "HOOK_SYNC='auto'\nPROTECTED_BRANCHES=^main\$\n" >> "$D2/.flight-rules/co
 J=$( (cd "$D2" && HOME="$D2/fakehome" bash "$T2/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
 say "$(ctx <<<"$J" | grep -c 'HOOK_SYNC=auto updated git hooks')" "1" "HOOK_SYNC='auto', quoted, syncs as doctor reads it"
 rm -rf "$D2" "$T2"
+# core.hooksPath spelled ./.flight-rules/hooks/ is .flight-rules/hooks, folded as git
+# resolves it, and flight-rules' by name: with no marker hook left in it, the sync puts
+# the gate back rather than take it for the project's own folder (run one, F6).
+D=$(mkrepo); printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$D/.flight-rules/conf"
+for h in pre-merge-commit pre-rebase reference-transaction post-merge commit-msg pre-push flight-rules-chain.sh; do rm -f "$D/.flight-rules/hooks/$h"; done
+git -C "$D" config core.hooksPath ./.flight-rules/hooks/
+J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(ctx <<<"$J" | grep -c '^rc=0$')/$(cmp -s "$D/.flight-rules/hooks/pre-merge-commit" "$T/hooks/git/pre-merge-commit" && echo back)" "1/back" "core.hooksPath=./.flight-rules/hooks/, no marker hook in it, auto: the sync puts the gate back"
+rm -rf "$D"
 # T45 (#111): core.hooksPath taken back by the project's own folder (a hook manager's
 # install does this): not flight-rules' to sync, nor its changes to report.
 D=$(mkrepo); stale "$D" commit-msg; printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$D/.flight-rules/conf"
@@ -930,9 +943,26 @@ say "$(ctx <<<"$J" | grep -c "Already on the user's screen at session start: doc
 rm -rf "$D"
 # A conf left in the folder flight-rules no longer reads (#201; temporary, #202): the
 # project is on the built-in defaults, so the person is told, not only the assistant.
-D=$(mkrepo); mkdir -p "$D/.ai"; mv "$D/.flight-rules/conf" "$D/.ai/flight-rules.conf" || die "could not move the conf in $D"
+OLD_RE="flight-rules no longer reads $OLD_DIR/, and this project still has $OLD_DIR/flight-rules.conf"
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $D"
 J=$(raw "$D")
-say "$(usr <<<"$J" | grep -c 'flight-rules no longer reads .ai/, and this project still has .ai/flight-rules.conf')" "1" "a conf left in .ai/, flight-rules' hooks installed: doctor's ❌ for it is on screen"
+say "$(usr <<<"$J" | grep -cF "$OLD_RE")" "1" "a conf left in the old folder, flight-rules' hooks installed: doctor's ❌ for it is on screen"
+rm -rf "$D"
+# It is adoption, as the old conf was while it was read: with no core.hooksPath the ❌ was
+# on screen once, as the install hint, then never; beside a hook manager's folder, never
+# (/dg of #201, run one: H1, F1, D-1, G-4).
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $D"
+git -C "$D" config --unset core.hooksPath
+say "$(raw "$D" | usr | grep -cF "$OLD_RE")" "1" "the old conf, no core.hooksPath: the ❌ is on screen"
+rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; any hint flag is kept
+say "$(raw "$D" | usr | grep -cF "$OLD_RE")" "1" "…and again the next day"
+rm -rf "$D"
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $D"
+mkdir -p "$D/.husky"; printf '#!/bin/sh\nnpx lint-staged\n' > "$D/.husky/pre-commit"; chmod +x "$D/.husky/pre-commit"; git -C "$D" config core.hooksPath .husky
+say "$(raw "$D" | usr | grep -cF "$OLD_RE")" "1" "the old conf, core.hooksPath on a hook manager's folder: the ❌ is on screen"
+rm -rf "$D"
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR/skills/x"; printf 'An extra check.\n' > "$D/$OLD_DIR/skills/x/EXTENSIONS.md"; rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath
+say "$(raw "$D" | usr | grep -cF "$OLD_DIR/skills/x/EXTENSIONS.md (not read")" "1" "an extension left in the old folder, no conf, no core.hooksPath: the ❌ is on screen"
 rm -rf "$D"
 # A ⚠️ alone stays off the screen: no conf is a choice in a main-only project, and a
 # warning only the project can silence would repeat every day (review, 2026-10-13).

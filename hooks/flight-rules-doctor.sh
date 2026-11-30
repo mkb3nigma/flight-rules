@@ -39,12 +39,19 @@ shq() {
 }
 
 GIT_HOOKS_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/git"   # the copies shipped beside this script
+# The rules shipped beside it, made absolute here, before the cd below: worked out after
+# it, a doctor run by a relative path from a subfolder printed a cp that failed (run one).
+RULES_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/rules"
 SRC_VERSION=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
   "$(dirname "${BASH_SOURCE[0]}")/../.claude-plugin/plugin.json" 2>/dev/null | head -1)
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || { bad "not inside a git repository"; exit 1; }
 cd "$ROOT" || exit 1
 # The conf the hooks read. Set here, before any line names it.
 CONF=".flight-rules/conf"
+# The folder flight-rules read until 0.30.0 (#201), named only for the ❌ in section 3 that
+# tells a project still on it. Temporary: #202 removes this line with that ❌, and with it
+# every use, which then fails loud (docs-consistency.test.sh lists this line).
+OLD_DIR=.ai
 # read_conf <key> <file>: pre-commit-check.sh's, verbatim (flight-rules-doctor.test.sh
 # compares), so a value reads here as the hooks read it. Three sed parsers of this
 # script's own took `off  # trunk only` and 'off' for patterns, and printed a ✅ about a
@@ -485,27 +492,104 @@ if [[ "${FLIGHT_RULES_GO_AHEAD-}" == 1 ]]; then
 fi
 
 # ── 3. The conf: known keys only, values that compile ─────────────────────────
-# flight-rules read .ai/ until 0.30.0 and reads nothing there now (#201). A project that
-# has not moved is on the built-in defaults with nothing else said — a branch only its
-# old conf protects is open — and its skill extensions go unread. The one place
-# flight-rules still names that folder (owner, 2026-11-30), until #202 removes it.
+# flight-rules read $OLD_DIR/ until 0.30.0 and reads nothing there now (#201). A project
+# that has not moved has its guard and skills on the built-in defaults with nothing else
+# said — a branch only its old conf protects is open to them — and its skill extensions,
+# rules and design record go unread. The one place flight-rules still names that folder
+# (owner, 2026-11-30), until #202 removes it. What is named is what the old readers read:
+# a conf, an EXTENSIONS.md per skill, rule files, the design record — not a folder, which
+# a stray .DS_Store keeps alive, nor a project's own skill (/dg of #201, run one).
 # The old conf is named whether or not a new one exists: a first install or
 # install.sh --conf beside it writes a commented template, and a test on "no new conf"
 # went quiet with the project still on defaults (0.29.0 release review, D4).
-_left=""; _mv=""
-if [[ -f .ai/flight-rules.conf ]]; then
-  if [[ -e .flight-rules/conf ]]; then
-    _left=" .ai/flight-rules.conf (not read — .flight-rules/conf is: put what the old file sets there, then git rm .ai/flight-rules.conf)"
+# old_rules_move: the commands that move the old rules/ to .flight-rules/rules/, once
+# .flight-rules/ exists. Into a rules/ that exists, file by file: a git mv of the folder
+# there nests it as rules/rules/ (run one).
+old_rules_move() {
+  local r d out="" made=" "
+  if [[ -e .flight-rules/rules ]]; then
+    for r in "$OLD_DIR"/rules/*.md "$OLD_DIR"/rules/opt-in/*.md; do
+      [[ -f "$r" ]] || continue
+      d=".flight-rules/rules/${r#"$OLD_DIR"/rules/}"
+      if [[ ! -d "${d%/*}" && "$made" != *" ${d%/*} "* ]]; then
+        out="$out${out:+ && }mkdir -p $(shq "${d%/*}")"; made="$made${d%/*} "
+      fi
+      out="$out${out:+ && }git mv $(shq "$r") $(shq "$d")"
+    done
   else
-    _left=" .ai/flight-rules.conf (not read — every hook and skill is on its built-in defaults, so a branch only that file protects is open)"
-    _mv=" && git mv .ai/flight-rules.conf .flight-rules/conf"
+    out="git mv $OLD_DIR/rules .flight-rules/rules"
+  fi
+  printf '%s' "$out"
+}
+_left=""; _mv=""; _upd=""; _oc="$OLD_DIR/flight-rules.conf"
+# Hook copies git runs that still read the old conf: 0.28.0's read it alone, 0.29.0's
+# where .flight-rules/conf is absent. Moved before they are updated, the conf is taken
+# from hooks that enforce it (0.29.0 release review, second pass, V3; run one, G-1).
+_old_copies=""
+if [[ -n "${HOOKS_DIR:-}" ]]; then
+  for h in pre-merge-commit commit-msg pre-rebase post-merge reference-transaction pre-push; do
+    grep -qF "$_oc" "$HOOKS_DIR/$h" 2>/dev/null && { _old_copies=1; break; }
+  done
+fi
+if [[ -f "$_oc" ]]; then
+  if [[ -e .flight-rules/conf ]]; then
+    _left=" $_oc (not read — .flight-rules/conf is: put what the old file sets there, then git rm $_oc)"
+  elif [[ -n "$_old_copies" ]]; then
+    _left=" $_oc (not read by the agent guard or any skill, which are on their built-in defaults, so a branch only that file protects is open to them; the git hook copies in $HOOKS_PATH are from before 0.30.0 and read it until they are updated — update them first, in the same commit as the move)"
+    _mv=" && git mv $_oc .flight-rules/conf"
+    [[ -f "$GIT_HOOKS_SRC/install.sh" ]] && _upd="bash $(shq "$GIT_HOOKS_SRC/install.sh") --from $(shq "$GIT_HOOKS_SRC") && "
+  else
+    _left=" $_oc (not read — the agent guard, the git hooks and every skill are on their built-in defaults, so a branch only that file protects is open)"
+    _mv=" && git mv $_oc .flight-rules/conf"
   fi
 fi
-if [[ -d .ai/skills ]]; then
-  _left="$_left${_left:+;} .ai/skills/ (not read — no skill sees this project's EXTENSIONS.md)"
-  _mv="$_mv && git mv .ai/skills .flight-rules/skills"
+# One move per extension, into its own folder: a git mv of the old skills/ onto an
+# existing .flight-rules/skills/ nested it, and took a project's own skills along (run one).
+_ext=""
+for _e in "$OLD_DIR"/skills/*/EXTENSIONS.md; do
+  [[ -f "$_e" ]] || continue
+  _n=${_e#"$OLD_DIR"/skills/}; _n=${_n%/EXTENSIONS.md}
+  _ext="$_ext${_ext:+, }$_e"
+  _mv="$_mv && mkdir -p $(shq ".flight-rules/skills/$_n") && git mv $(shq "$_e") $(shq ".flight-rules/skills/$_n/")"
+done
+[[ -z "$_ext" ]] || _left="$_left${_left:+;} $_ext (not read — no skill sees this project's extensions to it)"
+_rl=""; for _r in "$OLD_DIR"/rules/*.md "$OLD_DIR"/rules/opt-in/*.md; do [[ -f "$_r" ]] && { _rl=1; break; }; done
+if [[ -n "$_rl" ]]; then
+  _left="$_left${_left:+;} $OLD_DIR/rules/ (not read — pre-merge-check item 18 and /rules-sync look in .flight-rules/rules/, as a hand-wired session-start-rules.sh does)"
+  _mv="$_mv && $(old_rules_move)"
 fi
-[[ -z "$_left" ]] || bad "flight-rules no longer reads .ai/, and this project still has$_left.${_mv:+ On a branch: mkdir -p .flight-rules$_mv — then commit.} The rest of the move is in flight-rules' CHANGELOG, 0.30.0, Upgrading"
+if [[ -f "$OLD_DIR/design.md" ]]; then
+  # Where /ux will look once the conf is moved: the new conf's DOCS_DIR, else the old's.
+  if [[ -f .flight-rules/conf ]]; then _dd=$(read_conf DOCS_DIR .flight-rules/conf || true)
+  else _dd=$(read_conf DOCS_DIR "$_oc" || true); fi
+  _dd="${_dd:-.flight-rules/docs}"; _dd="${_dd%/}"
+  _left="$_left${_left:+;} $OLD_DIR/design.md (not read — /ux looks for $_dd/design-record.md, and with none offers to start a second record)"
+  _mv="$_mv && mkdir -p $(shq "$_dd") && git mv $OLD_DIR/design.md $(shq "$_dd/design-record.md")"
+fi
+# core.hooksPath left naming the old hooks/ while the moved set is in .flight-rules/hooks/:
+# git runs what is left in the old folder, and the sync writes there (#162; run one,
+# G-6). One setting per clone, so its line is a command, not part of the commit.
+_cfg=""; _hp="${HOOKS_DIR:-}"; _hp="${_hp%/}"; _dot='/./'; _hp="${_hp//"$_dot"//}"
+if [[ "$_hp" == "$ROOT/$OLD_DIR/hooks" && -f .flight-rules/hooks/pre-merge-commit ]]; then
+  _left="$_left${_left:+;} core.hooksPath=$HOOKS_PATH (git runs the hooks left there, not the moved set in .flight-rules/hooks/)"
+  _cfg=" In this clone: git config core.hooksPath .flight-rules/hooks"
+fi
+_route="${_mv:+ On a branch: ${_upd}mkdir -p .flight-rules$_mv — then commit.}"
+# A branch cut before the move, where the integration branch has it: the route there is
+# the integration branch, merged in (owner, 2026-11-30: "any merge into the integration
+# branch should first either merge or rebase on the updated integration branch").
+_int=$(read_conf INTEGRATION_BRANCH "$_oc" || true); _int="${_int:-main}"
+_br=$(git branch --show-current 2>/dev/null)
+if [[ -n "$_mv" && -n "$_br" && "$_br" != "$_int" ]]; then
+  for _ref in "refs/heads/$_int" "refs/remotes/origin/$_int"; do
+    git rev-parse -q --verify "$_ref^{commit}" >/dev/null 2>&1 || continue
+    if git cat-file -e "$_ref:.flight-rules/conf" 2>/dev/null && ! git cat-file -e "$_ref:$_oc" 2>/dev/null; then
+      _route=" This branch predates the move, which $_int has: merge $_int in (or rebase onto it), and resolve what conflicts."
+    fi
+    break
+  done
+fi
+[[ -z "$_left" ]] || bad "flight-rules no longer reads $OLD_DIR/, and this project still has$_left.$_route${_cfg:+$_cfg.} The rest of the move is in flight-rules' CHANGELOG, 0.30.0, Upgrading"
 # The default worktree folder has no fallback (owner, 2026-11-11). A
 # project that never set WORKTREE_DIR puts its next worktree in .flight-rules/worktrees/;
 # un-ignored, that checkout shows in `git status` and goes in with a `git add -A`. Said
@@ -525,7 +609,7 @@ if [[ -z "$_wtd" && -n "$_adopted" ]]; then
   fi
 fi
 KNOWN='PROTECTED_BRANCHES PR_ONLY_BRANCHES NOTE_GATED_BRANCHES INTEGRATION_BRANCH WORKTREE_DIR MERGE_NEEDS_INSTRUCTION HOOK_SYNC OPEN_BRANCH_LIMIT DG_COMIC DG_COMIC_PR DG_WAIT_MINUTES DOCS_DIR OPT_IN_RULES'
-if [[ ! -f "$CONF" && -f .ai/flight-rules.conf ]]; then
+if [[ ! -f "$CONF" && -f "$_oc" ]]; then
   :   # the ❌ above names it: a template written now would leave the old settings unread
 elif [[ ! -f "$CONF" ]]; then
   warn "$CONF absent — every hook and skill is on its built-in default (fine for main-only trunk; otherwise create it). A first install writes it from flight-rules' template, every setting commented out at its default; to write it now, and nothing else: bash $(shq "$GIT_HOOKS_SRC/install.sh") --conf"
@@ -616,7 +700,7 @@ else
         val=$(read_conf OPT_IN_RULES "$CONF" || true)
         # The names the hook injects from rules/opt-in/ beside the principles it injects:
         # the plugin's, else a hand-wired project's .flight-rules/rules/opt-in/.
-        _od="$(dirname "${BASH_SOURCE[0]}")/../rules/opt-in"; [[ -d "$_od" ]] || _od=".flight-rules/rules/opt-in"
+        _od="$RULES_SRC/opt-in"; [[ -d "$_od" ]] || _od=".flight-rules/rules/opt-in"
         _avail=$( (ls "$_od" 2>/dev/null || true) | sed -n 's/\.md$//p' | tr '\n' ' ' | sed 's/ $//')
         _bad=""; _uncopied=""
         set -f   # a name is a word, never a glob
@@ -741,7 +825,12 @@ fi
 # of the principles and, with none, exits 0 having injected nothing (0.29.0 release
 # review, second pass, V2). The copies' folder changed in 0.30.0 (#201).
 if [[ -f .flight-rules/hooks/session-start-rules.sh && ! -f .flight-rules/rules/engineering-principles.md ]]; then
-  warn ".flight-rules/hooks/session-start-rules.sh has no rules to inject: where .claude/settings.json wires it, it reads .flight-rules/rules/engineering-principles.md, which is not there, and a session starts without the principles. Copy the rules in: mkdir -p .flight-rules/rules && cp $(shq "$(dirname "${BASH_SOURCE[0]}")/../rules")/*.md .flight-rules/rules/"
+  # The project's copies still in the old rules/ are moved, not replaced: a fresh cp
+  # drops what the project adapted and leaves the old folder behind (run one, G-5).
+  if [[ -f "$OLD_DIR/rules/engineering-principles.md" ]]; then _fix="The project's copies are in $OLD_DIR/rules/, which nothing reads now; move them, on a branch: mkdir -p .flight-rules && $(old_rules_move) — then commit"
+  elif [[ -f "$RULES_SRC/engineering-principles.md" ]]; then _fix="Copy the rules in: mkdir -p .flight-rules/rules && cp $(shq "$RULES_SRC")/*.md .flight-rules/rules/"
+  else _fix="Copy them in from flight-rules' rules/, into .flight-rules/rules/"; fi
+  warn ".flight-rules/hooks/session-start-rules.sh has no rules to inject: where .claude/settings.json wires it, it reads .flight-rules/rules/engineering-principles.md, which is not there, and a session starts without the principles. $_fix"
 fi
 
 # ── 5. No command or skill of the user's or project's own shadows a plugin skill ──
