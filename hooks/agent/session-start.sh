@@ -513,13 +513,16 @@ $(printf '%s\n' "$PROBLEMS" | grep -E "$_show")"
 fi
 # fr_hooks <dir>: does it hold flight-rules' gate? Its marker, as doctor's hook_marker.
 fr_hooks() { [ -f "$1/pre-merge-commit" ] && grep -q 'PR_ONLY' "$1/pre-merge-commit" 2>/dev/null; }
-# old_layout <top>: a conf or a skill extension still in the folder flight-rules reads no
-# more (#201): adoption, so the doctor's ❌ for them is on screen daily, as it was while
-# the old conf was read (/dg of #201, run one). Temporary: #202 removes it with that ❌.
+# old_layout <top>: a conf, a skill extension, rules or a design record still in the folder
+# flight-rules reads no more (#201) — what the doctor's ❌ names: adoption, so that ❌ is
+# on screen daily, as it was while the old conf was read (/dg of #201, runs one and two).
+# Temporary: #202 removes it with that ❌. Without its folder line it stops, not passes.
 old_layout() {
   local x old=.ai   # docs-consistency.test.sh lists this line; #202 removes it
-  [ -f "$1/$old/flight-rules.conf" ] && return 0
-  for x in "$1/$old"/skills/*/EXTENSIONS.md; do [ -f "$x" ] && return 0; done
+  : "${old:?old_layout: no folder named}"
+  for x in "$1/$old/flight-rules.conf" "$1/$old/design.md" "$1/$old"/skills/*/EXTENSIONS.md "$1/$old"/rules/*.md "$1/$old"/rules/opt-in/*.md; do
+    [ -f "$x" ] && return 0
+  done
   return 1
 }
 HINT_FILE=""

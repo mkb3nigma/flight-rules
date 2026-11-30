@@ -943,7 +943,7 @@ say "$(ctx <<<"$J" | grep -c "Already on the user's screen at session start: doc
 rm -rf "$D"
 # A conf left in the folder flight-rules no longer reads (#201; temporary, #202): the
 # project is on the built-in defaults, so the person is told, not only the assistant.
-OLD_RE="flight-rules no longer reads $OLD_DIR/, and this project still has $OLD_DIR/flight-rules.conf"
+OLD_RE="flight-rules no longer reads $OLD_DIR/, and this project still has what it read there — each goes to its new home: $OLD_DIR/flight-rules.conf → .flight-rules/conf"
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $D"
 J=$(raw "$D")
 say "$(usr <<<"$J" | grep -cF "$OLD_RE")" "1" "a conf left in the old folder, flight-rules' hooks installed: doctor's ❌ for it is on screen"
@@ -962,7 +962,13 @@ mkdir -p "$D/.husky"; printf '#!/bin/sh\nnpx lint-staged\n' > "$D/.husky/pre-com
 say "$(raw "$D" | usr | grep -cF "$OLD_RE")" "1" "the old conf, core.hooksPath on a hook manager's folder: the ❌ is on screen"
 rm -rf "$D"
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR/skills/x"; printf 'An extra check.\n' > "$D/$OLD_DIR/skills/x/EXTENSIONS.md"; rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath
-say "$(raw "$D" | usr | grep -cF "$OLD_DIR/skills/x/EXTENSIONS.md (not read")" "1" "an extension left in the old folder, no conf, no core.hooksPath: the ❌ is on screen"
+say "$(raw "$D" | usr | grep -cF "$OLD_DIR/skills/x/EXTENSIONS.md → .flight-rules/skills/x/")" "1" "an extension left in the old folder, no conf, no core.hooksPath: the ❌ is on screen"
+rm -rf "$D"
+# Everything the ❌ names counts, the design record and rules too: with only those, it
+# was on screen once, as the install hint, then never (run two: H3, F4, G-5, D-7).
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; printf 'the record\n' > "$D/$OLD_DIR/design.md"; rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath
+raw "$D" >/dev/null; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; any hint flag is kept
+say "$(raw "$D" | usr | grep -cF "$OLD_DIR/design.md → .flight-rules/docs/design-record.md")" "1" "only the old design record, no conf, no core.hooksPath: the ❌ is on screen the next day too"
 rm -rf "$D"
 # A ⚠️ alone stays off the screen: no conf is a choice in a main-only project, and a
 # warning only the project can silence would repeat every day (review, 2026-10-13).

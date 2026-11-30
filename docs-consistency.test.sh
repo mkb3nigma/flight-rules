@@ -870,16 +870,18 @@ echo "No tracked file names the folder flight-rules left in 0.30.0, but the line
 # path nothing reads, and is fixed, not let through (owner, 2026-11-30: "If issues are
 # found, they need to be addressed, not suppressed"). CHANGELOG.md is the record of what
 # past releases did, and its 0.30.0 entry names the folder to say what moves. The doctor's
-# ❌ for a project still on it needs the name: each file that does holds it once, in the
-# line listed here, exactly, and reads it from there. #202 deletes the ❌, those lines and
-# this list together; a listed line that is gone fails, so the list cannot go stale.
+# ❌ for a project still on it needs the name: it is held in a local of each function that
+# uses it, and once in each test file, in the lines listed here, exactly (run two, H5).
+# #202 deletes the ❌, those lines and this list together; a listed line that is gone
+# fails, so the list cannot go stale.
 OLD='\.a''i'; OLD_LIT='.a''i'
 OLD_RE="(^|[^[:alnum:]])${OLD}(/|[^[:alnum:]_]|\$)"
 printf 'see .a%s/skills\n' i | grep -qE "$OLD_RE" && ! printf 'example.a%s\n' i | grep -qE "$OLD_RE" \
   && ok "the pattern finds the folder's name, and not a word that ends the same" || bad "the pattern for the old folder is misread"
 OLD_ALLOW="hooks/agent/session-start.sh:  local x old=$OLD_LIT   # docs-consistency.test.sh lists this line; #202 removes it
 hooks/agent/session-start.test.sh:OLD_DIR=$OLD_LIT
-hooks/flight-rules-doctor.sh:OLD_DIR=$OLD_LIT
+hooks/flight-rules-doctor.sh:  local o=$OLD_LIT   # docs-consistency.test.sh lists this line; #202 removes it
+hooks/flight-rules-doctor.sh:  local o=$OLD_LIT   # docs-consistency.test.sh lists this line; #202 removes it
 hooks/flight-rules-doctor.test.sh:OLD_DIR=$OLD_LIT"
 # old_dir_check <hits, file:text a line> <list>: a line for each hit not on the list, and
 # for each listed line that no longer occurs. A second copy of a listed line is a hit.
