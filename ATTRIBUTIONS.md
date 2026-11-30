@@ -94,12 +94,12 @@ CD13 (*Pass in the outside*) takes two ideas from the `codebase-design` skill in
 **[mattpocock/skills](https://github.com/mattpocock/skills)** by
 **[@mattpocock](https://github.com/mattpocock)**, licensed under
 **[MIT](https://github.com/mattpocock/skills/blob/main/LICENSE)**, read at `4ae2317d`,
-the ref `UPSTREAMS.md` pins: *"Accept dependencies, don't create them"*, and the limit on
-it, *"One adapter means a hypothetical seam. Two adapters means a real one."* Wording
-original. As upstream does (an in-memory fake is one of its adapters), CD13 counts a
-test's stand-in as the second. Not adopted: the skill's vocabulary (deep
-modules, seams, adapters) and its refactoring process, which are a design method, not a
-rule.
+the ref `UPSTREAMS.md` pins: *"Accept dependencies, don't create them"*, and the limit
+on it, *"One adapter means a hypothetical seam. Two adapters means a real one."* Wording
+original. Upstream counts an in-memory fake as an adapter; CD13 does not, since a test
+is not a user (owner, 2026-11-30): the code takes the one operation it uses, which a
+test can pass with no interface. Not adopted: the skill's vocabulary (deep modules,
+seams, adapters) and its refactoring process, which are a design method, not a rule.
 
 ## skills/diagnose/ — step 4a — concept credit
 
