@@ -928,6 +928,12 @@ say "$(usr <<<"$J" | grep -c 'merge.ff')" "1" "…with the problem line itself"
 say "$(ctx <<<"$J" | grep -c 'merge.ff')" "1" "…and in the assistant's context"
 say "$(ctx <<<"$J" | grep -c "Already on the user's screen at session start: doctor's ❌ lines")" "1" "…which says the user has already seen it"
 rm -rf "$D"
+# A conf left in the folder flight-rules no longer reads (#201; temporary, #202): the
+# project is on the built-in defaults, so the person is told, not only the assistant.
+D=$(mkrepo); mkdir -p "$D/.ai"; mv "$D/.flight-rules/conf" "$D/.ai/flight-rules.conf" || die "could not move the conf in $D"
+J=$(raw "$D")
+say "$(usr <<<"$J" | grep -c 'flight-rules no longer reads .ai/, and this project still has .ai/flight-rules.conf')" "1" "a conf left in .ai/, flight-rules' hooks installed: doctor's ❌ for it is on screen"
+rm -rf "$D"
 # A ⚠️ alone stays off the screen: no conf is a choice in a main-only project, and a
 # warning only the project can silence would repeat every day (review, 2026-10-13).
 D=$(mkrepo); rm "$D/.flight-rules/conf"

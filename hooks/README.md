@@ -142,7 +142,8 @@ Worked examples:
 
 - **`.flight-rules/conf`** (recommended) — tool-agnostic and committed with the
   project, so every assistant and every contributor gets the same policy. This is the
-  one to use.
+  one to use. A conf still at `.ai/flight-rules.conf`, where it was before 0.29.0, is not
+  read: the doctor names it ❌, with the move.
 - **`.claude/settings.json` `"env"`** — a Claude-Code-only override, for when a policy
   should apply to Claude sessions but not to the git hooks.
 - **The shell environment** — `export FLIGHT_RULES_PROTECTED_BRANCHES='^main$'`. Useful
@@ -664,9 +665,8 @@ Guards that fire on the assistant's own events, before git ever runs:
   skill of the user's or project's own, named like a plugin skill, runs in its place
   (⚠️; a file with a line starting ``Read and follow `…skills/<name>/SKILL.md` `` or
   ``Use the `flight-rules:<name>` skill`` is a pointer, not a shadow) — every one a state that has
-  failed silently before. Since 0.29.0 it also checks the move out of `.ai/`: a conf or
-  hooks left in the old place (still read, with the move printed), `core.hooksPath` left
-  naming `.ai/hooks`, a worktree folder `.gitignore` does not cover, and
+  failed silently before. It also checks a conf or skill extensions left in `.ai/` (❌: not
+  read, with the move printed), a worktree folder `.gitignore` does not cover, and
   `FLIGHT_RULES_GO_AHEAD` left set in the environment (❌: it passes every stop). `session-start.sh` runs it daily and prints only problems.
   Tests: `flight-rules-doctor.test.sh`.
 - **`session-start.sh`** — SessionStart banner: once a day per project (a headless session spends no

@@ -94,16 +94,6 @@ say "$([ -n "$CMD" ] && echo printed)" "printed" "no core.hooksPath → the full
 say "$(run "$D" | grep -cE 'core.hooksPath is not set|missing from|merge.ff is')" "0" "…and afterwards doctor reports no hook or merge.ff problem"
 say "$(has "$D" "core.hooksPath=.flight-rules/hooks")" "0" "…with the relative path installed"
 rm -rf "$D" "$(dirname "$P")"
-# An .ai/hooks/ that holds no git hooks (the agent guard's copy alone) and no
-# .flight-rules/hooks/: install.sh installs into .ai/hooks, so that is the folder named —
-# the message said .flight-rules/hooks/ while its command wrote .ai/hooks (V16).
-D=$(tmpd); git -C "$D" init -q -b main || die "git init failed in $D"
-mkdir -p "$D/.ai/hooks/agent" && cp "$H/agent/pre-commit-check.sh" "$D/.ai/hooks/agent/" || die "could not lay out $D/.ai/hooks"
-OUT=$(run "$D")
-say "$(grep -c 'To install them into .ai/hooks/: bash .*(it also sets merge.ff false; then commit .ai/hooks/)' <<<"$OUT")$(grep -c '\.flight-rules/hooks' <<<"$OUT")" "10" "an .ai/hooks/ with no git hooks in it: the folder install.sh uses is the one named"
-CMD=$(printf '%s\n' "$OUT" | sed -n 's/.*To install them into \.ai\/hooks\/: \(bash .*\)   (it also sets.*/\1/p')
-[ -n "$CMD" ] && (cd "$D" && eval "$CMD" >/dev/null 2>&1); say "$?$(git -C "$D" config --local core.hooksPath)" "0.ai/hooks" "…and the command, run as printed, installs there"
-rm -rf "$D"
 
 D=$(mkrepo); git -C "$D" config core.hooksPath .ai/gone
 say "$(rc "$D")" "1" "hooksPath at a missing directory → problem"
@@ -426,11 +416,6 @@ P=$(tmpd); mkdir -p "$P/hooks" && cp "$DOCTOR" "$P/hooks/" && cp -R "$H/git" "$P
 OUT=$(cd "$D" && HOME="$D/fakehome" bash "$P/hooks/flight-rules-doctor.sh" 2>&1)
 say "$(grep -c 'to update: bash .*--this-checkout   (Run it on a branch' <<<"$OUT")$(grep -c 'The path is flight-rules' <<<"$OUT")" "10" "…hand-wired: the hint names no version"
 rm -rf "$P"
-# A project on the old conf: the hint named the new path, and following it made a
-# one-line conf that hid the whole old one (D4).
-mkdir -p "$D/.ai"; mv "$D/.flight-rules/conf" "$D/.ai/flight-rules.conf" || die "could not move the conf in $D"
-say "$(has "$D" "HOOK_SYNC=auto in .ai/flight-rules.conf runs this")$(has "$D" "HOOK_SYNC=auto in .flight-rules/conf")" "01" "…the old conf, where the project's is still there"
-mv "$D/.ai/flight-rules.conf" "$D/.flight-rules/conf" || die "could not move the conf back in $D"
 SYNC=$(run "$D" | grep -o 'to update: bash .*--from [^ ]* --stale-only' | sed 's/^to update: //' | head -1)
 say "$([ -n "$SYNC" ] && echo yes)" "yes" "…which can be lifted from the output, in its --stale-only form"
 (cd "$D" && HOME="$D/fakehome" eval "$SYNC") >/dev/null 2>&1
@@ -945,13 +930,6 @@ printf '#!/bin/bash\n[[ "$COMMAND" == *"git commit"* ]]\n' > "$D/.flight-rules/h
 say "$(rc "$D")" "1" "pre-conf copy of the guard → problem"
 say "$(has "$D" "pre-conf copy")" "0" "…identified as such"
 rm -rf "$D"
-# Where such a copy actually is: it predates 0.29.0, so it was committed in .ai/ (D2).
-D=$(mkrepo); mkdir -p "$D/.claude/" "$D/.ai/hooks/agent"
-printf '{"hooks":{"PreToolUse":[{"hooks":[{"command":"bash .ai/hooks/agent/pre-commit-check.sh"}]}]}}' > "$D/.claude/settings.json"
-printf '#!/bin/bash\n[[ "$COMMAND" == *"git commit"* ]]\n' > "$D/.ai/hooks/agent/pre-commit-check.sh"
-say "$(rc "$D")" "1" "pre-conf copy of the guard in .ai/hooks/agent/ → problem"
-say "$(has "$D" ".ai/hooks/agent/pre-commit-check.sh is a pre-conf copy")" "0" "…named by where it is"
-rm -rf "$D"
 
 echo "--problems-only is silent on a healthy repo:"
 D=$(mkrepo); rm "$D/.flight-rules/conf"; printf 'PROTECTED_BRANCHES=^main$\n' > "$D/.flight-rules/conf"
@@ -1013,38 +991,45 @@ say "$(grep -c 'shadows flight-rules' <<<"$OUT")" "0" "plugin off: nothing repor
 say "$(grep -c 'warning(s)' <<<"$OUT")" "1" "…and doctor ran to its summary"
 rm -rf "$D"
 
-echo "What a project still on .ai/ is told (#153):"
-D=$(mkrepo); mkdir -p "$D/.ai"; mv "$D/.flight-rules/conf" "$D/.ai/flight-rules.conf" || die "could not move the conf to its old place"
-printf 'PROTECTD_BRANCHES=^main$\n' >> "$D/.ai/flight-rules.conf"
+echo "A project still on the folder flight-rules left in 0.30.0 is told (#201):"
+# Temporary, as the doctor's check is: #202 removes both.
+OLDCONF_RE='flight-rules no longer reads .ai/, and this project still has .ai/flight-rules.conf (not read — every hook and skill is on its built-in defaults, so a branch only that file protects is open)'
+D=$(mkrepo); mkdir -p "$D/.ai"; mv "$D/.flight-rules/conf" "$D/.ai/flight-rules.conf" || die "could not move the conf to the old folder in $D"
+"${GN[@]}" -C "$D" add -A && "${GN[@]}" -C "$D" commit -qm "chore: the old layout" || die "could not commit the old layout in $D"
 OUT=$(run "$D")
-# A copy, not a git mv: a 0.28.0 hook or plugin reads only the old file, and moved, it
-# fell back to its defaults without a word — a custom pattern undone (V3, reproduced).
-say "$(grep -c 'the conf is at .ai/flight-rules.conf, its place before 0.29.0 — still read there. To move it, on a branch: mkdir -p .flight-rules && cp .ai/flight-rules.conf .flight-rules/conf, and commit both. Leave the old file for now: a 0.28.0 hook or plugin reads only that one' <<<"$OUT")$(grep -c 'git mv' <<<"$OUT")" "10" "the conf in its old place: said, with the copy, not a move"
-say "$(grep -c ".ai/flight-rules.conf: unknown key 'PROTECTD_BRANCHES'" <<<"$OUT")" "1" "…and it is the file that is checked"
-printf 'PROTECTED_BRANCHES=^main$\n' > "$D/.flight-rules/conf"
+say "$(head -1 <<<"$OUT")$(grep -cF "$OLDCONF_RE" <<<"$OUT")" "11" "the conf only in .ai/: a problem, said to be unread and the branch it alone protects open"
+say "$(grep -cF 'On a branch: mkdir -p .flight-rules && git mv .ai/flight-rules.conf .flight-rules/conf — then commit.' <<<"$OUT")" "1" "…with the move"
+say "$(grep -c 'install.sh.* --conf' <<<"$OUT")$(grep -c 'present' <<<"$OUT")" "00" "…and no hint to write a template conf beside it, nor a conf said present"
+CMD=$(printf '%s\n' "$OUT" | sed -n 's/.*On a branch: \(mkdir -p .flight-rules && git mv [^—]*\) — then commit\..*/\1/p')
+[ -n "$CMD" ] && (cd "$D" && eval "$CMD" >/dev/null 2>&1); say "$?$([ -f "$D/.flight-rules/conf" ] && [ ! -e "$D/.ai/flight-rules.conf" ] && echo moved)" "0moved" "…and the move, run as printed, puts the conf in .flight-rules/"
 OUT=$(run "$D")
-say "$(grep -c '.ai/flight-rules.conf is not read: .flight-rules/conf is there, and wins' <<<"$OUT")$(grep -c 'unknown key' <<<"$OUT")" "10" "a conf in both places: the old one is said not to be read, and is not"
-say "$(grep -c 'Only a 0.28.0 hook or plugin reads the old one; once every committed hook copy is 0.29.0'"'"'s and every clone'"'"'s plugin is on 0.29.0, on a branch: git rm .ai/flight-rules.conf' <<<"$OUT")$(grep -c 'the two files differ, so a 0.28.0 reader follows another policy than this one' <<<"$OUT")" "11" "…who still reads it, when to remove it, and that the two differ"
-cp "$D/.flight-rules/conf" "$D/.ai/flight-rules.conf"
+say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")$(grep -c 'conf present' <<<"$OUT")" "001" "…after which the doctor passes, with no word of the old folder"
+rm -rf "$D"
+D=$(mkrepo); mkdir -p "$D/.ai"; printf 'PROTECTED_BRANCHES=^trunk$\n' > "$D/.ai/flight-rules.conf"
 OUT=$(run "$D")
-say "$(grep -c 'Only a 0.28.0 hook or plugin reads the old one' <<<"$OUT")$(grep -c 'differ' <<<"$OUT")" "10" "…and the same two files: no word of a difference"
-rm "$D/.ai/flight-rules.conf"
+say "$(head -1 <<<"$OUT")$(grep -cF '.ai/flight-rules.conf (not read — .flight-rules/conf is: put what the old file sets there, then git rm .ai/flight-rules.conf)' <<<"$OUT")$(grep -c 'git mv .ai/flight-rules.conf' <<<"$OUT")" "110" "a conf in both places: a problem, told to carry the old settings over, and no git mv over the new conf"
+rm -rf "$D"
+D=$(mkrepo); mkdir -p "$D/.ai/skills/x"; printf 'An extra check.\n' > "$D/.ai/skills/x/EXTENSIONS.md"
 OUT=$(run "$D")
-# By its sentences, not by ".ai/": a path the doctor prints may hold that itself.
-say "$(head -1 <<<"$OUT")$(grep -c 'flight-rules\.conf\|WORKTREE_DIR is not set\|the hooks moved' <<<"$OUT")" "00" "a project on the new places: exit 0, and no word of the old ones"
-# The new default folder has no fallback (owner, 2026-11-11): said whenever .gitignore
-# does not cover it, not only while .ai/worktrees/ held worktrees (D1).
+say "$(head -1 <<<"$OUT")$(grep -cF ".ai/skills/ (not read — no skill sees this project's EXTENSIONS.md). On a branch: mkdir -p .flight-rules && git mv .ai/skills .flight-rules/skills — then commit." <<<"$OUT")$(grep -c '\.ai/flight-rules\.conf' <<<"$OUT")" "110" "skill extensions in .ai/skills/: a problem, with their move, and no word of a conf"
+rm -rf "$D"
+D=$(mkrepo)
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")$(grep -c '✅' <<<"$OUT" | sed 's/^[1-9][0-9]*$/ran/')" "00ran" "neither: exit 0, and no word of the old folder from a doctor that ran"
+rm -rf "$D"
+
+echo "The default worktree folder, when .gitignore does not cover it:"
+D=$(mkrepo)
+# The default folder has no fallback (owner, 2026-11-11): said whenever .gitignore
+# does not cover it.
 NOT_IGNORED='WORKTREE_DIR is not set, so new worktrees go to .flight-rules/worktrees/, which .gitignore does not cover. On a branch, add the line .flight-rules/worktrees/ to .gitignore'
 rm "$D/.gitignore"
 OUT=$(run "$D")
-say "$(head -1 <<<"$OUT")$(grep -c "$NOT_IGNORED" <<<"$OUT")$(grep -c 'stay where they are' <<<"$OUT")" "010" "the new worktree folder not ignored, and no old one: said, with the line to add"
-mkdir -p "$D/.ai/worktrees/x"
-OUT=$(run "$D")
-say "$(grep -c "$NOT_IGNORED" <<<"$OUT")$(grep -c 'The worktrees in .ai/worktrees/ stay where they are until they are removed' <<<"$OUT")" "11" "…with worktrees in the old folder: said, and that those stay"
+say "$(head -1 <<<"$OUT")$(grep -c "$NOT_IGNORED" <<<"$OUT")" "01" "the worktree folder not ignored: said, with the line to add"
 printf '.flight-rules/\n' > "$D/.gitignore"
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")$(grep -c 'WORKTREE_DIR is not set' <<<"$OUT")" "00" "…and nothing once .gitignore covers it, here through its parent"
-rm "$D/.gitignore"; printf 'WORKTREE_DIR=.ai/worktrees\n' >> "$D/.flight-rules/conf"
+rm "$D/.gitignore"; printf 'WORKTREE_DIR=elsewhere\n' >> "$D/.flight-rules/conf"
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")$(grep -c 'WORKTREE_DIR is not set' <<<"$OUT")" "00" "…nor once WORKTREE_DIR is set"
 # Set empty, it is not set: the hooks read the default (V17), where the line's mere
@@ -1059,154 +1044,13 @@ rm -rf "$D"
 D=$(tmpd); git -C "$D" init -q -b main || die "git init failed in $D"
 OUT=$(run "$D")
 say "$(grep -c 'WORKTREE_DIR is not set' <<<"$OUT")$(grep -c 'problem(s),' <<<"$OUT")" "01" "a repository that never adopted flight-rules: no word of the worktree folder"
-mkdir -p "$D/.ai"; printf 'PROTECTED_BRANCHES=^main$\n' > "$D/.ai/flight-rules.conf"
+mkdir -p "$D/.flight-rules"; printf 'PROTECTED_BRANCHES=^main$\n' > "$D/.flight-rules/conf"
 OUT=$(run "$D")
-say "$(grep -c "$NOT_IGNORED" <<<"$OUT")" "1" "…one with a conf, if only in the old place, is told"
-rm "$D/.ai/flight-rules.conf"; cp -R "$H/git" "$D/hk" && git -C "$D" config core.hooksPath hk || die "could not wire hooks in $D"
+say "$(grep -c "$NOT_IGNORED" <<<"$OUT")" "1" "…one with a conf is told"
+rm "$D/.flight-rules/conf"; cp -R "$H/git" "$D/hk" && git -C "$D" config core.hooksPath hk || die "could not wire hooks in $D"
 OUT=$(run "$D")
 say "$(grep -c "$NOT_IGNORED" <<<"$OUT")" "1" "…and so is one with no conf whose core.hooksPath runs flight-rules' hooks"
 rm -rf "$D"
-# The hook copies: committed in the old folder, a fresh clone is pointed at those; a
-# clone that pulled the move still names the old folder, and git then runs no hooks.
-D=$(mkrepo); mv "$D/.flight-rules/hooks" "$D/.ai-hooks-tmp"; mkdir -p "$D/.ai"; mv "$D/.ai-hooks-tmp" "$D/.ai/hooks" || die "could not move the hooks to their old place"
-git -C "$D" config --unset core.hooksPath
-OUT=$(run "$D")
-say "$(grep -c 'not running the hooks committed in .ai/hooks/' <<<"$OUT")" "1" "hooks committed in .ai/hooks, core.hooksPath unset: named as the ones to wire"
-git -C "$D" config core.hooksPath .ai/hooks; mkdir -p "$D/.flight-rules"; mv "$D/.ai/hooks" "$D/.flight-rules/hooks" || die "could not move the hooks to their new place"
-OUT=$(run "$D")
-say "$(grep -c 'core.hooksPath=.ai/hooks but that directory does not exist — git runs NO hooks — the hooks moved to .flight-rules/hooks/: git config core.hooksPath .flight-rules/hooks' <<<"$OUT")" "1" "core.hooksPath still naming .ai/hooks after the move: said, with the command"
-# Not only when the old folder is gone and spelled exactly: a stray file keeping it, or
-# half the hooks left there, drew a `cp … .ai/hooks/` per hook (D3).
-MOVED='the folder before 0.29.0, but the hooks moved to .flight-rules/hooks/ — git runs whatever is left in the old one. To run the moved ones: git config core.hooksPath .flight-rules/hooks'
-# What the doctor says in place of a merge or pull command for another branch or checkout
-# (0.29.0 release review, fourth pass, X1/X2): the kinds of route, and the meantime.
-route() { printf "The move reaches a branch by that branch's usual route: a pull where origin has it, a merge of %s on a work branch, its PR where the branch moves only by PR, and %s itself, where neither it nor origin has the move, by the merge or PR of the branch that carries it" "$1" "$1"; }
-MEANTIME="Until then, git config core.hooksPath .ai/hooks runs the old folder's hooks; it is one setting for the whole clone, and a checkout that has already removed .ai/hooks/ runs no hooks under it until it is changed back"
-mkdir -p "$D/.ai/hooks"; : > "$D/.ai/hooks/.DS_Store"
-OUT=$(run "$D")
-say "$(head -1 <<<"$OUT")$(grep -c "core.hooksPath=.ai/hooks, $MOVED" <<<"$OUT")$(grep -c 'missing from\|\.ai/hooks/ &&\|\.ai/hooks/'"'"' &&' <<<"$OUT")" "110" "the old folder still there with only a stray file: the move said, and no copy back into it"
-git -C "$D" config core.hooksPath ./.ai/hooks/
-OUT=$(run "$D")
-say "$(grep -c "core.hooksPath=./.ai/hooks/, $MOVED" <<<"$OUT")" "1" "…spelled ./.ai/hooks/: the same"
-rm -rf "$D/.ai/hooks"
-OUT=$(run "$D")
-say "$(grep -c 'core.hooksPath=./.ai/hooks/ but that directory does not exist — git runs NO hooks — the hooks moved' <<<"$OUT")" "1" "…and spelled so with the old folder gone: the move said"
-say "$(grep -c 'git runs NO hooks' <<<"$OUT")$(grep -c 'commit-msg installed and executable' <<<"$OUT")" "11" "…once, and the moved hooks checked in the new folder"
-git -C "$D" config core.hooksPath .ai/hooks; mkdir -p "$D/.ai/hooks"
-mv "$D/.flight-rules/hooks/pre-merge-commit" "$D/.flight-rules/hooks/commit-msg" "$D/.ai/hooks/" || die "could not split the hooks in $D"
-OUT=$(run "$D")
-# Git runs the old folder, so the hooks left there are checked there; the ones gone from
-# it are not named, in either folder: the move's ❌ and its command cover them (R1, #160).
-say "$(head -1 <<<"$OUT")$(grep -c "core.hooksPath=.ai/hooks, $MOVED" <<<"$OUT")$(grep -c 'missing from' <<<"$OUT")$(grep -c 'cp .*\.ai/hooks/' <<<"$OUT")" "1100" "half moved: the move said, no hook named missing, and no cp into the old folder"
-say "$(grep -c 'pre-merge-commit installed and executable' <<<"$OUT")$(grep -c 'commit-msg installed and executable' <<<"$OUT")$(grep -c 'pre-rebase installed and executable' <<<"$OUT")" "110" "…the hooks left in the old folder checked there, where git runs them"
-rm -rf "$D"
-# Both folders full, core.hooksPath still on the old one — the documented mid-move
-# state. Checked in the new folder, a stub left in the old one, which git runs, passed as
-# installed (R1, #160).
-D=$(mkrepo); mkdir -p "$D/.ai/hooks"; cp -p "$D"/.flight-rules/hooks/* "$D/.ai/hooks/" || die "could not copy the hooks to the old folder in $D"
-git -C "$D" config core.hooksPath .ai/hooks
-printf '#!/bin/sh\nexit 0\n' > "$D/.ai/hooks/commit-msg"
-echo '# a tweak' >> "$D/.ai/hooks/post-merge"
-OUT=$(run "$D")
-say "$(head -1 <<<"$OUT")$(grep -c "core.hooksPath=.ai/hooks, $MOVED" <<<"$OUT")$(grep -c 'commit-msg does not look like the flight-rules hook' <<<"$OUT")$(grep -c 'commit-msg installed and executable' <<<"$OUT")" "1110" "both folders full, still on the old one: the move said, and the stub in the old folder named"
-say "$(grep -c 'post-merge differs from' <<<"$OUT")$(grep -c 'to update:' <<<"$OUT")$(grep -c 'cp .*\.ai/hooks/' <<<"$OUT")" "100" "…a changed copy there named, with no sync and no cp into the old folder offered"
-rm -rf "$D"
-# core.hooksPath is one setting for a clone and all its worktrees, and a relative value
-# resolves in each. Judged from a worktree holding the unmerged copy, the bare command,
-# followed, left the main checkout running no hooks: a staged AWS key committed with
-# exit 0 (0.29.0 release review, second pass, V1).
-D=$(mkrepo); mv "$D/.flight-rules/hooks" "$D/.ai-hooks-tmp"; mkdir -p "$D/.ai"; mv "$D/.ai-hooks-tmp" "$D/.ai/hooks" || die "could not move the hooks to their old place"
-git -C "$D" config core.hooksPath .ai/hooks
-"${GN[@]}" -C "$D" add -A && "${GN[@]}" -C "$D" commit -qm base || die "could not commit the fixture in $D"
-WT=$(tmpd); "${GN[@]}" -C "$D" worktree add -q "$WT/move" -b chore/move-hooks main || die "could not add a worktree to $D"
-mkdir -p "$WT/move/.flight-rules" && cp -R "$WT/move/.ai/hooks" "$WT/move/.flight-rules/hooks" || die "could not copy the hooks in $WT/move"
-OUT=$(run "$WT/move")
-say "$(head -1 <<<"$OUT")$(grep -c 'git config core.hooksPath .flight-rules/hooks' <<<"$OUT")" "10" "a worktree ahead of the main checkout (the copy unmerged): no command to change core.hooksPath"
-say "$(grep -c "one setting for every checkout of this clone, and these have no copy in .flight-rules/hooks/ yet: $D" <<<"$OUT")" "1" "…and the main checkout, which has none, is named"
-# A copy in the main checkout, not committed: the integration branch still lacks it, so
-# a checkout of it made later would run no hooks (W1).
-mkdir -p "$D/.flight-rules" && cp -R "$D/.ai/hooks" "$D/.flight-rules/hooks" || die "could not copy the hooks in $D"
-OUT=$(run "$WT/move")
-say "$(grep -c "$MOVED" <<<"$OUT")$(grep -c 'have no copy in .flight-rules/hooks/ yet: the local integration branch main' <<<"$OUT")" "01" "…every checkout with a copy, the integration branch without: still no command, and it is named"
-rm -rf "$D/.flight-rules/hooks"
-"${GN[@]}" -C "$WT/move" add -A && "${GN[@]}" -C "$WT/move" commit -qm move \
-  && "${GN[@]}" -C "$D" merge -q --no-ff --no-edit chore/move-hooks || die "could not merge the move in $D"
-OUT=$(run "$WT/move")
-say "$(grep -c "$MOVED" <<<"$OUT")$(grep -c 'have no copy in' <<<"$OUT")" "10" "…and once the move is merged into it, the command"
-# After it, a branch cut before the move has only the old folder: git runs no hooks
-# there, and the doctor named no remedy (V1).
-"${GN[@]}" -C "$D" worktree remove --force "$WT/move" || die "could not remove the worktree"
-# Its path has a space in it, and is named whole.
-"${GN[@]}" -C "$D" worktree add -q "$WT/old one" -b feature/old 'main^1' || die "could not add the old branch's worktree"
-git -C "$D" config core.hooksPath .flight-rules/hooks
-OUT=$(run "$WT/old one")
-# A merge or pull for this checkout was printed; the route depends on the branch, which
-# the doctor does not read (fourth pass, X2).
-say "$(head -1 <<<"$OUT")$(grep -c 'git pull\|git merge' <<<"$OUT")$(grep -cF "core.hooksPath=.flight-rules/hooks but that directory does not exist in this checkout — this branch predates the hooks' move from .ai/hooks/, so git runs NO hooks here. $(route main). $MEANTIME" <<<"$OUT")" "101" "a worktree behind the move, on a work branch (setting on the new folder, only the old one here): no merge or pull printed, the route and the .ai/hooks meantime said"
-# From the main checkout, which has the move, that worktree was not mentioned: only a
-# doctor run inside it said it ran no hooks (0.29.0 release review, third pass, W1 (b)).
-OUT=$(run "$D")
-say "$(head -1 <<<"$OUT")$(grep -c 'git pull\|git merge' <<<"$OUT")$(grep -cF "core.hooksPath=.flight-rules/hooks is one setting for every checkout of this clone, and $WT/old one has no copy in .flight-rules/hooks/ — git runs NO hooks there. $(route main). $MEANTIME" <<<"$OUT")" "101" "…and from the main checkout, moved, that worktree is named whole, with the route and no command for it"
-# A ❌ on core.hooksPath and a ✅ on it in the same run: two verdicts on one setting (X3).
-say "$(head -1 <<<"$OUT")$(grep -c '❌.*core.hooksPath' <<<"$OUT")$(grep -c '✅ core.hooksPath' <<<"$OUT")" "110" "…and no ✅ on core.hooksPath beside the ❌"
-"${GN[@]}" -C "$WT/old one" merge -q --no-edit main || die "could not merge main into the old branch"
-OUT=$(run "$D")
-say "$(head -1 <<<"$OUT")$(grep -c 'core.hooksPath' <<<"$OUT")$(grep -c '✅ core.hooksPath=.flight-rules/hooks$' <<<"$OUT")" "011" "…and once it has the move, the one ok line and nothing else"
-rm -rf "$D" "$WT"
-# One checkout, the move committed on a branch not yet in the integration branch: the
-# command was printed, and a switch to the integration branch ran no hooks (W1 (a)).
-D=$(mkrepo); mv "$D/.flight-rules/hooks" "$D/.ai-hooks-tmp"; mkdir -p "$D/.ai"; mv "$D/.ai-hooks-tmp" "$D/.ai/hooks" || die "could not move the hooks to their old place"
-git -C "$D" config core.hooksPath .ai/hooks
-"${GN[@]}" -C "$D" add -A && "${GN[@]}" -C "$D" commit -qm base || die "could not commit the fixture in $D"
-"${GN[@]}" -C "$D" switch -q -c chore/move && cp -R "$D/.ai/hooks" "$D/.flight-rules/hooks" \
-  && "${GN[@]}" -C "$D" add -A && "${GN[@]}" -C "$D" commit -qm move || die "could not commit the move in $D"
-OUT=$(run "$D")
-say "$(head -1 <<<"$OUT")$(grep -c 'git config core.hooksPath .flight-rules/hooks\|git merge\|git pull' <<<"$OUT")$(grep -cF "have no copy in .flight-rules/hooks/ yet: the local integration branch main. Changed now, git runs no hooks in them. Change it once each has the copy; this line then prints the command. $(route main); a checkout on a branch that moves only by PR can instead be switched to a branch that has the copy" <<<"$OUT")" "101" "one checkout, the move not in the integration branch: no command, the local integration branch named, and the route"
-# The setting moved anyway: the integration branch's line had no assertion, and the suite
-# stayed green with it broken (fourth pass, X1).
-git -C "$D" config core.hooksPath .flight-rules/hooks
-OUT=$(run "$D")
-say "$(head -1 <<<"$OUT")$(grep -c 'git pull\|git merge\|✅ core.hooksPath' <<<"$OUT")$(grep -cF "core.hooksPath=.flight-rules/hooks, but the local integration branch, main, has no copy in .flight-rules/hooks/ — git runs NO hooks in a checkout of it. $(route main)" <<<"$OUT")" "101" "…the setting changed anyway: the local integration branch named, the route, no command and no ✅"
-git -C "$D" config core.hooksPath .ai/hooks
-"${GN[@]}" -C "$D" switch -q main && "${GN[@]}" -C "$D" merge -q --no-ff --no-edit chore/move || die "could not merge the move in $D"
-OUT=$(run "$D")
-say "$(grep -c "$MOVED" <<<"$OUT")$(grep -c 'have no copy in' <<<"$OUT")" "10" "…once it has the move, the command"
-# A worktree whose branch has neither folder (an orphan docs branch) loses nothing when
-# the setting changes, and held the command back for as long as it existed (W1 (c)).
-WT=$(tmpd); "${GN[@]}" -C "$D" worktree add -q --detach "$WT/docs" || die "could not add the docs worktree"
-"${GN[@]}" -C "$WT/docs" checkout -q --orphan docs && "${GN[@]}" -C "$WT/docs" rm -rqf . && echo d > "$WT/docs/d.md" \
-  && "${GN[@]}" -C "$WT/docs" add d.md && "${GN[@]}" -C "$WT/docs" commit -qm docs || die "could not make the orphan docs branch"
-OUT=$(run "$D")
-say "$(grep -c "$MOVED" <<<"$OUT")$(grep -c 'have no copy in' <<<"$OUT")" "10" "…and a worktree on an orphan branch with neither folder does not hold it back"
-rm -rf "$D" "$WT"
-# The setting on the new folder, in a checkout of an integration branch the move has not
-# reached: a pull of it was printed, which brings nothing (W1, 3).
-D=$(mkrepo); mv "$D/.flight-rules/hooks" "$D/.ai-hooks-tmp"; mkdir -p "$D/.ai"; mv "$D/.ai-hooks-tmp" "$D/.ai/hooks" || die "could not move the hooks to their old place"
-"${GN[@]}" -C "$D" add -A && "${GN[@]}" -C "$D" commit -qm base || die "could not commit the fixture in $D"
-OUT=$(run "$D")
-say "$(head -1 <<<"$OUT")$(grep -c 'git pull\|git merge' <<<"$OUT")$(grep -cF "so git runs NO hooks here. The move is not in the local main either. $(route main). $MEANTIME" <<<"$OUT")" "101" "the setting moved, on an integration branch without the move: no pull or merge printed, the local branch named, the route and the .ai/hooks meantime said"
-rm -rf "$D"
-# The other checkouts unread, with the setting on the new folder: said, not taken for
-# none lagging (W1).
-D=$(mkrepo); SH=$(tmpd); REALGIT=$(command -v git)
-printf '#!/bin/sh\n[ "$1" = worktree ] && [ "$2" = list ] && exit 128\nexec "%s" "$@"\n' "$REALGIT" > "$SH/git" && chmod +x "$SH/git" || die "could not make the git shim"
-OUT=$(cd "$D" && PATH="$SH:$PATH" HOME="$D/fakehome" bash "$DOCTOR" 2>&1)
-say "$(grep -c '⚠️  core.hooksPath is one setting for every checkout of this clone, and (the other checkouts: git worktree list failed, so they could not be checked)' <<<"$OUT")" "1" "git worktree list failing, the setting on the new folder: said"
-# Unknown is not healthy: no ✅ on the setting beside that ⚠️ (fourth pass, Y4).
-say "$(grep -c '⚠️  core.hooksPath is one setting' <<<"$OUT")$(grep -c '✅ core.hooksPath' <<<"$OUT")" "10" "…and no ✅ on core.hooksPath beside it"
-rm -rf "$D" "$SH"
-# A linked checkout on main, which moves only by PR, without the copy: "in that checkout:
-# git merge dev" was printed, a merge the hooks refuse there (fourth pass, X2).
-D=$(mkrepo); mv "$D/.flight-rules/hooks" "$D/.ai-hooks-tmp"; mkdir -p "$D/.ai"; mv "$D/.ai-hooks-tmp" "$D/.ai/hooks" || die "could not move the hooks to their old place"
-printf 'PROTECTED_BRANCHES=^(main|dev)$\nINTEGRATION_BRANCH=dev\n' > "$D/.flight-rules/conf"
-"${GN[@]}" -C "$D" add -A && "${GN[@]}" -C "$D" commit -qm base || die "could not commit the fixture in $D"
-"${GN[@]}" -C "$D" switch -q -c dev && cp -R "$D/.ai/hooks" "$D/.flight-rules/hooks" \
-  && "${GN[@]}" -C "$D" add -A && "${GN[@]}" -C "$D" commit -qm move || die "could not commit the move on dev in $D"
-WT=$(tmpd); "${GN[@]}" -C "$D" worktree add -q "$WT/main" main || die "could not add the main worktree"
-git -C "$D" config core.hooksPath .flight-rules/hooks
-OUT=$(run "$D")
-say "$(head -1 <<<"$OUT")$(grep -c 'git merge\|git pull' <<<"$OUT")$(grep -cF "core.hooksPath=.flight-rules/hooks is one setting for every checkout of this clone, and $WT/main has no copy in .flight-rules/hooks/ — git runs NO hooks there. $(route dev). $MEANTIME" <<<"$OUT")" "101" "a linked checkout on PR-only main without the copy: named, the route, and no merge printed for it"
-rm -rf "$D" "$WT"
 
 echo "The doctor reads the conf as the hooks do (#127):"
 say "$(sed -n '/^read_conf() {/,/^}/p' "$DOCTOR")" "$(sed -n '/^read_conf() {/,/^}/p' "$H/agent/pre-commit-check.sh")" "read_conf is pre-commit-check.sh's, verbatim"
