@@ -436,8 +436,8 @@ the same checks in that tool's hook protocol; the point of keeping them in
   below). A hook there whose flight-rules hook is a copy from before 0.30.0, which does
   not run a project's own, is named as not run yet, until the copies are updated. A local `core.hooksPath` that names **a folder of the project's own hooks or a
   hook manager's** — one holding hooks git runs and none of flight-rules' (its hooks or
-  chain file, by their markers; `pre-commit` aside), and not `.flight-rules/hooks/` or
-  `.ai/hooks/` (`.githooks/`, husky's `.husky/_`) — is left as it is: a full install
+  chain file, by their markers; `pre-commit` aside), and not `.flight-rules/hooks/`
+  (`.githooks/`, husky's `.husky/_`) — is left as it is: a full install
   puts flight-rules' hooks in `.flight-rules/hooks/`, points `core.hooksPath` there,
   records the old value in `flight-rules.projectHooks`, and prints the line that undoes
   it; run again after a hook manager took the setting back, it says so in one line.

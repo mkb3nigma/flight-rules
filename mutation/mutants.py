@@ -973,13 +973,10 @@ mut('misc-R20', RR, '          if ! out=$(python3 -I mutation/mutants.py ' 'veri
 mut('misc-R21', RR, '          if ! git fetch -q origin ' 'refs/notes/mutation:refs/notes/mutation; then', '          if false; then', 'docs-consistency', what='stamp step: the stamps are not fetched from origin')
 
 # ---- #153: a first install's conf, and the default worktree folder.
-mut('I116', INS, 'if [ ! -d "$HOOKS_DIR" ] && [ -d "$REPO_ROOT/.ai/hooks" ]; then HOOKS_DIR="$REPO_ROOT/.ai/hooks"; fi', ':', 'install flight-rules-doctor', what='install: hooks committed in .ai/hooks are not wired')
 mut('I117', INS, 'if [ "$STALE_ONLY" -eq 0 ] && [ "$FIRST_INSTALL" -eq 1 ]', 'if [ "$FIRST_INSTALL" -eq 1 ]', 'install', what='install: the daily sync writes a conf')
 mut('I120', INS, ' && [ "$FIRST_INSTALL" -eq 1 ] && ', ' && ', 'install', what='install: a conf written on a clone, an update or a re-run')
-mut('I118', INS, ' && [ ! -e "$REPO_ROOT/.ai/flight-rules.conf" ]; then', '; then', 'install', what='install: a second conf hides the pre-0.29.0 one')
-mut('I119', INS, '[ "$FIRST_INSTALL" -eq 1 ] && [ ! -e "$REPO_ROOT/.flight-rules/conf" ] && ', '[ "$FIRST_INSTALL" -eq 1 ] && ', 'install', what='install: a project\'s conf overwritten')
-mut('I121', INS, '        [ -e "$REPO_ROOT/$_c" ] || continue\n', '        continue\n', 'install', what='install --conf: a project\'s conf overwritten')
-mut('I122', INS, 'for _c in .flight-rules/conf .ai/flight-rules.conf; do', 'for _c in .flight-rules/conf; do', 'install', what='install --conf: a second conf hides the pre-0.29.0 one')
+mut('I119', INS, '[ "$FIRST_INSTALL" -eq 1 ] && [ ! -e "$REPO_ROOT/.flight-rules/conf" ]; then', '[ "$FIRST_INSTALL" -eq 1 ]; then', 'install', what='install: a project\'s conf overwritten')
+mut('I121', INS, '    if [ -e "$REPO_ROOT/.flight-rules/conf" ]; then\n        echo "✅ .flight-rules/conf is already there', '    if false; then\n        echo "✅ .flight-rules/conf is already there', 'install', what='install --conf: a project\'s conf overwritten')
 mut('I123', INS, '    conf_effect\n    exit 0\n', '    conf_effect\n', 'install', what='install --conf: goes on to install the hooks')
 mut('I124', INS, '[ "$CONF_ONLY" -eq 1 ] && [ $((STALE_ONLY + THIS_CHECKOUT)) -gt 0 ] && {', 'false && {', 'install', what='install --conf: taken with --stale-only or --this-checkout')
 mut('I125', INS, '    if [ ! -f "$TPL" ]; then\n        if [ -n "$FROM" ]', '    if false; then\n        if [ -n "$FROM" ]', 'install', what='install --conf: no template, said only as a failed copy')
