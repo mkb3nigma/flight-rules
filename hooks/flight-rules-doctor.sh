@@ -150,7 +150,7 @@ OLD_DONE=""; OLD_MSG=""; OLD_CONF_LEFT=""; OLD_UPD_FIRST=""; OLD_RULES_NOTE=""
 old_layout_check() {
   [[ -z "$OLD_DONE" ]] || return 0; OLD_DONE=1
   local o=.ai   # old_layout_check: docs-consistency.test.sh lists this line; #202 removes it
-  local map="" e n r dd hp h f readers="" pm="" inold="" why="" upd="" once="" dot='/./'
+  local map="" e n r dd hp h f readers="" pm="" inold="" why="" upd="" dot='/./'
   if [[ -n "${HOOKS_DIR:-}" ]]; then
     for h in pre-merge-commit commit-msg pre-rebase reference-transaction; do
       f="${HOOKS_DIR%/}/$h"
@@ -198,7 +198,8 @@ old_layout_check() {
   hp="${HOOKS_DIR:-}"; hp="${hp%/}"; hp="${hp//"$dot"//}"
   if [[ "$hp" == "$ROOT/$o/hooks" ]]; then
     inold=1
-    if [[ -f .flight-rules/hooks/pre-merge-commit ]]; then map="$map${map:+; }core.hooksPath=$HOOKS_PATH → .flight-rules/hooks"
+    # Copied, it is the middle step: the rest of the order is still said (run 8, F2).
+    if [[ -f .flight-rules/hooks/pre-merge-commit ]]; then map="$map${map:+; }core.hooksPath=$HOOKS_PATH → .flight-rules/hooks in every clone, once .flight-rules/hooks/ has landed, then remove $o/hooks/ (a merge that removes the folder git runs the hooks from runs no merge gate)"
     else map="$map${map:+; }$o/hooks/ → copy it to .flight-rules/hooks/ and land that, keeping $o/hooks/, then core.hooksPath=$HOOKS_PATH → .flight-rules/hooks in every clone, then remove $o/hooks/ (a merge that removes the folder git runs the hooks from runs no merge gate)"; fi
   fi
   # A reader is named after everything else moved too: then the ❌ is all that says those
@@ -211,10 +212,11 @@ old_layout_check() {
     # folder it would put flight-rules' hooks in front of it (run 4, F1/D-3). With no
     # installer beside the doctor, the folder named, not a command that exits 1 (C1).
     if grep -q "$(hook_marker pre-merge-commit)" "$HOOKS_DIR/pre-merge-commit" 2>/dev/null; then
-      # "Once it has landed" only while the old conf is there: removed, it has (run 7).
-      once="${OLD_CONF_LEFT:+, once $CONF has landed}"
-      if [[ -f "$GIT_HOOKS_SRC/install.sh" ]]; then upd=" On a branch$once: $SYNC_CMD"
-      else upd=" On a branch$once, run install.sh from flight-rules' hooks/git folder with --from <that folder> --stale-only --this-checkout"; fi
+      # "Once it has landed" said even with the old conf gone from the checkout: a branch
+      # that moved it has not landed it, and updating the copies there lands both in one
+      # merge, on the defaults (run 8, F1 — run 7's minor 3 withdrawn).
+      if [[ -f "$GIT_HOOKS_SRC/install.sh" ]]; then upd=" On a branch, once $CONF has landed: $SYNC_CMD"
+      else upd=" On a branch, once $CONF has landed, run install.sh from flight-rules' hooks/git folder with --from <that folder> --stale-only --this-checkout"; fi
       upd="$upd; a copy it leaves alone (adapted, or matching no release in the plugin cache) is changed by hand."
       # Which comes first in the 0.28.0 layout, unsaid until run 5: the copies are updated
       # where git runs them, so the copy of the folder holds current ones.
