@@ -331,6 +331,7 @@ mkdir -p "$D/$OLD_DIR"; cp "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.con
 git -C "$D" add -A >/dev/null; git -C "$D" commit -qm "chore: stale" --no-verify
 J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
 say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -c 'cannot update the git hooks here: this checkout is on "trunk", a protected branch')$(usr <<<"$J" | grep -c 'git worktree add')$(usr <<<"$J" | grep -cx "Not before .flight-rules/conf has landed beside $OLD_DIR/flight-rules.conf: HOOK_SYNC=auto does not update the copies while that file is still there.")$(usr <<<"$J" | grep -c '^⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies')" "11110" "auto, the old conf still there, on a protected branch: the branch, its route and the hold said together, not the hold's line alone"
+say "$(usr <<<"$J" | grep -n "^Not before \|git worktree add" | head -1 | grep -c 'Not before')" "1" "…the wait said before the commands it applies to (run 8)"
 # …and a check that failed there is a check, not an update (run 7).
 X=$(tmpd); cp -R "$D/.flight-rules/hooks/." "$X/"; git -C "$D" config core.hooksPath "$X"; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
 J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")

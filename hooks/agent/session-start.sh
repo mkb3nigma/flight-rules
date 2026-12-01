@@ -484,10 +484,11 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
       echo "⏸️ flight-rules HOOK_SYNC=auto cannot update the git hooks here: this checkout is on \"$_br\", a protected branch, where the change could not be committed. While it stays on one, \`auto\` only reports, and these copies change when a person runs the commands below. Behind or missing:"
     fi
     echo "$_behind"
+    # The wait before the commands it applies to, not after them (run 8).
+    [ -z "$_oldconf" ] || echo "Not before $CONF_REL has landed beside $_oldconf: HOOK_SYNC=auto does not update the copies while that file is still there."
     # --this-checkout: from a worktree whose git runs the hooks from this checkout, the
     # plain form refused and sent the user back here (#99 review, 2026-10-21).
     sync_route "$_br" "$_ohp"
-    [ -z "$_oldconf" ] || echo "Not before $CONF_REL has landed beside $_oldconf: HOOK_SYNC=auto does not update the copies while that file is still there."
     left_alone
     echo ""
   elif [ "$SYNC_RC" -ne 0 ]; then
