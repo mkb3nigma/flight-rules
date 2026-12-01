@@ -1031,6 +1031,8 @@ OLD_HEAD="flight-rules no longer reads $OLD_DIR/, and this project still has wha
 STEPS="The steps are in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading"
 ALONE_WHY="flight-rules' agent guard and skills (and any hook copy from 0.30.0) read only .flight-rules/conf, so until it exists they are on the built-in defaults. In two steps: first add .flight-rules/conf, keep the old one, and land that; then update the hook copies and remove the old conf."
 UPD_RE="On a branch, once \.flight-rules/conf has landed: bash .* --from .* --stale-only --this-checkout; a copy it leaves alone \(adapted, or matching no release in the plugin cache\) is changed by hand\."
+# With the old conf gone the new one has landed, and "once it has landed" is not said (run 7).
+UPD_MOVED_RE="On a branch: bash .* --from .* --stale-only --this-checkout; a copy it leaves alone \(adapted, or matching no release in the plugin cache\) is changed by hand\."
 # old_says <output> <mapping>: exit 1, the mapping in the ❌, and its pointer at the steps.
 old_says() { echo "$(head -1 <<<"$1")$(grep -F "$OLD_HEAD" <<<"$1" | grep -F -- "$2" | grep -cF "$STEPS")"; }
 # reader <file>: what the ❌ says of a hook copy that reads only the old conf.
@@ -1056,7 +1058,7 @@ rm -rf "$D"
 # What the scan reads: the hooks git runs, a CONF_PATH at column 0 (run 4, G-1).
 D=$(mkrepo); old_copy "$H/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"
 OUT=$(run "$D")
-say "$(head -1 <<<"$OUT")$(grep -F "flight-rules no longer reads $OLD_DIR/. $(reader .flight-rules/hooks/commit-msg) — with that file gone, those hooks run on the built-in defaults, so a branch only .flight-rules/conf protects is open to them." <<<"$OUT" | grep -E "$UPD_RE" | grep -cF "$STEPS")" "11" "half-moved — the conf moved, a copy that reads only the old one: named, on the defaults, with the update line on a branch"
+say "$(head -1 <<<"$OUT")$(grep -F "flight-rules no longer reads $OLD_DIR/. $(reader .flight-rules/hooks/commit-msg) — with that file gone, those hooks run on the built-in defaults, so a branch only .flight-rules/conf protects is open to them." <<<"$OUT" | grep -E "$UPD_MOVED_RE" | grep -cF "$STEPS")$(grep -c 'has landed' <<<"$OUT")" "110" "half-moved — the conf moved, a copy that reads only the old one: named, on the defaults, with the update line on a branch, not waiting for a conf that has landed"
 rm -rf "$D"
 D=$(mkrepo); old_copy "$H/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"; printf '# flight-rules: adapted\n' >> "$D/.flight-rules/hooks/commit-msg"
 OUT=$(run "$D")
@@ -1118,14 +1120,16 @@ OUT=$(run "$D")
 say "$(grep -cF ".flight-rules/hooks/post-merge reads its branch names only from $OLD_DIR/flight-rules.conf (a copy from before 0.29.0: it stops nothing, but with that file gone it can list a branch the project protects as safe to delete)." <<<"$OUT")$(grep -c 'run on the built-in defaults\|Update the copies in' <<<"$OUT")" "10" "fully moved, a pre-0.29.0 post-merge: named as reading its branch names there, not as a gate on defaults"
 rm -rf "$D"
 # The layout 0.28.0 left: the copies in the old hooks folder, core.hooksPath there, one
-# that reads only the old conf, adapted (run two, G-4). The folder moves before
-# core.hooksPath points at it (run three); the update line leaves the adapted copy alone.
+# that reads only the old conf, adapted (run two, G-4). The folder is copied and landed
+# before core.hooksPath points at it (run three), and removed only after: a merge that
+# removes the folder core.hooksPath names runs no merge gate (after run 7). The update
+# line leaves the adapted copy alone.
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" && mv "$D/.flight-rules/hooks" "$D/$OLD_DIR/hooks" || die "could not lay out the old folder in $D"
 old_copy "$H/git/commit-msg" "$D/$OLD_DIR/hooks/commit-msg"; printf '# a local tweak\n' >> "$D/$OLD_DIR/hooks/commit-msg"
 git -C "$D" config core.hooksPath "$OLD_DIR/hooks"; cp "$D/$OLD_DIR/hooks/commit-msg" "$D/commit-msg.before"
 OUT=$(run "$D")
-say "$(old_says "$OUT" "$OLD_DIR/flight-rules.conf → copy it to .flight-rules/conf, and keep it until no hook copy reads it; $OLD_DIR/hooks/ → .flight-rules/hooks/, then core.hooksPath=$OLD_DIR/hooks → .flight-rules/hooks.")$(grep -F "$(reader "$OLD_DIR/hooks/commit-msg")." <<<"$OUT" | grep -cE "$UPD_RE")" "111" "the 0.28.0 layout: the conf and the hooks folder each with its new home, the reader named, and the update line"
-say "$(grep -F "$(reader "$OLD_DIR/hooks/commit-msg")." <<<"$OUT" | grep -cF "is changed by hand. Update the copies in $OLD_DIR/hooks/ first, then move the folder.")" "1" "…saying the copies are updated where they are before the folder moves (run 5)"
+say "$(old_says "$OUT" "$OLD_DIR/flight-rules.conf → copy it to .flight-rules/conf, and keep it until no hook copy reads it; $OLD_DIR/hooks/ → copy it to .flight-rules/hooks/ and land that, keeping $OLD_DIR/hooks/, then core.hooksPath=$OLD_DIR/hooks → .flight-rules/hooks in every clone, then remove $OLD_DIR/hooks/ (a merge that removes the folder git runs the hooks from runs no merge gate).")$(grep -F "$(reader "$OLD_DIR/hooks/commit-msg")." <<<"$OUT" | grep -cE "$UPD_RE")" "111" "the 0.28.0 layout: the conf and the hooks folder each with its new home, the reader named, and the update line"
+say "$(grep -F "$(reader "$OLD_DIR/hooks/commit-msg")." <<<"$OUT" | grep -cF "is changed by hand. Update the copies in $OLD_DIR/hooks/ first, then copy the folder.")$(grep -c 'git mv\|move the folder' <<<"$OUT")" "10" "…saying the copies are updated where they are before the folder is copied, and never to move it (run 5; after run 7)"
 CMD=$(printf '%s\n' "$OUT" | sed -n 's/.*On a branch, once \.flight-rules\/conf has landed: \(bash .* --stale-only --this-checkout\); a copy it leaves alone.*/\1/p')
 [ -n "$CMD" ] && (cd "$D" && HOME="$D/fakehome" eval "$CMD" >/dev/null 2>&1); RC=$?
 say "$([ -n "$CMD" ] && echo printed):$RC:$(cmp -s "$D/$OLD_DIR/hooks/commit-msg" "$D/commit-msg.before" && echo kept)" "printed:0:kept" "…whose update line, run as printed, exits 0 and leaves the adapted copy as it was"
@@ -1135,7 +1139,7 @@ rm -rf "$D"
 P=$(tmpd); mkdir -p "$P/hooks"; cp "$DOCTOR" "$P/hooks/" || die "could not copy the doctor alone"
 D=$(mkrepo); old_copy "$H/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"
 OUT=$(cd "$D" && HOME="$D/fakehome" bash "$P/hooks/flight-rules-doctor.sh" 2>&1); RC=$?
-say "$RC$(grep -cF "$(reader .flight-rules/hooks/commit-msg) — with that file gone, those hooks run on the built-in defaults, so a branch only .flight-rules/conf protects is open to them. On a branch, once .flight-rules/conf has landed, run install.sh from flight-rules' hooks/git folder with --from <that folder> --stale-only --this-checkout; a copy it leaves alone" <<<"$OUT")" "11" "no installer beside the doctor: the folder named, with --from, and no command"
+say "$RC$(grep -cF "$(reader .flight-rules/hooks/commit-msg) — with that file gone, those hooks run on the built-in defaults, so a branch only .flight-rules/conf protects is open to them. On a branch, run install.sh from flight-rules' hooks/git folder with --from <that folder> --stale-only --this-checkout; a copy it leaves alone" <<<"$OUT")" "11" "no installer beside the doctor: the folder named, with --from, and no command"
 rm -rf "$D" "$P"
 # What the old readers read, and nothing else: an extension, not the project's own skill
 # (run one); its new home, not a git mv onto an existing folder (run one, C1). No old conf,

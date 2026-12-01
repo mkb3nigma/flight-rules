@@ -450,6 +450,7 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
   # changes are still said (run 6, F1); behind, in one line of its own. Temporary: #202
   # removes it.
   _oldconf=$(old_layout "$PROJECT_ROOT" conf)
+  _onprot="$_check"   # a protected branch's own report, with the hold said in it (run 7)
   [ -z "$_oldconf" ] || _check=--check-only
   SYNC_OUT=$(bash "$GIT_HOOKS_SRC/install.sh" --from "$GIT_HOOKS_SRC" --stale-only $_check 2>&1); SYNC_RC=$?
   # Behind is stale or missing; the rest — adapted, differing, unreadable — the command
@@ -469,12 +470,14 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
   # What the command leaves alone, said beside each report of what is behind: under the
   # hold, one line alone dropped an unreadable or adapted copy (run 7, F1).
   left_alone() { [ -z "$_left" ] || { echo "Left alone (the command does not touch these):"; echo "$_left"; }; }
-  if [ -n "$_check" ] && [ "$SYNC_RC" -eq 3 ] && [ -n "$_oldconf" ]; then
+  if [ -n "$_check" ] && [ "$SYNC_RC" -eq 3 ] && [ -z "$_onprot" ]; then
     printf '⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while %s is still there. On a branch, once %s has landed: bash %s --from %s --stale-only --this-checkout\n' \
       "$_oldconf" "$CONF_REL" "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"   # shq: it is pasted
     left_alone
     echo ""
   elif [ -n "$_check" ] && [ "$SYNC_RC" -eq 3 ]; then
+    # On a protected branch the hold is said here, beside the branch and its route: in its
+    # own line, it named neither (run 7).
     if [ -n "$_bad" ]; then
       echo "⏸️ flight-rules HOOK_SYNC=auto did not update the git hooks: PROTECTED_BRANCHES ($_prot) is not a pattern bash can read, so \"$_br\" is taken as protected. It is the project owner's to fix, in $CONF_REL (or FLIGHT_RULES_PROTECTED_BRANCHES); an assistant does not edit it. Behind or missing:"
     else
@@ -484,10 +487,13 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     # --this-checkout: from a worktree whose git runs the hooks from this checkout, the
     # plain form refused and sent the user back here (#99 review, 2026-10-21).
     sync_route "$_br" "$_ohp"
+    [ -z "$_oldconf" ] || echo "Not before $CONF_REL has landed beside $_oldconf: HOOK_SYNC=auto does not update the copies while that file is still there."
     left_alone
     echo ""
   elif [ "$SYNC_RC" -ne 0 ]; then
-    echo "⚠️ flight-rules HOOK_SYNC=auto could not update the git hooks:"
+    # Only compared, nothing would have been written: "check", not "update" (run 7).
+    if [ -n "$_check" ]; then echo "⚠️ flight-rules HOOK_SYNC=auto could not check the git hooks:"
+    else echo "⚠️ flight-rules HOOK_SYNC=auto could not update the git hooks:"; fi
     echo "$SYNC_OUT" | sed 's/^/  /'
     echo ""
   elif echo "$SYNC_OUT" | grep -q '^   synced '; then

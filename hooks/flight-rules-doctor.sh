@@ -150,7 +150,7 @@ OLD_DONE=""; OLD_MSG=""; OLD_CONF_LEFT=""; OLD_UPD_FIRST=""; OLD_RULES_NOTE=""
 old_layout_check() {
   [[ -z "$OLD_DONE" ]] || return 0; OLD_DONE=1
   local o=.ai   # old_layout_check: docs-consistency.test.sh lists this line; #202 removes it
-  local map="" e n r dd hp h f readers="" pm="" inold="" why="" upd="" dot='/./'
+  local map="" e n r dd hp h f readers="" pm="" inold="" why="" upd="" once="" dot='/./'
   if [[ -n "${HOOKS_DIR:-}" ]]; then
     for h in pre-merge-commit commit-msg pre-rebase reference-transaction; do
       f="${HOOKS_DIR%/}/$h"
@@ -191,12 +191,15 @@ old_layout_check() {
     map="$map${map:+; }$o/design.md → ${dd%/}/design-record.md (if these are flight-rules' copies)"
   fi
   # core.hooksPath on the old hooks folder: git runs what is there, moved set or not
-  # (run one, G-6; run two, G-4). With no moved set, the folder moves first (run three).
+  # (run one, G-6; run two, G-4). With no moved set, the folder is copied first (run
+  # three), not moved: a merge that removes the folder core.hooksPath names finds no
+  # pre-merge-commit there and lands unchecked (/dg of #201, after run 7) — 0.29.0's
+  # three steps, copy, switch, remove.
   hp="${HOOKS_DIR:-}"; hp="${hp%/}"; hp="${hp//"$dot"//}"
   if [[ "$hp" == "$ROOT/$o/hooks" ]]; then
     inold=1
     if [[ -f .flight-rules/hooks/pre-merge-commit ]]; then map="$map${map:+; }core.hooksPath=$HOOKS_PATH → .flight-rules/hooks"
-    else map="$map${map:+; }$o/hooks/ → .flight-rules/hooks/, then core.hooksPath=$HOOKS_PATH → .flight-rules/hooks"; fi
+    else map="$map${map:+; }$o/hooks/ → copy it to .flight-rules/hooks/ and land that, keeping $o/hooks/, then core.hooksPath=$HOOKS_PATH → .flight-rules/hooks in every clone, then remove $o/hooks/ (a merge that removes the folder git runs the hooks from runs no merge gate)"; fi
   fi
   # A reader is named after everything else moved too: then the ❌ is all that says those
   # hooks enforce nothing the project set (run 4, G-1).
@@ -208,12 +211,14 @@ old_layout_check() {
     # folder it would put flight-rules' hooks in front of it (run 4, F1/D-3). With no
     # installer beside the doctor, the folder named, not a command that exits 1 (C1).
     if grep -q "$(hook_marker pre-merge-commit)" "$HOOKS_DIR/pre-merge-commit" 2>/dev/null; then
-      if [[ -f "$GIT_HOOKS_SRC/install.sh" ]]; then upd=" On a branch, once $CONF has landed: $SYNC_CMD"
-      else upd=" On a branch, once $CONF has landed, run install.sh from flight-rules' hooks/git folder with --from <that folder> --stale-only --this-checkout"; fi
+      # "Once it has landed" only while the old conf is there: removed, it has (run 7).
+      once="${OLD_CONF_LEFT:+, once $CONF has landed}"
+      if [[ -f "$GIT_HOOKS_SRC/install.sh" ]]; then upd=" On a branch$once: $SYNC_CMD"
+      else upd=" On a branch$once, run install.sh from flight-rules' hooks/git folder with --from <that folder> --stale-only --this-checkout"; fi
       upd="$upd; a copy it leaves alone (adapted, or matching no release in the plugin cache) is changed by hand."
       # Which comes first in the 0.28.0 layout, unsaid until run 5: the copies are updated
-      # where git runs them, so the folder that moves holds current ones.
-      [[ -z "$inold" ]] || upd="$upd Update the copies in $o/hooks/ first, then move the folder."
+      # where git runs them, so the copy of the folder holds current ones.
+      [[ -z "$inold" ]] || upd="$upd Update the copies in $o/hooks/ first, then copy the folder."
     fi
   fi
   OLD_MSG="flight-rules no longer reads $o/${map:+, and this project still has what it read there — each goes to its new home: $map}.$why$readers$upd The steps are in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading"

@@ -322,7 +322,19 @@ chmod 644 "$D/.flight-rules/hooks/post-merge"
 # …and a check that failed: core.hooksPath outside the repository (run 6, F1).
 X=$(tmpd); cp -R "$D/.flight-rules/hooks/." "$X/"; rm -f "$X/notes.txt"; git -C "$D" config core.hooksPath "$X"; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
 J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-say "$(ctx <<<"$J" | grep -c '^rc=0$')$(ctx <<<"$J" | grep -c 'HOOK_SYNC=auto could not update the git hooks')" "11" "auto, the old conf still there, core.hooksPath outside the repository: exit 0, the failed check said"
+say "$(ctx <<<"$J" | grep -c '^rc=0$')$(ctx <<<"$J" | grep -c 'HOOK_SYNC=auto could not check the git hooks:')$(ctx <<<"$J" | grep -c 'could not update the git hooks')" "110" "auto, the old conf still there, core.hooksPath outside the repository: exit 0, the failed check said as a check, not an update (run 7)"
+rm -rf "$D" "$X"
+# On a protected branch the hold is said in that branch's own report, beside its name and
+# its route: in a line of its own it named neither (run 7). The fixture's trunk is protected.
+D=$(mkrepo); stale "$D" commit-msg; printf 'HOOK_SYNC=auto\n' >> "$D/.flight-rules/conf"
+mkdir -p "$D/$OLD_DIR"; cp "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not copy the conf in $D"
+git -C "$D" add -A >/dev/null; git -C "$D" commit -qm "chore: stale" --no-verify
+J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -c 'cannot update the git hooks here: this checkout is on "trunk", a protected branch')$(usr <<<"$J" | grep -c 'git worktree add')$(usr <<<"$J" | grep -cx "Not before .flight-rules/conf has landed beside $OLD_DIR/flight-rules.conf: HOOK_SYNC=auto does not update the copies while that file is still there.")$(usr <<<"$J" | grep -c '^⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies')" "11110" "auto, the old conf still there, on a protected branch: the branch, its route and the hold said together, not the hold's line alone"
+# …and a check that failed there is a check, not an update (run 7).
+X=$(tmpd); cp -R "$D/.flight-rules/hooks/." "$X/"; git -C "$D" config core.hooksPath "$X"; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
+J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -c 'HOOK_SYNC=auto could not check the git hooks:')$(usr <<<"$J" | grep -c 'could not update the git hooks')" "110" "…core.hooksPath outside the repository there: the failed check said as a check"
 rm -rf "$D" "$X"
 # T45 (#111): core.hooksPath taken back by the project's own folder (a hook manager's
 # install does this): not flight-rules' to sync, nor its changes to report.
