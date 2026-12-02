@@ -19,12 +19,13 @@ This skill holds no rule. Read the file the session's assistant is given, so tha
 session, this check and `/dg` hold one text. The first of these that holds:
 
 - the assistant's hook settings (`.claude/settings.json`, or another tool's) run
-  `.flight-rules/hooks/session-start-rules.sh`: the hook is hand-wired, and it injects
-  `.ai/rules/opt-in/code-design.md`;
+  `.flight-rules/hooks/session-start-rules.sh`, directly or through a shim that execs it:
+  the hook is hand-wired, and it injects `.ai/rules/opt-in/code-design.md`;
+- the rules entry point (CLAUDE.md, AGENTS.md, …) points the assistant at a copy: with
+  no hook, that is the one the session reads;
 - `rules/opt-in/code-design.md`, two folders up from this file, is there: the plugin's,
   which its hook injects;
-- otherwise the file the rules entry point (CLAUDE.md, AGENTS.md, …) points at, or
-  `.ai/rules/opt-in/code-design.md` where it points at none.
+- otherwise `.ai/rules/opt-in/code-design.md`.
 
 Read it even where the session was given the rule at its start: an update since then is
 in the file, not in the session. If it is not there, stop and say so; do not check from
@@ -45,7 +46,7 @@ and where to look for them.
 
 **A change**: the argument is a PR number, a git range, or nothing: this branch against
 the destination `/pre-merge-check` names for it, as `git diff <dest>...HEAD`, plus what
-`/dg` step 1 reads for an empty argument. Where that destination is one to ask about,
+`/dg` step 1 reads for an empty argument, where there is any. Where that destination is one to ask about,
 ask, listing each candidate as the range it would check (the conf's `INTEGRATION_BRANCH`
 as `<it>...HEAD`, and `main...HEAD`); with nobody to ask, stop and print that list, so
 the next run can name one.

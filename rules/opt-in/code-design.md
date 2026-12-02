@@ -107,7 +107,7 @@ ask, pick one and say in the report which you followed, which gave way, and why.
   when one link changes.
 - **CD13 Pass in the outside.** Code that uses the clock, the network, a database, the
   file system or randomness to decide something takes it as an argument, so a test can
-  pass a stand-in; code at the edge whose whole job is that call does not. It takes the
+  pass a stand-in; code at the edge whose whole job is that call does not. Such code takes the
   one operation it uses (CD11), which a test can pass with no interface; add an
   interface only where two real implementations vary across it. Otherwise the logic is
   tested only against the real thing, or not at all.

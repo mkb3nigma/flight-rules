@@ -97,8 +97,7 @@ CD13 (*Pass in the outside*) takes two ideas from the `codebase-design` skill in
 the ref `UPSTREAMS.md` pins: *"Accept dependencies, don't create them"*, and the limit
 on it, *"One adapter means a hypothetical seam. Two adapters means a real one."* Wording
 original. Upstream counts an in-memory fake as an adapter; CD13 does not, since a test
-is not a user (owner, 2026-11-30): the code takes the one operation it uses, which a
-test can pass with no interface. Not adopted: the skill's vocabulary (deep modules,
+is not a user (owner, 2026-11-30). Not adopted: the skill's vocabulary (deep modules,
 seams, adapters) and its refactoring process, which are a design method, not a rule.
 
 ## skills/diagnose/ — step 4a — concept credit

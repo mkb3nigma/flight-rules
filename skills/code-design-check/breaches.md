@@ -95,7 +95,7 @@ searches list candidates to read; they prove nothing.
 ### CD13
 
 - **Shapes**: logic that calls the outside directly and is tested only by patching, or
-  not at all; an interface with one real implementation, kept for a test's stand-in.
+  not at all; an interface with one real implementation, with or without a test's stand-in.
 - **Look**: `now()`, `random`, client constructors and `open(` inside functions that
   also decide something; the mocks and patches in tests.
 

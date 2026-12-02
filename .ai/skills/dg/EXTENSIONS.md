@@ -40,8 +40,8 @@ which run, and when Fable runs beside them, is `AGENTS.md` → *Which model does
 quota or a failure in one is step 2's warning; the others still run. Give each the brief
 and the subject as files, both checked to hold more than whitespace first: a missing
 subject once let a reviewer answer "0 findings" about nothing and pass step 2's check
-(/dg of 9ecbacd, K6). At a release, the PR body's `## Code-design check` report counts
-as one more pre-review.
+(/dg of 9ecbacd, K6). At a release, the PR body's `## Code-design check` report is taken
+in as one more pre-review.
 
 - **Codex**: `skills/dg/pre-review-cli.md`'s example from Claude Code, as written: it
   writes the prompt whole from checked files before Codex starts (piped, a `cat` that
