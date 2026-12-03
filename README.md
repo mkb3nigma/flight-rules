@@ -83,6 +83,7 @@ entry point. The conf a first install writes lists the ones there are.
 | [`engineering-principles`](rules/engineering-principles.md) | How to approach a change — scope discipline, verify before claiming done, suggest better ways, judge ideas on merit not authorship |
 | [`git-worktree-workflow`](rules/git-worktree-workflow.md) | One change per branch via worktrees; never commit to a protected branch |
 | [`multi-ai-setup`](rules/multi-ai-setup.md) | Conventions for running more than one AI assistant in a repo |
+| [`opt-in/code-design`](rules/opt-in/code-design.md) | *Opt-in.* The code an assistant writes: one definition per fact, failures decided, partial updates, repeats, deploys, structure, names, comments and tests — each rule with what goes wrong without it |
 | [`opt-in/communication-style-sbar`](rules/opt-in/communication-style-sbar.md) | *Opt-in.* A reply that reports work or asks for a decision runs Situation, Background, Assessment, Recommendation, decisions last, in plain language |
 
 ## Skills
@@ -96,6 +97,7 @@ A **guide** is a skill with topic files beside it, read on demand: `/ux` loads o
 | [`/diagnose`](skills/diagnose/SKILL.md) | Structured debugging — reproduce, minimise, fix, verify | A bug you can't one-shot |
 | [`/feature-start`](skills/feature-start/SKILL.md) | Open a new branch as an isolated git worktree | Starting any unit of work |
 | [`/pre-merge-check`](skills/pre-merge-check/SKILL.md) | Automated pre-merge checklist — tests, secrets, docs-match-the-change, and more; stamps a git note the merge-gate verifies | Before merging a branch |
+| [`/code-design-check`](skills/code-design-check/SKILL.md) | Check a change, or a whole codebase, against the `code-design` rules; reports findings and changes nothing. A large codebase asks first, since it costs a lot of time and AI tokens | Before review, or to see how an existing codebase stands against the rules |
 | [`/ux`](skills/ux/SKILL.md) | Interface guidance — accessibility, states, forms and the basic UX principles, plus the project's design record; loads only the topics a task needs | Building, changing or auditing anything a person sees or operates |
 | [`/pr-create`](skills/pr-create/SKILL.md) | Push the branch and open a GitHub PR with the checklist in the body | Ready to raise a PR |
 | [`/commit`](skills/commit/SKILL.md) | Guarded commit — protected-branch, secret-scan, and test-coverage checks | Every commit |

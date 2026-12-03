@@ -183,11 +183,18 @@ say "$(grep -c '^# Engineering Principles' <<<"$OOUT"):$(grep -c '^## The shape'
 say "$(grep -n -e '^# Engineering Principles' -e '^## The shape' <<<"$OOUT" | cut -d: -f2- | head -1)" "# Engineering Principles for AI Assistants" "…the principles first"
 say "$(grep -c 'mkdir -p .ai/rules/opt-in' <<<"$OOUT"):$(grep -c '§7 says what a reply must hold' <<<"$OOUT")" "0:1" "…the rule's body only, from its first ## — not how to opt in (review, 2026-11-17)"
 grep -qF 'The opt-in rule `communication-style-sbar` applies in this project: .flight-rules/conf names it' <<<"$OOUT"; say "$?" 0 "…introduced by where it is named"
+printf 'OPT_IN_RULES=communication-style-sbar code-design\n' > "$LAB/proj/.flight-rules/conf"
+OOUT=$(inject "$ROOT")
+CDH=$(grep -m1 '^## ' "$ROOT/rules/opt-in/code-design.md"); CDL=$(tail -n 1 "$ROOT/rules/opt-in/code-design.md")
+[ -n "$CDH" ] && [ -n "$CDL" ] || die "could not read the heading and last line of rules/opt-in/code-design.md"
+say "$(grep -c '^# Engineering Principles' <<<"$OOUT"):$(grep -c '^## The shape' <<<"$OOUT"):$(grep -cxF "$CDH" <<<"$OOUT")" "1:1:1" "two rules on one line: the principles, and each rule once"
+say "$(grep -c '^OPT_IN_RULES=' <<<"$OOUT"):$(grep -cxF -- "$CDL" <<<"$OOUT")" "0:1" "…code-design from its first ## to its last line, how to opt in left out"
+AV=$(opt_in_names "$ROOT/rules/opt-in")
 : > "$LAB/proj/x.md"   # a file a glob would match, had a name been expanded as one
 printf 'OPT_IN_RULES=communication-style-sbar,nope ../engineering-principles * -rf Communication-Style-SBAR\n' > "$LAB/proj/.flight-rules/conf"
 OOUT=$(inject "$ROOT")
 say "$(grep -c '^# Engineering Principles' <<<"$OOUT"):$(grep -c '^## The shape' <<<"$OOUT")" "1:1" "a list with names it does not have: the principles, and the one that exists"
-grep -qF 'does not have: nope ../engineering-principles * -rf Communication-Style-SBAR. Available: communication-style-sbar.' <<<"$OOUT"; say "$?" 0 "…and the rest named to the assistant, as written, with what is available — capitals too, in any locale"
+grep -qF "does not have: nope ../engineering-principles * -rf Communication-Style-SBAR. Available: $AV." <<<"$OOUT"; say "$?" 0 "…and the rest named to the assistant, as written, with what is available — capitals too, in any locale"
 rm -f "$LAB/proj/x.md" "$LAB/proj/.flight-rules/conf"; mkdir -p "$LAB/proj/.ai"
 printf 'OPT_IN_RULES=communication-style-sbar\n' > "$LAB/proj/.ai/flight-rules.conf"
 OOUT=$(inject "$ROOT")

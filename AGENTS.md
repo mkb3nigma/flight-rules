@@ -13,7 +13,9 @@ file is for every assistant; `CLAUDE.md` and `GEMINI.md` import it.
 `.flight-rules/conf` is the single home for the branch policy. It also sets
 `DG_COMIC_PR=always`: this repo's release PRs carry the `/dg` comic, to show it in use
 (the default elsewhere is `never` — `hooks/README.md` → Configuration); and
-`OPT_IN_RULES=communication-style-sbar` (How to report here). Summary:
+`OPT_IN_RULES=communication-style-sbar code-design` (How to report here; *Releasing*
+for the second, and an assistant the hook does not reach reads
+`rules/opt-in/code-design.md` before it writes code here). Summary:
 
 | Parameter | Value |
 |---|---|
@@ -70,7 +72,8 @@ nowhere else to put it. Bump `.claude-plugin/plugin.json` and add the CHANGELOG 
 a `chore/release-<v>` branch, merge that to `dev`, then open the promotion PR: run
 `/upstream-check` (its report under `## Upstream check` in the PR body), then
 `pr-create` step 2a (every `{TEST_COMMANDS}` entry on the exact commit being
-pushed, reporting the sha), then 2b (`/dg origin/main...<that sha>`, verdict and
+pushed, reporting the sha), then `/code-design-check origin/main...<that sha>`
+(`.ai/skills/pr-create/EXTENSIONS.md` says where its report goes, when it runs again, and why), then 2b (`/dg origin/main...<that sha>`, verdict and
 dispositions in the PR body, with the release's added and net lines by class — `MISSION.md`
 question 3's count, each file in the first class it matches: tests = `**/*.test.sh`;
 hooks = `hooks/**` minus `*.md`, `*.json`; CI = `.github/**`; session-reaching = `rules/**`, `skills/**` (a body and the files beside it, read on its pointer as `rules/` is),
@@ -148,8 +151,9 @@ checked harder than code. Each added or widened item must pass all four, in the 
    the ref actually reviewed. This is the strongest warrant in the corpus, because a
    reader can check it without trusting the author — which an incident from the
    author's own session never is.
-   **(c) the failure description itself**, where neither exists — a rule learned
-   somewhere that produced no artifact. Say so explicitly, so a reader knows the
+   **(c) the failure description itself**, where neither is cited — a rule learned
+   somewhere that produced no artifact, or in a history its owner does not publish and
+   does not cite (owner, 2026-11-28). Say so explicitly, so a reader knows the
    evidence is testimony and can weigh it as such.
    Never sufficient: a benefit with no failure attached, or "best practice".
 2. **Says what goes wrong without it**, concretely. If the honest answer is "nothing
