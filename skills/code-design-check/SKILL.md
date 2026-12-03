@@ -99,11 +99,12 @@ already there counted apart. Then the findings:
 | ID | Where | Rule | Finding | Fix | Already there? | Rating |
 |---|---|---|---|---|---|---|
 
-`Where` is a file and line. `Fix` is the smallest change that would satisfy the rule.
-**Rating**, by effect: Major — data lost or wrong, money spent, a duplicate sent to a
-person, or a safety check switched off; Medium — the next change to this code is slower
-or riskier than it need be, and the finding says how; Minor — the rest. A finding that
-goes on to a `/dg` review is graded there, by its rules.
+`Where` is a file and line. `Fix` is the smallest change that would satisfy the rule;
+where the rule leaves the fix to the person, the options it names. **Rating**, by
+effect: Major — data lost or wrong, money spent, a duplicate sent to a person, or a
+safety check switched off; Medium — the next change to this code is slower or riskier
+than it need be, and the finding says how; Minor — the rest. A finding that goes on to a
+`/dg` review is graded there, by its rules.
 
 For a codebase, then one row for each rule:
 

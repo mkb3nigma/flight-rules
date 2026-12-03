@@ -39,12 +39,12 @@ here gave way to it. So existing code that breaks a rule is reported, not rewrit
 nobody to ask, write it the existing way and report the rule it breaks. Nothing here
 asks for an interface, a class, a module or a layer with one user (§2), and a test is
 not a user. A function that does one unit of work is not one of those, wherever a rule
-here asks for it: it stays beside its caller until a second caller needs it elsewhere.
-A rule about a failure, a repeat or a cleared field applies only where that can happen,
+here asks for it: it stays beside its caller until a second user needs it elsewhere. A
+rule about a failure, a repeat or a cleared field applies only where that can happen,
 and a rule from CD6 on only where breaking it costs something you can name: to the next
-change, its reader or its user. Where two rules here pull against each other, ask the
-person; with nobody to ask, pick one and say in the report which you followed, which
-gave way, and why.
+change, its reader or the person using it. Where two rules here pull against each other,
+ask the person; with nobody to ask, pick one and say in the report which you followed,
+which gave way, and why.
 
 - **CD1 One definition per fact.** A record's fields, a rule (what counts as a
   duplicate), a meaning ("today"), a limit or a list of allowed values is defined once;
@@ -79,11 +79,11 @@ gave way, and why.
   fails on the missing column for the length of the deploy, and so does a rollback.
 
 - **CD6 One job.** A function, class or module does one job, named without "and". A
-  function that does more is split where one part changes for a reason the rest does not
-  share, never on length alone. A class or module that already does more is reported:
-  how to redesign it (move a job to where it belongs, split it, fold it into another) is
-  the person's call. Otherwise changing how a result is stored means re-testing how it
-  is worked out.
+  function is split where one part changes for a reason the rest does not share, never
+  on length alone. Where a class or module would do more than one job, how to redesign
+  it (move a job to where it belongs, split it, fold it into another) is the person's
+  call: ask, and with nobody to ask, report it. Otherwise changing how a result is
+  stored means re-testing how it is worked out.
 - **CD7 Deciding apart from the outside.** A business rule or a calculation is a
   function of plain values, called by the code that handles the request, query or
   screen. Otherwise the job that needs the same rule cannot call it and writes it again
