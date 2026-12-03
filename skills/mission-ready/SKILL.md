@@ -76,23 +76,27 @@ checked** as a whole, naming that part.
   MR-C01's commit, named as such, with what it cannot show (a value only the production
   build injects). Say which. Unpack it first: an archive's files; an image's layers,
   with `docker inspect` and `docker history --no-trunc` written to files, never printed
-  — they hold build arguments and `ENV` values — only its `Env` names listed, and those
-  files deleted when done. Run the provider-key and private-key patterns from the source
-  `pre-merge-check` 6 names. Run its credential-literal one only on the image's `docker
-  inspect` and `docker history` files, where a build argument or `ENV` value no diff
-  showed is kept, not on the files that ship: minified first-party code meets it on most
-  releases. List matches by file and pattern only (`grep -l`, `-c`), never the matched
-  text, and never open a file with a hit: it may hold a live key. Judge each hit by its
-  path, its pattern and the person's word: ⚠️, naming the file and why, for a path in
-  `{FIXTURE_PATHS}`, third-party or vendored content, or a key the person or the
-  project's extension says is public by design, grouped by package or image layer with a
-  count; ❌ for any other hit, and for one the person says is live. Then read the file
-  list: a `.env`, `.git` or other source-control metadata, or anything meant to stay
-  private, shipped, is ❌. Where the source tree is what ships, the artefact is that tree
-  as the target receives it. A build can put in what no diff showed — a bundler inlines
-  the variables it is told to expose, an image keeps its build arguments — and undoing
-  the deploy does not unpublish a key. (OWASP ASVS 5.0 13.3.1, level 2, and 13.4.1,
-  level 1; Docker's and Vite's docs.)
+  — they hold build arguments and `ENV` values — and those files deleted when done. Run
+  the provider-key and private-key patterns from the source `pre-merge-check` 6 names on
+  all of it. Not its credential-literal one: minified first-party code meets it on most
+  releases, and it needs a quote that Docker does not write around a build argument or
+  `ENV` value. For those, list the image's names, never a value: `Env`'s (`docker
+  inspect --format '{{range .Config.Env}}{{println .}}{{end}}'`, cut at the `=`) and the
+  build arguments' (`docker history` writes `|<n>` and n `NAME=value` pairs before a
+  step's command; keep each name). A name with KEY, TOKEN, SECRET, PASSWORD, PASSWD or
+  CREDENTIAL in it, in any case, is a hit. List matches by file and pattern, or by name,
+  only (`grep -l`, `-c`), never the matched text, and never open a file with a hit: it
+  may hold a live key. Judge each hit by its path, its pattern or name, and the person's
+  word: ⚠️, naming the file or name and why, for a path in `{FIXTURE_PATHS}`,
+  third-party or vendored content, or a key or name the person or the project's
+  extension says is public by design (a base image's `GPG_KEY`), grouped by package or
+  image layer with a count; ❌ for any other hit, and for one the person says is live.
+  Then read the file list: a `.env`, `.git` or other source-control metadata, or
+  anything meant to stay private, shipped, is ❌. Where the source tree is what ships,
+  the artefact is that tree as the target receives it. A build can put in what no diff
+  showed — a bundler inlines the variables it is told to expose, an image keeps its
+  build arguments — and undoing the deploy does not unpublish a key. (OWASP ASVS 5.0
+  13.3.1, level 2, and 13.4.1, level 1; Docker's and Vite's docs.)
 - **MR-C03** **The target's config.** Every name in `{REQUIRED_CONFIG}` is among
   `{TARGET_CONFIG_NAMES}`. Compare names; never print or read a value: if the only
   command there is prints values, the person runs it and gives the names. Whether debug
