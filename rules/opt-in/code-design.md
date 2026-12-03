@@ -2,8 +2,7 @@
 
 Opt-in: this applies only where a project names it. Reading a whole rules directory,
 flight-rules' or a project's copy of it, does not opt in. To opt in, name it in the
-project's `.flight-rules/conf` (or `.ai/flight-rules.conf`, where the conf has not moved
-yet), beside any rule already named there:
+project's `.flight-rules/conf`, beside any rule already named there:
 
 ```ini
 OPT_IN_RULES=code-design
@@ -17,7 +16,7 @@ hook hand-wired in `.flight-rules/hooks/`, copy the file into the project, and w
 the hook point the rules entry point (CLAUDE.md, AGENTS.md, …) at it as a rule to follow:
 
 ```bash
-mkdir -p .ai/rules/opt-in && cp <flight-rules>/rules/opt-in/code-design.md .ai/rules/opt-in/
+mkdir -p .flight-rules/rules/opt-in && cp <flight-rules>/rules/opt-in/code-design.md .flight-rules/rules/opt-in/
 ```
 
 `/code-design-check` checks a change, or a codebase, against these rules, with what a

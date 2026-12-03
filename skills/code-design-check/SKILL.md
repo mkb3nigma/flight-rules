@@ -8,10 +8,10 @@ argument-hint: "[a PR number, a git range, or a path; nothing = this branch's ch
 
 ## Project extensions
 
-Read `.ai/skills/code-design-check/EXTENSIONS.md` first if the project has one: folders
-to leave out of a codebase check. It overrides the defaults below. It turns no rule
-off: the session, this check and `/dg` read one rules file, and opting in is to all of
-it (owner, 2026-11-29).
+Read `.flight-rules/skills/code-design-check/EXTENSIONS.md` first if the project has
+one: folders to leave out of a codebase check. It overrides the defaults below. It turns
+no rule off: the session, this check and `/dg` read one rules file, and opting in is to
+all of it (owner, 2026-11-29).
 
 ## The rules are one file
 
@@ -19,13 +19,14 @@ This skill holds no rule. Read the file the session's assistant is given, so tha
 session, this check and `/dg` hold one text. The first of these that holds:
 
 - the assistant's hook settings (`.claude/settings.json`, or another tool's) run
-  `.flight-rules/hooks/session-start-rules.sh`, directly or through a shim that execs it:
-  the hook is hand-wired, and it injects `.ai/rules/opt-in/code-design.md`;
+  `.flight-rules/hooks/session-start-rules.sh`, directly or through a shim that execs
+  it: the hook is hand-wired, and it injects
+  `.flight-rules/rules/opt-in/code-design.md`;
 - the rules entry point (CLAUDE.md, AGENTS.md, …) points the assistant at a copy: with
   no hook, that is the one the session reads;
 - `rules/opt-in/code-design.md`, two folders up from this file, is there: the plugin's,
   which its hook injects;
-- otherwise `.ai/rules/opt-in/code-design.md`.
+- otherwise `.flight-rules/rules/opt-in/code-design.md`.
 
 Read it even where the session was given the rule at its start: an update since then is
 in the file, not in the session. If it is not there, stop and say so; do not check from
@@ -33,11 +34,10 @@ memory. Where another of these paths also holds a copy and it differs from the o
 the report says so (*Report*): an assistant reading that copy works to other rules. A
 finding cites a rule by its ID and quotes nothing the file does not say.
 
-The project has opted in where `OPT_IN_RULES` in `.flight-rules/conf` (or
-`.ai/flight-rules.conf`, where that is absent) names `code-design`, or where its rules
-entry point points the assistant at the file as a rule to follow; a list of rules
-available is not that. The check works either way. Where it has not, the findings say
-what the rules would ask; nothing obliges the project.
+The project has opted in where `OPT_IN_RULES` in `.flight-rules/conf` names
+`code-design`, or where its rules entry point points the assistant at the file as a rule
+to follow; a list of rules available is not that. The check works either way. Where it
+has not, the findings say what the rules would ask; nothing obliges the project.
 
 Then read `breaches.md` beside this file: for each rule, the shapes a breach often takes
 and where to look for them.
@@ -46,10 +46,10 @@ and where to look for them.
 
 **A change**: the argument is a PR number, a git range, or nothing: this branch against
 the destination `/pre-merge-check` names for it, as `git diff <dest>...HEAD`, plus what
-`/dg` step 1 reads for an empty argument, where there is any. Where that destination is one to ask about,
-ask, listing each candidate as the range it would check (the conf's `INTEGRATION_BRANCH`
-as `<it>...HEAD`, and `main...HEAD`); with nobody to ask, stop and print that list, so
-the next run can name one.
+`/dg` step 1 reads for an empty argument, where there is any. Where that destination is
+one to ask about, ask, listing each candidate as the range it would check (the conf's
+`INTEGRATION_BRANCH` as `<it>...HEAD`, and `main...HEAD`); with nobody to ask, stop and
+print that list, so the next run can name one.
 
 1. Read the diff, and enough of each changed file to follow it.
 2. For each rule, decide from the rule whether its case arises in the changed lines. A

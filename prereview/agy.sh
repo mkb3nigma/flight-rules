@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # prereview/agy.sh <brief> <subject> — /dg step 2's Antigravity (agy) pre-review, for this
-# repo only (.ai/skills/dg/EXTENSIONS.md). Not shipped: no adopter runs it.
+# repo only (.flight-rules/skills/dg/EXTENSIONS.md). Not shipped: no adopter runs it.
 #
 # Prints the reviewer's final message on stdout, and "model: <name>" on stderr. Exits 0
 # only when the run counts by step 2's check; 1, with the reason on stderr, when it does

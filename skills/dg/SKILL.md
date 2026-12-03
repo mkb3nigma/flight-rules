@@ -8,7 +8,7 @@ argument-hint: "[file | topic] [rounds]"
 
 ## Project extensions
 
-Read `.ai/skills/dg/EXTENSIONS.md` first if the project has one: extra or
+Read `.flight-rules/skills/dg/EXTENSIONS.md` first if the project has one: extra or
 replacement steps, project rules, and `{PLACEHOLDER}` values. It overrides the
 defaults below.
 
@@ -269,8 +269,7 @@ defends; Gilfoyle tears it apart. You get both takes, then a merged verdict.
    before it shipped, drew a Medium-or-worse finding five passes in a row (acc9370,
    2026-11-15).
 
-6. **Comic strip, first** — two settings in the conf (`.flight-rules/conf`, or
-   `.ai/flight-rules.conf` where that is absent), read like every
+6. **Comic strip, first** — two settings in the conf (`.flight-rules/conf`), read like every
    other key there (unset, no conf, or any other value: the default — `flight-rules-doctor.sh`
    warns about the value):
    - `DG_COMIC` — `always` (default) or `never`. With `always` the reply carries the

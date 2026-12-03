@@ -8,11 +8,11 @@ argument-hint: "[what is being built, changed or audited]"
 
 ## Project extensions
 
-Read `.ai/skills/ux/EXTENSIONS.md` first if the project has one: its design system, an
+Read `.flight-rules/skills/ux/EXTENSIONS.md` first if the project has one: its design system, an
 accessibility target stricter than the default, the components to reuse, and
 `{PLACEHOLDER}` values. It overrides the defaults below.
-- `{DESIGN_RECORD}` — `design-record.md` in the folder `DOCS_DIR` names (set in `.flight-rules/conf`, or `.ai/flight-rules.conf`
-  where that is absent; a path from the project's top; default `.flight-rules/docs`), or `.ai/design.md` where only that exists.
+- `{DESIGN_RECORD}` — `design-record.md` in the folder `DOCS_DIR` names (set in `.flight-rules/conf`; a path
+  from the project's top; default `.flight-rules/docs`).
 
 ## What this is
 

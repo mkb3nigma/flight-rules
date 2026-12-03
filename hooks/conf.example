@@ -63,15 +63,14 @@
 # they write for this project: the design record, design-record.md, kept by /ux.
 # One copy of each, never a second. Point it at your own docs folder to keep them
 # there; when you change it, move the record too (git mv), or /ux finds none and
-# offers to start a new one. An older .ai/design.md, with no record in this
-# folder, is read and kept up to date where it is.
+# offers to start a new one.
 # DOCS_DIR=.flight-rules/docs
 
 # ── Opt-in rules ─────────────────────────────────────────────────────────────
 # Rules from flight-rules' rules/opt-in/ that apply in this project. Name them on one
 # line, separated by spaces or commas. The session-start hook adds each one to every
 # session, from the installed plugin, so nothing is copied to fall out of date. (A
-# hook hand-wired in .flight-rules/hooks/ reads .ai/rules/opt-in/ instead.)
+# hook hand-wired in .flight-rules/hooks/ reads .flight-rules/rules/opt-in/ instead.)
 # Available:
 #   code-design — rules for the code an assistant writes: one definition per fact,
 #                 failures, partial updates, repeats, deploys, structure, names,

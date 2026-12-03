@@ -73,11 +73,11 @@ a `chore/release-<v>` branch, merge that to `dev`, then open the promotion PR: r
 `/upstream-check` (its report under `## Upstream check` in the PR body), then
 `pr-create` step 2a (every `{TEST_COMMANDS}` entry on the exact commit being
 pushed, reporting the sha), then `/code-design-check origin/main...<that sha>`
-(`.ai/skills/pr-create/EXTENSIONS.md` says where its report goes, when it runs again, and why), then 2b (`/dg origin/main...<that sha>`, verdict and
+(`.flight-rules/skills/pr-create/EXTENSIONS.md` says where its report goes, when it runs again, and why), then 2b (`/dg origin/main...<that sha>`, verdict and
 dispositions in the PR body, with the release's added and net lines by class — `MISSION.md`
 question 3's count, each file in the first class it matches: tests = `**/*.test.sh`;
 hooks = `hooks/**` minus `*.md`, `*.json`; CI = `.github/**`; session-reaching = `rules/**`, `skills/**` (a body and the files beside it, read on its pointer as `rules/` is),
-`.ai/skills/**`, `.claude/skills/**`, `MISSION.md`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`; other = the rest, the five summing to `--numstat`'s total —
+`.flight-rules/skills/**`, `.claude/skills/**`, `MISSION.md`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`; other = the rest, the five summing to `--numstat`'s total —
 and the five questions asked of each subsystem; a critical finding is the owner's call
 and a minor that is not a fix's regression is asked (`/dg` step 5); the findings applied
 arrive through a branch merged to `dev`, then 2a again on the new tip and `/dg` on the
@@ -97,7 +97,8 @@ a protected branch, which `pr-create`'s constraint names as its only exception.
 designs and reviews, and hands implementation to the tier below through an issue that
 carries the plan (owner, 2026-11-11). At the time of writing that is Fable for
 Anthropic, Sol for OpenAI and Gemini 4 Hydrogen for Google (owner, 2026-11-24: Argon is not
-offered; `agy models` lists Hydrogen); the owner can override it for any task.
+offered; `agy models` lists Hydrogen, and `prereview/agy.sh` prints it as
+`gemini-4-hydrogen-high`); the owner can override it for any task.
 In `/dg` (step 3 says which part runs where): the pre-review on Codex where wired (Sol
 when its config names it), and on Fable where Codex is not wired or fails; where Codex
 reports a model below the top tier, Fable runs too, both runs are kept and the header
@@ -169,7 +170,7 @@ checked harder than code. Each added or widened item must pass all four, in the 
    the PR body and each finding's disposition: applied, filed, or declined with a reason.
 
 `pre-merge-check` item 18 asks for 1–3 on any diff to a rules file (item 18 and
-`.ai/skills/pre-merge-check/EXTENSIONS.md` list them). A deletion or
+`.flight-rules/skills/pre-merge-check/EXTENSIONS.md` list them). A deletion or
 tightening skips the four points but still names what it drops and where that is now
 covered — a widening framed as a "fold" is how coverage quietly disappears. The same
 questions are put to every bullet of `engineering-principles.md` at each release: it

@@ -59,17 +59,14 @@ ships with the plugin; the git hooks are copied in once per clone. Both read
 straight from `hooks/` with no copy in between, so the rules repo obeys its own rules
 and cannot drift from them (CI runs the hook suites on macOS and Linux).
 
-**In a project that adopts it**, flight-rules keeps what is its own in one folder,
+**In a project that adopts it**, flight-rules keeps everything in one folder,
 `.flight-rules/`: `conf`, the branch policy every hook and skill reads; `hooks/`, the
 git hooks, committed, which `core.hooksPath` points at; `worktrees/`, the feature
 worktrees, git-ignored (`WORKTREE_DIR` moves it); and `docs/`, the records the skills
 write for the project, committed — the design record `/ux` keeps (`DOCS_DIR` moves it).
 The project's own rules and its
-deltas to a skill live in `.ai/`, the tool-neutral folder
-[`multi-ai-setup`](rules/multi-ai-setup.md) lays out. Before 0.29.0 the conf, the hooks
-and the worktrees were in `.ai/` as well; a project that has not moved them is still
-read there, and `flight-rules-doctor` prints each move (CHANGELOG → 0.29.0 →
-*Upgrading*).
+deltas to a skill live there too — `master-rules.md`, `rules/`,
+`skills/<name>/EXTENSIONS.md` — as [`multi-ai-setup`](rules/multi-ai-setup.md) lays out.
 
 ## Rules
 
@@ -177,7 +174,7 @@ committing: this form also replaces a hook you marked `# flight-rules: adapted`.
 `~/.gemini/config/plugins/flight-rules`.
 
 **Any AI tool (rules, by pointer):** add one line to the project's rules entry point
-(CLAUDE.md, AGENTS.md, `.ai/master-rules.md`, …):
+(CLAUDE.md, AGENTS.md, `.flight-rules/master-rules.md`, …):
 
 > Generic engineering rules: read `~/Projects/flight-rules/rules/` (or the repo URL).
 > Project rules extend and override them.
@@ -196,13 +193,13 @@ copyright and licence notice travel with the content ([LICENSE](LICENSE),
 ## Project-specific extensions
 
 Never edit these files with project details. **Generic changes flow here; project
-flavor stays in the project** — a skill's deltas in `.ai/skills/<name>/EXTENSIONS.md`,
+flavor stays in the project** — a skill's deltas in `.flight-rules/skills/<name>/EXTENSIONS.md`,
 the pattern [`multi-ai-setup`](rules/multi-ai-setup.md) principle 4 describes.
 
 ## Parameters
 
 Skills refer to placeholders rather than hardcoding a project's setup. The branch
-policy has **one home, `.flight-rules/conf`** (`.ai/flight-rules.conf` where a project has not moved it yet), the file the hooks read —
+policy has **one home, `.flight-rules/conf`**, the file the hooks read —
 `PROTECTED_BRANCHES`, `PR_ONLY_BRANCHES`, `NOTE_GATED_BRANCHES`, `INTEGRATION_BRANCH`,
 `WORKTREE_DIR`, `MERGE_NEEDS_INSTRUCTION` — so the skills and the enforcement never disagree about which
 branches are protected. The rest lives in the skill's `EXTENSIONS.md`. The conf's other
@@ -217,7 +214,7 @@ settings — the hook sync, the open-branch limit, `/dg`'s — are in the
 | `{INTEGRATION_BRANCH}` | where feature branches merge | `dev` | conf |
 | `{WORKTREE_DIR}` | where feature worktrees live | `.flight-rules/worktrees` | conf |
 | `{TEST_COMMANDS}` | the project's suites | `pytest` / `npm run test:run` | `EXTENSIONS.md` |
-| `{PLAYBOOK_PATH}`, `{LOCAL_RULES_DIRS}` | where `/rules-sync` finds the playbook and the project's local copies | `~/Projects/flight-rules`, `.ai/rules/` | `EXTENSIONS.md` |
+| `{PLAYBOOK_PATH}`, `{LOCAL_RULES_DIRS}` | where `/rules-sync` finds the playbook and the project's local copies | `~/Projects/flight-rules`, `.flight-rules/rules/` | `EXTENSIONS.md` |
 
 ## Credits & license
 

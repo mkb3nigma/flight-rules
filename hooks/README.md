@@ -89,17 +89,16 @@ whitespace, so a `#` inside a value (`^feature#1$`) is kept.
 | Go ahead | — | `FLIGHT_RULES_GO_AHEAD` (per-command) | every git hook that stops | The way through every stop: `FLIGHT_RULES_GO_AHEAD=1` in front of the stopped command passes that stop, and the hook says, on the screen, what was passed. A merge taken past the note gate or the instruction check records it in its `Merge-authorisation:` trailer. Only the value `1` counts. It is the person's decision, and they type it: the agent guard refuses an assistant's command that sets it. Left set in the environment it passes every stop, which the doctor reports as a ❌. |
 | Integration branch | `INTEGRATION_BRANCH` | — | `post-merge`, `session-start.sh`, skills; the routes the guard prints (the working-tree conf), and `pre-merge-commit` and the ref gate (the conf at `HEAD`) | Where features merge. Default `main` everywhere. |
 | Worktree path | `WORKTREE_DIR` | `FLIGHT_RULES_WORKTREE_DIR` | agent guard, `session-start.sh`, ref gate's message, skills (the conf only) | Where worktrees live; suggested in the block message. Default `.flight-rules/worktrees`. |
-| Git-hook sync | `HOOK_SYNC` | — | `session-start.sh` | `auto`: the first session each day, and the first after a plugin update, runs `install.sh --from <plugin>/hooks/git --stale-only`, replacing hooks that are byte-identical to an older cached release and copying in missing ones (not a missing `install.sh`: nothing needs it to run the hooks, so doctor names it with the `cp` that restores it), then leaves the diff for you to commit. **So in the worktree workflow the main checkout, where sessions usually open, is never synced:** it rests on a protected branch (below), where `auto` only reports, and the copies change when a person runs the route it prints (#179; AppliHawk's stayed three releases behind under `auto`, 2026-11). Only a **local** `core.hooksPath` inside the checkout the session runs in is touched — from a linked worktree, hooks in the main checkout are not synced (the write would land in that checkout's working tree); when one there is stale or missing the session says so and prints the command that updates this worktree's own copy instead (`--this-checkout`), to commit on its branch and merge, and when all are current it says nothing — nor `.ai/hooks`, the folder before 0.29.0, once the moved set exists in `.flight-rules/hooks/` beside it: there it runs nothing and says nothing, and doctor's ❌ gives the `git config` line — never during a merge, rebase, `git am`, cherry-pick, revert or bisect — that skip is said, with the command to run once it is finished; on a protected branch it first compares (writing nothing), says nothing when every copy is current (one it could not read is said), and otherwise prints the route below; mid-bisect, whose working tree is an old commit, it keeps the one command — nor on a protected branch, where the diff could not be committed — protected as the agent guard decides it, `FLIGHT_RULES_PROTECTED_BRANCHES` first and case-insensitively, and a `PROTECTED_BRANCHES` pattern that does not compile counts as protected, said as such: there it only compares, names what is behind or missing, lists apart what the command leaves alone, and prints the whole route a person runs, as one `&&` chain that stops at the first command that fails — from the project's top, a worktree on a new branch cut from this one, the update there, the commit of the hooks folder — then the project's own merge, saying its paths are this plugin version's, as doctor's hint does; once this version's branch exists and is not merged, it says only that the branch waits to merge, the pull to paste if it was merged upstream (`git pull --ff-only`, as the gates print), and the commands that delete it, its worktree first, if it is abandoned; an older version's unmerged branch is named beside the route, which replaces it (silent when all are current); with `--this-checkout` it updates that worktree's copy even when git runs the hooks from the main checkout (without `--stale-only`, replacing what differs there too), and the merge brings it there — and the config is never rewritten. A headless session (`CLAUDE_CODE_SESSION_ATTENDED=0`) syncs until an attended session has run that day, spending no flag, and its notice reaches no screen — so an attended session says on screen when the hook directory has uncommitted changes, whoever made them, and when git cannot fully tell (it shows what git said). A hook you adapted on purpose carries a line `# flight-rules: adapted` and is left alone and accepted; one the sync cannot read is said to be unreadable and left alone, on screen even when nothing else was synced. Default `report`: `flight-rules-doctor.sh` names each stale or missing hook and prints the sync command, and nothing is written. |
-| Open-branch limit | `OPEN_BRANCH_LIMIT` | `FLIGHT_RULES_OPEN_BRANCH_LIMIT` | `session-start.sh`, `feature-start` | When this many branches are open at once — checked out in a worktree, with commits not yet in `INTEGRATION_BRANCH`, a protected one aside — the session's first run each day warns, on screen and to the assistant, naming which have passed `pre-merge-check` and wait to merge and which have not, and where the limit is set; when it cannot count (no integration branch, local or `origin/`; a git failure) it tells the assistant so. `session-start` only warns and never blocks; `/feature-start` asks before opening another (step 5) and opens it only once you say it is okay — with no one to ask, it reports the count and creates nothing. Merged means in the local `INTEGRATION_BRANCH` or in `origin/`'s as last fetched — so a branch merged by PR stops counting once fetched, while a squash-merged one counts until its worktree goes. Default `5`; `off` stands it down; any other value is taken as 5 (doctor says so). Only in a project with a conf (`.flight-rules/conf`, or `.ai/flight-rules.conf`). |
+| Git-hook sync | `HOOK_SYNC` | — | `session-start.sh` | `auto`: the first session each day, and the first after a plugin update, runs `install.sh --from <plugin>/hooks/git --stale-only`, replacing hooks that are byte-identical to an older cached release and copying in missing ones (not a missing `install.sh`: nothing needs it to run the hooks, so doctor names it with the `cp` that restores it), then leaves the diff for you to commit. **So in the worktree workflow the main checkout, where sessions usually open, is never synced:** it rests on a protected branch (below), where `auto` only reports, and the copies change when a person runs the route it prints (#179; AppliHawk's stayed three releases behind under `auto`, 2026-11). Only a **local** `core.hooksPath` inside the checkout the session runs in is touched — from a linked worktree, hooks in the main checkout are not synced (the write would land in that checkout's working tree); when one there is stale or missing the session says so and prints the command that updates this worktree's own copy instead (`--this-checkout`), to commit on its branch and merge, and when all are current it says nothing — never during a merge, rebase, `git am`, cherry-pick, revert or bisect — that skip is said, with the command to run once it is finished; on a protected branch it first compares (writing nothing), says nothing when every copy is current (one it could not read is said), and otherwise prints the route below; mid-bisect, whose working tree is an old commit, it keeps the one command — nor on a protected branch, where the diff could not be committed — protected as the agent guard decides it, `FLIGHT_RULES_PROTECTED_BRANCHES` first and case-insensitively, and a `PROTECTED_BRANCHES` pattern that does not compile counts as protected, said as such: there it only compares, names what is behind or missing, lists apart what the command leaves alone, and prints the whole route a person runs, as one `&&` chain that stops at the first command that fails — from the project's top, a worktree on a new branch cut from this one, the update there, the commit of the hooks folder — then the project's own merge, saying its paths are this plugin version's, as doctor's hint does; once this version's branch exists and is not merged, it says only that the branch waits to merge, the pull to paste if it was merged upstream (`git pull --ff-only`, as the gates print), and the commands that delete it, its worktree first, if it is abandoned; an older version's unmerged branch is named beside the route, which replaces it (silent when all are current); with `--this-checkout` it updates that worktree's copy even when git runs the hooks from the main checkout (without `--stale-only`, replacing what differs there too), and the merge brings it there — and the config is never rewritten. A headless session (`CLAUDE_CODE_SESSION_ATTENDED=0`) syncs until an attended session has run that day, spending no flag, and its notice reaches no screen — so an attended session says on screen when the hook directory has uncommitted changes, whoever made them, and when git cannot fully tell (it shows what git said). A hook you adapted on purpose carries a line `# flight-rules: adapted` and is left alone and accepted; one the sync cannot read is said to be unreadable and left alone, on screen even when nothing else was synced. Default `report`: `flight-rules-doctor.sh` names each stale or missing hook and prints the sync command, and nothing is written. |
+| Open-branch limit | `OPEN_BRANCH_LIMIT` | `FLIGHT_RULES_OPEN_BRANCH_LIMIT` | `session-start.sh`, `feature-start` | When this many branches are open at once — checked out in a worktree, with commits not yet in `INTEGRATION_BRANCH`, a protected one aside — the session's first run each day warns, on screen and to the assistant, naming which have passed `pre-merge-check` and wait to merge and which have not, and where the limit is set; when it cannot count (no integration branch, local or `origin/`; a git failure) it tells the assistant so. `session-start` only warns and never blocks; `/feature-start` asks before opening another (step 5) and opens it only once you say it is okay — with no one to ask, it reports the count and creates nothing. Merged means in the local `INTEGRATION_BRANCH` or in `origin/`'s as last fetched — so a branch merged by PR stops counting once fetched, while a squash-merged one counts until its worktree goes. Default `5`; `off` stands it down; any other value is taken as 5 (doctor says so). Only in a project with a conf (`.flight-rules/conf`). |
 | `/dg` comic | `DG_COMIC` | — | `/dg` (an instruction, not a hook) | `always` (default): every verdict carries an ASCII comic of the best banter, with the banter score, right after its header — the decisions close the reply. `never`: no comic and no score. |
 | `/dg` comic in PRs | `DG_COMIC_PR` | — | `/dg`, `pr-create` (instructions, not hooks) | Whether a review that is for a PR puts the comic, banter score included, in it. Strictly opt-in: `never` (default) keeps it out without asking, `ask` asks at the end of the verdict, `always` adds it. Ignored with `DG_COMIC=never`. |
 | `/dg` round-2 wait | `DG_WAIT_MINUTES` | — | `/dg` (an instruction, not a hook) | Round 2 of the debate waits for the pre-review and the dependency scan; a run with no result after this many minutes counts as failed. A positive whole number; default `15`. |
-| Records folder | `DOCS_DIR` | — | `/ux` (an instruction, not a hook) | The folder, from the project's top, where the skills keep the records they write for the project: today the design record, `design-record.md`. One copy of each, never a second; set it to the project's own docs folder to keep them there. Changing it moves no file: move the record too (`git mv`), or `/ux` finds none and offers to start a new one. Default `.flight-rules/docs`. A design record still at `.ai/design.md`, with none in this folder, is read and kept up to date there. |
-| Opt-in rules | `OPT_IN_RULES` | — | `session-start-rules.sh`, doctor | Rules from `rules/opt-in/` that apply in this project, by file name without `.md`, separated by spaces or commas. Only the rule's body is injected, from its first `## `, after the principles and from the copy beside them: the plugin's, so nothing is copied into the project. A hook hand-wired in `.flight-rules/hooks/` reads the project's `.ai/rules/opt-in/` instead, and says so when a named rule is not there. A name that is not a plain file name, or that names no rule, is skipped and said to the assistant, and doctor warns with the names that exist. Default: none. Where the hook does not run (Antigravity, Codex without its `SessionStart` entry), the rule's own file says how to name it by pointer instead. |
+| Records folder | `DOCS_DIR` | — | `/ux` (an instruction, not a hook) | The folder, from the project's top, where the skills keep the records they write for the project: today the design record, `design-record.md`. One copy of each, never a second; set it to the project's own docs folder to keep them there. Changing it moves no file: move the record too (`git mv`), or `/ux` finds none and offers to start a new one. Default `.flight-rules/docs`. |
+| Opt-in rules | `OPT_IN_RULES` | — | `session-start-rules.sh`, doctor | Rules from `rules/opt-in/` that apply in this project, by file name without `.md`, separated by spaces or commas. Only the rule's body is injected, from its first `## `, after the principles and from the copy beside them: the plugin's, so nothing is copied into the project. A hook hand-wired in `.flight-rules/hooks/` reads the project's `.flight-rules/rules/opt-in/` instead, and says so when a named rule is not there. A name that is not a plain file name, or that names no rule, is skipped and said to the assistant, and doctor warns with the names that exist. Default: none. Where the hook does not run (Antigravity, Codex without its `SessionStart` entry), the rule's own file says how to name it by pointer instead. |
 
-Resolution order is **environment → `.flight-rules/conf` (or, where it is absent,
-`.ai/flight-rules.conf`, its place before 0.29.0) → built-in default**, and
-the conf file is read from the repo the command targets, so a session spanning several
+Resolution order is **environment → `.flight-rules/conf` → built-in default**, and the
+conf file is read from the repo the command targets, so a session spanning several
 repos gets each project's own policy.
 
 > ⚠️ **The gate hooks read the conf from a state an incoming branch cannot edit — `reference-transaction` from the upstream, `pre-merge-commit`/`commit-msg`/`pre-rebase` from `HEAD`, not the working tree.** During a
@@ -143,10 +142,15 @@ Worked examples:
 
 - **`.flight-rules/conf`** (recommended) — tool-agnostic and committed with the
   project, so every assistant and every contributor gets the same policy. This is the
-  one to use. Before 0.29.0 it was `.ai/flight-rules.conf`: every hook still reads that
-  one where `.flight-rules/conf` is absent — as committed, for the hooks that read the
-  conf from a commit — and where both exist the new one alone is read. The doctor says
-  which it found, with the move.
+  one to use. A conf left where it was before 0.29.0 is not read by the agent guard, the
+  skills or 0.30.0's git hooks; hook copies from before 0.29.0 read only it until they
+  are updated. The doctor names it ❌, with its new home and the order that keeps every
+  merge checked: first add `.flight-rules/conf` beside it and land that, then update the
+  hook copies and remove the old conf once no copy reads it. While the old conf is there,
+  `HOOK_SYNC=auto` reports instead of updating the copies, which would otherwise land
+  with the conf, unchecked. Each copy that still reads
+  it is named, with the update line where the hooks are flight-rules'. The steps are in
+  the CHANGELOG, section 0.30.0, under Upgrading.
 - **`.claude/settings.json` `"env"`** — a Claude-Code-only override, for when a policy
   should apply to Claude sessions but not to the git hooks.
 - **The shell environment** — `export FLIGHT_RULES_PROTECTED_BRANCHES='^main$'`. Useful
@@ -168,9 +172,10 @@ the scripts in `.flight-rules/hooks/` and point `.claude/settings.json` at them:
 
 Register all **three**: without `session-start-rules.sh` **no rules are injected at
 all**, and without `session-start.sh` there is no install health check. Wired so,
-`session-start-rules.sh` reads `rules/engineering-principles.md` beside its own folder,
-and where there is none — a copy in `.flight-rules/hooks/` — the project's
-`.ai/rules/engineering-principles.md`; with neither, it injects nothing.
+`session-start-rules.sh` reads `rules/engineering-principles.md` beside its own folder —
+for a copy in `.flight-rules/hooks/`, the project's
+`.flight-rules/rules/engineering-principles.md`; with none, it injects nothing, and the
+doctor warns.
 
 ```json
 {
@@ -439,8 +444,8 @@ the same checks in that tool's hook protocol; the point of keeping them in
   below). A hook there whose flight-rules hook is a copy from before 0.30.0, which does
   not run a project's own, is named as not run yet, until the copies are updated. A local `core.hooksPath` that names **a folder of the project's own hooks or a
   hook manager's** — one holding hooks git runs and none of flight-rules' (its hooks or
-  chain file, by their markers; `pre-commit` aside), and not `.flight-rules/hooks/` or
-  `.ai/hooks/` (`.githooks/`, husky's `.husky/_`) — is left as it is: a full install
+  chain file, by their markers; `pre-commit` aside), and not `.flight-rules/hooks/`
+  (`.githooks/`, husky's `.husky/_`) — is left as it is: a full install
   puts flight-rules' hooks in `.flight-rules/hooks/`, points `core.hooksPath` there,
   records the old value in `flight-rules.projectHooks`, and prints the line that undoes
   it; run again after a hook manager took the setting back, it says so in one line.
@@ -451,12 +456,12 @@ the same checks in that tool's hook protocol; the point of keeping them in
   and exits 0 too; doctor, run there, says "not inside a git repository" as its ❌, since
   git refuses it every command.
   A first install — one that puts the hooks in from
-  nothing — in a project with no conf (at either path) also gets `.flight-rules/conf`,
+  nothing — in a project with no conf also gets `.flight-rules/conf`,
   written from `../conf.example`. Nothing else writes one unasked: a conf is what tells
   `session-start.sh` a project uses flight-rules, and switches on the open-branch
   limit, so a clone, an update or a re-run that wrote one changed a project that had
-  chosen none. `--conf` writes it and does nothing else: never over a conf at either
-  path, where it names the template instead, and from the template beside `--from`'s
+  chosen none. `--conf` writes it and does nothing else: never over a conf, where it
+  names the template instead, and from the template beside `--from`'s
   directory or its own, failing when there is none there (a project's own copy).
   **After a plugin update**, `bash <plugin>/hooks/git/install.sh --from <plugin>/hooks/git`
   copies the seven hooks, `flight-rules-chain.sh`, the eight pass-throughs and itself
@@ -668,9 +673,13 @@ Guards that fire on the assistant's own events, before git ever runs:
   skill of the user's or project's own, named like a plugin skill, runs in its place
   (⚠️; a file with a line starting ``Read and follow `…skills/<name>/SKILL.md` `` or
   ``Use the `flight-rules:<name>` skill`` is a pointer, not a shadow) — every one a state that has
-  failed silently before. Since 0.29.0 it also checks the move out of `.ai/`: a conf or
-  hooks left in the old place (still read, with the move printed), `core.hooksPath` left
-  naming `.ai/hooks`, a worktree folder `.gitignore` does not cover, and
+  failed silently before. It also checks a conf, skill extensions, rules or a design
+  record left in the folder flight-rules read before 0.30.0, or `core.hooksPath` left on
+  its hooks folder (❌: not read, each with its new home and a pointer at the CHANGELOG's
+  steps; a hook copy that reads only the old conf named, with the update line, even once
+  everything else has moved), a worktree
+  folder `.gitignore` does not cover, a
+  hand-wired `session-start-rules.sh` with no rules to inject, and
   `FLIGHT_RULES_GO_AHEAD` left set in the environment (❌: it passes every stop). `session-start.sh` runs it daily and prints only problems.
   Tests: `flight-rules-doctor.test.sh`.
 - **`session-start.sh`** — SessionStart banner: once a day per project (a headless session spends no
@@ -683,14 +692,17 @@ Guards that fire on the assistant's own events, before git ever runs:
   no plugin to reload, so the snippet above does not wire it, and without `--plugin` a
   copy records nothing. Doctor's ❌ problems, the command that fixes them, and a hook sync
   are printed as `systemMessage`, so they appear on the user's screen — in a project
-  that uses flight-rules (a conf at the root, `.flight-rules/conf` or
-  `.ai/flight-rules.conf`, or flight-rules' hooks installed). A repo with no `core.hooksPath` is shown the install hint
+  that uses flight-rules (a conf at the root, `.flight-rules/conf`, flight-rules' hooks
+  installed, or its gate committed in `.flight-rules/hooks/` where this clone runs no
+  hooks — `core.hooksPath` unset at every scope, or a local one naming a folder that is
+  gone — until #202, also a conf, a skill extension or the principles' copy left in the
+  folder flight-rules read before 0.30.0). A repo with no `core.hooksPath` is shown the install hint
   once; one running another tool's hooks (husky), or a directory outside a repo, nothing.
   ⚠️ warnings never go on screen, since some are true by choice and would repeat daily.
   Everything goes to the assistant as `additionalContext` (with neither `jq` nor `python3`, plain stdout, which only the
   assistant sees). Reads
   `INTEGRATION_BRANCH` and `WORKTREE_DIR` from the conf when present, and lists merged
-  worktrees left in `.ai/worktrees/`, the default before 0.29.0, as well.
+  worktrees.
   A branch is matched by its whole name: `grep -w` counted `-` as a word boundary and
   reported a worktree on `fix/auth` as merged because `fix/auth-tokens` was.
   Tests: `session-start.test.sh`.

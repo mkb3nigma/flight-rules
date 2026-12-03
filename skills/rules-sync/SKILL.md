@@ -7,12 +7,12 @@ description: Pull the latest playbook (flight-rules) and diff a project's local 
 
 ## Project extensions
 
-Read `.ai/skills/rules-sync/EXTENSIONS.md` first if the project has one: extra or
+Read `.flight-rules/skills/rules-sync/EXTENSIONS.md` first if the project has one: extra or
 replacement steps, project rules, and `{PLACEHOLDER}` values. It overrides the
 defaults below.
 
 A project that adopts flight-rules keeps **local copies** of some rules/skills under
-`{LOCAL_RULES_DIRS}` (default: `.ai/rules/`, `.ai/skills/`), adapted with filled-in
+`{LOCAL_RULES_DIRS}` (default: `.flight-rules/rules/`, `.flight-rules/skills/`), adapted with filled-in
 `{PLACEHOLDER}` values and `## <Project> Extensions` sections. Those forks drift as the
 playbook evolves — nothing keeps them in sync automatically. This skill **pulls the
 latest playbook, then diffs each local copy against its upstream counterpart** and
@@ -23,7 +23,7 @@ Project parameters:
   installed plugin dir (often `${CLAUDE_PLUGIN_ROOT}` for `flight-rules`) or a local
   clone (e.g. `~/Projects/flight-rules`).
 - `{LOCAL_RULES_DIRS}` — where the project keeps its adapted copies (default
-  `.ai/rules/`, `.ai/skills/`).
+  `.flight-rules/rules/`, `.flight-rules/skills/`).
 
 ---
 
@@ -41,13 +41,13 @@ the sync is reproducible.
 Match by path/basename:
 - `{LOCAL_RULES_DIRS}/<name>.md` ↔ `{PLAYBOOK_PATH}/rules/<name>.md`, and
   `{LOCAL_RULES_DIRS}/opt-in/<name>.md` ↔ `{PLAYBOOK_PATH}/rules/opt-in/<name>.md`
-- `.ai/skills/<name>/SKILL.md` ↔ `{PLAYBOOK_PATH}/skills/<name>/SKILL.md` (copy-in)
-- `.ai/skills/<name>/<file>` ↔ `{PLAYBOOK_PATH}/skills/<name>/<file>` — the files a
+- `.flight-rules/skills/<name>/SKILL.md` ↔ `{PLAYBOOK_PATH}/skills/<name>/SKILL.md` (copy-in)
+- `.flight-rules/skills/<name>/<file>` ↔ `{PLAYBOOK_PATH}/skills/<name>/<file>` — the files a
   copied-in skill reads from its own directory — each one its SKILL.md, or a file its
   SKILL.md names, names as "`<file>` beside this file". One upstream has and the copy lacks is
   **Available-but-not-adopted** with its `cp` command: the copied SKILL.md looks for it
   beside itself, and the step that reads it cannot run without it.
-- `.ai/skills/<name>/EXTENSIONS.md` ↔ `{PLAYBOOK_PATH}/skills/<name>/SKILL.md`
+- `.flight-rules/skills/<name>/EXTENSIONS.md` ↔ `{PLAYBOOK_PATH}/skills/<name>/SKILL.md`
   (the recommended model — the project holds only a delta, so there is nothing to
   diff line-by-line; see Step 3b)
 
@@ -56,8 +56,7 @@ Classify every local file:
 - **Project-only** — no upstream match (e.g. a project-specific rule) → skip, list as
   "local-only, not from the playbook".
 - **Adopted by the conf** — an upstream `rules/opt-in/` rule the conf names in
-  `OPT_IN_RULES` (read it from `.flight-rules/conf`, or `.ai/flight-rules.conf` where
-  that is absent) → list as "adopted by the conf, injected from the plugin; nothing to
+  `OPT_IN_RULES` (read it from `.flight-rules/conf`) → list as "adopted by the conf, injected from the plugin; nothing to
   sync". It has no copy by design, so it is not the next class.
 - **Available-but-not-adopted** — an upstream rule/skill the project has no local copy
   of → list as "available upstream; adopt if useful". For a rule in `rules/opt-in/`,
@@ -85,7 +84,7 @@ one, report ✖ if: a step it replaces or inserts after no longer exists upstrea
 `{PLACEHOLDER}` it fills is no longer used, or is one of the five branch/path
 parameters (those live in the conf only — the hooks never read an extension); a rule it
 overrides has since become a hook.
-Then the conf (`.flight-rules/conf`, or `.ai/flight-rules.conf` where that is absent): the hooks ignore unknown keys, so a typo silently falls
+Then the conf (`.flight-rules/conf`): the hooks ignore unknown keys, so a typo silently falls
 back to the default. ✖ any key outside those `hooks/flight-rules-doctor.sh` lists in `KNOWN` — read it rather than hard-coding a count. An absent key is NOT an error: every one has a default, and `NOTE_GATED_BRANCHES` is deliberately absent in the playbook itself.
 
 ## Step 3c — The git hooks
