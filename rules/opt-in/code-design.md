@@ -80,10 +80,11 @@ which gave way, and why.
 
 - **CD6 One job.** A function, class or module does one job, named without "and". A
   function is split where one part changes for a reason the rest does not share, never
-  on length alone. Where a class or module would do more than one job, how to redesign
-  it (move a job to where it belongs, split it, fold it into another) is the person's
-  call: ask, and with nobody to ask, report it. Otherwise changing how a result is
-  stored means re-testing how it is worked out.
+  on length alone. Where a change would give a class or module a second job, ask how to
+  redesign it (move a job to where it belongs, split it, fold it into another); with
+  nobody to ask, write it the existing way and report it. One that already does several
+  is left alone, unless the person asks for existing code to be checked. Otherwise
+  changing how a result is stored means re-testing how it is worked out.
 - **CD7 Deciding apart from the outside.** A business rule or a calculation is a
   function of plain values, called by the code that handles the request, query or
   screen. Otherwise the job that needs the same rule cannot call it and writes it again
@@ -144,7 +145,7 @@ which gave way, and why.
 - **CD18 An error says what failed and what to do.** Its message names the operation,
   the thing it failed on (which file, field or id) and, where the reader can act, the
   next step. The log gets the cause; a person outside gets only what they may see.
-  Otherwise "Invalid input" sends the user to support, and the log cannot say which of
+  Otherwise "Invalid input" sends the person to support, and the log cannot say which of
   five places raised it.
 - **CD19 The refused case returns first.** A case that ends the function (a missing
   input, a refused permission, nothing to do) is handled first and returns; the main
