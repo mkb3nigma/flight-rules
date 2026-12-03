@@ -199,3 +199,34 @@ dash, translated text), and that a missing value's space may be kept on purpose.
 taken: everything else, among it its "no limit found" finding, its demo-data toggle,
 its catalog, its failure-signature table, its truncation guide and its report format.
 Its warrant is the author's practice, so the rule stays a rule of thumb.
+
+## skills/mission-ready/ — the pre-deployment check
+
+The items are this skill's own wording; no text is taken from a source beyond the short
+quotations marked as such, and each source is pinned in [UPSTREAMS.md](UPSTREAMS.md)
+with the items that rest on it.
+
+`MR-C02` and `MR-C03` cite requirements 13.3.1, 13.4.1 and 13.4.2 of the **[OWASP
+Application Security Verification Standard](https://github.com/OWASP/ASVS) 5.0.0**
+(CC BY-SA 4.0) by number and level; the numbers are 5.0's, and mean other chapters in
+4.x. `MR-C01`, `MR-C03` and `MR-C05` follow factors III and V of **[The Twelve-Factor
+App](https://12factor.net/)** (`heroku/12factor`, MIT). `MR-C01`, `MR-C04`, `MR-C05` and
+`MR-C06` follow Google's ***Site Reliability Engineering*** (2017; the chapters *Release
+Engineering*, *Data Integrity*, *Monitoring Distributed Systems*) and ***The Site
+Reliability Workbook*** (2018; *Canarying Releases*). `MR-C04` also rests on GitLab's
+postmortem of its database outage (10 February 2017), Danilo Sato's *ParallelChange*
+(martinfowler.com, 2014) and PostgreSQL's documentation of `CREATE INDEX`; `MR-C02` on
+Docker's and Vite's documentation of what a build keeps; `MR-C05` on npm's unpublish
+policy.
+
+`MR-C05` and `MR-C06` cite the U.S. Securities and Exchange Commission's order *In the
+Matter of Knight Capital Americas LLC* (Release No. 34-70694, 16 October 2013). It is a
+settled order, so its facts are the Commission's findings. The order supports writing the
+way back and its trigger before the deploy (`MR-C05`). Applying its "simple double-check
+of the deployment" to a check on the deployed thing afterwards (`MR-C06`) is this
+skill's reading, not the order's words.
+
+What is not from a source: that the skill checks and runs no deploy, and that anything
+else against production needs a yes (`MR-C07`), is this repo's own rule
+(`rules/engineering-principles.md` §4), and several of these failures are also the
+owner's testimony, from work that cannot be cited.

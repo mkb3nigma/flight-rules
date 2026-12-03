@@ -190,6 +190,53 @@ if [ -n "$T" ]; then
   rm -rf "$T"
 fi
 
+echo "mission-ready: every item rests on a pinned source, and every item a pin names exists:"
+# The skill's items rest on published sources pinned in UPSTREAMS.md, whose Feeds cell
+# names the items each source carries; the skill has no sources.md. An item with no row
+# has no warrant on record, and a row naming an item since renumbered sends
+# /upstream-check to an item that is not there. MR_NO_PIN: the role line, which rests on
+# this repo's own rules/engineering-principles.md §4. Only a row's Feeds cell (its second
+# column) counts, and an item ID in bold the item pattern does not read (indented, or
+# `**MR-C02**:`), or an item that starts with its ID unbolded (`- MR-C08 …`), fails
+# rather than going unsourced (V9 of the /dg of bf8746f: an ID named only in a pin cell
+# passed; W17 of the /dg of 7a326de: an unbolded item was skipped). mr_verdict <skill dir> <upstreams file>: one line per problem.
+MR_NO_PIN="MR-C07"
+mr_verdict() {
+  local d="$1" u="$2" items bold plain fed dup i
+  items=$(cat "$d"/*.md | sed -n -E 's/^- \*\*(MR-[A-Z][0-9]+)\*\* .*/\1/p')
+  [ -n "$items" ] || { echo "$d: no MR- item found — this test is reading the wrong thing"; return 0; }
+  bold=$(cat "$d"/*.md | grep -oE '\*\*MR-[A-Z][0-9]+\*\*' | tr -d '*' | sort -u)
+  plain=$(cat "$d"/*.md | sed -n -E 's/^[[:space:]]*[-*][[:space:]]+(MR-[A-Z][0-9]+).*/\1/p' | sort -u)
+  for i in $bold $plain; do grep -qx "$i" <<<"$items" || echo "$d: $i is written in a shape this test does not read as an item"; done
+  dup=$(sort <<<"$items" | uniq -d | tr '\n' ' '); [ -n "$dup" ] && echo "$d: item IDs used twice: $dup"
+  fed=$(awk -F'|' '/^\|/ && $3 ~ /skills\/mission-ready\// {print $3}' "$u" | grep -oE 'MR-[A-Z][0-9]+' | sort -u)
+  for i in $fed; do grep -qx "$i" <<<"$items" || echo "$u names $i, which $d does not have"; done
+  for i in $(sort -u <<<"$items"); do
+    case " $MR_NO_PIN " in *" $i "*) continue ;; esac
+    grep -qx "$i" <<<"$fed" || echo "$d: $i rests on no source pinned in $u"
+  done
+}
+v=$(mr_verdict skills/mission-ready UPSTREAMS.md)
+if [ -z "$v" ]; then ok "every item is pinned or is the role line; no pin names a missing item"
+else while IFS= read -r l; do bad "$l"; done <<<"$v"; fi
+# Each check, shown to fail on a fixture that breaks it: a check no input reaches is none.
+T=$(mktemp -d) || { bad "could not make a temp dir for the mission-ready fixture"; T=""; }
+if [ -n "$T" ]; then
+  mkdir -p "$T/s" "$T/e"
+  printf -- '- **MR-C01** Pinned.\n- **MR-C02** Unpinned.\n- **MR-C07** The role.\n- **MR-C01** Twice.\n  - **MR-C03** Indented.\n- **MR-C04**: Colon.\n- MR-C05 Plain.\n' > "$T/s/SKILL.md"
+  # Y names MR-C02 for another skill; Z names it only in its pin cell: neither pins it.
+  printf '| X | `skills/mission-ready/SKILL.md` (MR-C01, MR-C03, MR-C04, MR-C09) | web page | p | d |\n| Y | `skills/ux/x.md` (MR-C02) | web page | p | d |\n| Z | `skills/mission-ready/SKILL.md` () | web page | unlike MR-C02 | d |\n' > "$T/u.md"
+  printf 'no items here\n' > "$T/e/SKILL.md"
+  v=$(mr_verdict "$T/s" "$T/u.md")
+  for want in "names MR-C09" "MR-C02 rests on no source" "used twice: MR-C01" \
+      "MR-C03 is written in a shape" "MR-C04 is written in a shape" "MR-C05 is written in a shape"; do
+    grep -q -- "$want" <<<"$v" && ok "the fixture's \"$want\" is caught" || bad "the fixture's \"$want\" was not caught: $v"
+  done
+  grep -q 'MR-C07' <<<"$v" && bad "the role line was asked for a pin: $v" || ok "…and the role line is not asked for one"
+  grep -q 'no MR- item found' <<<"$(mr_verdict "$T/e" "$T/u.md")" && ok "…and a skill with no item is named as read wrong" || bad "a skill with no item passed"
+  rm -rf "$T"
+fi
+
 echo "The code-design rules and the skill that checks them carry the same rule IDs:"
 # rules/opt-in/code-design.md is the one place the rules are written (owner, 2026-11-28:
 # a rule restated elsewhere is changed in one place and not the other). The checking
