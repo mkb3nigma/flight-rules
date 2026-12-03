@@ -12,17 +12,16 @@ reads its result, since a deploy is not a git ref movement and no two deploy ali
 
 ## Project extensions
 
-Read `.flight-rules/skills/mission-ready/EXTENSIONS.md` first if the project has one: its
-targets, extra or replacement items, and `{PLACEHOLDER}` values. It overrides the items
-below.
+Read `.flight-rules/skills/mission-ready/EXTENSIONS.md` first if the project has one:
+its targets, extra or replacement items, and `{PLACEHOLDER}` values. It overrides the
+items below.
 
 - `{RELEASE_CHECKS}` — what must have passed on the commit, and where that is read.
 - `{BUILD_OUTPUT}` — what ships (a bundle, an image, a package, a binary), where the one
   that ships is kept (the pipeline's artefact, or the local build where the person
   publishes from one), and the command that lists its files.
 - `{FIXTURE_PATHS}` — optional: paths that hold fake keys on purpose. Where none is
-  given, the guard's test-file names stand in (`TEST_FILE_RE`, in the source
-  `pre-merge-check` 6 names).
+  given, no path is taken for one.
 - `{REQUIRED_CONFIG}` — where the code lists the config names it needs (an example env
   file, a schema); `{TARGET_CONFIG_NAMES}` — a command that prints the names set in the
   target, and no values.
@@ -52,17 +51,21 @@ can give is **not checked**, and says which value.
 
 Name the target first: what it is (a service, a site, a package, an app, a CLI), where
 it goes, who uses it. An item that cannot apply to it is *not applicable*, with why; an
-item with any part **not checked** is **not checked** as a whole, naming that part.
+item with a ❌ in any part is ❌; otherwise, one with any part **not checked** is **not
+checked** as a whole, naming that part.
 
 - **MR-C01** **The commit.** What deploys is what `{RELEASE_CHECKS}` passed on, and the
   build is made from it. The commit: the same sha; where a merge or squash makes the
   deployed commit, the same tree (`git rev-parse <sha>^{tree}`; before the merge, the
-  tree it will make, `git merge-tree --write-tree <base> <sha>`, git 2.38 or later), or
+  tree it will make, `git merge-tree --write-tree <target> <sha>`, `<target>` the branch
+it merges into, just fetched; git 2.38 or later), or
   the deploying pipeline runs `{RELEASE_CHECKS}` on the merged result and its deploy job
   waits on them (`needs:`, `depends_on`, a required status), shown in its config. The
   build: the commit the artefact records (an image label, the build log, the package's
-  metadata) is that one; with no record, that part is **not checked**. Where the build
-  is made from a local checkout, `git status --porcelain` prints nothing. ❌ if they
+  metadata) is that one; with no record, a local build is made from a checkout at that
+  sha (`git rev-parse HEAD`) where `git status --porcelain` prints nothing, or the
+  pipeline's config shows it builds the commit it deploys; otherwise that part is **not
+  checked**. ❌ if they
   differ: a tree nothing tested goes out — a later merge, an uncommitted edit, a stale
   build. (SRE book, *Release Engineering*; Twelve-Factor V.)
 - **MR-C02** **The artefact.** Scan what ships, where `{BUILD_OUTPUT}` keeps it — the
@@ -75,20 +78,21 @@ item with any part **not checked** is **not checked** as a whole, naming that pa
   with `docker inspect` and `docker history --no-trunc` written to files, never printed
   — they hold build arguments and `ENV` values — only its `Env` names listed, and those
   files deleted when done. Run the provider-key and private-key patterns from the source
-  `pre-merge-check` 6 names, not its credential-literal one, which minified first-party
-  code meets on most releases (the merge scan ran it on the source). List matches by
-  file and pattern only (`grep -l`, `-c`), never the matched text, and never open a file
-  with a hit: it may hold a live key. Judge each hit by its path, its pattern and the
-  person's word: ⚠️, naming the file and why, for a path in `{FIXTURE_PATHS}` (whose key
-  patterns `pre-merge-check` 6 ran at merge with no exemption), third-party or vendored
-  content, or a key the person or the project's extension says is public by design,
-  grouped by package or image layer with a count; ❌ for any other hit. Then read the
-  file list: a `.env`, `.git` or other source-control metadata, or anything meant to
-  stay private, shipped, is ❌. Where the source tree is what ships, the artefact is that
-  tree as the target receives it. A build can put in what no diff showed — a bundler
-  inlines the variables it is told to expose, an image keeps its build arguments — and
-  undoing the deploy does not unpublish a key. (OWASP ASVS 5.0 13.3.1, level 2, and
-  13.4.1, level 1; Docker's and Vite's docs.)
+  `pre-merge-check` 6 names. Run its credential-literal one only on the image's `docker
+  inspect` and `docker history` files, where a build argument or `ENV` value no diff
+  showed is kept, not on the files that ship: minified first-party code meets it on most
+  releases. List matches by file and pattern only (`grep -l`, `-c`), never the matched
+  text, and never open a file with a hit: it may hold a live key. Judge each hit by its
+  path, its pattern and the person's word: ⚠️, naming the file and why, for a path in
+  `{FIXTURE_PATHS}`, third-party or vendored content, or a key the person or the
+  project's extension says is public by design, grouped by package or image layer with a
+  count; ❌ for any other hit, and for one the person says is live. Then read the file
+  list: a `.env`, `.git` or other source-control metadata, or anything meant to stay
+  private, shipped, is ❌. Where the source tree is what ships, the artefact is that tree
+  as the target receives it. A build can put in what no diff showed — a bundler inlines
+  the variables it is told to expose, an image keeps its build arguments — and undoing
+  the deploy does not unpublish a key. (OWASP ASVS 5.0 13.3.1, level 2, and 13.4.1,
+  level 1; Docker's and Vite's docs.)
 - **MR-C03** **The target's config.** Every name in `{REQUIRED_CONFIG}` is among
   `{TARGET_CONFIG_NAMES}`. Compare names; never print or read a value: if the only
   command there is prints values, the person runs it and gives the names. Whether debug
@@ -128,12 +132,13 @@ item with any part **not checked** is **not checked** as a whole, naming that pa
   instance" is **not checked**. Run `{HEALTH_CHECK}`: it answers, and reports MR-C01's
   sha or version. For a package: install it from the registry into a clean environment
   and import or run it. ❌ if any instance reports another version, `{HEALTH_CHECK}` does
-  not answer, or the package will not install or run; **not checked** until the deploy
-  is out and until the watch's stated time has run. Otherwise "deployed" is reported
-  while the thing is down or the old version still serves: the SEC found new code on
-  seven of Knight's eight servers, and 97 warning e-mails nobody read. (SRE Workbook,
-  *Canarying Releases*; SRE book, *Monitoring Distributed Systems*; SEC Release No.
-  34-70694, ¶15, ¶19 and ¶41, as this skill reads them.)
+  not answer, or the package will not install or run, at once, the watch running or not;
+  otherwise **not checked** until the deploy is out and the watch's stated time has run.
+  Otherwise "deployed" is reported while the thing is down or the old version still
+  serves: the SEC found new code on seven of Knight's eight servers, and 97 warning
+  e-mails nobody read. (SRE Workbook, *Canarying Releases*; SRE book, *Monitoring
+  Distributed Systems*; SEC Release No. 34-70694, ¶15, ¶19 and ¶41, as this skill reads
+  them.)
 
 ## Not here
 
