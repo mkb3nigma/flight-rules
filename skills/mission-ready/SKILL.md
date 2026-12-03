@@ -57,17 +57,17 @@ checked** as a whole, naming that part.
 - **MR-C01** **The commit.** What deploys is what `{RELEASE_CHECKS}` passed on, and the
   build is made from it. The commit: the same sha; where a merge or squash makes the
   deployed commit, the same tree (`git rev-parse <sha>^{tree}`; before the merge, the
-  tree it will make, `git merge-tree --write-tree <target> <sha>`, `<target>` the branch
-it merges into, just fetched; git 2.38 or later), or
-  the deploying pipeline runs `{RELEASE_CHECKS}` on the merged result and its deploy job
+  tree it will make, `git merge-tree --write-tree origin/<target> <sha>`, `<target>` the
+  branch it merges into, the remote's copy just fetched; git 2.38 or later), or the
+  deploying pipeline runs `{RELEASE_CHECKS}` on the merged result and its deploy job
   waits on them (`needs:`, `depends_on`, a required status), shown in its config. The
   build: the commit the artefact records (an image label, the build log, the package's
-  metadata) is that one; with no record, a local build is made from a checkout at that
-  sha (`git rev-parse HEAD`) where `git status --porcelain` prints nothing, or the
-  pipeline's config shows it builds the commit it deploys; otherwise that part is **not
-  checked**. ❌ if they
-  differ: a tree nothing tested goes out — a later merge, an uncommitted edit, a stale
-  build. (SRE book, *Release Engineering*; Twelve-Factor V.)
+  metadata) is that one; with no record, the pipeline's config shows it builds the
+  commit it deploys, or the person makes the local build in this run, after a checkout
+  at that sha (`git rev-parse HEAD`) is shown; otherwise that part is **not checked**.
+  Where the build is made from a local checkout, `git status --porcelain` prints
+  nothing. ❌ if they differ: a tree nothing tested goes out — a later merge, an
+  uncommitted edit, a stale build. (SRE book, *Release Engineering*; Twelve-Factor V.)
 - **MR-C02** **The artefact.** Scan what ships, where `{BUILD_OUTPUT}` keeps it — the
   pipeline's artefact, or the image pulled by digest; not a local rebuild, which lacks
   what the pipeline injects, unless the person publishes from a local build (`npm pack`,
@@ -131,14 +131,14 @@ it merges into, just fetched; git 2.38 or later), or
   a load balancer answers from one instance at a time; with no such record, "every
   instance" is **not checked**. Run `{HEALTH_CHECK}`: it answers, and reports MR-C01's
   sha or version. For a package: install it from the registry into a clean environment
-  and import or run it. ❌ if any instance reports another version, `{HEALTH_CHECK}` does
-  not answer, or the package will not install or run, at once, the watch running or not;
-  otherwise **not checked** until the deploy is out and the watch's stated time has run.
-  Otherwise "deployed" is reported while the thing is down or the old version still
-  serves: the SEC found new code on seven of Knight's eight servers, and 97 warning
-  e-mails nobody read. (SRE Workbook, *Canarying Releases*; SRE book, *Monitoring
-  Distributed Systems*; SEC Release No. 34-70694, ¶15, ¶19 and ¶41, as this skill reads
-  them.)
+  and import or run it. **Not checked** before the deploy is out. Once it is: ❌ at once,
+  the watch running or not, if any instance reports another version, `{HEALTH_CHECK}`
+  does not answer, or the package will not install or run; otherwise **not checked**
+  until the watch's stated time has run. Otherwise "deployed" is reported while the
+  thing is down or the old version still serves: the SEC found new code on seven of
+  Knight's eight servers, and 97 warning e-mails nobody read. (SRE Workbook, *Canarying
+  Releases*; SRE book, *Monitoring Distributed Systems*; SEC Release No. 34-70694, ¶15,
+  ¶19 and ¶41, as this skill reads them.)
 
 ## Not here
 
