@@ -100,7 +100,12 @@ defends; Gilfoyle tears it apart. You get both takes, then a merged verdict.
    (critical/important/minor) and confidence. When the subject is code, the brief carries
    § Review Domains verbatim: a reviewer starts with nothing but its brief, and a class
    it is not shown is one it is not asked to look for (group B review, 2026-10-22: no
-   brief in that run carried them).
+   brief in that run carried them). When the subject is code and the project has opted
+   in to the `code-design` rules, the brief also carries that file from *Code design*
+   on; whether it has opted in, and which file, are as `/code-design-check` says under
+   *The rules are one file*. A breach is a finding that cites the rule's ID. Not opted
+   in, they are not sent: it did not choose them. The file not found, the header says
+   so and the review goes on without it.
 
    **A second model being unavailable never stops the review.** A cross-family reviewer
    the project wires (Codex, say) that is out of quota, missing, or failing is a
@@ -187,7 +192,8 @@ defends; Gilfoyle tears it apart. You get both takes, then a merged verdict.
    repository made in a folder under it, that folder's `.git`."* A reviewer's probe
    whose `cd` went nowhere ran its git commands, hooks switched off, in the repository
    under review, and switched its branch (2026-11-12). When the subject is code, each
-   brief also carries § Review Domains verbatim, for step 2's reason.
+   brief also carries § Review Domains verbatim, and the `code-design` rules where step
+   2 says, for step 2's reason.
 
    **Which tier runs which part**, where the project names its planning tier and the
    tier below (`multi-ai-setup.md` principle 6). By default there, step 2's pre-review

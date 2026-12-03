@@ -38,7 +38,8 @@ finding: the question it fails, or `—`.
 
 Step 2's pre-reviewers here, each started when reachable, in the same turn as the personas;
 which run, and when Fable runs beside them, is `AGENTS.md` → *Which model does what*. A
-quota or a failure in one is step 2's warning; the others still run.
+quota or a failure in one is step 2's warning; the others still run. At a release, the
+PR body's `## Code-design check` report is taken in as one more pre-review.
 
 - **Codex**: `skills/dg/pre-review-cli.md`'s example from Claude Code, as written.
 - **Antigravity**: `prereview/agy.sh <brief> <subject>`. Exit 0 means the run counts:
