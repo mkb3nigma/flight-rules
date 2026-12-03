@@ -59,17 +59,14 @@ ships with the plugin; the git hooks are copied in once per clone. Both read
 straight from `hooks/` with no copy in between, so the rules repo obeys its own rules
 and cannot drift from them (CI runs the hook suites on macOS and Linux).
 
-**In a project that adopts it**, flight-rules keeps what is its own in one folder,
+**In a project that adopts it**, flight-rules keeps everything in one folder,
 `.flight-rules/`: `conf`, the branch policy every hook and skill reads; `hooks/`, the
 git hooks, committed, which `core.hooksPath` points at; `worktrees/`, the feature
 worktrees, git-ignored (`WORKTREE_DIR` moves it); and `docs/`, the records the skills
 write for the project, committed — the design record `/ux` keeps (`DOCS_DIR` moves it).
 The project's own rules and its
-deltas to a skill live in `.ai/`, the tool-neutral folder
-[`multi-ai-setup`](rules/multi-ai-setup.md) lays out. Before 0.29.0 the conf, the hooks
-and the worktrees were in `.ai/` as well; a project that has not moved them is still
-read there, and `flight-rules-doctor` prints each move (CHANGELOG → 0.29.0 →
-*Upgrading*).
+deltas to a skill live there too — `master-rules.md`, `rules/`,
+`skills/<name>/EXTENSIONS.md` — as [`multi-ai-setup`](rules/multi-ai-setup.md) lays out.
 
 ## Rules
 
@@ -83,6 +80,7 @@ entry point. The conf a first install writes lists the ones there are.
 | [`engineering-principles`](rules/engineering-principles.md) | How to approach a change — scope discipline, verify before claiming done, suggest better ways, judge ideas on merit not authorship |
 | [`git-worktree-workflow`](rules/git-worktree-workflow.md) | One change per branch via worktrees; never commit to a protected branch |
 | [`multi-ai-setup`](rules/multi-ai-setup.md) | Conventions for running more than one AI assistant in a repo |
+| [`opt-in/code-design`](rules/opt-in/code-design.md) | *Opt-in.* The code an assistant writes: one definition per fact, failures decided, partial updates, repeats, deploys, structure, names, comments and tests — each rule with what goes wrong without it |
 | [`opt-in/communication-style-sbar`](rules/opt-in/communication-style-sbar.md) | *Opt-in.* A reply that reports work or asks for a decision runs Situation, Background, Assessment, Recommendation, decisions last, in plain language |
 
 ## Skills
@@ -96,6 +94,7 @@ A **guide** is a skill with topic files beside it, read on demand: `/ux` loads o
 | [`/diagnose`](skills/diagnose/SKILL.md) | Structured debugging — reproduce, minimise, fix, verify | A bug you can't one-shot |
 | [`/feature-start`](skills/feature-start/SKILL.md) | Open a new branch as an isolated git worktree | Starting any unit of work |
 | [`/pre-merge-check`](skills/pre-merge-check/SKILL.md) | Automated pre-merge checklist — tests, secrets, docs-match-the-change, and more; stamps a git note the merge-gate verifies | Before merging a branch |
+| [`/code-design-check`](skills/code-design-check/SKILL.md) | Check a change, or a whole codebase, against the `code-design` rules; reports findings and changes nothing. A large codebase asks first, since it costs a lot of time and AI tokens | Before review, or to see how an existing codebase stands against the rules |
 | [`/ux`](skills/ux/SKILL.md) | Interface guidance — accessibility, states, forms and the basic UX principles, plus the project's design record; loads only the topics a task needs | Building, changing or auditing anything a person sees or operates |
 | [`/pr-create`](skills/pr-create/SKILL.md) | Push the branch and open a GitHub PR with the checklist in the body | Ready to raise a PR |
 | [`/mission-ready`](skills/mission-ready/SKILL.md) | **Pre-deployment check.** The commit, the artefact, the target's config, the data, the way back and the check afterwards, each reported with its evidence; advisory — it stamps nothing and nothing enforces it; it checks a release and runs no deploy, printing the deploy command | A build is about to go where people use it — a server, a package registry, an app store |
@@ -176,7 +175,7 @@ committing: this form also replaces a hook you marked `# flight-rules: adapted`.
 `~/.gemini/config/plugins/flight-rules`.
 
 **Any AI tool (rules, by pointer):** add one line to the project's rules entry point
-(CLAUDE.md, AGENTS.md, `.ai/master-rules.md`, …):
+(CLAUDE.md, AGENTS.md, `.flight-rules/master-rules.md`, …):
 
 > Generic engineering rules: read `~/Projects/flight-rules/rules/` (or the repo URL).
 > Project rules extend and override them.
@@ -195,13 +194,13 @@ copyright and licence notice travel with the content ([LICENSE](LICENSE),
 ## Project-specific extensions
 
 Never edit these files with project details. **Generic changes flow here; project
-flavor stays in the project** — a skill's deltas in `.ai/skills/<name>/EXTENSIONS.md`,
+flavor stays in the project** — a skill's deltas in `.flight-rules/skills/<name>/EXTENSIONS.md`,
 the pattern [`multi-ai-setup`](rules/multi-ai-setup.md) principle 4 describes.
 
 ## Parameters
 
 Skills refer to placeholders rather than hardcoding a project's setup. The branch
-policy has **one home, `.flight-rules/conf`** (`.ai/flight-rules.conf` where a project has not moved it yet), the file the hooks read —
+policy has **one home, `.flight-rules/conf`**, the file the hooks read —
 `PROTECTED_BRANCHES`, `PR_ONLY_BRANCHES`, `NOTE_GATED_BRANCHES`, `INTEGRATION_BRANCH`,
 `WORKTREE_DIR`, `MERGE_NEEDS_INSTRUCTION` — so the skills and the enforcement never disagree about which
 branches are protected. The rest lives in the skill's `EXTENSIONS.md`. The conf's other
@@ -216,7 +215,7 @@ settings — the hook sync, the open-branch limit, `/dg`'s — are in the
 | `{INTEGRATION_BRANCH}` | where feature branches merge | `dev` | conf |
 | `{WORKTREE_DIR}` | where feature worktrees live | `.flight-rules/worktrees` | conf |
 | `{TEST_COMMANDS}` | the project's suites | `pytest` / `npm run test:run` | `EXTENSIONS.md` |
-| `{PLAYBOOK_PATH}`, `{LOCAL_RULES_DIRS}` | where `/rules-sync` finds the playbook and the project's local copies | `~/Projects/flight-rules`, `.ai/rules/` | `EXTENSIONS.md` |
+| `{PLAYBOOK_PATH}`, `{LOCAL_RULES_DIRS}` | where `/rules-sync` finds the playbook and the project's local copies | `~/Projects/flight-rules`, `.flight-rules/rules/` | `EXTENSIONS.md` |
 
 ## Credits & license
 

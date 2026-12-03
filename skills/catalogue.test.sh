@@ -237,43 +237,80 @@ if [ -n "$T" ]; then
   rm -rf "$T"
 fi
 
+echo "The code-design rules and the skill that checks them carry the same rule IDs:"
+# rules/opt-in/code-design.md is the one place the rules are written (owner, 2026-11-28:
+# a rule restated elsewhere is changed in one place and not the other). The checking
+# skill's breaches.md is keyed by rule ID, the skill and the rules name rules by ID, and
+# /dg sends the rules by naming the skill's section that finds the file. So: the two ID
+# lists are the same, every ID named exists, and that section exists. This compares IDs;
+# it cannot see a rule restated in other words, which /dg is asked to look for.
+# A rule line is "- **CDn Title.** …" and a breaches.md section "### CDn": written once
+# here, and read by both checks below. A line that looks like one and is not in its
+# shape is reported, not skipped (MISSION.md: a construct seen but not read is stopped).
+RULE_ID_SED='s/^- \*\*(CD[0-9]+) .*/\1/p'; SECTION_ID_SED='s/^### (CD[0-9]+)$/\1/p'
+rule_ids() { sed -n -E "$RULE_ID_SED" "$1"; }
+# id_drift <rules file> <breaches file>: one line per problem.
+id_drift() {
+  local r b f
+  for f in "$1" "$2"; do [ -r "$f" ] || { echo "could not read $f"; return; }; done
+  r=$(rule_ids "$1" | sort); b=$(sed -n -E "$SECTION_ID_SED" "$2" | sort)
+  [ -n "$r" ] || { echo "no rule IDs read from $1"; return; }
+  [ -n "$b" ] || { echo "no rule IDs read from $2"; return; }
+  grep -nE '^[[:space:]]*([-*][[:space:]]*(\*\*)?|\*\*)CD[0-9]+' "$1" | while IFS=: read -r n l; do
+    [ -n "$(sed -n -E "$RULE_ID_SED" <<<"$l")" ] || echo "a rule line not in the shape \"- **CDn Title.**\", so not read: line $n of the rules file"
+  done
+  grep -nE '^#+[[:space:]]*(\*\*)?CD[0-9]+' "$2" | while IFS=: read -r n l; do
+    [ -n "$(sed -n -E "$SECTION_ID_SED" <<<"$l")" ] || echo "a section heading not in the shape \"### CDn\", so not read: line $n of breaches.md"
+  done
+  [ -z "$(uniq -d <<<"$r")" ] || echo "a rule ID is used twice in the rules file: $(uniq -d <<<"$r" | tr '\n' ' ')"
+  [ -z "$(uniq -d <<<"$b")" ] || echo "a rule ID is used twice in breaches.md: $(uniq -d <<<"$b" | tr '\n' ' ')"
+  comm -3 <(uniq <<<"$r") <(uniq <<<"$b") | tr -d '\t' | sed '/^$/d; s|^|in only one of the rules file and breaches.md: |'
+}
+# id_unknown <rules file> <file>…: each rule ID a file names that the rules file lacks,
+# with the file that names it.
+id_unknown() {
+  local r f
+  for f in "$@"; do [ -r "$f" ] || { echo "could not read $f"; return; }; done
+  r=$(rule_ids "$1")
+  [ -n "$r" ] || { echo "no rule IDs read from $1"; return; }
+  shift
+  grep -oHE '\bCD[0-9]+\b' "$@" | sort -u | while IFS=: read -r f i; do
+    grep -qx "$i" <<<"$r" || echo "$f names $i, which the rules file does not have"
+  done
+}
+CDR=rules/opt-in/code-design.md; CDS=skills/code-design-check
+v=$(id_drift "$CDR" "$CDS/breaches.md")
+[ -z "$v" ] && ok "$(sed -n -E "$SECTION_ID_SED" "$CDS/breaches.md" | grep -c .) rules, the same IDs in both" || while IFS= read -r l; do bad "$l"; done <<<"$v"
+v=$(id_unknown "$CDR" "$CDR" "$CDS/SKILL.md" "$CDS/breaches.md")
+[ -z "$v" ] && ok "…and every rule ID the rules and the skill name exists" || while IFS= read -r l; do bad "$l"; done <<<"$v"
+SEC='The rules are one file'
+grep -qx "## $SEC" "$CDS/SKILL.md" && ok "$CDS/SKILL.md has the section /dg relies on, *$SEC*" || bad "$CDS/SKILL.md has no '## $SEC' heading, which skills/dg/SKILL.md step 2 points at"
+grep -qF "*$SEC*" skills/dg/SKILL.md && ok "…and /dg points at it by that name" || bad "skills/dg/SKILL.md step 2 no longer names *$SEC*, so /dg's way to the rules file is gone"
+T=$(mktemp -d "${TMPDIR:-/tmp}/cd-ids.XXXXXX") || { bad "could not make a temp dir for the rule-ID fixture"; T=""; }
+if [ -n "$T" ]; then
+  printf -- '- **CD1 One.** x\n- **CD2 Two.** x\n- **CD2 Again.** x\n- **CD3 Three.** x\n- **CD5: Bad shape.** x\n**CD7 No bullet.** x\n-**CD8 No space.** x\nCD13 at the start of a wrapped line\n' > "$T/rules.md"
+  printf '### CD1\n### CD3\n### CD3\n### CD4\n## CD6 extra\n### **CD1**\n' > "$T/breaches.md"; : > "$T/empty.md"
+  v=$(id_drift "$T/rules.md" "$T/breaches.md")
+  for want in "only one of the rules file and breaches.md: CD2" "only one of the rules file and breaches.md: CD4" \
+      "used twice in the rules file: CD2" "used twice in breaches.md: CD3" "not read: line 5 of the rules file" \
+      "not read: line 6 of the rules file" "not read: line 7 of the rules file" "not read: line 5 of breaches.md" "not read: line 6 of breaches.md"; do
+    grep -qF -- "$want" <<<"$v" && ok "the fixture's \"$want\" is caught" || bad "the fixture's \"$want\" was not caught: $v"
+  done
+  grep -qw 'CD1' <<<"$v" && bad "an ID both files have was reported: $v" || ok "…and an ID both have is not reported"
+  grep -qF 'line 8 of the rules file' <<<"$v" && bad "a prose line that starts with a rule ID was read as a rule line: $v" || ok "…nor a prose line that only starts with a rule ID"
+  say "$(id_drift "$T/empty.md" "$T/breaches.md")" "no rule IDs read from $T/empty.md" "…a rules file with no IDs is named, and nothing else said"
+  say "$(id_drift "$T/rules.md" "$T/none.md")" "could not read $T/none.md" "…a file that is not there is named as such"
+  printf 'See CD3 and CD9.\n' > "$T/skill.md"
+  say "$(id_unknown "$T/rules.md" "$T/skill.md")" "$T/skill.md names CD9, which the rules file does not have" "…and an ID a skill names that no rule has is caught, with the file that names it"
+  say "$(id_unknown "$T/rules.md" "$T/skill.md" "$T/none.md")" "could not read $T/none.md" "…and a file it cannot read is named, not passed"
+  say "$(id_unknown "$T/empty.md" "$T/skill.md")" "no rule IDs read from $T/empty.md" "…and a rules file with no IDs is named, not every ID called unknown"
+  rm -rf "$T"
+fi
+
 echo "Plugin description names every skill that has a slash command in it:"
 for s in $(grep -oE '/[a-z-]+' .claude-plugin/plugin.json | tr -d / | sort -u); do
   grep -q "^$s\$" <<<"$SKILLS" || bad "plugin.json mentions /$s, which does not ship"
 done
 ok "plugin.json mentions only shipped skills"
-
-# The hooks read .ai/flight-rules.conf where .flight-rules/conf is absent; a skill or rule
-# naming only the new path ran on built-in defaults in a project not yet moved, while its
-# hooks kept the project's policy (0.29.0 release review, M1).
-echo "Every skill or rule that names the conf names the old path it falls back to:"
-# conf_fallback <dir>…: "read <file>" for each file naming the new path, and a line for
-# each that does not name the old. Test files are not read: this one names both, so the
-# read-nothing guard below could never fire, and the ok line printed after a failure
-# too (0.29.0 release review, second pass, V25).
-conf_fallback() {
-  local f
-  for f in $(grep -rl --exclude='*.test.sh' '\.flight-rules/conf' "$@"); do
-    echo "read $f"
-    grep -q '\.ai/flight-rules\.conf' "$f" || echo "$f names .flight-rules/conf but not the .ai/flight-rules.conf fallback"
-  done
-}
-v=$(conf_fallback skills rules); n=$(grep -c '^read ' <<<"$v"); p=$(grep -v '^read ' <<<"$v")
-if [ "$n" -eq 0 ]; then bad "no skill or rule names .flight-rules/conf — the check above read nothing"
-elif [ -n "$p" ]; then while IFS= read -r l; do bad "$l"; done <<<"$p"
-else ok "$n files name both"
-fi
-T=$(mktemp -d) || { bad "could not make a temp dir for the conf fixture"; T=""; }
-if [ -n "$T" ]; then
-  mkdir -p "$T/none" "$T/some"
-  printf 'reads .flight-rules/conf\n' > "$T/some/new-only.md"
-  printf 'reads .flight-rules/conf, or .ai/flight-rules.conf\n' > "$T/some/both.md"
-  printf '.flight-rules/conf\n' > "$T/none/x.test.sh"
-  v=$(conf_fallback "$T/some")
-  [ "$(grep -c '^read ' <<<"$v")" = 2 ] && grep -q 'new-only.md names .flight-rules/conf but not' <<<"$v" && ! grep -q 'both.md names' <<<"$v" \
-    && ok "the fixture's file naming only the new path is caught, and the one naming both is not" || bad "the conf fixture was misread: $v"
-  [ "$(conf_fallback "$T/none" | grep -c '^read ')" = 0 ] && ok "…and a test file is not read, so a tree of only that reads nothing" || bad "a test file was read by the conf check"
-  rm -rf "$T"
-fi
 
 finish

@@ -499,7 +499,7 @@ say "$(grep -c -- '--this-checkout' <<<"$OUT")" "0" "…and not --this-checkout,
 # review). The missing directory sits below wt/.flight-rules: below wt itself, the deepest existing
 # directory is the worktree root, which is never "inside" it, and the case passed with
 # the walk past it deleted (test sweep). So below a directory the worktree has: the
-# move to .flight-rules/ left this path on wt/.ai, which the worktree no longer has,
+# move to .flight-rules/ left this path on a folder the worktree no longer has,
 # and the case passed with the walk deleted again (0.29.0 mutation run, I08).
 [ -d "$D/.flight-rules/worktrees/wt/.flight-rules" ] || die "the worktree has no .flight-rules: the case below tests nothing"
 git -C "$D" config core.hooksPath "$D/.flight-rules/worktrees/wt/.flight-rules/missing/../../../../hooks-dd"
@@ -715,10 +715,10 @@ say "$PRC" "0" "a plugin whose path holds \$(…) and spaces: the pasted command
 say "$(same "$D/.flight-rules/worktrees/wt/.flight-rules/hooks/commit-msg" "$P/hooks/git/commit-msg")" "same" "…syncs the stale copy"
 say "$([ -e "$D/.flight-rules/worktrees/wt/pwned" ] && echo ran || echo not)" "not" "…and runs nothing the path spells out"
 rm -rf "$D" "$(dirname "$P")"
-D=$(mkrepo); P=$(mkplugin); git -C "$D" config core.hooksPath .ai/gone
+D=$(mkrepo); P=$(mkplugin); git -C "$D" config core.hooksPath gone-hooks
 OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only)
 say "$(head -1 <<<"$OUT")" "1" "a hooksPath that does not exist: --stale-only refuses rather than re-pointing"
-say "$(git -C "$D" config --local core.hooksPath)" ".ai/gone" "…and leaves the path alone"
+say "$(git -C "$D" config --local core.hooksPath)" "gone-hooks" "…and leaves the path alone"
 rm -rf "$D" "$P"
 
 echo "A copy that fails is an exit, not a 'synced' line:"
@@ -997,7 +997,7 @@ say "$(grep -c "with flight-rules.projectHooks=mine, the hooks of .githooks do n
 rm -rf "$D" "$P"
 
 echo "T22 — flight-rules' own folder, wherever it is, keeps its path and the key is not touched:"
-for F in .flight-rules/hooks .ai/hooks .githooks; do
+for F in .flight-rules/hooks .githooks; do
   D=$(fresh); P=$(mkplugin)
   [ "$F" = .flight-rules/hooks ] || { mkdir -p "$D/$(dirname "$F")"; mv "$D/.flight-rules/hooks" "$D/$F"; }
   git -C "$D" config core.hooksPath "$F"; own "$D/.git/hooks/commit-msg"
@@ -1129,14 +1129,6 @@ say "$(head -1 <<<"$OUT")" "0" "a global hooks path that is .flight-rules/hooks 
 say "$(grep -c '^⚠️ git runs these hooks from' <<<"$OUT")" "0" "…and no warning that those hooks stop running"
 rm -rf "$D"
 
-echo "A project whose hooks were committed in .ai/hooks, before 0.29.0 (#153):"
-D=$(mkrepo); git -C "$D" config --unset core.hooksPath; git -C "$D" config --unset merge.ff
-mkdir -p "$D/.ai"; mv "$D/.flight-rules/hooks" "$D/.ai/hooks" || die "could not move the hooks to their old place"; rmdir "$D/.flight-rules" 2>/dev/null
-say "$(rc "$D" .ai/hooks/install.sh)" "0" "a fresh clone's install.sh exits 0"
-say "$(git -C "$D" config core.hooksPath)" ".ai/hooks" "…wires the committed copies where they are"
-say "$([ -e "$D/.flight-rules" ] && echo made || echo none)" "none" "…and starts no second set in .flight-rules/"
-rm -rf "$D"
-
 echo "A first install writes the template as the conf, every key commented out (owner, 2026-11-17):"
 TPL="$H/../conf.example"
 [ -f "$TPL" ] || die "no conf.example beside hooks/git/ — the template this section installs"
@@ -1158,14 +1150,9 @@ say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only):$(h
 D=$(mkrepo); P=$(withtpl)
 say "$(rc "$D" "$P/hooks/git/install.sh"):$(has_conf "$D")" "0:none" "a clone wiring committed hooks, no conf: exit 0, and no conf — that one clone would differ"
 say "$(rc "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$D")" "0:none" "an update over installed hooks, no conf: exit 0, and no conf — it would switch on the open-branch limit"
-D=$(mkrepo); P=$(withtpl); mv "$D/.flight-rules/hooks" "$D/.ai-hooks.tmp" && mkdir -p "$D/.ai" && mv "$D/.ai-hooks.tmp" "$D/.ai/hooks" && rmdir "$D/.flight-rules" \
-  && git -C "$D" config core.hooksPath .ai/hooks || die "could not lay out .ai/hooks in $D"
-say "$(rc "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$([ -e "$D/.flight-rules" ] && echo made || echo none)" "0:none" "a project on .ai/hooks, no conf: exit 0, and nothing in .flight-rules/"
 E=$(mkempty); P=$(withtpl); mkdir -p "$E/.flight-rules"; printf 'INTEGRATION_BRANCH=dev\n' > "$E/.flight-rules/conf"; OWN=$(cksum < "$E/.flight-rules/conf")
 say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")" 0 "a first install where the project already wrote a conf: exit 0"
 say "$(cksum < "$E/.flight-rules/conf")" "$OWN" "…and the conf is left exactly as it was"
-E=$(mkempty); P=$(withtpl); mkdir -p "$E/.ai"; printf 'INTEGRATION_BRANCH=dev\n' > "$E/.ai/flight-rules.conf"
-say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$E")" "0:none" "a first install beside the pre-0.29.0 conf, .ai/flight-rules.conf: exit 0, and no second conf to hide it"
 E=$(mkempty); P=$(mkplugin)
 say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$E")" "0:none" "a first install from a source with no template beside it: exit 0, and no conf"
 
@@ -1180,8 +1167,6 @@ printf 'INTEGRATION_BRANCH=dev\n' >> "$D/.flight-rules/conf"; OWN=$(cksum < "$D/
 OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --conf)
 say "$(head -1 <<<"$OUT"):$(grep -c 'already there' <<<"$OUT"):$(grep -cF "$P/hooks/git/../conf.example" <<<"$OUT")" "0:1:1" "run again on the owner's conf: exit 0, says it is there, and names the template"
 say "$(cksum < "$D/.flight-rules/conf")" "$OWN" "…and the conf is left exactly as it was"
-E=$(mkempty); P=$(withtpl); mkdir -p "$E/.ai"; printf 'INTEGRATION_BRANCH=dev\n' > "$E/.ai/flight-rules.conf"
-say "$(rc "$E" "$P/hooks/git/install.sh" --conf):$(has_conf "$E")" "0:none" "a project on the pre-0.29.0 conf, .ai/flight-rules.conf: exit 0, and no second conf to hide it"
 E=$(mkempty); P=$(withtpl)
 say "$(rc "$E" "$P/hooks/git/install.sh" --conf):$(has_conf "$E")" "0:written" "no --from: the template beside the script, written: exit 0"
 say "$(same "$E/.flight-rules/conf" "$TPL"):$([ -e "$E/.flight-rules/hooks" ] && echo hooks || echo none):$(git -C "$E" config --local core.hooksPath || echo unset)" "same:none:unset" "…the template as it is, and on a project with no hooks yet, none installed"

@@ -181,27 +181,40 @@ printf 'OPT_IN_RULES="communication-style-sbar"   # replies\n' > "$LAB/proj/.fli
 OOUT=$(inject "$ROOT")
 say "$(grep -c '^# Engineering Principles' <<<"$OOUT"):$(grep -c '^## The shape' <<<"$OOUT")" "1:1" "named (quoted, a comment after it): the principles, and the rule"
 say "$(grep -n -e '^# Engineering Principles' -e '^## The shape' <<<"$OOUT" | cut -d: -f2- | head -1)" "# Engineering Principles for AI Assistants" "…the principles first"
-say "$(grep -c 'mkdir -p .ai/rules/opt-in' <<<"$OOUT"):$(grep -c '§7 says what a reply must hold' <<<"$OOUT")" "0:1" "…the rule's body only, from its first ## — not how to opt in (review, 2026-11-17)"
+say "$(grep -c 'mkdir -p .flight-rules/rules/opt-in' <<<"$OOUT"):$(grep -c '§7 says what a reply must hold' <<<"$OOUT")" "0:1" "…the rule's body only, from its first ## — not how to opt in (review, 2026-11-17)"
 grep -qF 'The opt-in rule `communication-style-sbar` applies in this project: .flight-rules/conf names it' <<<"$OOUT"; say "$?" 0 "…introduced by where it is named"
+printf 'OPT_IN_RULES=communication-style-sbar code-design\n' > "$LAB/proj/.flight-rules/conf"
+OOUT=$(inject "$ROOT")
+CDH=$(grep -m1 '^## ' "$ROOT/rules/opt-in/code-design.md"); CDL=$(tail -n 1 "$ROOT/rules/opt-in/code-design.md")
+[ -n "$CDH" ] && [ -n "$CDL" ] || die "could not read the heading and last line of rules/opt-in/code-design.md"
+say "$(grep -c '^# Engineering Principles' <<<"$OOUT"):$(grep -c '^## The shape' <<<"$OOUT"):$(grep -cxF "$CDH" <<<"$OOUT")" "1:1:1" "two rules on one line: the principles, and each rule once"
+say "$(grep -c '^OPT_IN_RULES=' <<<"$OOUT"):$(grep -cxF -- "$CDL" <<<"$OOUT")" "0:1" "…code-design from its first ## to its last line, how to opt in left out"
+AV=$(opt_in_names "$ROOT/rules/opt-in")
 : > "$LAB/proj/x.md"   # a file a glob would match, had a name been expanded as one
 printf 'OPT_IN_RULES=communication-style-sbar,nope ../engineering-principles * -rf Communication-Style-SBAR\n' > "$LAB/proj/.flight-rules/conf"
 OOUT=$(inject "$ROOT")
 say "$(grep -c '^# Engineering Principles' <<<"$OOUT"):$(grep -c '^## The shape' <<<"$OOUT")" "1:1" "a list with names it does not have: the principles, and the one that exists"
-grep -qF 'does not have: nope ../engineering-principles * -rf Communication-Style-SBAR. Available: communication-style-sbar.' <<<"$OOUT"; say "$?" 0 "…and the rest named to the assistant, as written, with what is available — capitals too, in any locale"
-rm -f "$LAB/proj/x.md" "$LAB/proj/.flight-rules/conf"; mkdir -p "$LAB/proj/.ai"
-printf 'OPT_IN_RULES=communication-style-sbar\n' > "$LAB/proj/.ai/flight-rules.conf"
-OOUT=$(inject "$ROOT")
-grep -qF '.ai/flight-rules.conf names it in OPT_IN_RULES' <<<"$OOUT"; say "$?" 0 "the pre-0.29.0 conf, .ai/flight-rules.conf, is read too"
-printf 'OPT_IN_RULES=\n' > "$LAB/proj/.ai/flight-rules.conf"
+grep -qF "does not have: nope ../engineering-principles * -rf Communication-Style-SBAR. Available: $AV." <<<"$OOUT"; say "$?" 0 "…and the rest named to the assistant, as written, with what is available — capitals too, in any locale"
+rm -f "$LAB/proj/x.md"
+printf 'OPT_IN_RULES=\n' > "$LAB/proj/.flight-rules/conf"
 OOUT=$(inject "$ROOT")
 say "$(grep -c 'Engineering Principles' <<<"$OOUT"):$(grep -c 'opt-in rule' <<<"$OOUT")" "1:0" "OPT_IN_RULES empty: the principles, and nothing else said"
-rm -rf "$LAB/proj/.ai" "$LAB/proj/.flight-rules"
-# Hand-wired, the hook reads the project's copies of the rules, .ai/rules/ — so
-# .ai/rules/opt-in/ — and it said a rule that exists was one "this flight-rules does not
-# have", sending the person to a conf that was right (review, 2026-11-17).
+# No plugin variable, run from hooks/ beside rules/ (this repo's own layout): not taken
+# for a copy hand-wired in .flight-rules/hooks/, so a missing rule is one this
+# flight-rules does not have.
+printf 'OPT_IN_RULES=nope\n' > "$LAB/proj/.flight-rules/conf"
+NOUT=$( ( cd "$LAB/proj" && env -u CLAUDE_PLUGIN_ROOT bash "$ROOT/hooks/session-start-rules.sh" </dev/null ) 2>/dev/null \
+  | python3 -c 'import json,sys
+try: print(json.load(sys.stdin)["hookSpecificOutput"]["additionalContext"])
+except Exception: pass' 2>/dev/null)
+say "$(grep -c '^# Engineering Principles' <<<"$NOUT"):$(grep -c 'this flight-rules does not have: nope' <<<"$NOUT"):$(grep -c 'This hook is hand-wired' <<<"$NOUT")" "1:1:0" "no plugin variable, run from hooks/ beside rules/: not taken for hand-wired"
+rm -rf "$LAB/proj/.flight-rules"
+# Hand-wired, the hook reads the project's copies of the rules, .flight-rules/rules/ — so
+# .flight-rules/rules/opt-in/ — and it said a rule that exists was one "this flight-rules
+# does not have", sending the person to a conf that was right (review, 2026-11-17).
 HO="$LAB/handopt"; git init -q "$HO" || die "git init failed in $HO"
-mkdir -p "$HO/.flight-rules/hooks" "$HO/.ai/rules" || die "could not build $HO"
-cp "$ROOT/hooks/session-start-rules.sh" "$HO/.flight-rules/hooks/" && cp "$ROOT/rules/engineering-principles.md" "$HO/.ai/rules/" || die "could not copy into $HO"
+mkdir -p "$HO/.flight-rules/hooks" "$HO/.flight-rules/rules" || die "could not build $HO"
+cp "$ROOT/hooks/session-start-rules.sh" "$HO/.flight-rules/hooks/" && cp "$ROOT/rules/engineering-principles.md" "$HO/.flight-rules/rules/" || die "could not copy into $HO"
 printf 'OPT_IN_RULES=communication-style-sbar\n' > "$HO/.flight-rules/conf"
 ho() { ( cd "$HO" && env -u CLAUDE_PLUGIN_ROOT bash "$HO/.flight-rules/hooks/session-start-rules.sh" </dev/null ) 2>/dev/null \
   | python3 -c 'import json,sys
@@ -209,8 +222,8 @@ try: print(json.load(sys.stdin)["hookSpecificOutput"]["additionalContext"])
 except Exception: pass' 2>/dev/null; }
 HOUT=$(ho)
 say "$(grep -c '^# Engineering Principles' <<<"$HOUT"):$(grep -c 'does not have' <<<"$HOUT")" "1:0" "hand-wired, the copy not made: the principles, and no \"does not have\""
-grep -qF "names opt-in rules in OPT_IN_RULES that .ai/rules/opt-in/ does not hold: communication-style-sbar. This hook is hand-wired" <<<"$HOUT"; say "$?" 0 "…it names the folder it read, and that the copy goes there"
-mkdir -p "$HO/.ai/rules/opt-in" && cp "$ROOT/rules/opt-in/communication-style-sbar.md" "$HO/.ai/rules/opt-in/" || die "could not copy the opt-in rule into $HO"
+grep -qF "names opt-in rules in OPT_IN_RULES that .flight-rules/rules/opt-in/ does not hold: communication-style-sbar. This hook is hand-wired" <<<"$HOUT"; say "$?" 0 "…it names the folder it read, and that the copy goes there"
+mkdir -p "$HO/.flight-rules/rules/opt-in" && cp "$ROOT/rules/opt-in/communication-style-sbar.md" "$HO/.flight-rules/rules/opt-in/" || die "could not copy the opt-in rule into $HO"
 HOUT=$(ho)
 say "$(grep -c '^# Engineering Principles' <<<"$HOUT"):$(grep -c '^## The shape' <<<"$HOUT")" "1:1" "…and with the copy made: the principles, and the rule"
 
@@ -231,16 +244,16 @@ if grep -q 'Engineering Principles' <<<"$(inject "$NP")"; then
 else
   FAIL=$((FAIL+1)); printf '  ❌ no plugin.json → nothing injected; reading the version cost the rules\n'
 fi
-# Hand-wired from .flight-rules/hooks/, the sibling rules/ is .flight-rules/rules/, which
-# nothing creates: a project's rules stay in .ai/rules/, and the hook exited 0 having
-# injected nothing (0.29.0 release review, second pass, V2).
+# Hand-wired from .flight-rules/hooks/, the sibling rules/ is .flight-rules/rules/, where
+# the project's copies are (0.29.0 release review, second pass, V2: read elsewhere, the
+# hook exited 0 having injected nothing).
 HW="$LAB/handwired"; git init -q "$HW" || die "git init failed in $HW"
-mkdir -p "$HW/.flight-rules/hooks" "$HW/.ai/rules" || die "could not build $HW"
-cp "$ROOT/hooks/session-start-rules.sh" "$HW/.flight-rules/hooks/" && cp "$ROOT/rules/engineering-principles.md" "$HW/.ai/rules/" || die "could not copy into $HW"
+mkdir -p "$HW/.flight-rules/hooks" "$HW/.flight-rules/rules" || die "could not build $HW"
+cp "$ROOT/hooks/session-start-rules.sh" "$HW/.flight-rules/hooks/" && cp "$ROOT/rules/engineering-principles.md" "$HW/.flight-rules/rules/" || die "could not copy into $HW"
 hw() { ( cd "$HW" && env -u CLAUDE_PLUGIN_ROOT bash "$HW/.flight-rules/hooks/session-start-rules.sh" </dev/null ) 2>&1; }
 OUT=$(hw); RC=$?
-say "$RC$(grep -c 'Engineering Principles' <<<"$OUT")" "01" "hand-wired from .flight-rules/hooks/, the rules in .ai/rules/: injected"
-rm "$HW/.ai/rules/engineering-principles.md"
+say "$RC$(grep -c 'Engineering Principles' <<<"$OUT")" "01" "hand-wired from .flight-rules/hooks/, the rules in .flight-rules/rules/: injected"
+rm "$HW/.flight-rules/rules/engineering-principles.md"
 OUT=$(hw); RC=$?
 say "$RC:$OUT" "0:" "…and with no rules file anywhere: exit 0, nothing injected"
 # And a plugin.json that is not JSON at all.

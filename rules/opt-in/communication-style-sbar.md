@@ -2,8 +2,7 @@
 
 Opt-in: this applies only where a project names it. Reading a whole rules directory,
 flight-rules' or a project's copy of it, does not opt in. To opt in, name it in the
-project's `.flight-rules/conf` (or `.ai/flight-rules.conf`, where the conf has not moved
-yet):
+project's `.flight-rules/conf`:
 
 ```ini
 OPT_IN_RULES=communication-style-sbar
@@ -13,13 +12,13 @@ The session-start hook then adds this file, from *The shape* on, to every sessio
 from the installed plugin, so nothing is copied. That needs the hook: Claude Code with
 the plugin, or Codex with README's `SessionStart` entry. For an assistant without it,
 copy the file into the project and name it in the rules entry point (CLAUDE.md,
-AGENTS.md, `.ai/master-rules.md`, …):
+AGENTS.md, `.flight-rules/master-rules.md`, …):
 
 ```bash
-mkdir -p .ai/rules/opt-in && cp <flight-rules>/rules/opt-in/communication-style-sbar.md .ai/rules/opt-in/
+mkdir -p .flight-rules/rules/opt-in && cp <flight-rules>/rules/opt-in/communication-style-sbar.md .flight-rules/rules/opt-in/
 ```
 
-> Replies follow `.ai/rules/opt-in/communication-style-sbar.md`.
+> Replies follow `.flight-rules/rules/opt-in/communication-style-sbar.md`.
 
 Here `<flight-rules>` is a clone, or the installed plugin's folder. `/rules-sync`
 reports when the copy has drifted, each time you run it. A clone's path or the repo URL
@@ -27,7 +26,7 @@ works in that line too. A plugin's own copy does not: it sits in a versioned fol
 moves with every update.
 
 A hand-wired hook (in `.flight-rules/hooks/`) reads the project's copies of the rules,
-so there the conf route needs the copy in `.ai/rules/opt-in/` too.
+so there the conf route needs the copy in `.flight-rules/rules/opt-in/` too.
 
 ## The shape
 

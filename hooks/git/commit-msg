@@ -56,10 +56,6 @@ set -euo pipefail
 DEFAULT_PROTECTED='^(main|master|dev|develop|development|staging|stage|qa|uat|prod|production)$|^release(/|$)'
 DEFAULT_PR_ONLY='^main$'
 CONF_PATH='.flight-rules/conf'   # repo-relative
-# Where the conf lived before 0.29.0, read while a project has not moved it (#153).
-if ! git cat-file -e "HEAD:$CONF_PATH" 2>/dev/null && git cat-file -e 'HEAD:.ai/flight-rules.conf' 2>/dev/null; then
-  CONF_PATH='.ai/flight-rules.conf'
-fi
 
 read_conf_at_head() {
   local key="$1" path="$2" content

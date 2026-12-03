@@ -16,16 +16,19 @@
 # screen, a systemMessage the screen and not the model).
 #
 # The screen is for projects that use flight-rules — a .flight-rules/conf at the
-# repo root, or flight-rules' gate where git runs hooks from. (Committed .flight-rules/hooks/ alone
-# is not adoption: beside another tool's global hooksPath it put a daily `cp` into that
-# tool's directory on screen — fix review, 2026-10-13. A clone of that kind has no
-# hooksPath and gets the once-ever hint, which is where its wire-up command belongs.) A plugin
+# repo root, flight-rules' gate where git runs hooks from, or its gate committed in
+# .flight-rules/hooks/ where this clone runs no hooks: core.hooksPath unset at every
+# scope, or a local one naming a folder that is gone (#201, runs 4 and 5). Beside a
+# hooks folder that is there, or another tool's global hooksPath, the committed folder
+# is not adoption: it put a daily `cp` into that tool's directory on screen (fix review,
+# 2026-10-13; #111 V4). (Until #202, a conf or skill extension left in the folder
+# flight-rules read before 0.30.0 is adoption too.) A plugin
 # enabled for the whole account opens every repo, and a daily ❌ there, or in a
 # directory that is no repo at all, is the nag that gets it switched off (fix review,
 # 2026-10-13). Any core.hooksPath counted as adoption at first, and a husky repo got
 # eight ❌ a day and a command that wrote the gates into .husky/ (fix review, same
-# day). A repo with no core.hooksPath at any scope is shown the install hint once,
-# ever; one whose hooks are someone else's, or no repo, is shown nothing. The
+# day). A repo with no core.hooksPath at any scope and no gate committed is shown the
+# install hint once, ever; one whose hooks are someone else's, or no repo, is shown nothing. The
 # assistant gets all of it daily.
 
 # An exported CDPATH holding `.` makes cd print where it went, so a $(cd … && pwd -P)
@@ -53,13 +56,7 @@ read_conf() {
 # single quotes: INTEGRATION_BRANCH='dev' counted open branches against a branch named
 # 'dev', quotes and all, while doctor showed ✅ (0.27.0 release review).
 conf_get() { read_conf "$1" "$PROJECT_ROOT/$CONF_REL"; }
-# conf_rel <root>: the conf's path under it — .flight-rules/conf, or .ai/flight-rules.conf,
-# its home before 0.29.0, while a project has not moved it (#153).
-conf_rel() {
-  if [ ! -f "$1/.flight-rules/conf" ] && [ -f "$1/.ai/flight-rules.conf" ]; then printf '.ai/flight-rules.conf'
-  else printf '.flight-rules/conf'; fi
-}
-CONF_REL=$(conf_rel "$PROJECT_ROOT")
+CONF_REL=.flight-rules/conf
 # shq <s>: <s> quoted for a shell to paste, bare when it is plain, else in '…' with each
 # ' written '\''. Not printf %q: macOS bash 3.2's splits a multibyte character and
 # leaves a raw byte, so `fix/ü-ß` printed as invalid UTF-8 (fix review, 2026-10-24).
@@ -312,34 +309,42 @@ sync_route() {
   printf '  git add %s && git commit -m %s\n' "$(shq "${rel:--A}")" "$(shq "$msg")"
   echo "Then merge $br into \"$1\" the way this project merges into it."
 }
+# old_layout <top> [conf]: a conf, a skill extension or the principles' copy still in the
+# folder flight-rules reads no more (#201): adoption, so the doctor's ❌ for them is on
+# screen daily, as it was while the old conf was read (/dg of #201, runs one and two).
+# Only flight-rules' own names: any rules/*.md or design.md took a repo that never
+# adopted flight-rules for one, the 2026-10-13 bug back (run three, D-1). With `conf`,
+# the old conf alone, its path printed: HOOK_SYNC=auto holds back while it is there (run
+# 5, F1). Temporary: #202 removes it with that ❌. Without its folder line it stops, not
+# passes.
+old_layout() {
+  local x old=.ai   # old_layout: docs-consistency.test.sh lists this line; #202 removes it
+  : "${old:?old_layout: no folder named}"
+  if [ "${2:-}" = conf ]; then [ -f "$1/$old/flight-rules.conf" ] && printf '%s' "$old/flight-rules.conf"; return; fi
+  for x in "$1/$old/flight-rules.conf" "$1/$old/rules/engineering-principles.md" "$1/$old"/skills/*/EXTENSIONS.md; do
+    [ -f "$x" ] && return 0
+  done
+  return 1
+}
 SYNC_MSG=$(
 if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
    && [ -n "$(git config --local core.hooksPath 2>/dev/null)" ]; then
-  # Moved, and this clone still names the old folder: install.sh writes where
-  # core.hooksPath points, so each update landed in the folder the project left, a diff
-  # to commit there (owner, 2026-11-11, #162). Nothing run, nothing said, in any mode
-  # below: doctor's ❌ on this run gives the git config line. The state as doctor's
-  # `_old_named` decides it, so the two agree; the pattern in a variable for bash 3.2.
+  # core.hooksPath as a path from /, /./ folded; the pattern in a variable for bash 3.2.
   _ohp=$(git config --path core.hooksPath 2>/dev/null)
   [ "${_ohp#/}" != "$_ohp" ] || _ohp="$PROJECT_ROOT/$_ohp"
   _ohp="${_ohp%/}"; _dot='/./'; _ohp="${_ohp//"$_dot"//}"
-  if [ "$_ohp" = "$PROJECT_ROOT/.ai/hooks" ]; then
-    for _h in pre-merge-commit commit-msg pre-rebase post-merge reference-transaction pre-commit pre-push; do
-      [ -f "$PROJECT_ROOT/.flight-rules/hooks/$_h" ] && exit 0
-    done
-  fi
   # A folder of the project's own hooks or a hook manager's (.githooks, husky's .husky/_)
   # that took core.hooksPath back after the install: not flight-rules' to sync, and not
   # its changes to report. Nothing said; doctor's ❌ on this run gives the command
   # (#111). install.sh's ours_folder, kept in step: the folder is flight-rules' when it
-  # is .flight-rules/hooks or .ai/hooks, holds one of flight-rules' hooks (not pre-commit)
+  # is .flight-rules/hooks, holds one of flight-rules' hooks (not pre-commit)
   # or its chain file, by its marker, or holds nothing git would run.
   _ours=0
   for _m in pre-merge-commit:PR_ONLY pre-rebase:PR_ONLY reference-transaction:PR_ONLY post-merge:post-merge-note \
             commit-msg:pre-merge-check pre-push:pre-push.local flight-rules-chain.sh:flight-rules.projectHooks; do
     grep -qF "${_m#*:}" "$_ohp/${_m%%:*}" 2>/dev/null && { _ours=1; break; }
   done
-  if [ -d "$_ohp" ] && [ "$_ohp" != "$PROJECT_ROOT/.flight-rules/hooks" ] && [ "$_ohp" != "$PROJECT_ROOT/.ai/hooks" ] \
+  if [ -d "$_ohp" ] && [ "$_ohp" != "$PROJECT_ROOT/.flight-rules/hooks" ] \
      && [ "$_ours" -eq 0 ]; then
     for _f in "$_ohp"/*; do
       [ -f "$_f" ] && [ -x "$_f" ] && [ "${_f%.sample}" = "$_f" ] || continue
@@ -436,6 +441,17 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     echo ""
     exit 0
   fi
+  # While the old conf is still in the checkout, nothing is written. It is step 1 of the
+  # move: .flight-rules/conf added beside it and landed first, then the copies updated.
+  # Its copy carries HOOK_SYNC=auto, and the next session rewrote the copies on that
+  # branch, so conf and hooks landed together and the merge that carried them ran
+  # unchecked — a PR-only branch moved without review (run 5, F1). Compared only, as on a
+  # protected branch, so a copy it could not read, a check that failed and uncommitted
+  # changes are still said (run 6, F1); behind, in one line of its own. Temporary: #202
+  # removes it.
+  _oldconf=$(old_layout "$PROJECT_ROOT" conf)
+  _onprot="$_check"   # a protected branch's own report, with the hold said in it (run 7)
+  [ -z "$_oldconf" ] || _check=--check-only
   SYNC_OUT=$(bash "$GIT_HOOKS_SRC/install.sh" --from "$GIT_HOOKS_SRC" --stale-only $_check 2>&1); SYNC_RC=$?
   # Behind is stale or missing; the rest — adapted, differing, unreadable — the command
   # leaves alone, and listing them as behind beside it misled (fix review, F3).
@@ -451,20 +467,34 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     echo "$_left" | grep 'could not check it'
     echo ""
   fi
-  if [ -n "$_check" ] && [ "$SYNC_RC" -eq 3 ]; then
+  # What the command leaves alone, said beside each report of what is behind: under the
+  # hold, one line alone dropped an unreadable or adapted copy (run 7, F1).
+  left_alone() { [ -z "$_left" ] || { echo "Left alone (the command does not touch these):"; echo "$_left"; }; }
+  if [ -n "$_check" ] && [ "$SYNC_RC" -eq 3 ] && [ -z "$_onprot" ]; then
+    printf '⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while %s is still there. On a branch, once %s has landed: bash %s --from %s --stale-only --this-checkout\n' \
+      "$_oldconf" "$CONF_REL" "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"   # shq: it is pasted
+    left_alone
+    echo ""
+  elif [ -n "$_check" ] && [ "$SYNC_RC" -eq 3 ]; then
+    # On a protected branch the hold is said here, beside the branch and its route: in its
+    # own line, it named neither (run 7).
     if [ -n "$_bad" ]; then
       echo "⏸️ flight-rules HOOK_SYNC=auto did not update the git hooks: PROTECTED_BRANCHES ($_prot) is not a pattern bash can read, so \"$_br\" is taken as protected. It is the project owner's to fix, in $CONF_REL (or FLIGHT_RULES_PROTECTED_BRANCHES); an assistant does not edit it. Behind or missing:"
     else
       echo "⏸️ flight-rules HOOK_SYNC=auto cannot update the git hooks here: this checkout is on \"$_br\", a protected branch, where the change could not be committed. While it stays on one, \`auto\` only reports, and these copies change when a person runs the commands below. Behind or missing:"
     fi
     echo "$_behind"
+    # The wait before the commands it applies to, not after them (run 8).
+    [ -z "$_oldconf" ] || echo "Not before $CONF_REL has landed beside $_oldconf: HOOK_SYNC=auto does not update the copies while that file is still there."
     # --this-checkout: from a worktree whose git runs the hooks from this checkout, the
     # plain form refused and sent the user back here (#99 review, 2026-10-21).
     sync_route "$_br" "$_ohp"
-    [ -z "$_left" ] || { echo "Left alone (the command does not touch these):"; echo "$_left"; }
+    left_alone
     echo ""
   elif [ "$SYNC_RC" -ne 0 ]; then
-    echo "⚠️ flight-rules HOOK_SYNC=auto could not update the git hooks:"
+    # Only compared, nothing would have been written: "check", not "update" (run 7).
+    if [ -n "$_check" ]; then echo "⚠️ flight-rules HOOK_SYNC=auto could not check the git hooks:"
+    else echo "⚠️ flight-rules HOOK_SYNC=auto could not update the git hooks:"; fi
     echo "$SYNC_OUT" | sed 's/^/  /'
     echo ""
   elif echo "$SYNC_OUT" | grep -q '^   synced '; then
@@ -533,9 +563,20 @@ if [ -n "$DOCTOR_SCREEN" ]; then
   TOP=$(git rev-parse --show-toplevel 2>/dev/null)
   HP=$(git config --path core.hooksPath 2>/dev/null)   # --path: git expands a leading ~
   case "$HP" in ""|/*) HP_DIR="$HP" ;; *) HP_DIR="$TOP/$HP" ;; esac
+  # flight-rules' gate committed in .flight-rules/hooks/ is adoption too where this clone
+  # runs no hooks: core.hooksPath unset at every scope, or a local one naming a folder
+  # that is gone (run 4, F6). Not beside a folder that is there — a project's .githooks
+  # got the doctor's daily cp into it (#111 V4), husky's the same — nor another tool's
+  # global or system hooksPath (run 5, F3/D-2).
+  _committed=""
+  # A local value: this clone's own config, or this worktree's (extensions.worktreeConfig),
+  # which --local does not read (/dg of #201, run 5). --worktree first, as git ranks it;
+  # without the extension it exits 128 where the repo has worktrees, and --local is read.
+  local_hp() { git config --worktree --get core.hooksPath 2>/dev/null || git config --local --get core.hooksPath 2>/dev/null; }
+  fr_hooks "$TOP/.flight-rules/hooks" && { [ -z "$HP" ] || { [ -n "$(local_hp)" ] && [ ! -d "$HP_DIR" ]; }; } && _committed=1
   if [ -z "$TOP" ]; then
     DOCTOR_SCREEN=""
-  elif [ -f "$TOP/$(conf_rel "$TOP")" ] || { [ -n "$HP_DIR" ] && fr_hooks "$HP_DIR"; }; then
+  elif [ -f "$TOP/$CONF_REL" ] || { [ -n "$HP_DIR" ] && fr_hooks "$HP_DIR"; } || [ -n "$_committed" ] || old_layout "$TOP"; then
     :   # adopted: shown daily
   elif [ -n "$HP" ]; then
     DOCTOR_SCREEN=""   # another tool's hooks; adopting flight-rules there is a choice
@@ -621,16 +662,10 @@ FOR_USER="$FOR_USER${FOR_USER:+${OPEN_MSG:+
 
 WORKTREES_DIR="$PROJECT_ROOT/$WORKTREE_DIR"
 
-# .ai/worktrees/ was the default before 0.29.0, with no fallback after it: the worktrees
-# left there are still read, until they are gone, or they would be reminded of nowhere
-# (0.29.0 release review, D1).
-OLD_WORKTREE_DIR=.ai/worktrees
-[ "${WORKTREE_DIR%/}" = "$OLD_WORKTREE_DIR" ] && OLD_WORKTREE_DIR=""
-
 REMINDER=$(
 # Find worktrees whose branches have been merged into the integration branch
 STALE=""
-for WORKTREE_PATH in "$WORKTREES_DIR"/*/ ${OLD_WORKTREE_DIR:+"$PROJECT_ROOT/$OLD_WORKTREE_DIR"/*/}; do
+for WORKTREE_PATH in "$WORKTREES_DIR"/*/; do
   [ -d "$WORKTREE_PATH" ] || continue
 
   BRANCH=$(git -C "$WORKTREE_PATH" branch --show-current 2>/dev/null)

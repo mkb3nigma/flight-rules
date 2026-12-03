@@ -132,15 +132,14 @@ conf_effect() {
 # --conf: the template as the conf, for a project a first install did not give one: it
 # installed before first installs wrote one, or deleted it. Only a first install writes
 # one unasked, since a conf switches on the open-branch limit (below); here the person
-# asked for it. Never over a conf at either path: doctor's hand-run cp, which this
-# replaces, overwrote one and missed the old path.
+# asked for it. Never over a conf: doctor's hand-run cp, which this replaces, overwrote
+# one.
 if [ "$CONF_ONLY" -eq 1 ]; then
-    for _c in .flight-rules/conf .ai/flight-rules.conf; do
-        [ -e "$REPO_ROOT/$_c" ] || continue
-        echo "✅ $_c is already there: nothing written."
+    if [ -e "$REPO_ROOT/.flight-rules/conf" ]; then
+        echo "✅ .flight-rules/conf is already there: nothing written."
         [ -f "$TPL" ] && echo "   Every key and opt-in rule, each at its default with what it does: $(shq "$TPL")"
         exit 0
-    done
+    fi
     if [ ! -f "$TPL" ]; then
         if [ -n "$FROM" ]; then
             echo "❌ no conf template at $(shq "$TPL"): --from names the plugin's hooks/git, beside its hooks/conf.example"
@@ -165,9 +164,6 @@ fi
 # install wrote the hooks into a literal "~" directory there.
 HOOKS_PATH=$(git config --local --path core.hooksPath 2>/dev/null || true)
 HOOKS_DIR="$REPO_ROOT/.flight-rules/hooks"; PATH_IS_SET=0
-# A project that committed its copies before 0.29.0 has them in .ai/hooks: a fresh clone
-# of it wires those, and does not start a second set beside them (#153).
-if [ ! -d "$HOOKS_DIR" ] && [ -d "$REPO_ROOT/.ai/hooks" ]; then HOOKS_DIR="$REPO_ROOT/.ai/hooks"; fi
 if [ -n "$HOOKS_PATH" ]; then
     PATH_IS_SET=1
     case "$HOOKS_PATH" in /*) HOOKS_DIR="$HOOKS_PATH" ;; *) HOOKS_DIR="$REPO_ROOT/$HOOKS_PATH" ;; esac
@@ -271,7 +267,7 @@ hook_marker() {
 # manager's (.githooks, husky's .husky/_), is not where flight-rules' hooks go: installed
 # into it they took the hooks' places, and 0.29.0 refused such a folder or, in the sync,
 # wrote into .husky/_ (#111, probes 2026-11-25). A folder is flight-rules' when it is
-# .flight-rules/hooks or .ai/hooks, holds one of flight-rules' hooks or its chain file
+# .flight-rules/hooks, holds one of flight-rules' hooks or its chain file
 # (by its marker; not pre-commit, whose marker a project's own secret scan may carry), or
 # holds nothing git would run (one not made yet included: it is made below, as before).
 # One hook was not enough: a custom folder that had lost pre-merge-commit was taken for
@@ -280,7 +276,7 @@ hook_marker() {
 ours_folder() {
     local d="$1" r f
     r=$(resolved "$d")
-    if [ "$r" = "$(resolved "$REPO_ROOT/.flight-rules/hooks")" ] || [ "$r" = "$(resolved "$REPO_ROOT/.ai/hooks")" ]; then return 0; fi
+    if [ "$r" = "$(resolved "$REPO_ROOT/.flight-rules/hooks")" ]; then return 0; fi
     [ -d "$d" ] || return 0
     for f in pre-merge-commit pre-rebase reference-transaction post-merge commit-msg pre-push "$CHAIN"; do
         [ -f "$d/$f" ] && grep -qF -e "$(hook_marker "$f")" "$d/$f" 2>/dev/null && return 0
@@ -296,7 +292,7 @@ ours_folder() {
 # rules' hooks in .flight-rules/hooks, points core.hooksPath there, and records the old
 # value as flight-rules.projectHooks, so the project's hooks run after flight-rules' own
 # checks. The sync writes nothing and says nothing: it never sets core.hooksPath, and
-# doctor's ❌ on the same run prints the command (as for the folder moved in 0.29.0).
+# doctor's ❌ on the same run prints the command.
 DISPLACED=""
 if [ "$PATH_IS_SET" -eq 1 ] && [ "$CONF_ONLY" -eq 0 ] && ! ours_folder "$HOOKS_DIR"; then
     [ "$STALE_ONLY" -eq 0 ] || exit 0
@@ -307,7 +303,6 @@ if [ "$PATH_IS_SET" -eq 1 ] && [ "$CONF_ONLY" -eq 0 ] && ! ours_folder "$HOOKS_D
     fi
     DISPLACED=$(git config --local core.hooksPath)
     HOOKS_DIR="$REPO_ROOT/.flight-rules/hooks"
-    [ -d "$HOOKS_DIR" ] || [ ! -d "$REPO_ROOT/.ai/hooks" ] || HOOKS_DIR="$REPO_ROOT/.ai/hooks"   # as for no path set (#153)
     PATH_IS_SET=0
     FIRST_INSTALL=0; [ -e "$HOOKS_DIR/pre-merge-commit" ] || FIRST_INSTALL=1
 fi
@@ -733,9 +728,9 @@ git config merge.ff false
 # the hooks in from nothing (FIRST_INSTALL, above): a conf switches on the open-branch
 # limit, so writing one on a clone, an update or a re-run changed a project that had
 # chosen none (review, 2026-11-17). Never from the daily sync (--stale-only), which can
-# copy in a missing hook; never over a conf at either path.
+# copy in a missing hook; never over a conf.
 CONF_WRITTEN=0
-if [ "$STALE_ONLY" -eq 0 ] && [ "$FIRST_INSTALL" -eq 1 ] && [ ! -e "$REPO_ROOT/.flight-rules/conf" ] && [ ! -e "$REPO_ROOT/.ai/flight-rules.conf" ]; then
+if [ "$STALE_ONLY" -eq 0 ] && [ "$FIRST_INSTALL" -eq 1 ] && [ ! -e "$REPO_ROOT/.flight-rules/conf" ]; then
     if [ -f "$TPL" ]; then
         mkdir -p "$REPO_ROOT/.flight-rules" && cp "$TPL" "$REPO_ROOT/.flight-rules/conf" \
             || { echo "❌ could not write $REPO_ROOT/.flight-rules/conf from $TPL"; exit 1; }

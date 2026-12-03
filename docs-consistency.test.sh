@@ -72,10 +72,9 @@ fi
 echo "{TEST_COMMANDS} lists every suite that exists, and only those:"
 # session-start.test.sh was written on 2026-09-12 and had to be added here, to CI and to
 # hooks/README.md by hand. A suite nobody runs is a suite that rots. Not a worktree's
-# copies: the worktrees moved to .flight-rules/ in 0.29.0 and only .ai/ was left out, so
-# from a main checkout holding a worktree every suite in it read as unlisted (found at
-# the release's full run, 2026-11-11).
-ON_DISK=$(find . -name '*.test.sh' -not -path './.ai/*' -not -path './.flight-rules/*' | sed 's|^\./||' | sort)
+# copies: from a main checkout holding a worktree every suite in it read as unlisted
+# (found at the release's full run, 2026-11-11).
+ON_DISK=$(find . -name '*.test.sh' -not -path './.flight-rules/*' | sed 's|^\./||' | sort)
 LISTED=$(sed -n -E 's/^\| `\{TEST_COMMANDS\}` \| (.*)$/\1/p' AGENTS.md \
          | grep -oE '[A-Za-z0-9_./-]+\.test\.sh' | sort -u)
 for f in $ON_DISK; do
@@ -548,16 +547,12 @@ R_TPL=$(sed -n -E 's/^# DOCS_DIR=(.*)$/\1/p' hooks/conf.example)
 TPL_FLAT=$(sed -E 's/^#[[:space:]]?//' hooks/conf.example | tr '\n' ' ' | tr -s ' ')
 R_TPL_NAME=$(printf '%s' "$TPL_FLAT" | grep -oE 'the design record, [a-z-]+\.md' | sed 's/.*, //')
 R_README=$(sed -n -E 's/^\|[^|]*\| `DOCS_DIR` \|.*the design record, `([^`]+)`.*Default `([^`]+)`.*/\2|\1/p' hooks/README.md)
-# The older record it still reads, where it is the only one (W10 of the fix review).
-F_SKILL=$(printf '%s' "$UX_BULLET" | sed -n -E 's/.*`\{DESIGN_RECORD\}` — .* or `([^`]+)` where only that exists.*/\1/p')
-F_TPL=$(printf '%s' "$TPL_FLAT" | grep -oE 'An older [^ ]+, with no record' | sed -E 's/An older ([^ ]+),.*/\1/')
-F_README=$(sed -n -E 's/^\|[^|]*\| `DOCS_DIR` \|.*record still at `([^`]+)`.*/\1/p' hooks/README.md)
-if [ -z "$R_SKILL" ] || [ -z "$R_TPL" ] || [ -z "$R_TPL_NAME" ] || [ -z "$R_README" ] || [ -z "$F_SKILL" ] || [ -z "$F_TPL" ] || [ -z "$F_README" ]; then
-  bad "could not read the folder, name and older record from every place (skill '$R_SKILL' '$F_SKILL', template '$R_TPL|$R_TPL_NAME' '$F_TPL', hooks/README.md '$R_README' '$F_README')"
-elif [ "$R_SKILL" = "$R_TPL|$R_TPL_NAME" ] && [ "$R_SKILL" = "$R_README" ] && [ "$F_SKILL" = "$F_TPL" ] && [ "$F_SKILL" = "$F_README" ]; then
-  ok "skill, template and hooks/README.md all say ${R_SKILL%%|*}, ${R_SKILL##*|}, else $F_SKILL"
+if [ -z "$R_SKILL" ] || [ -z "$R_TPL" ] || [ -z "$R_TPL_NAME" ] || [ -z "$R_README" ]; then
+  bad "could not read the folder and name from every place (skill '$R_SKILL', template '$R_TPL|$R_TPL_NAME', hooks/README.md '$R_README')"
+elif [ "$R_SKILL" = "$R_TPL|$R_TPL_NAME" ] && [ "$R_SKILL" = "$R_README" ]; then
+  ok "skill, template and hooks/README.md all say ${R_SKILL%%|*}, ${R_SKILL##*|}"
 else
-  bad "they differ: skill $R_SKILL $F_SKILL, template $R_TPL|$R_TPL_NAME $F_TPL, hooks/README.md $R_README $F_README"
+  bad "they differ: skill $R_SKILL, template $R_TPL|$R_TPL_NAME, hooks/README.md $R_README"
 fi
 
 echo "A rule's or mission-ready's (\`skill\` N) reference names the step it means:"
@@ -868,12 +863,75 @@ TPL_KEYS=$(sed -n 's/^# \([A-Z_][A-Z_]*\)=.*/\1/p' "$TPL" | sort)
   || bad "the template and doctor's KNOWN differ: $(diff <(printf '%s\n' "$KNOWN_KEYS") <(printf '%s\n' "$TPL_KEYS") | grep '^[<>]' | tr '\n' ' ')"
 [ -z "$(grep -vE '^(#.*)?$' "$TPL")" ] && ok "…every line a comment or blank, so it sets nothing" \
   || bad "the template sets a value: $(grep -vE '^(#.*)?$' "$TPL" | head -2 | tr '\n' ' ')"
+# optin_drift <file>: what is wrong with an opt-in rule's layout, or nothing.
+optin_drift() {
+  local n; n=$(basename "$1" .md)
+  grep -q '^## ' "$1" || { echo "$1 has no ## heading: the hook would inject it whole, how to opt in included"; return; }
+  awk '/^## /{exit} {print}' "$1" | grep -qx "OPT_IN_RULES=$n" || echo "$1 does not show OPT_IN_RULES=$n above its first ## heading"
+}
 N=0
 for f in rules/opt-in/*.md; do
   [ -f "$f" ] || continue; N=$((N+1)); n=$(basename "$f" .md)
   grep -qE "^#   $n — " "$TPL" && ok "…lists the opt-in rule $n" || bad "the template's Available list lacks the opt-in rule $n"
+  v=$(optin_drift "$f"); [ -z "$v" ] && ok "…and $n says how to opt in above its first ## heading, by its own name" || bad "$v"
 done
+# The hook injects a rule from its first `## `, and what is above says how to opt in. A
+# new rule starts as a copy of another: one with no `## ` is injected whole, how-to
+# included, and one still showing the other's name tells a project to name the wrong rule.
+OT=$(mktemp -d "${TMPDIR:-/tmp}/optin.XXXXXX") || die "could not make the opt-in fixture"
+printf '# T\n\nOPT_IN_RULES=other-rule\n\n## Body\n' > "$OT/wrong-name.md"; printf '# T\n\nOPT_IN_RULES=no-heading\n' > "$OT/no-heading.md"
+printf '# T\n\n## Body\n\nOPT_IN_RULES=below\n' > "$OT/below.md"; printf '# T\n\nOPT_IN_RULES=fine\n\n## Body\n' > "$OT/fine.md"
+say "$(optin_drift "$OT/wrong-name.md")" "$OT/wrong-name.md does not show OPT_IN_RULES=wrong-name above its first ## heading" "…a rule still naming the one it was copied from is refused"
+say "$(optin_drift "$OT/below.md")" "$OT/below.md does not show OPT_IN_RULES=below above its first ## heading" "…and one whose opt-in line is below the heading, where the hook would inject it"
+say "$(optin_drift "$OT/no-heading.md")" "$OT/no-heading.md has no ## heading: the hook would inject it whole, how to opt in included" "…and one with no ## heading"
+say "$(optin_drift "$OT/fine.md")" "" "…and a well-formed one is not"
+rm -rf "$OT"
 [ "$N" -gt 0 ] || bad "found no rules/opt-in/*.md — the check above read nothing"
+
+echo "No tracked file names the folder flight-rules left in 0.30.0, but the lines listed for #202 (#201):"
+# A reference that comes back — a merged branch written before the move, a habit — is a
+# path nothing reads, and is fixed, not let through (owner, 2026-11-30: "If issues are
+# found, they need to be addressed, not suppressed"). CHANGELOG.md is the record of what
+# past releases did, and its 0.30.0 entry names the folder to say what moves. The doctor's
+# ❌ for a project still on it needs the name: it is held in a local of the one function
+# that uses it in each hook, and once in each test file, in the lines listed here, exactly
+# — each line its own, so a failure says which went (runs two and three).
+# #202 deletes the ❌, those lines and this list together; a listed line that is gone
+# fails, so the list cannot go stale.
+OLD='\.a''i'; OLD_LIT='.a''i'
+OLD_RE="(^|[^[:alnum:]])${OLD}(/|[^[:alnum:]_]|\$)"
+printf 'see .a%s/skills\n' i | grep -qE "$OLD_RE" && ! printf 'example.a%s\n' i | grep -qE "$OLD_RE" \
+  && ok "the pattern finds the folder's name, and not a word that ends the same" || bad "the pattern for the old folder is misread"
+OLD_ALLOW="hooks/agent/session-start.sh:  local x old=$OLD_LIT   # old_layout: docs-consistency.test.sh lists this line; #202 removes it
+hooks/agent/session-start.test.sh:OLD_DIR=$OLD_LIT
+hooks/flight-rules-doctor.sh:  local o=$OLD_LIT   # old_layout_check: docs-consistency.test.sh lists this line; #202 removes it
+hooks/flight-rules-doctor.test.sh:OLD_DIR=$OLD_LIT"
+# old_dir_check <hits, file:text a line> <list>: a line for each hit not on the list, and
+# for each listed line that no longer occurs. A second copy of a listed line is a hit.
+old_dir_check() {
+  local h l
+  h=$(printf '%s\n' "$1" | sed '/^$/d' | LC_ALL=C sort); l=$(printf '%s\n' "$2" | LC_ALL=C sort)
+  LC_ALL=C comm -23 <(printf '%s\n' "$h") <(printf '%s\n' "$l") | sed '/^$/d; s/^/names the folder flight-rules left: /'
+  LC_ALL=C comm -13 <(printf '%s\n' "$h") <(printf '%s\n' "$l") | sed '/^$/d; s/^/listed for #202 but no longer there (take it off the list): /'
+}
+HITS=$(git grep -nIE "$OLD_RE" -- . ':!CHANGELOG.md'); RC=$?
+if [ "$RC" -gt 1 ]; then
+  bad "git grep exited $RC — nothing was checked"
+else
+  P=$(old_dir_check "$(printf '%s\n' "$HITS" | sed -E 's/^([^:]*):[0-9]+:/\1:/')" "$OLD_ALLOW")
+  if [ -z "$P" ]; then ok "no tracked file names it, but CHANGELOG.md and the $(grep -c . <<<"$OLD_ALLOW") lines listed for #202"
+  else while IFS= read -r l; do bad "$l"; done <<<"$P"; fi
+fi
+# The comparison, read on fixtures: a stray hit in a listed file fails, a listed line gone
+# fails, and the list alone passes.
+F1=$(old_dir_check "$OLD_ALLOW
+hooks/flight-rules-doctor.sh:echo $OLD_LIT/x" "$OLD_ALLOW")
+F2=$(old_dir_check "$(sed 1d <<<"$OLD_ALLOW")" "$OLD_ALLOW")
+F3=$(old_dir_check "$OLD_ALLOW" "$OLD_ALLOW")
+[ "$(grep -c . <<<"$F1")" = 1 ] && grep -q '^names the folder flight-rules left: hooks/flight-rules-doctor.sh:echo ' <<<"$F1" \
+  && [ "$(grep -c . <<<"$F2")" = 1 ] && grep -q '^listed for #202 but no longer there' <<<"$F2" && [ -z "$F3" ] \
+  && ok "…and the list is read: a stray hit in a listed file fails, a listed line gone fails, the list alone passes" \
+  || bad "the #202 list is misread: '$F1' '$F2' '$F3'"
 
 echo "Every mutation mutant's anchor occurs exactly once:"
 # A hook edit that moved an anchor and not its mutant passed every suite, and surfaced

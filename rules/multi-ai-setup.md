@@ -7,18 +7,16 @@ every assistant reaches them through a small pointer file.
 ## Layout
 
 ```
-.ai/
+.flight-rules/               # The project's rules, and what flight-rules keeps there
 ├── master-rules.md          # The project's rules (tech stack, patterns, workflow)
-├── rules/                   # Focused rule files (security, testing, …)
-└── skills/                  # Reusable AI workflows (plain Markdown, tool-agnostic)
-    └── <name>/EXTENSIONS.md # This project's deltas to a shared skill
-
-.flight-rules/               # What flight-rules itself keeps in the project
+├── rules/                   # Focused rule files (security, testing, …); opt-in/ for copied opt-in rules
+├── skills/                  # Reusable AI workflows (plain Markdown, tool-agnostic)
+│   └── <name>/EXTENSIONS.md # This project's deltas to a shared skill
 ├── conf                     # Branch policy — the one file every hook and skill reads
 ├── hooks/                   # Git hooks (core.hooksPath); agent/ only when hand-wired
 └── worktrees/               # Feature worktrees, git-ignored (WORKTREE_DIR moves it)
 
-Root pointer files (each a few lines, all pointing at .ai/master-rules.md):
+Root pointer files (each a few lines, all pointing at .flight-rules/master-rules.md):
 ├── CLAUDE.md                        # Claude Code
 ├── AGENTS.md                        # Codex, and any assistant that reads AGENTS.md
 ├── GEMINI.md                        # Gemini CLI, which reads it, not AGENTS.md, by default
@@ -28,13 +26,13 @@ Root pointer files (each a few lines, all pointing at .ai/master-rules.md):
 ## Principles
 
 1. **Pointer files stay minimal** — a reference to the master rules plus a
-   quick-reference table. Content lives in `.ai/`, never in the pointers.
+   quick-reference table. Content lives in `.flight-rules/`, never in the pointers.
 2. **Skills are plain Markdown** — invocation, numbered process, output format. Any
    assistant that reads Markdown can execute them; Claude Code additionally loads them
    as slash commands (directly or via a plugin). Project-local registration is a thin
    pointer file per skill — `.claude/skills/<name>/SKILL.md` today (`.claude/commands/`
    still works but is the legacy location) — frontmatter plus one line pointing at the
-   skill's body (for the project's own skill, `.ai/skills/<name>/SKILL.md`):
+   skill's body (for the project's own skill, `.flight-rules/skills/<name>/SKILL.md`):
 
    ```markdown
    ---
@@ -43,7 +41,7 @@ Root pointer files (each a few lines, all pointing at .ai/master-rules.md):
    argument-hint: "<what to pass>"
    ---
 
-   Read and follow `.ai/skills/<name>/SKILL.md`. Arguments: $ARGUMENTS
+   Read and follow `.flight-rules/skills/<name>/SKILL.md`. Arguments: $ARGUMENTS
    ```
 
    `name:` is not optional — it is what the assistant matches on, and this playbook's
@@ -55,7 +53,7 @@ Root pointer files (each a few lines, all pointing at .ai/master-rules.md):
    the project's master-rules points at it and adds only project specifics. Project
    files extend and override; generic improvements flow upstream to the playbook.
 4. **Local extensions pattern** — a project extending a shared skill writes its deltas
-   in a separate `.ai/skills/<name>/EXTENSIONS.md`, which every SKILL.md reads first.
+   in a separate `.flight-rules/skills/<name>/EXTENSIONS.md`, which every SKILL.md reads first.
    The shared body is never copied, so it can be updated in place and the project's
    delta is the only thing to review on a sync. (Keeping a full local copy with an
    appended `## <Project> Extensions` section is the **legacy** pattern — it works, and

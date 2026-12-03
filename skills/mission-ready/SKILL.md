@@ -12,8 +12,9 @@ reads its result, since a deploy is not a git ref movement and no two deploy ali
 
 ## Project extensions
 
-Read `.ai/skills/mission-ready/EXTENSIONS.md` first if the project has one: its targets,
-extra or replacement items, and `{PLACEHOLDER}` values. It overrides the items below.
+Read `.flight-rules/skills/mission-ready/EXTENSIONS.md` first if the project has one: its
+targets, extra or replacement items, and `{PLACEHOLDER}` values. It overrides the items
+below.
 
 - `{RELEASE_CHECKS}` — what must have passed on the commit, and where that is read.
 - `{BUILD_OUTPUT}` — what ships (a bundle, an image, a package, a binary), where the one

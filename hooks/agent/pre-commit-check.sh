@@ -541,13 +541,8 @@ resolve_target() {
   GIT=(git); [[ -n "$dir" ]] && GIT=(git -C "$dir")
   CURRENT_BRANCH=$("${GIT[@]}" branch --show-current 2>/dev/null)
   target_root=$("${GIT[@]}" rev-parse --show-toplevel 2>/dev/null)
-  # .ai/flight-rules.conf is where the conf lived before 0.29.0, read while a project
-  # has not moved it (#153).
   CONF_NAME='.flight-rules/conf'
   CONF_FILE="${target_root:-${CLAUDE_PROJECT_DIR:-.}}/$CONF_NAME"
-  if [[ ! -f "$CONF_FILE" && -f "${CONF_FILE%/$CONF_NAME}/.ai/flight-rules.conf" ]]; then
-    CONF_FILE="${CONF_FILE%/$CONF_NAME}/.ai/flight-rules.conf"; CONF_NAME='.ai/flight-rules.conf'
-  fi
   PROTECTED_RE="${FLIGHT_RULES_PROTECTED_BRANCHES:-$(read_conf PROTECTED_BRANCHES "$CONF_FILE")}"
   PROTECTED_RE="${PROTECTED_RE:-$DEFAULT_PROTECTED}"
   WORKTREE_DIR="${FLIGHT_RULES_WORKTREE_DIR:-$(read_conf WORKTREE_DIR "$CONF_FILE")}"
