@@ -107,6 +107,27 @@ else
   bad "…a copy with one pattern changed is not told apart: the check above proves nothing"
 fi
 rm -rf "$T"
+# …and the .env rule: which path counts, and the templates let through. Three copies,
+# none can import another's (CD1; /dg of 8c93eb4, V11). Each file's is read out of it,
+# `\/` (awk) read as `/` (grep), and the guard's is the one the others must equal.
+echo "The .env rule is the same in the guard, pre-commit and the range scan:"
+# env_rule <file>: its .env path pattern, then its template list, on one line.
+env_rule() {
+  local m x
+  m=$(grep -oE '\(\^\|\\?/\)\\\.env\(\\\.\|\$\)' "$1" | head -1 | sed 's|\\/|/|')
+  x=$(sed -n -E 's/.*\\\.env\\\.\(([a-z|]+)\)\$.*/\1/p' "$1" | head -1)
+  printf '%s %s' "$m" "$x"
+}
+G_ENV=$(env_rule "$GUARD")
+case $G_ENV in "(^|/)\.env(\.|$) "?*) ;; *) bad "$GUARD: no .env rule found (got '$G_ENV') — this test is reading the wrong thing" ;; esac
+for f in hooks/git/pre-commit "$RANGE"; do
+  say "$(env_rule "$f")" "$G_ENV" "$f: the guard's .env rule"
+done
+T=$(mktemp -d) || exit 2
+sed 's/example|sample|template|dist|md/example|sample|template|md/' "$RANGE" > "$T/r.sh"
+[ "$(env_rule "$T/r.sh")" != "$G_ENV" ] && ok "…a copy with one template dropped is told apart" \
+  || bad "…a copy with one template dropped is not told apart: the check above proves nothing"
+rm -rf "$T"
 SKILL=skills/pre-merge-check/SKILL.md
 echo "/pre-merge-check item 6 runs the range scan and keeps no pattern list:"
 item6=$(awk '/^6\. \*\*Secrets scan\*\*/{f=1} /^7\. /{f=0} f' "$SKILL")

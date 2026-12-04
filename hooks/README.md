@@ -405,24 +405,33 @@ the same checks in that tool's hook protocol; the point of keeping them in
   that never ran `install.sh`, made with `--no-verify`, or by a clean
   `cherry-pick`/`revert`/`rebase`/`git am` (#114). `<A>..<B>` reads what a merge of
   `B` into `A`, or a push of `B` over `A`, brings in; `<rev>` everything reachable from
-  it; `--all` every ref's history. Two dots: three (`A...B`) would read `A`'s own
-  history too, and are refused. A merge is read for what it holds beyond git's own
-  merge of its parents, the conflict resolution, as `pre-commit` reads one
-  (`--remerge-diff`, git ≥ 2.36; older git reads each parent's diff and says so). A
-  key added and removed again inside the range is reported: the commit that held it
-  is in the history. Exit 0 prints one line, the commits read; 1 is a finding, named
-  by pattern, commit, file and line, never by the value (a CI log is public); 2 is a
-  range it could not read (a shallow clone, a revision not fetched, a git that failed
-  part-way), with the cause and the fix, and nothing reported clean. A reviewed false
-  positive: `FLIGHT_RULES_GO_AHEAD=1 <the same command>`, the person's to run. It
+  it; `--all` every ref's history but a stash's. Two dots: three (`A...B`) would read
+  `A`'s own history too, and are refused. It reads each commit's added lines and the
+  files it adds or changes, not its message. A merge is read for what it holds beyond
+  git's own merge of its parents, the conflict resolution, as `pre-commit` reads one
+  (`--remerge-diff`, git ≥ 2.36); a merge of three or more parents, which that does
+  not read, against each parent. Older git reads every merge against each parent and
+  says so: what came in through a merge is reported again, and a branch that merged
+  its destination in shows the destination's keys as its own (#210). A NUL byte is
+  read both ways, dropped and as a space, so a key in a binary and one in a UTF-16 file
+  are both found. A key added and removed again inside the range is reported: the
+  commit that held it is in the history. Exit 0 prints one line, the commits read; 1
+  is a finding, named by pattern, commit, file and line, never by the value (a CI log
+  is public); 2 is a range it could not read (a shallow clone, a revision not fetched,
+  a git that failed part-way or left commits out, as it does with an object store it
+  cannot write), with the cause and the fix, and nothing reported clean. A reviewed
+  false positive: `FLIGHT_RULES_GO_AHEAD=1 <the same command>`, the person's to run. It
   writes nothing. `/pre-merge-check` item 6 runs it over a branch, and `install.sh`
   copies it into `.flight-rules/hooks/` with the hooks, so a project's own CI, which
   has no plugin, can run it there. **To run it in your CI:** check out the whole
   history (`fetch-depth: 0` in GitHub Actions; a shallow clone exits 2), then
   `bash .flight-rules/hooks/secret-scan-range.sh <range>`: for a PR,
-  `origin/<base>..<head sha>`; for a push, `<before>..<after>`, or `<after>` alone
-  for a new branch, whose `<before>` is all zeros. flight-rules' own CI runs it so,
-  advisory: not a required check. Tests: `secret-scan-range.test.sh`.
+  `origin/<base>..<head sha>`; for a push, `<before>..<after>`, or
+  `origin/<default branch>..<after>` where `<before>` is all zeros (a new branch) or
+  not in the clone (a force push, whose old tip is gone): `<after>` alone would read
+  the whole history, and an old fixture in it would turn every new branch red.
+  flight-rules' own CI runs it so, advisory: not a required check. Tests:
+  `secret-scan-range.test.sh`.
 - **`pre-push`** — **warns, never refuses**, when a push puts commits on a protected
   branch that no merge brought in: those on its first-parent line that the remote lacks
   and that are not merges, up to five named and the rest counted (#144). The push is

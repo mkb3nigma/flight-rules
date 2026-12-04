@@ -1339,6 +1339,10 @@ rm -rf "$D"
 D=$(mkrepo); chmod -x "$D/.flight-rules/hooks/secret-scan-range.sh"; OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")/$(grep -c '⚠️  secret-scan-range.sh is not executable' <<<"$OUT")" "0/1" "the range scan not executable: exit 0, a ⚠️"
 rm -rf "$D"
+D=$(mkrepo); mkcache "$D" secret-scan-range.sh; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/secret-scan-range.sh" "$D/.flight-rules/hooks/secret-scan-range.sh"
+chmod -x "$D/.flight-rules/hooks/secret-scan-range.sh"; OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")/$(grep -c '⚠️  secret-scan-range.sh is not executable' <<<"$OUT")$(grep -c '❌ secret-scan-range.sh is the flight-rules 0.0.1 copy' <<<"$OUT")" "1/11" "the range scan stale and not executable: both said on one run"
+rm -rf "$D"
 D=$(mkrepo); mkcache "$D" post-commit; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/post-commit" "$D/.flight-rules/hooks/post-commit"
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")/$(grep -c '❌ post-commit is the flight-rules 0.0.1 copy' <<<"$OUT")$(grep -c 'to update: bash' <<<"$OUT")" "1/11" "a pass-through an older release's copy: a ❌, behind, and the update line"

@@ -428,12 +428,16 @@ else
         warn "$_rs is not in $HOOKS_PATH — /pre-merge-check item 6 and a project's own CI run it from there to scan a branch's commits for keys. The update line below copies it in"
         NEEDS_SYNC=1
       fi
-    elif [[ ! -x "$HOOKS_DIR/$_rs" ]]; then
-      warn "$_rs is not executable (chmod +x, and commit the mode)"
-    elif [[ -r "$HOOKS_DIR/$_rs" && -f "$GIT_HOOKS_SRC/$_rs" ]] && ! cmp -s "$HOOKS_DIR/$_rs" "$GIT_HOOKS_SRC/$_rs" \
+    else
+      # Each said on its own: in one chain, a copy both stale and not executable showed
+      # only the ⚠️, and the ❌ with its update line waited for a second run (/dg of
+      # 8c93eb4, V13).
+      [[ -x "$HOOKS_DIR/$_rs" ]] || warn "$_rs is not executable (chmod +x, and commit the mode)"
+      if [[ -r "$HOOKS_DIR/$_rs" && -f "$GIT_HOOKS_SRC/$_rs" ]] && ! cmp -s "$HOOKS_DIR/$_rs" "$GIT_HOOKS_SRC/$_rs" \
          && _ver=$(release_of "$HOOKS_DIR/$_rs") && [[ "$_ver" != "$SRC_VERSION" ]] && ! newer_than "$_ver" "$SRC_VERSION"; then
-      bad "$_rs is the flight-rules $_ver copy — this flight-rules is ${SRC_VERSION:-newer}, so the copy here is behind the one you installed"
-      NEEDS_SYNC=1
+        bad "$_rs is the flight-rules $_ver copy — this flight-rules is ${SRC_VERSION:-newer}, so the copy here is behind the one you installed"
+        NEEDS_SYNC=1
+      fi
     fi
     # One line for all of them: a 0.29.0 folder lacks all eight.
     if [[ -n "$_miss" ]]; then

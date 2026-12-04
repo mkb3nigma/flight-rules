@@ -56,15 +56,18 @@ locally with no PR, its commit messages.
 6. **Secrets scan** — run flight-rules' range scan over the branch's commits,
    `secret-scan-range.sh <dest>..HEAD`: two dots, as three would read the destination's
    own history too. It reads each commit, so a key added and removed again on the branch
-   is found: the merge brings that history in. Run the first of
-   `${CLAUDE_PLUGIN_ROOT}/hooks/git/secret-scan-range.sh`,
+   is found: the merge brings that history in. Run the first of these that exists, and
+   state it, `scanner: <path>`: the copy in the folder git runs this project's hooks
+   from (`git config core.hooksPath`; `hooks/git/` in flight-rules itself), then
+   `.flight-rules/hooks/secret-scan-range.sh`, then the plugin's,
+   `${CLAUDE_PLUGIN_ROOT}/hooks/git/secret-scan-range.sh` or
    `~/.claude/plugins/cache/*/flight-rules/*/hooks/git/secret-scan-range.sh` (highest
-   version), `.flight-rules/hooks/secret-scan-range.sh`,
-   `hooks/git/secret-scan-range.sh` that exists, and state it: `scanner: <path>`. Exit 0
-   → ✅ with the command, its status and its summary line. Exit 1 → ❌ with its report,
-   which names commit, file and pattern and never the value. Exit 2 → ❌ *could not
-   scan*, with what it printed. None of the four exists → ❌ *not run*: never report a
-   scan not run, and never run the patterns by hand in its place. flight-rules' doctor,
+   version). The project's copy first: it is the one the project's CI runs, an adapted
+   one included, and the one a branch that changes it changes. Exit 0 → ✅ with the
+   command, its status and its summary line. Exit 1 → ❌ with its report, which names
+   commit, file and pattern and never the value. Exit 2 → ❌ *could not scan*, with what
+   it printed. None of the four exists → ❌ *not run*: never report a scan not run, and
+   never run the patterns by hand in its place. flight-rules' doctor,
    `hooks/flight-rules-doctor.sh` in the plugin or a flight-rules checkout, says what is
    missing and prints the command that puts it in.
 

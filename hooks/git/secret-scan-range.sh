@@ -103,7 +103,8 @@ verify() {
     || cannot "\`$1\` does not name a commit in this clone" "Fetch it (git fetch, or git fetch origin $1), or name a revision that is here."
 }
 case $ARG in
-  --all) RANGE=(--all); SHOWN="all refs" ;;
+  # A stash is no commit anyone pushed: --all leaves refs/stash out (/dg of 8c93eb4, V12).
+  --all) RANGE=(--exclude=refs/stash --all); SHOWN="all refs" ;;
   *..*) A=${ARG%%..*}; B=${ARG#*..}; verify "${A:-HEAD}"; verify "${B:-HEAD}"
         RANGE=("${A:-HEAD}..${B:-HEAD}"); SHOWN=$ARG ;;
   *) verify "$ARG"; RANGE=("$ARG"); SHOWN=$ARG ;;
@@ -114,28 +115,32 @@ N=$(git rev-list --count "${RANGE[@]}" -- 2>/dev/null) || cannot "git rev-list c
 # --remerge-diff (git 2.36+) shows what a merge commit holds beyond git's own merge of
 # its parents: the conflict resolution, as pre-commit scans it. A combined diff
 # (-c/--cc) ignores --text and prints "Binary files differ" (#114, M1). Older git reads
-# each parent's diff instead: more is scanned, never less, and it is said.
+# each parent's diff instead: more is scanned, never less, and it is said. A merge of
+# three or more parents gets no remerge-diff at all, only a warning on stderr and exit 0
+# (/dg of 8c93eb4, V3), so it is read in a pass of its own, against each parent.
 MERGES=(--remerge-diff); CFG=()
 if ! git log --remerge-diff --max-count=0 "${RANGE[@]}" -- >/dev/null 2>&1; then
   MERGES=(-m); CFG=(-c log.diffMerges=separate)
-  echo "flight-rules secret scan: this git has no --remerge-diff (2.36+), so each merge is read against each parent: what came in through it is reported again." >&2
+  echo "flight-rules secret scan: this git has no --remerge-diff (2.36+), so each merge is read against each parent: what came in through it is reported again, and a merge of the destination into a branch reports the destination's own keys (#210)." >&2
 fi
+N3=$(git rev-list --count --min-parents=3 "${RANGE[@]}" -- 2>/dev/null) || cannot "git rev-list could not count the merges of three or more parents in $SHOWN" "Fix the cause git names, then run it again." "$(last3 git rev-list --count --min-parents=3 "${RANGE[@]}" --)"
 
 # Every flag stops config or the environment from changing what git prints, which would
 # leave the reader below nothing to see: --no-color (color.ui), --no-ext-diff
 # (diff.external, GIT_EXTERNAL_DIFF), --no-textconv (a driver that redacts), --text (a
 # -diff attribute), the prefixes (diff.noprefix, diff.mnemonicPrefix), diff.relative (a
 # run from a subfolder would read only it), core.quotePath (a non-ASCII path), and
-# log.showSignature (gpg lines among the diff's). -M: a moved file's lines are not
-# added. --root: a first commit is read. %x01 marks each commit: no diff line starts
-# with that byte.
+# log.showSignature (gpg lines among the diff's). Context lines are counted below, so
+# a line number stays true where diff.interHunkContext or GIT_DIFF_OPTS=-u3 puts them
+# in. -M: a moved file's lines are not added.
+# --root: a first commit is read. %x01 marks each commit: no diff line starts with that
+# byte. git's stderr is not hidden: what it says is the person's to see.
 GIT=(git -c core.quotePath=false -c diff.relative=false -c log.showSignature=false
      ${CFG[@]+"${CFG[@]}"})
-LOG=("${GIT[@]}" log --format=%x01%H -p -U0 --root -M --text --no-color --no-ext-diff
-     --no-textconv --src-prefix=a/ --dst-prefix=b/ --submodule=short "${MERGES[@]}"
-     "${RANGE[@]}" --)
-NAMES=("${GIT[@]}" log --format=%x01%H --name-status -M --root --no-color "${MERGES[@]}"
-       "${RANGE[@]}" --)
+LOGF=(log --format=%x01%H -p -U0 --root -M --text --no-color --no-ext-diff
+      --no-textconv --src-prefix=a/ --dst-prefix=b/ --submodule=short)
+NAMEF=(log --format=%x01%H --name-status -M --root --no-color)
+OCTO=(-c log.diffMerges=separate log -m --min-parents=3)
 
 # failed <last> <status…>: which stage of a pipeline failed, 1 for the first, 0 for
 # none. Every status is read: grep's 1, no match, is the one clean result besides 0, and
@@ -154,52 +159,96 @@ failed() {
   [ $n -gt 0 ] || { echo 1; return; }
   echo $pipe
 }
+# whole <what> <seen> <want> <command…>: git can exit 0 having left commits out (a
+# --remerge-diff with no writable object store drops every merge, /dg of 8c93eb4, V1), so
+# each pass counts the commits it read, and a shortfall is a range it could not read.
+whole() {
+  [ "$2" = "$3" ] || cannot "$1 read $2 of the $3 commit(s) it was given in $SHOWN" "Fix the cause git names above (an object store it cannot write; a missing object), then run it again."
+}
 
 # Each added line, as <commit> TAB <path> TAB <line> TAB <text>: everything from
 # `diff --git` to the first @@ is header, so an added line whose own text begins `++ `
 # is read (#77). The patterns run on the whole record; the tab before the text stands
 # where the start of the line stood, so the sk- pattern's anchor reads it the same. A
 # record that matches only in its commit, path or number is dropped below, where each
-# hit is judged on its text alone. A NUL becomes a space, not nothing: dropped, the byte
-# before a key in a binary joined it, and the sk- pattern's anchor no longer matched.
+# hit is judged on its text alone. A NUL (made \002 by tr) is read both ways, as nothing
+# and as a space: dropped, the byte before a key in a binary joins it and the sk-
+# anchor misses; made a space, UTF-16's NUL after every character splits a key apart
+# (/dg of 8c93eb4, V2). The last record, `#read <n>`, is the count of commits read, which
+# grep keeps: every other record starts with a commit's hash. Not a \001 marker: bash 3.2
+# mangles that byte in an array, its own quoting mark, and grep lost the record.
 ADDED_AWK='
-/^\001/ { c = substr($0, 2); h = 1; next }
+/^\001/ { c = substr($0, 2); h = 1; if (!(c in seen)) { seen[c] = 1; k++ }; next }
 /^diff --git / { h = 1; p = ""; next }
 h && /^\+\+\+ / { p = substr($0, 5); sub(/\t$/, "", p)
                   if (p ~ /^".*"$/) p = substr(p, 2, length(p) - 2)
                   sub(/^b\//, "", p); next }
 /^@@/ { h = 0; s = $0; sub(/^@@+ [^+]*\+/, "", s); sub(/[^0-9].*$/, "", s); n = s + 0; next }
-!h && /^\+/ { print c "\t" p "\t" n "\t" substr($0, 2); n++ }
+!h && /^\+/ { t = substr($0, 2)
+              if (index(t, "\002")) { a = t; gsub(/\002/, "", a); print c "\t" p "\t" n "\t" a
+                                      gsub(/\002/, " ", t) }
+              print c "\t" p "\t" n "\t" t; n++; next }
+!h && /^ / { n++ }
+END { printf "#read %d\n", k }
 '
-GREP=(grep -aE); for p in "${PATS[@]}"; do GREP+=(-e "$p"); done
-OUT=$("${LOG[@]}" 2>/dev/null | tr '\000' ' ' | awk "$ADDED_AWK" | "${GREP[@]}"
-      printf '\n\001%s' "${PIPESTATUS[*]}")
-ST=${OUT##*$'\001'}; HITS=${OUT%$'\n\001'*}
-case $(failed grep $ST) in
-  0) ;;
-  1) cannot "git log stopped part-way through $SHOWN" "Fix the cause git names (a missing object; a partial clone offline), then run it again." "$(last3 "${LOG[@]}")" ;;
-  2) cannot "tr failed reading the commits ($ST)" "Check that tr works here." ;;
-  3) cannot "awk failed reading the added lines ($ST)" "Check that awk works here." ;;
-  *) cannot "grep failed reading the added lines ($ST)" "Check that grep works here." ;;
-esac
+GREP=(grep -aE -e '^#read '); for p in "${PATS[@]}"; do GREP+=(-e "$p"); done
+# added <command…>: the pipeline over one pass; appends its hits to HITS and its count of
+# commits read to SEEN_N.
+HITS=""; SEEN_N=0
+added() {
+  local out st
+  out=$("$@" | tr '\000' '\002' | awk "$ADDED_AWK" | "${GREP[@]}"
+        printf '\n\003%s' "${PIPESTATUS[*]}")
+  st=${out##*$'\003'}; out=${out%$'\n\003'*}
+  case $(failed grep $st) in
+    0) ;;
+    1) cannot "git log stopped part-way through $SHOWN" "Fix the cause git names (a missing object; a partial clone offline), then run it again." "$(last3 "$@")" ;;
+    2) cannot "tr failed reading the commits ($st)" "Check that tr works here." ;;
+    3) cannot "awk failed reading the added lines ($st)" "Check that awk works here." ;;
+    *) cannot "grep failed reading the added lines ($st)" "Check that grep works here." ;;
+  esac
+  local n=${out##*#read }; HITS="$HITS
+${out%#read *}"; LAST_N=${n%%[!0-9]*}
+}
+added "${GIT[@]}" "${LOGF[@]}" --max-parents=2 "${MERGES[@]}" "${RANGE[@]}" --
+whole "git log" "${LAST_N:-0}" $((N - N3))
+if [ "$N3" -gt 0 ]; then
+  added "${GIT[@]}" "${OCTO[@]}" "${LOGF[@]:1}" "${RANGE[@]}" --
+  whole "git log -m, over merges of three or more parents," "${LAST_N:-0}" "$N3"
+fi
 
 # The .env rule, as pre-commit's: any change but its removal; a rename or copy counts
 # its source too, so `git mv .env config.txt` is read. awk, not grep: a grep that
-# failed could not be told from none found.
+# failed could not be told from none found. Its last line, `#read <n>`, is the commits it
+# read.
 ENV_AWK='
-/^\001/ { c = substr($0, 2); next }
+/^\001/ { c = substr($0, 2); if (!(c in seen)) { seen[c] = 1; k++ }; next }
 function env(f) { if (f ~ /^".*"$/) f = substr(f, 2, length(f) - 2)
                   if (f ~ /(^|\/)\.env(\.|$)/ && f !~ /\.env\.(example|sample|template|dist|md)$/) print c "\t" f }
 NF >= 2 && $1 !~ /^D/ { env($2); if ($1 ~ /^[RC]/ && NF >= 3) env($3) }
+END { printf "#read %d\n", k }
 '
-ENVS=$("${NAMES[@]}" 2>/dev/null | awk -F '\t' "$ENV_AWK"
-       printf '\n\001%s' "${PIPESTATUS[*]}")
-ST=${ENVS##*$'\001'}; ENVS=${ENVS%$'\n\001'*}
-case $(failed awk $ST) in
-  0) ;;
-  1) cannot "git log --name-status stopped part-way through $SHOWN" "Fix the cause git names, then run it again." "$(last3 "${NAMES[@]}")" ;;
-  *) cannot "awk failed listing .env files ($ST)" "Check that awk works here." ;;
-esac
+ENVS=""
+# envs <command…>: as added, for the .env pass.
+envs() {
+  local out st
+  out=$("$@" | awk -F '\t' "$ENV_AWK"
+        printf '\n\003%s' "${PIPESTATUS[*]}")
+  st=${out##*$'\003'}; out=${out%$'\n\003'*}
+  case $(failed awk $st) in
+    0) ;;
+    1) cannot "git log --name-status stopped part-way through $SHOWN" "Fix the cause git names, then run it again." "$(last3 "$@")" ;;
+    *) cannot "awk failed listing .env files ($st)" "Check that awk works here." ;;
+  esac
+  local n=${out##*#read }; ENVS="$ENVS
+${out%#read *}"; LAST_N=${n%%[!0-9]*}
+}
+envs "${GIT[@]}" "${NAMEF[@]}" --max-parents=2 "${MERGES[@]}" "${RANGE[@]}" --
+whole "git log --name-status" "${LAST_N:-0}" $((N - N3))
+if [ "$N3" -gt 0 ]; then
+  envs "${GIT[@]}" "${OCTO[@]}" "${NAMEF[@]:1}" "${RANGE[@]}" --
+  whole "git log -m --name-status, over merges of three or more parents," "${LAST_N:-0}" "$N3"
+fi
 
 # ── The report: one line per pattern, commit and file ────────────────────────────────
 FOUND=""; SEEN=""
@@ -210,7 +259,7 @@ while IFS=$'\t' read -r c f n text; do
   [ -n "$c" ] || continue
   i=0
   while [ $i -lt ${#PATS[@]} ]; do
-    printf '%s\n' "$text" | grep -acE "${PATS[$i]}" >/dev/null; r=$?
+    printf '%s\n' "$text" | grep -acE -e "${PATS[$i]}" >/dev/null; r=$?
     [ $r -le 1 ] || cannot "grep exited $r judging a hit" "Check that grep works here."
     # The first line in that commit and file is named; the rest add nothing to act on.
     [ $r -eq 0 ] && add "${LABELS[$i]} — ${c:0:12} $f" && FOUND="$FOUND:$n"

@@ -63,6 +63,8 @@ put() {
   fi
   local v="an ordinary line"; [ "$2" = dirty ] && eval "v=\$$1"
   PUTPATH="${KEYPATH:-src/k.txt}"; mkdir -p "$(dirname "$PUTPATH")"
+  # LINE: the line the report must name. Every shape adds the key's line last, but first.
+  local pre=0; [ -f "$PUTPATH" ] && pre=$(wc -l < "$PUTPATH" | tr -d ' ')
   case ${SHAPE:-mid} in
     mid)    printf 'value = "%s";\n' "$v" >> "$PUTPATH" ;;
     col0)   printf '%s\n' "$v" >> "$PUTPATH" ;;
@@ -71,7 +73,9 @@ put() {
     first)  { printf '%s\n' "$v"; cat "$FT"; } >> "$PUTPATH" ;;
     last)   { cat "$FT"; printf '%s\n' "$v"; } >> "$PUTPATH" ;;
     latin)  printf 'caf\351 = "%s"\n' "$v" >> "$PUTPATH" ;;
+    utf16)  printf 'value = "%s"\n' "$v" | iconv -f UTF-8 -t UTF-16LE >> "$PUTPATH" || die "iconv" ;;
   esac
+  LINE=$(wc -l < "$PUTPATH" | tr -d ' '); [ "${SHAPE:-mid}" = first ] && LINE=$((pre + 1))
   git add -- "$PUTPATH"
 }
 
@@ -98,6 +102,9 @@ where_removed() { fresh; put "$1" "$2"; c put; AT=$(git rev-parse HEAD)
 where_cherry_pick() { fresh; git checkout -qb side; put "$1" "$2"; c put; git checkout -q main
                       filler a; git cherry-pick side >/dev/null 2>&1 || die cherry-pick
                       AT=$(git rev-parse HEAD); ARG=base..main; WANT=2; }
+where_octopus() { fresh; for b in o1 o2; do git checkout -qb $b main; filler $b; done
+                  git checkout -q main; filler a; git merge -q --no-commit o1 o2 >/dev/null 2>&1 || die octopus
+                  put "$1" "$2"; c octopus; AT=$(git rev-parse HEAD); ARG=base..main; WANT=4; }
 where_tip() { fresh; filler a; put "$1" "$2"; c put; AT=$(git rev-parse HEAD); ARG=HEAD~1..HEAD; WANT=1; }
 
 # scan [<arg>]: run the script from $RUN_FROM (default: the repo), with $SCAN_ENV.
@@ -110,8 +117,9 @@ finds() {
   "where_$where" "$what" dirty; scan "$ARG"; sha=$(printf '%.12s' "$AT")
   if [ "$what" = ENV ]; then v="TOKEN=1"; else eval "v=\$$what"; fi
   say "$RC" 1 "$name — exit 1"
-  case $OUT in *"$(label "$what")"*" — $sha $PUTPATH"*) ok "$name — names the pattern, $sha and $PUTPATH" ;;
-               *) bad "$name — names the pattern, $sha and $PUTPATH (got: $(printf '%s' "$OUT" | head -3 | tr '\n' ' '))" ;; esac
+  local at="$PUTPATH:$LINE"; [ "$what" = ENV ] && at=$PUTPATH
+  case $OUT in *"$(label "$what")"*" — $sha $at"*) ok "$name — names the pattern, $sha and $at" ;;
+               *) bad "$name — names the pattern, $sha and $at (got: $(printf '%s' "$OUT" | head -3 | tr '\n' ' '))" ;; esac
   case $OUT in *"$v"*) bad "$name — printed the secret" ;; *) ok "$name — the secret is not printed" ;; esac
   case $OUT in *"$GOAHEAD <the same command>"*) ok "$name — prints the way through" ;; *) bad "$name — prints the way through" ;; esac
   "where_$where" "$what" clean; scan "$ARG"
@@ -133,7 +141,7 @@ unread() {
 }
 
 WHATS="AWS SK GHP SLACK GOOG PEM ENV"
-WHERES="plain root_rev root_all second_parent resolution removed cherry_pick tip"
+WHERES="plain root_rev root_all second_parent resolution octopus removed cherry_pick tip"
 
 echo "What × where: each pattern and the .env rule, in each position a commit can take:"
 for w in $WHERES; do for x in $WHATS; do finds "$x in $w" "$x" "$w"; done; done
@@ -143,7 +151,7 @@ where_root_noshow() { where_root_rev "$@"; git config log.showRoot false; }
 for x in $WHATS; do finds "$x at the root, log.showRoot=false" "$x" root_noshow; done
 
 echo "Line shape × what, on a plain commit:"
-for SHAPE in col0 plus binary first last; do
+for SHAPE in col0 plus binary utf16 first last; do
   for x in AWS SK GHP SLACK GOOG PEM; do finds "$x, $SHAPE" "$x" plain; done
 done
 SHAPE=mid
@@ -188,18 +196,26 @@ cfg_noprefix()   { git config diff.noprefix true; }
 cfg_mnemonic()   { git config diff.mnemonicPrefix true; }
 cfg_relative()   { git config diff.relative true; mkdir -p other; echo o > other/o; git add other; c other; RUN_FROM="$R/other"; }
 cfg_norenames()  { git config diff.renames false; }
+# A change two lines above the key: hunks with context between them (interHunkContext,
+# GIT_DIFF_OPTS) must still name the key's own line.
+cfg_hunks()      { KEYPATH=src/k.txt; mkdir -p src; printf 'l%s\n' 1 2 3 4 5 6 7 > src/k.txt; git add src; c lines
+                   PRE_EDIT=1; }
+cfg_interhunk()  { cfg_hunks; git config diff.interHunkContext 5; }
+cfg_diffopts()   { cfg_hunks; SCAN_ENV="GIT_DIFF_OPTS=-u3"; }
 cfg_bprefix()    { git config diff.noprefix true; KEYPATH="b/k.txt"; ENVPATH="b/.env"; }
 cfg_signature()  { git config log.showSignature true; }
 cfg_nonascii()   { KEYPATH="dir-ü/k.txt"; ENVPATH="dir-ü/.env"; }
 cfg_space()      { KEYPATH="a dir/k.txt"; ENVPATH="a dir/.env"; }
 cfg_worktree()   { git worktree add -q "$TMPROOT/wt.$$.$RANDOM" -b wt >/dev/null 2>&1 || die "worktree"; RUN_FROM=$(git worktree list --porcelain | sed -n 's/^worktree //p' | tail -1); TIP=main; }
 cfg_latin1()     { SCAN_ENV="LC_ALL=$(utf8_locale)"; printf 'caf\351\n' > latin; git add latin; c latin; }
-for cfg in color external envext nodiff textconv noprefix bprefix mnemonic relative norenames signature nonascii space worktree latin1; do
+for cfg in color external envext nodiff textconv noprefix bprefix mnemonic relative norenames signature nonascii space worktree latin1 interhunk diffopts; do
   for x in AWS ENV; do
-    where_cfg() { fresh; "cfg_$cfg"; [ "$cfg" = latin1 ] && [ "$1" != ENV ] && SHAPE=latin; put "$1" "$2"
+    where_cfg() { fresh; "cfg_$cfg"; [ "$cfg" = latin1 ] && [ "$1" != ENV ] && SHAPE=latin
+                  [ -n "${PRE_EDIT:-}" ] && { awk 'NR == 2 { print "changed"; next } 1' src/k.txt > k.tmp && mv k.tmp src/k.txt && git add src/k.txt; }
+                  put "$1" "$2"
                   c put; AT=$(git rev-parse HEAD); ARG="base..${TIP:-HEAD}"; WANT=$(git rev-list --count base..HEAD); }
     finds "$x with $cfg" "$x" cfg
-    unset KEYPATH ENVPATH RUN_FROM SCAN_ENV TIP; SHAPE=mid
+    unset KEYPATH ENVPATH RUN_FROM SCAN_ENV TIP PRE_EDIT; SHAPE=mid
   done
 done
 
@@ -227,6 +243,52 @@ OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "an aw
 rm -f "$STUB/awk"; stub grep 'exit 2'
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "a grep that exits 2 (not read as no match)" "grep failed reading the added lines"
 rm -f "$STUB/grep"
+# Each pass and count on its own: a stub that fails only the step named.
+stub git "case \" \$* \" in *' --name-status '*) echo 'fatal: stub' >&2; exit 1 ;; esac; exec '$REALGIT' \"\$@\""
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "the .env pass's git log fails" "git log --name-status stopped part-way"
+stub git "case \" \$* \" in *' rev-list --count '*) echo 'fatal: stub' >&2; exit 1 ;; esac; exec '$REALGIT' \"\$@\""
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "the commit count fails" "could not count the commits"
+stub git "case \" \$* \" in *' --is-shallow-repository '*) echo maybe; exit 0 ;; esac; exec '$REALGIT' \"\$@\""
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "a shallow check that answers neither" "printed 'maybe'"
+rm -f "$STUB/git"; REALAWK=$(command -v awk) || die "no awk"
+stub awk "case \" \$* \" in *'-F '*) exit 1 ;; esac; exec '$REALAWK' \"\$@\""
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "the .env pass's awk exits 1" "awk failed listing .env files"
+rm -f "$STUB/awk"; stub tr 'exit 1'
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "a tr that exits 1" "tr failed reading the commits"
+rm -f "$STUB/tr"
+where_plain AWS dirty; REALGREP=$(command -v grep) || die "no grep"
+stub grep "case \" \$* \" in *' -acE '*) exit 2 ;; esac; exec '$REALGREP' \"\$@\""
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "the grep judging a hit exits 2" "grep exited 2 judging a hit"
+rm -f "$STUB/grep"
+scan ""; unread "an empty argument" "the argument is empty"
+mkdir -p "$TMPROOT/nogit"; ln -sf "$(command -v cat)" "$TMPROOT/nogit/cat"; OUT=$(cd "$R" && env PATH="$TMPROOT/nogit" /bin/bash "$S" HEAD 2>&1); RC=$?
+unread "no git on PATH" "git is not installed"
+# git exits 0 having left the merges out when it cannot write its temporary objects
+# (/dg of 8c93eb4, V1). Not as root, which writes anyway: the case is skipped, and said.
+where_resolution AWS dirty; chmod -R a-w .git/objects
+if touch .git/objects/probe 2>/dev/null; then rm -f .git/objects/probe; ok "a read-only object store — skipped: this user writes to it anyway (root)"
+else scan "$ARG"; unread "a read-only object store (git drops the merges, exit 0)" "read 1 of the 2 commit(s)"; fi
+chmod -R u+w .git/objects
+
+echo "Reported once per pattern, commit and file, at its first line:"
+fresh; mkdir -p src; printf 'one = "%s"\nok\ntwo = "%s"\n' "$AWS" "$AWS" > src/k.txt; git add src; c two
+ARG=base..HEAD; scan "$ARG"; say "$RC" 1 "two keys in one file — exit 1"
+say "$(grep -c 'AWS access key' <<<"$OUT")/$(grep -c "src/k.txt:1\$" <<<"$OUT")" "1/1" "…one line for them, at line 1"
+
+echo "What a match must be in to count:"
+fresh; KEYPATH="keys/$AWS.txt"; put AWS clean; c put; unset KEYPATH; ARG=base..HEAD; WANT=1
+clean "a key-shaped file name, ordinary text"
+fresh; echo 'X=1' > .env; git add .env; git stash -q || die stash; ARG=--all; WANT=1
+scan "$ARG"; say "$RC" 0 "a stashed .env under --all — exit 0"
+case $OUT in *"1 commit(s) in all refs, nothing found"*) ok "…the stash is not read" ;; *) bad "…the stash is not read (got: $OUT)" ;; esac
+
+echo "A submodule's own history is not this repository's:"
+fresh; SUB=$(mktemp -d "$TMPROOT/sub.XXXXXX"); git -C "$SUB" init -q -b main; git -C "$SUB" config user.email t@t.t
+git -C "$SUB" config user.name t; echo s > "$SUB/s"; git -C "$SUB" add s; git -C "$SUB" commit -qm s || die "sub"
+git -c protocol.file.allow=always submodule add -q "$SUB" sm >/dev/null 2>&1 || die "submodule add"; c sm; git tag base2
+printf 'value = "%s"\n' "$AWS" > sm/k.txt; git -C sm add k.txt; git -C sm commit -qm key || die "sub commit"
+git add sm; c bump; git config diff.submodule diff; ARG=base2..HEAD; WANT=1
+clean "a submodule bumped to a commit holding a key, diff.submodule=diff"
 
 echo "A git with no --remerge-diff reads each parent, says so, and still finds a resolution:"
 stub git "case \" \$* \" in *' --remerge-diff '*) echo 'fatal: unrecognized argument: --remerge-diff' >&2; exit 128 ;; esac; exec '$REALGIT' \"\$@\""

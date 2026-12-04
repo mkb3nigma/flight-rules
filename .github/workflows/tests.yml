@@ -85,8 +85,12 @@ jobs:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           BEFORE: ${{ github.event.before }}
           SHA: ${{ github.sha }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        # As hooks/README.md gives it: a new branch, or a force push whose old tip is
+        # gone, is read against the default branch, not from the root.
         run: |
           if [ "$EVENT" = pull_request ]; then range="origin/$BASE_REF..$PR_HEAD"
-          elif [ -z "$BEFORE" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then range="$SHA"
+          elif [ -z "$BEFORE" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ] \
+               || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then range="origin/$DEFAULT..$SHA"
           else range="$BEFORE..$SHA"; fi
           bash hooks/git/secret-scan-range.sh "$range"
