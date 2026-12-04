@@ -23,7 +23,8 @@
 # line, never with the matching text: CI logs are public. Exit 2: it could not scan,
 # with the cause and the fix; nothing is reported as clean. The way through, the
 # person's call for a reviewed finding: FLIGHT_RULES_GO_AHEAD=1 <the same command>
-# exits 0 and says so. A usage error stays 2. It writes nothing into the repository.
+# exits 0 and says so. A usage error stays 2. It leaves nothing behind: --remerge-diff
+# makes a temporary object directory under .git/objects and removes it.
 #
 # The six patterns are also in hooks/agent/pre-commit-check.sh and hooks/git/pre-commit;
 # skills/catalogue.test.sh fails until all three match.
@@ -137,7 +138,7 @@ N3=$(git rev-list --count --min-parents=3 "${RANGE[@]}" -- 2>/dev/null) || canno
 # in; diff.suppressBlankEmpty would print a blank one as an empty line, uncounted (/dg
 # of 6871cb2, W4). -M: a moved file's lines are not added.
 # --root: a first commit is read. %x01 marks each commit: no diff line starts with that
-# byte. git's stderr is not hidden: what it says is the person's to see.
+# byte.
 GIT=(git -c core.quotePath=false -c diff.relative=false -c log.showSignature=false
      -c diff.suppressBlankEmpty=false
      ${CFG[@]+"${CFG[@]}"})

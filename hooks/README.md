@@ -421,10 +421,11 @@ the same checks in that tool's hook protocol; the point of keeping them in
   git that failed part-way or left commits out, as it does with an object store it
   cannot write), with the cause and the fix, and nothing reported clean. A reviewed
   false positive: `FLIGHT_RULES_GO_AHEAD=1 <the same command>`, the person's to run. It
-  writes nothing. `/pre-merge-check` item 6 runs it over a branch, and `install.sh`
-  copies it into `.flight-rules/hooks/` with the hooks, so a project's own CI, which has
-  no plugin, can run it there. **To run it in your CI:** check out the whole history
-  (`fetch-depth: 0` in GitHub Actions; a shallow clone exits 2), then `bash
+  leaves nothing behind (git's own temporary objects for a merge are removed).
+  `/pre-merge-check` item 6 runs it over a branch, and `install.sh` copies it into
+  `.flight-rules/hooks/` with the hooks, so a project's own CI, which has no plugin, can
+  run it there. **To run it in your CI:** check out the whole history (`fetch-depth: 0`
+  in GitHub Actions; a shallow clone exits 2), then `bash
   .flight-rules/hooks/secret-scan-range.sh <range>`: for a PR, `origin/<base>..<head
   sha>`; for a push, `<before>..<after>`. On a branch other than the default, where
   `<before>` is all zeros (a new branch) or not in the clone (a force push, whose old

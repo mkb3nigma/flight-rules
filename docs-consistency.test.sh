@@ -117,7 +117,9 @@ else
     # The range it picks, run, not read: its `run: |` block, the scan swapped for an echo,
     # under each event. On the default branch, origin/<default> is the pushed tip, so a
     # fallback to it read a force push as 0 commits, clean (/dg of 6871cb2, W2). Read-only
-    # here: the one git command is cat-file, on this repo's own HEAD and a missing sha.
+    # here: the one git command is cat-file, on HEAD and a missing sha. HEAD, not HEAD~1,
+    # stands for the old tip that is present: CI's test job checks out one commit (run
+    # three, F1).
     RUN=$(awk '/^ +run: \|$/ { f = 1; match($0, /^ +/); ind = RLENGTH + 2; next }
                f && /^ +[A-Za-z_-]+:/ && match($0, /^ +/) && RLENGTH < ind { f = 0 }
                f { print substr($0, ind + 1) }' <<<"$JOB" \
@@ -126,7 +128,7 @@ else
       bad "the secret-scan job's run block was not found, or does not end in the scan — this test is reading the wrong thing"
     else
       Z=0000000000000000000000000000000000000000; GONE=1111111111111111111111111111111111111111
-      H=$(git rev-parse HEAD); P=$(git rev-parse HEAD~1)
+      H=$(git rev-parse HEAD); P=$H
       # pick <event> <ref> <before>: the range the job picks; PR_HEAD and SHA are $H.
       pick() { EVENT=$1 REF=$2 BEFORE=$3 BASE_REF=dev PR_HEAD=$H SHA=$H DEFAULT=main bash -c "$RUN" 2>/dev/null; }
       while IFS='|' read -r what ev ref before want; do
