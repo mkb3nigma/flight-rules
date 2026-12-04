@@ -276,7 +276,8 @@ unread "no git on PATH" "git is not installed"
 # (/dg of 8c93eb4, V1). Not as root, which writes anyway: the case is skipped, and said.
 where_resolution AWS dirty; chmod -R a-w .git/objects
 if touch .git/objects/probe 2>/dev/null; then rm -f .git/objects/probe; ok "a read-only object store — skipped: this user writes to it anyway (root)"
-else scan "$ARG"; unread "a read-only object store (git drops the merges, exit 0)" "read 1 of the 2 commit(s)"; fi
+else scan "$ARG"; unread "a read-only object store (git drops the merges, exit 0)" "read 1 of the 2 commit(s)"
+     case $OUT in *"run it as that owner, or make .git/objects writable"*) ok "…and names the fix" ;; *) bad "…and names the fix" ;; esac; fi
 chmod -R u+w .git/objects
 
 # Each pass's count on its own: a stub that drops the commit markers from the .env pass's

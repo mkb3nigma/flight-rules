@@ -171,7 +171,7 @@ failed() {
 # is run again for git's own last lines, as pre-commit's unread does.
 short() {
   local what=$1 got=$2 want=$3; shift 3
-  [ "$got" = "$want" ] || cannot "$what read $got of the $want commit(s) it was given in $SHOWN" "Fix the cause git names (an object store it cannot write; a missing object), then run it again." "$(last3 "$@")"
+  [ "$got" = "$want" ] || cannot "$what read $got of the $want commit(s) it was given in $SHOWN" "Fix the cause git names, then run it again. Where it cannot create its temporary object directory, the user running the scan cannot write .git/objects (a CI job run as another user than the checkout's owner): run it as that owner, or make .git/objects writable for it." "$(last3 "$@")"
 }
 
 # Each added line, as <commit> TAB <path> TAB <line> TAB <text>: everything from
