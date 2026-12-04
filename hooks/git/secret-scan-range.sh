@@ -1,0 +1,244 @@
+#!/usr/bin/env bash
+# secret-scan-range.sh — the secret scan over a range of commits (#114).
+#
+# The agent guard and git's pre-commit hook judge one commit as it is made. Neither
+# reads what a merge brings in, or a commit made where they did not run: before the
+# hooks were installed, in a clone that never ran install.sh, with --no-verify, by a
+# contributor, or by a clean cherry-pick, revert, rebase or `git am`, which git runs no
+# pre-commit for. This reads every commit in a range, one by one, and reports any added
+# line matching the six key patterns, and any .env added, edited or renamed away. One by
+# one, not the net diff: a key added and removed again inside the range is in the
+# history that gets pushed, so it is reported.
+#
+# Not a git hook: git never runs it. /pre-merge-check item 6 runs it over a branch,
+# flight-rules' own CI over each push and PR, and a person over whatever they ask.
+#
+#   secret-scan-range.sh <A>..<B>   the commits in B not in A: what a merge of B into A,
+#                                   or a push of B over A, brings in
+#   secret-scan-range.sh <rev>      every commit reachable from <rev>, the root included
+#   secret-scan-range.sh --all      every commit reachable from any ref
+#
+# Exit 0: nothing found, said in one line with the count of commits read (an empty or
+# reversed range shows as its count). Exit 1: a finding, reported by commit, file and
+# line, never with the matching text: CI logs are public. Exit 2: it could not scan,
+# with the cause and the fix; nothing is reported as clean. The way through, the
+# person's call for a reviewed finding: FLIGHT_RULES_GO_AHEAD=1 <the same command>
+# exits 0 and says so. A usage error stays 2. Writes nothing.
+#
+# The six patterns are also in hooks/agent/pre-commit-check.sh and hooks/git/pre-commit;
+# skills/catalogue.test.sh fails until all three match.
+
+set -uo pipefail
+# Bytes, not characters: under UTF-8, macOS tr stops at an invalid byte and grep skips
+# the line that holds it, key and all.
+export LC_ALL=C
+unset CDPATH
+
+SELF=${0##*/}
+
+# go_ahead <what is passed>: as pre-commit's (MISSION.md, principle 5).
+go_ahead() {
+  [ "${FLIGHT_RULES_GO_AHEAD:-}" = 1 ] || return 1
+  echo "⚠️  flight-rules: going ahead past a stop, as FLIGHT_RULES_GO_AHEAD=1 says — $1. That is the person's decision, never an assistant's own." >&2
+}
+# usage <what>: exit 2, with no way through: there is nothing to go ahead with.
+usage() {
+  cat >&2 <<EOF
+🔐 flight-rules secret scan: $1
+Usage: $SELF <A>..<B> | <rev> | --all   (two dots; three would scan both sides)
+Nothing was scanned.
+EOF
+  exit 2
+}
+# cannot <cause> <fix> [<detail>]: the range could not be read. Never a clean result.
+cannot() {
+  go_ahead "a range the secret scan could not read ($1), so it goes unscanned" && exit 0
+  cat >&2 <<EOF
+🔐 flight-rules secret scan: could not scan — $1.${3:+
+$3}
+$2
+Nothing was scanned. Going ahead unscanned is the person's decision, never an
+assistant's own, and it is said when it is used:
+  FLIGHT_RULES_GO_AHEAD=1 <the same command>
+EOF
+  exit 2
+}
+# last3 <command…>: the command run again, its stderr's last three lines, as
+# pre-commit's unread shows git's own error.
+last3() { "$@" 2>&1 >/dev/null | tail -n 3; }
+
+# ── The patterns: one `pat` line each, as catalogue.test.sh extracts them ───────────
+PATS=(); LABELS=()
+pat() { PATS+=("$1"); LABELS+=("$2"); }
+pat 'AKIA[A-Z0-9]{16}' 'AWS access key (AKIA...)'
+pat '(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}' 'API key (sk-... — OpenAI/Anthropic style)'
+pat 'gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}' 'GitHub token (ghp_/gho_/github_pat_...)'
+pat 'xox[baprs]-[A-Za-z0-9-]{10,}' 'Slack token (xox...)'
+pat 'AIza[0-9A-Za-z_-]{35}' 'Google API key (AIza...)'
+pat 'BEGIN [A-Z ]*PRIVATE KEY' 'Private key header (BEGIN ... PRIVATE KEY)'
+
+# ── What to read ─────────────────────────────────────────────────────────────────────
+[ $# -eq 1 ] || usage "it takes one argument, $# given"
+ARG=$1
+case $ARG in
+  *...*) usage "\`$ARG\` has three dots, which to git means the commits on either side: it would scan the destination's own history too. Use two: <A>..<B>" ;;
+  --all) ;;
+  -*) usage "unknown option \`$ARG\`" ;;
+  '') usage "the argument is empty" ;;
+esac
+command -v git >/dev/null 2>&1 || cannot "git is not installed" "Install git, then run it again."
+git rev-parse --git-dir >/dev/null 2>&1 || cannot "not inside a git repository" "Run it from inside the repository." "$(last3 git rev-parse --git-dir)"
+# A shallow clone reads its grafted commit as adding every file, and a range whose base
+# it lacks fails: it never reads a range correctly (#114, M2).
+SHALLOW=$(git rev-parse --is-shallow-repository 2>/dev/null)
+case $SHALLOW in
+  false) ;;
+  true) cannot "this is a shallow clone, which lacks the history the range needs" "Run git fetch --unshallow; in GitHub Actions, give actions/checkout fetch-depth: 0." ;;
+  *) cannot "git rev-parse --is-shallow-repository printed '${SHALLOW}'" "Check the repository with git status." "$(last3 git rev-parse --is-shallow-repository)" ;;
+esac
+# verify <rev>: it names a commit here, or the scan stops. A forced push's old tip, or a
+# base never fetched, is the usual cause.
+verify() {
+  git rev-parse --verify -q "$1^{commit}" >/dev/null 2>&1 \
+    || cannot "\`$1\` does not name a commit in this clone" "Fetch it (git fetch, or git fetch origin $1), or name a revision that is here."
+}
+case $ARG in
+  --all) RANGE=(--all); SHOWN="all refs" ;;
+  *..*) A=${ARG%%..*}; B=${ARG#*..}; verify "${A:-HEAD}"; verify "${B:-HEAD}"
+        RANGE=("${A:-HEAD}..${B:-HEAD}"); SHOWN=$ARG ;;
+  *) verify "$ARG"; RANGE=("$ARG"); SHOWN=$ARG ;;
+esac
+N=$(git rev-list --count "${RANGE[@]}" -- 2>/dev/null) || cannot "git rev-list could not count the commits in $SHOWN" "Fix the cause git names, then run it again." "$(last3 git rev-list --count "${RANGE[@]}" --)"
+
+# ── How a merge is read ──────────────────────────────────────────────────────────────
+# --remerge-diff (git 2.36+) shows what a merge commit holds beyond git's own merge of
+# its parents: the conflict resolution, as pre-commit scans it. A combined diff
+# (-c/--cc) ignores --text and prints "Binary files differ" (#114, M1). Older git reads
+# each parent's diff instead: more is scanned, never less, and it is said.
+MERGES=(--remerge-diff); CFG=()
+if ! git log --remerge-diff --max-count=0 "${RANGE[@]}" -- >/dev/null 2>&1; then
+  MERGES=(-m); CFG=(-c log.diffMerges=separate)
+  echo "flight-rules secret scan: this git has no --remerge-diff (2.36+), so each merge is read against each parent: what came in through it is reported again." >&2
+fi
+
+# Every flag stops config or the environment from changing what git prints, which would
+# leave the reader below nothing to see: --no-color (color.ui), --no-ext-diff
+# (diff.external, GIT_EXTERNAL_DIFF), --no-textconv (a driver that redacts), --text (a
+# -diff attribute), the prefixes (diff.noprefix, diff.mnemonicPrefix), diff.relative (a
+# run from a subfolder would read only it), core.quotePath (a non-ASCII path), and
+# log.showSignature (gpg lines among the diff's). -M: a moved file's lines are not
+# added. --root: a first commit is read. %x01 marks each commit: no diff line starts
+# with that byte.
+GIT=(git -c core.quotePath=false -c diff.relative=false -c log.showSignature=false
+     ${CFG[@]+"${CFG[@]}"})
+LOG=("${GIT[@]}" log --format=%x01%H -p -U0 --root -M --text --no-color --no-ext-diff
+     --no-textconv --src-prefix=a/ --dst-prefix=b/ --submodule=short "${MERGES[@]}"
+     "${RANGE[@]}" --)
+NAMES=("${GIT[@]}" log --format=%x01%H --name-status -M --root --no-color "${MERGES[@]}"
+       "${RANGE[@]}" --)
+
+# failed <last> <status…>: which stage of a pipeline failed, 1 for the first, 0 for
+# none. Every status is read: grep's 1, no match, is the one clean result besides 0, and
+# only where grep is last. A stage killed by SIGPIPE (141) died because one after it
+# did, so the cause is the first that failed otherwise: an awk that exited 1 left tr
+# reporting 141 first.
+failed() {
+  local last=$1 i=0 n st pipe=0; shift; n=$#
+  for st in "$@"; do
+    i=$((i+1))
+    [ "$st" = 0 ] && continue
+    [ $i -eq $n ] && [ "$last" = grep ] && [ "$st" = 1 ] && continue
+    [ "$st" = 141 ] && { [ $pipe -eq 0 ] && pipe=$i; continue; }
+    echo $i; return
+  done
+  [ $n -gt 0 ] || { echo 1; return; }
+  echo $pipe
+}
+
+# Each added line, as <commit> TAB <path> TAB <line> TAB <text>: everything from
+# `diff --git` to the first @@ is header, so an added line whose own text begins `++ `
+# is read (#77). The patterns run on the whole record; the tab before the text stands
+# where the start of the line stood, so the sk- pattern's anchor reads it the same. A
+# record that matches only in its commit, path or number is dropped below, where each
+# hit is judged on its text alone. A NUL becomes a space, not nothing: dropped, the byte
+# before a key in a binary joined it, and the sk- pattern's anchor no longer matched.
+ADDED_AWK='
+/^\001/ { c = substr($0, 2); h = 1; next }
+/^diff --git / { h = 1; p = ""; next }
+h && /^\+\+\+ / { p = substr($0, 5); sub(/\t$/, "", p)
+                  if (p ~ /^".*"$/) p = substr(p, 2, length(p) - 2)
+                  sub(/^b\//, "", p); next }
+/^@@/ { h = 0; s = $0; sub(/^@@+ [^+]*\+/, "", s); sub(/[^0-9].*$/, "", s); n = s + 0; next }
+!h && /^\+/ { print c "\t" p "\t" n "\t" substr($0, 2); n++ }
+'
+GREP=(grep -aE); for p in "${PATS[@]}"; do GREP+=(-e "$p"); done
+OUT=$("${LOG[@]}" 2>/dev/null | tr '\000' ' ' | awk "$ADDED_AWK" | "${GREP[@]}"
+      printf '\n\001%s' "${PIPESTATUS[*]}")
+ST=${OUT##*$'\001'}; HITS=${OUT%$'\n\001'*}
+case $(failed grep $ST) in
+  0) ;;
+  1) cannot "git log stopped part-way through $SHOWN" "Fix the cause git names (a missing object; a partial clone offline), then run it again." "$(last3 "${LOG[@]}")" ;;
+  2) cannot "tr failed reading the commits ($ST)" "Check that tr works here." ;;
+  3) cannot "awk failed reading the added lines ($ST)" "Check that awk works here." ;;
+  *) cannot "grep failed reading the added lines ($ST)" "Check that grep works here." ;;
+esac
+
+# The .env rule, as pre-commit's: any change but its removal; a rename or copy counts
+# its source too, so `git mv .env config.txt` is read. awk, not grep: a grep that
+# failed could not be told from none found.
+ENV_AWK='
+/^\001/ { c = substr($0, 2); next }
+function env(f) { if (f ~ /^".*"$/) f = substr(f, 2, length(f) - 2)
+                  if (f ~ /(^|\/)\.env(\.|$)/ && f !~ /\.env\.(example|sample|template|dist|md)$/) print c "\t" f }
+NF >= 2 && $1 !~ /^D/ { env($2); if ($1 ~ /^[RC]/ && NF >= 3) env($3) }
+'
+ENVS=$("${NAMES[@]}" 2>/dev/null | awk -F '\t' "$ENV_AWK"
+       printf '\n\001%s' "${PIPESTATUS[*]}")
+ST=${ENVS##*$'\001'}; ENVS=${ENVS%$'\n\001'*}
+case $(failed awk $ST) in
+  0) ;;
+  1) cannot "git log --name-status stopped part-way through $SHOWN" "Fix the cause git names, then run it again." "$(last3 "${NAMES[@]}")" ;;
+  *) cannot "awk failed listing .env files ($ST)" "Check that awk works here." ;;
+esac
+
+# ── The report: one line per pattern, commit and file ────────────────────────────────
+FOUND=""; SEEN=""
+add() { case $SEEN in *$'\002'"$1"$'\002'*) return 1 ;; esac
+        SEEN="$SEEN"$'\002'"$1"$'\002'; FOUND="$FOUND
+  • $1"; }
+while IFS=$'\t' read -r c f n text; do
+  [ -n "$c" ] || continue
+  i=0
+  while [ $i -lt ${#PATS[@]} ]; do
+    printf '%s\n' "$text" | grep -acE "${PATS[$i]}" >/dev/null; r=$?
+    [ $r -le 1 ] || cannot "grep exited $r judging a hit" "Check that grep works here."
+    # The first line in that commit and file is named; the rest add nothing to act on.
+    [ $r -eq 0 ] && add "${LABELS[$i]} — ${c:0:12} $f" && FOUND="$FOUND:$n"
+    i=$((i+1))
+  done
+done <<EOF
+$HITS
+EOF
+while IFS=$'\t' read -r c f; do
+  [ -n "$c" ] && add ".env file added or changed — ${c:0:12} $f"
+done <<EOF
+$ENVS
+EOF
+
+if [ -z "$FOUND" ]; then
+  echo "flight-rules secret scan: $N commit(s) in $SHOWN, nothing found"
+  exit 0
+fi
+cat <<EOF
+🔐 flight-rules: the secret scan found what looks like a secret in $SHOWN ($N commits read):$FOUND
+
+A key in a commit is leaked wherever that commit has gone. If one of these is real,
+revoke it first: removing the line later does not take it out of the history.
+Not pushed yet, on a branch of your own: take it out of those commits before pushing.
+A false positive (a test fixture, an example): build the value at run time instead of
+writing it literally. Going ahead as it is is the person's decision, never an
+assistant's own, and it is said when it is used:
+  FLIGHT_RULES_GO_AHEAD=1 <the same command>
+EOF
+go_ahead "a range whose commits look like they hold a secret" && exit 0
+exit 1

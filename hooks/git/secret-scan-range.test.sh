@@ -1,0 +1,253 @@
+#!/usr/bin/env bash
+# Tests for secret-scan-range.sh — the secret scan over a range of commits (#114).
+#
+# Every finding case runs twice: with the secret, it must exit 1 and name the pattern,
+# the commit and the file, without printing the secret; with an ordinary line in its
+# place, it must exit 0 and print the summary with the right commit count. A case that
+# passes both ways proves nothing, and a script that died cannot print the count.
+# The positions and the patterns are crossed, not sampled (AGENTS.md → When editing a
+# hook): add to the lists, not one-off cases.
+#
+# The secrets are assembled at run time, so this file never carries one. The fixture
+# repos run no hooks. Run: ./secret-scan-range.test.sh
+
+set -uo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+S="$HERE/secret-scan-range.sh"
+. "$HERE/../test-lib.sh" || exit 2
+TMPROOT=$(tmpd)
+trap 'rm -rf "$TMPROOT"' EXIT
+REALGIT=$(command -v git) || die "no git"
+NOHOOKS="$TMPROOT/nohooks"; mkdir -p "$NOHOOKS"
+
+AWS=$(printf 'AKIA%s' IOSFODNN7EXAMPLE)
+SK=$(printf 'sk-%s' ant-api03-abcdefghijklmnopqrstuvwx)
+GHP=$(printf 'ghp_%s' abcdefghijklmnopqrstuvwxyz0123456789)
+SLACK=$(printf 'xox%s' b-1234567890-abcdefghij)
+GOOG=$(printf 'AIza%s' SyA-abcdefghijklmnopqrstuvwxyz01234)
+PEM=$(printf -- '-----BEGIN %s PRIVATE KEY-----' RSA)
+GOAHEAD="FLIGHT_RULES_GO_AHEAD=1"
+FT="$TMPROOT/fill.txt"
+awk 'BEGIN { for (i = 0; i < 30000; i++) print "line of a large generated lockfile entry" }' > "$FT" \
+  || die "could not build the large fixture"
+
+# label <what>: the words the report uses for it.
+label() {
+  case $1 in
+    AWS) echo "AWS access key" ;; SK) echo "API key (sk-" ;; GHP) echo "GitHub token" ;;
+    SLACK) echo "Slack token" ;; GOOG) echo "Google API key" ;;
+    PEM) echo "Private key header" ;; ENV) echo ".env file added or changed" ;;
+  esac
+}
+
+# A fresh repo, its first commit `base` (file t) unless $1 is "empty"; cd'd into.
+fresh() {
+  R=$(mktemp -d "$TMPROOT/r.XXXXXX") || die "mktemp"
+  cd "$R" || die "cd $R"
+  git init -q -b main || die "git init"
+  git config user.email t@t.t; git config user.name t; git config core.hooksPath "$NOHOOKS"
+  git config commit.gpgsign false
+  [ "${1:-}" = empty ] && return 0
+  echo base > t; git add t; git commit -qm base || die "base commit"
+  git tag base
+}
+c() { git commit -qm "$1" || die "commit: $1"; }
+filler() { echo "$1" >> "filler-$1"; git add "filler-$1"; c "filler $1"; }
+
+# put <what> <mode>: stage the thing. Dirty, the secret, shaped by $SHAPE; clean, an
+# ordinary line or file in its place. Sets PUTPATH to the path the report names.
+put() {
+  if [ "$1" = ENV ]; then
+    if [ "$2" = dirty ]; then PUTPATH="${ENVPATH:-.env}"; else PUTPATH="settings.txt"; fi
+    mkdir -p "$(dirname "$PUTPATH")"; echo 'TOKEN=1' > "$PUTPATH"; git add -- "$PUTPATH"; return
+  fi
+  local v="an ordinary line"; [ "$2" = dirty ] && eval "v=\$$1"
+  PUTPATH="${KEYPATH:-src/k.txt}"; mkdir -p "$(dirname "$PUTPATH")"
+  case ${SHAPE:-mid} in
+    mid)    printf 'value = "%s";\n' "$v" >> "$PUTPATH" ;;
+    col0)   printf '%s\n' "$v" >> "$PUTPATH" ;;
+    plus)   printf '++ %s\n' "$v" >> "$PUTPATH" ;;
+    binary) printf 'x\000\000%s\000y\n' "$v" >> "$PUTPATH" ;;
+    first)  { printf '%s\n' "$v"; cat "$FT"; } >> "$PUTPATH" ;;
+    last)   { cat "$FT"; printf '%s\n' "$v"; } >> "$PUTPATH" ;;
+    latin)  printf 'caf\351 = "%s"\n' "$v" >> "$PUTPATH" ;;
+  esac
+  git add -- "$PUTPATH"
+}
+
+# Each position builds a repo with the thing in it, and sets ARG (the range), WANT (the
+# commits it holds) and AT (the commit the report must name).
+where_plain() { fresh; filler a; put "$1" "$2"; c put; AT=$(git rev-parse HEAD); filler b
+                ARG=base..HEAD; WANT=3; }
+where_root_rev() { fresh empty; put "$1" "$2"; c put; AT=$(git rev-parse HEAD); filler a
+                   ARG=HEAD; WANT=2; }
+where_root_all() { where_root_rev "$@"; git branch other; ARG=--all; WANT=2; }
+where_second_parent() { fresh; git checkout -qb side; put "$1" "$2"; c put; AT=$(git rev-parse HEAD)
+                        git checkout -q main; filler a; git merge -q --no-ff -m merge side || die merge
+                        ARG=base..main; WANT=3; }
+where_resolution() {
+  fresh; echo one > m; git add m; c m
+  git checkout -qb side; echo side > m; git commit -qam side
+  git checkout -q main; echo main > m; git commit -qam main
+  git merge -q side >/dev/null 2>&1; echo resolved > m; git add m; put "$1" "$2"
+  git commit -qm resolved --no-edit || die "resolution commit"
+  AT=$(git rev-parse HEAD); ARG=side..main; WANT=2
+}
+where_removed() { fresh; put "$1" "$2"; c put; AT=$(git rev-parse HEAD)
+                  git rm -q -- "$PUTPATH"; c removed; ARG=base..HEAD; WANT=2; }
+where_cherry_pick() { fresh; git checkout -qb side; put "$1" "$2"; c put; git checkout -q main
+                      filler a; git cherry-pick side >/dev/null 2>&1 || die cherry-pick
+                      AT=$(git rev-parse HEAD); ARG=base..main; WANT=2; }
+where_tip() { fresh; filler a; put "$1" "$2"; c put; AT=$(git rev-parse HEAD); ARG=HEAD~1..HEAD; WANT=1; }
+
+# scan [<arg>]: run the script from $RUN_FROM (default: the repo), with $SCAN_ENV.
+scan() {
+  OUT=$(cd "${RUN_FROM:-$R}" && env ${SCAN_ENV:-} bash "$S" "$@" 2>&1); RC=$?
+}
+# finds <name> <what> <where>: both runs, and their assertions.
+finds() {
+  local name=$1 what=$2 where=$3 v sha
+  "where_$where" "$what" dirty; scan "$ARG"; sha=$(printf '%.12s' "$AT")
+  if [ "$what" = ENV ]; then v="TOKEN=1"; else eval "v=\$$what"; fi
+  say "$RC" 1 "$name — exit 1"
+  case $OUT in *"$(label "$what")"*" — $sha $PUTPATH"*) ok "$name — names the pattern, $sha and $PUTPATH" ;;
+               *) bad "$name — names the pattern, $sha and $PUTPATH (got: $(printf '%s' "$OUT" | head -3 | tr '\n' ' '))" ;; esac
+  case $OUT in *"$v"*) bad "$name — printed the secret" ;; *) ok "$name — the secret is not printed" ;; esac
+  case $OUT in *"$GOAHEAD <the same command>"*) ok "$name — prints the way through" ;; *) bad "$name — prints the way through" ;; esac
+  "where_$where" "$what" clean; scan "$ARG"
+  say "$RC" 0 "$name, clean twin — exit 0"
+  case $OUT in *"$WANT commit(s) in ${ARG/#--all/all refs}, nothing found"*) ok "$name, clean twin — $WANT commit(s) read" ;;
+               *) bad "$name, clean twin — $WANT commit(s) read (got: $(printf '%s' "$OUT" | tail -1))" ;; esac
+}
+# clean <name>: the repo as built is scanned with $ARG; exit 0, $WANT commits.
+clean() {
+  scan "$ARG"; say "$RC" 0 "$1 — exit 0"
+  case $OUT in *"$WANT commit(s) in $ARG, nothing found"*) ok "$1 — $WANT commit(s) read" ;;
+               *) bad "$1 — $WANT commit(s) read (got: $(printf '%s' "$OUT" | tr '\n' ' '))" ;; esac
+}
+# unread <name> <cause>: exit 2, the cause named, nothing reported clean.
+unread() {
+  say "$RC" 2 "$1 — exit 2"
+  case $OUT in *"$2"*) ok "$1 — names the cause" ;; *) bad "$1 — names the cause '$2' (got: $(printf '%s' "$OUT" | head -2 | tr '\n' ' '))" ;; esac
+  case $OUT in *"nothing found"*) bad "$1 — reported clean" ;; *) ok "$1 — not reported clean" ;; esac
+}
+
+WHATS="AWS SK GHP SLACK GOOG PEM ENV"
+WHERES="plain root_rev root_all second_parent resolution removed cherry_pick tip"
+
+echo "What × where: each pattern and the .env rule, in each position a commit can take:"
+for w in $WHERES; do for x in $WHATS; do finds "$x in $w" "$x" "$w"; done; done
+
+echo "A root commit with log.showRoot=false:"
+where_root_noshow() { where_root_rev "$@"; git config log.showRoot false; }
+for x in $WHATS; do finds "$x at the root, log.showRoot=false" "$x" root_noshow; done
+
+echo "Line shape × what, on a plain commit:"
+for SHAPE in col0 plus binary first last; do
+  for x in AWS SK GHP SLACK GOOG PEM; do finds "$x, $SHAPE" "$x" plain; done
+done
+SHAPE=mid
+
+echo "What it leaves alone:"
+fresh; put AWS dirty; c key; git tag base2; filler a; ARG=base2..HEAD; WANT=1; clean "T1, a key before the range's base"
+fresh; git checkout -qb feature; filler a; git checkout -q main; put AWS dirty; c key
+git checkout -q feature; git merge -q --no-ff -m back main || die back-merge
+ARG=main..feature; WANT=2; clean "T2, a key on the destination, merged into the branch"
+fresh; put AWS dirty; c key; git tag base2; git rm -q src/k.txt; c rm; ARG=base2..HEAD; WANT=1
+clean "T3, a commit that only removes a key"
+fresh; put AWS dirty; c key; git tag base2; git mv src/k.txt src/moved.txt; c mv; ARG=base2..HEAD; WANT=1
+clean "T4, a file holding an old key, renamed"
+fresh; git config diff.renames false; put AWS dirty; c key; git tag base2; git mv src/k.txt src/moved.txt; c mv
+ARG=base2..HEAD; WANT=1; clean "T4, the same with diff.renames=false"
+fresh; for e in example sample template dist md; do echo 'X=1' > ".env.$e"; done; git add .; c templates
+ARG=base..HEAD; WANT=1; clean "T5, .env.example, .sample, .template, .dist, .md"
+fresh; echo 'X=1' > .env; git add .env; c env; git tag base2; git rm -q .env; c rm; ARG=base2..HEAD; WANT=1
+clean "T5, a .env deleted"
+fresh; ARG=HEAD..HEAD; WANT=0; clean "T6, an empty range"
+
+echo "A .env renamed is read by its old name:"
+for to in config.txt .env.example; do
+  fresh; echo 'X=1' > .env; git add .env; c env; git tag base2; git mv .env "$to"; c mv; ARG=base2..HEAD; scan "$ARG"
+  say "$RC" 1 "git mv .env $to — exit 1"
+  case $OUT in *".env file added or changed — "*" .env"*) ok "git mv .env $to — names .env" ;; *) bad "git mv .env $to — names .env" ;; esac
+done
+
+fresh; echo 'X=1' > settings.txt; git add settings.txt; c settings; git tag base2; git mv settings.txt .env; c mv
+ARG=base2..HEAD; scan "$ARG"; say "$RC" 1 "git mv settings.txt .env — exit 1"
+case $OUT in *".env file added or changed — "*" .env"*) ok "git mv settings.txt .env — names .env" ;; *) bad "git mv settings.txt .env — names .env" ;; esac
+
+echo "Config and environment that change what git prints:"
+# cfg_<name>: run after `base`, before the thing is put. KEYPATH, ENVPATH, RUN_FROM,
+# SCAN_ENV and TIP set here apply to that case only.
+cfg_color()      { git config color.ui always; }
+cfg_external()   { printf '#!/bin/sh\nexit 0\n' > "$TMPROOT/ext"; chmod +x "$TMPROOT/ext"; git config diff.external "$TMPROOT/ext"; }
+cfg_envext()     { printf '#!/bin/sh\nexit 0\n' > "$TMPROOT/ext"; chmod +x "$TMPROOT/ext"; SCAN_ENV="GIT_EXTERNAL_DIFF=$TMPROOT/ext"; }
+cfg_nodiff()     { echo '* -diff' > .gitattributes; git add .gitattributes; c attrs; }
+cfg_textconv()   { echo '* diff=red' > .gitattributes; git add .gitattributes; c attrs; git config diff.red.textconv 'sed s/./X/g'; }
+cfg_noprefix()   { git config diff.noprefix true; }
+cfg_mnemonic()   { git config diff.mnemonicPrefix true; }
+cfg_relative()   { git config diff.relative true; mkdir -p other; echo o > other/o; git add other; c other; RUN_FROM="$R/other"; }
+cfg_norenames()  { git config diff.renames false; }
+cfg_bprefix()    { git config diff.noprefix true; KEYPATH="b/k.txt"; ENVPATH="b/.env"; }
+cfg_signature()  { git config log.showSignature true; }
+cfg_nonascii()   { KEYPATH="dir-ü/k.txt"; ENVPATH="dir-ü/.env"; }
+cfg_space()      { KEYPATH="a dir/k.txt"; ENVPATH="a dir/.env"; }
+cfg_worktree()   { git worktree add -q "$TMPROOT/wt.$$.$RANDOM" -b wt >/dev/null 2>&1 || die "worktree"; RUN_FROM=$(git worktree list --porcelain | sed -n 's/^worktree //p' | tail -1); TIP=main; }
+cfg_latin1()     { SCAN_ENV="LC_ALL=$(utf8_locale)"; printf 'caf\351\n' > latin; git add latin; c latin; }
+for cfg in color external envext nodiff textconv noprefix bprefix mnemonic relative norenames signature nonascii space worktree latin1; do
+  for x in AWS ENV; do
+    where_cfg() { fresh; "cfg_$cfg"; [ "$cfg" = latin1 ] && [ "$1" != ENV ] && SHAPE=latin; put "$1" "$2"
+                  c put; AT=$(git rev-parse HEAD); ARG="base..${TIP:-HEAD}"; WANT=$(git rev-list --count base..HEAD); }
+    finds "$x with $cfg" "$x" cfg
+    unset KEYPATH ENVPATH RUN_FROM SCAN_ENV TIP; SHAPE=mid
+  done
+done
+
+echo "Could not scan:"
+fresh; filler a
+scan; unread "no argument" "one argument"
+scan --bogus; unread "an unknown option" "unknown option"
+scan base...HEAD; unread "A...B" "three dots"
+scan nope..HEAD; unread "an unknown revision" "does not name a commit"
+scan "$(printf '%040d' 7)..HEAD"; unread "a base not in this clone" "does not name a commit"
+mkdir -p "$TMPROOT/notrepo"; OUT=$(cd "$TMPROOT/notrepo" && GIT_CEILING_DIRECTORIES="$TMPROOT" bash "$S" HEAD 2>&1); RC=$?
+unread "outside a repository" "not inside a git repository"
+SRC=$R; filler b; filler c
+git clone -q --depth 1 "file://$SRC" "$TMPROOT/shallow.$$" 2>/dev/null || die "shallow clone"
+OUT=$(cd "$TMPROOT/shallow.$$" && bash "$S" HEAD 2>&1); RC=$?; unread "a shallow clone" "shallow clone"
+fresh; put AWS clean; c put; obj=$(git rev-parse HEAD:src/k.txt); rm -f ".git/objects/${obj:0:2}/${obj:2}"
+ARG=base..HEAD; scan "$ARG"; unread "a missing object, git log fails part-way" "git log stopped part-way"
+STUB="$TMPROOT/stub"; mkdir -p "$STUB"
+stub() { printf '#!/bin/sh\n%s\n' "$2" > "$STUB/$1"; chmod +x "$STUB/$1"; }
+fresh; filler a; ARG=base..HEAD
+stub git "case \" \$* \" in *' log '*) echo 'fatal: stub log' >&2; exit 1 ;; esac; exec '$REALGIT' \"\$@\""
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "a git that fails on log" "git log stopped part-way"
+rm -f "$STUB/git"; stub awk 'exit 1'
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "an awk that exits 1" "awk failed reading the added lines"
+rm -f "$STUB/awk"; stub grep 'exit 2'
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "a grep that exits 2 (not read as no match)" "grep failed reading the added lines"
+rm -f "$STUB/grep"
+
+echo "A git with no --remerge-diff reads each parent, says so, and still finds a resolution:"
+stub git "case \" \$* \" in *' --remerge-diff '*) echo 'fatal: unrecognized argument: --remerge-diff' >&2; exit 128 ;; esac; exec '$REALGIT' \"\$@\""
+where_resolution AWS dirty
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
+say "$RC" 1 "no --remerge-diff — exit 1"
+case $OUT in *"no --remerge-diff"*) ok "no --remerge-diff — said" ;; *) bad "no --remerge-diff — said" ;; esac
+case $OUT in *"AWS access key"*" — $(printf '%.12s' "$AT")"*) ok "no --remerge-diff — the resolution's key found" ;; *) bad "no --remerge-diff — the resolution's key found" ;; esac
+rm -f "$STUB/git"
+
+echo "The way through, FLIGHT_RULES_GO_AHEAD=1:"
+where_plain AWS dirty
+SCAN_ENV=FLIGHT_RULES_GO_AHEAD=1; scan "$ARG"
+say "$RC" 0 "a finding — exit 0"
+case $OUT in *"AWS access key"*"going ahead past a stop"*) ok "a finding — the report and the going-ahead line" ;; *) bad "a finding — the report and the going-ahead line" ;; esac
+scan nope..HEAD; say "$RC" 0 "an unreadable range — exit 0"
+case $OUT in *"going ahead past a stop"*) ok "an unreadable range — says it goes ahead" ;; *) bad "an unreadable range — says it goes ahead" ;; esac
+ARG=HEAD..HEAD; scan "$ARG"; say "$RC" 0 "a clean range — exit 0"
+case $OUT in *"going ahead"*) bad "a clean range — no going-ahead line" ;; *) ok "a clean range — no going-ahead line" ;; esac
+scan base...HEAD; say "$RC" 2 "a usage error — still exit 2"
+unset SCAN_ENV
+
+cd "$TMPROOT" || true
+finish

@@ -102,6 +102,19 @@ else
   else
     bad "CI has no push trigger for $INTEGRATION — it moves by local merge, which no pull_request event covers"
   fi
+
+  # The secret-scan job (#114) reads a range of history: without fetch-depth: 0 the
+  # checkout is shallow, the scan exits 2 on every run, and the fix that suggests itself
+  # is to scan less. Its block runs from `  secret-scan:` to the next job or the end.
+  JOB=$(awk '/^  secret-scan:$/{f=1; print; next} f && /^  [A-Za-z0-9_-]+:$/{f=0} f' "$CI")
+  if [ -z "$JOB" ]; then
+    bad "$CI has no secret-scan job — nothing scans what is pushed (#114)"
+  else
+    grep -qE '^ +fetch-depth: 0$' <<<"$JOB" && ok "the secret-scan job checks out the whole history (fetch-depth: 0)" \
+      || bad "the secret-scan job has no fetch-depth: 0 — a shallow checkout makes the scan exit 2"
+    grep -qE 'bash hooks/git/secret-scan-range\.sh "\$range"' <<<"$JOB" && ok "…and runs hooks/git/secret-scan-range.sh" \
+      || bad "the secret-scan job does not run hooks/git/secret-scan-range.sh"
+  fi
 fi
 
 echo "The skill that opens PRs can open the one this project needs:"

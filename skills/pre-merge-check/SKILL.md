@@ -53,38 +53,30 @@ locally with no PR, its commit messages.
     catch lint findings, so an ungated linter's error debt silently creeps back
     between cleanups. Gate only suites the project keeps at zero errors; report
     known-debt suites explicitly instead of failing on them.
-6. **Secrets scan** — run the guard's own patterns over the added lines of
-   `git diff <dest>...HEAD`: the `+` lines inside hunks, as the guard's `ADDED` awk
-   selects them — a `grep -v '^+++'` header filter also drops an added line that
-   begins `++ `. Prefer the guard's live source: the first of
-   `${CLAUDE_PLUGIN_ROOT}/hooks/agent/pre-commit-check.sh`,
-   `~/.claude/plugins/cache/*/flight-rules/*/hooks/agent/pre-commit-check.sh` (highest
-   version), `.flight-rules/hooks/agent/pre-commit-check.sh`, `hooks/agent/pre-commit-check.sh`
-   that exists — the `hit '…'` lines, the `.env` rule, the credential-literal grep.
-   **If none exists, scan with the list below rather than skipping the check** — in a
-   plugin install `CLAUDE_PLUGIN_ROOT` is not exported to your shell and none of the
-   repo paths are there, which is the ordinary case, not a broken one. Either way,
-   state which source you used: `patterns: <path>` or `patterns: built-in fallback`.
-   Never report a scan you did not run.
+6. **Secrets scan** — run flight-rules' range scan over the branch's commits,
+   `secret-scan-range.sh <dest>..HEAD`: two dots, as three would read the destination's
+   own history too. It reads each commit, so a key added and removed again on the branch
+   is found: the merge brings that history in. Run the first of
+   `${CLAUDE_PLUGIN_ROOT}/hooks/git/secret-scan-range.sh`,
+   `~/.claude/plugins/cache/*/flight-rules/*/hooks/git/secret-scan-range.sh` (highest
+   version), `.flight-rules/hooks/secret-scan-range.sh`,
+   `hooks/git/secret-scan-range.sh` that exists, and state it: `scanner: <path>`. Exit 0
+   → ✅ with the command, its status and its summary line. Exit 1 → ❌ with its report,
+   which names commit, file and pattern and never the value. Exit 2 → ❌ *could not
+   scan*, with what it printed. None of the four exists → ❌ *not run*: never report a
+   scan not run, and never run the patterns by hand in its place. flight-rules' doctor,
+   `hooks/flight-rules-doctor.sh` in the plugin or a flight-rules checkout, says what is
+   missing and prints the command that puts it in.
 
-   ```
-   AKIA[A-Z0-9]{16}                                             # AWS access key
-   (^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}                      # OpenAI/Anthropic style
-   gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}       # GitHub token
-   xox[baprs]-[A-Za-z0-9-]{10,}                                 # Slack token
-   AIza[0-9A-Za-z_-]{35}                                        # Google API key
-   BEGIN [A-Z ]*PRIVATE KEY                                     # any PEM private key
-   ```
-   Plus a staged `.env` (`(^|/)\.env(\.|$)`, excluding
-   `.env.example/.sample/.template/.dist/.md`), and a credential literal:
+   Then a credential literal, by hand, over the added lines of `git diff
+   <dest>...HEAD` (the `+` lines inside hunks, as the guard's `ADDED` awk selects them:
+   a `grep -v '^+++'` header filter also drops an added line that begins `++ `):
    `(password|passwd|secret|token|api_?key)["']?[[:space:]]*[=:][[:space:]]*["'][^"'$\{]{8,}`
    — let through `<angle-bracket>`, `REDACTED`, `CHANGEME`, `EXAMPLE`, `placeholder`,
-   `your-…`, `…-here`, `xxxxxxxx`. `catalogue.test.sh` fails if this list and the
-   guard's drift apart, so it is a copy that cannot go stale silently.
-
-   Apply **no exemptions** here: the guard skips prose files and honours
-   `flight-rules: allow` at commit time; the branch-level scan is the second look, so
-   it reports those too, as ⚠️. ❌ on any other hit (redact values).
+   `your-…`, `…-here`, `xxxxxxxx`. The scan above leaves it out, as `pre-commit` does:
+   it is wrong too often to fail a CI job on. Apply **no exemptions** here: the guard
+   skips prose files and honours `flight-rules: allow` at commit time; this is the
+   second look, so it reports those too, as ⚠️. ❌ on any other hit (redact values).
 7. **Debug-logging check** — new `console.log` / stray print/debug lines: ⚠️ warn.
 8. **Conventional commits** — every commit on the branch starts with an allowed prefix
    (`feature:` `fix:` `refactor:` `test:` `docs:` `chore:` `ci:`; `hotfix/` branches use

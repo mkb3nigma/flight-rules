@@ -14,8 +14,8 @@
 # A plugin update refreshes the agent hooks but cannot touch these: they are the
 # project's own committed files (AppliHawk, 2026-10-12: four hooks stayed at 0.22.0
 # after the update to 0.23.0, and the new pre-commit never arrived). --from copies the
-# seven hooks, flight-rules-chain.sh, the eight pass-throughs and this script in from
-# the release named, then installs as usual. The
+# seven hooks, flight-rules-chain.sh, the eight pass-throughs, the range scan and this
+# script in from the release named, then installs as usual. The
 # result is a working-tree diff for the owner to review and commit.
 #
 # --stale-only overwrites a hook only when it is byte-identical to some release in the
@@ -99,7 +99,11 @@ CHAIN=flight-rules-chain.sh
 PASSTHRU='applypatch-msg pre-applypatch post-applypatch prepare-commit-msg post-commit post-checkout post-rewrite pre-auto-gc'
 # The chain file first: copied after the hooks that source it, a failed copy left them
 # in place without it (#111 review, V14).
-FILES="$CHAIN $HOOKS $PASSTHRU install.sh"
+# The secret scan over a range of commits (#114): not a hook, git never runs it, and no
+# gate needs it, so an install without it still succeeds. It is copied so that
+# /pre-merge-check item 6 and a project's own CI, which has no plugin, can run it.
+RANGE_SCAN=secret-scan-range.sh
+FILES="$CHAIN $HOOKS $PASSTHRU install.sh $RANGE_SCAN"
 
 FROM=""; STALE_ONLY=0; CHECK_ONLY=0; THIS_CHECKOUT=0; CONF_ONLY=0
 while [ $# -gt 0 ]; do
@@ -257,6 +261,7 @@ hook_marker() {
         pre-push)                    printf 'pre-push.local' ;;
         install.sh)                  printf 'committed git hooks into git' ;;
         flight-rules-chain.sh)       printf 'flight-rules.projectHooks' ;;
+        secret-scan-range.sh)        printf 'the secret scan over a range of commits' ;;
         applypatch-msg|pre-applypatch|post-applypatch|prepare-commit-msg|post-commit|post-checkout|post-rewrite|pre-auto-gc)
                                      printf 'flight-rules pass-through' ;;
         *)                           return 1 ;;
@@ -572,7 +577,7 @@ if [ -n "$FROM" ]; then
                                       echo "   $h: replaced — $_why. It is kept beside it as $_kept, which git does not run. If it was your project's own, this runs it after flight-rules' check, in every clone once committed:"
                                       printf '     mv -n %s %s\n' "$(shq "$HOOKS_DIR/$_kept")" "$(shq "$HOOKS_DIR/$h.local")"
                                   fi ;;
-                              reference-transaction|"$CHAIN")
+                              reference-transaction|"$CHAIN"|"$RANGE_SCAN")
                                   echo "   $h: replaced — $_why. It is kept beside it as $_kept, which nothing runs: flight-rules' $h runs no project hook." ;;
                               *)
                                   echo "   $h: replaced — $_why. It is kept beside it as $_kept, which git does not run. If it was your project's own, move it to a folder of its own as $h and name that folder in each clone (the setting is per clone, and names one folder), so flight-rules' $h runs it after its own check:"
@@ -612,6 +617,7 @@ fi
 # run 2, W2).
 for f in $PASSTHRU; do if [ -f "$HOOKS_DIR/$f" ] && grep -qF "$(hook_marker "$f")" "$HOOKS_DIR/$f" 2>/dev/null; then chmod +x "$HOOKS_DIR/$f"; fi; done
 [ -f "$HOOKS_DIR/install.sh" ] && chmod +x "$HOOKS_DIR/install.sh"
+if [ -f "$HOOKS_DIR/$RANGE_SCAN" ] && grep -qF "$(hook_marker "$RANGE_SCAN")" "$HOOKS_DIR/$RANGE_SCAN" 2>/dev/null; then chmod +x "$HOOKS_DIR/$RANGE_SCAN"; fi
 
 # Point git at the hooks directory — once. A path already set is left exactly as it
 # is: rewriting it absolute from a worktree put the worktree's path into the SHARED

@@ -75,32 +75,46 @@ for s in $SKILLS; do grep -q "^$s\$" <<<"$LISTED" || bad "README table is missin
 for l in $LISTED; do grep -q "^$l\$" <<<"$SKILLS" || bad "README table lists /$l, which does not ship"; done
 [ "$SKILLS" = "$LISTED" ] && ok "README table matches"
 
-# /pre-merge-check carries a copy of the guard's secret patterns, because a plugin
-# consumer's shell has no CLAUDE_PLUGIN_ROOT and no repo copy of the guard to read them
-# from. A copy that drifts is worse than none: the skill would report a clean scan it
-# ran with last year's patterns. This is the check that makes the copy safe to keep.
-echo "/pre-merge-check's fallback patterns match the guard's:"
+# The range scan carries a third copy of the six (#114), for the commits no commit-time
+# hook read: a merge's incoming history, a --no-verify commit. A copy that drifts would
+# pass a branch whose key the guard knows. /pre-merge-check item 6 runs it and keeps no
+# list of its own: a re-added Markdown copy is a fourth that nothing runs.
 GUARD=hooks/agent/pre-commit-check.sh
-SKILL=skills/pre-merge-check/SKILL.md
 GUARD_PATS=$(sed -n -E "s/^[[:space:]]*if hit '(.*)'; then\$/\1/p" "$GUARD")
 [ -n "$GUARD_PATS" ] || bad "$GUARD: no \`hit '…'\` patterns found — this test is reading the wrong thing"
-N=0
-while IFS= read -r pat; do
-  [ -n "$pat" ] || continue
-  N=$((N+1))
-  grep -qF -- "$pat" "$SKILL" || bad "$SKILL is missing the guard's pattern: $pat"
-done <<EOF
-$GUARD_PATS
-EOF
-# …and nothing in the skill's list that the guard no longer has. An extraction that finds
-# nothing would pass this half on its own, so it is checked first (review, 2026-10-29).
-SKILL_PATS=$(awk '/^   ```$/{n++; next} n==1' "$SKILL" | sed -n -E 's/^   ([^ #][^#]*[^ #])[[:space:]]+#.*/\1/p')
-[ -n "$SKILL_PATS" ] || bad "$SKILL: no fenced pattern list found — this test is reading the wrong thing"
-while IFS= read -r pat; do
-  [ -n "$pat" ] || continue
-  grep -qF -- "$pat" "$GUARD" || bad "$SKILL lists a pattern the guard does not have: $pat"
-done <<<"$SKILL_PATS"
-[ "$FAIL" -eq 0 ] && ok "$N guard patterns, all present in the skill and none extra"
+# range_pats <file>: its `pat '…' '…'` lines' patterns, one per line.
+range_pats() { sed -n -E "s/^pat '([^']*)' '.*'\$/\1/p" "$1"; }
+# same_six <label> <file>: its patterns, as a set, are the guard's.
+same_six() {
+  local p; p=$(range_pats "$2")
+  [ -n "$p" ] || { bad "$2: no \`pat '…'\` lines found — this test is reading the wrong thing"; return; }
+  if [ "$(sort <<<"$GUARD_PATS")" = "$(sort <<<"$p")" ]; then
+    ok "$1: $(wc -l <<<"$p" | tr -d ' ') patterns, the guard's set"
+  else
+    bad "$1 and $GUARD disagree on the secret patterns: $(diff <(sort <<<"$GUARD_PATS") <(sort <<<"$p") | grep '^[<>]' | tr '\n' ' ')"
+  fi
+}
+echo "The range scan's patterns match the guard's (#114):"
+RANGE=hooks/git/secret-scan-range.sh
+same_six "$RANGE" "$RANGE"
+# Shown to fail: a copy with one pattern changed must not pass.
+T=$(mktemp -d) || exit 2
+sed 's/^pat .AKIA\[A-Z0-9\]{16}./pat '"'"'AKIA[A-Z0-9]{17}'"'"'/' "$RANGE" > "$T/r.sh"
+if [ "$(range_pats "$T/r.sh" | grep -c 'AKIA\[A-Z0-9\]{17}')" = 1 ] \
+   && [ "$(sort <<<"$GUARD_PATS")" != "$(range_pats "$T/r.sh" | sort)" ]; then
+  ok "…a copy with one pattern changed is told apart"
+else
+  bad "…a copy with one pattern changed is not told apart: the check above proves nothing"
+fi
+rm -rf "$T"
+SKILL=skills/pre-merge-check/SKILL.md
+echo "/pre-merge-check item 6 runs the range scan and keeps no pattern list:"
+item6=$(awk '/^6\. \*\*Secrets scan\*\*/{f=1} /^7\. /{f=0} f' "$SKILL")
+[ -n "$item6" ] || bad "$SKILL: no item 6 found — this test is reading the wrong thing"
+case $item6 in *"secret-scan-range.sh <dest>..HEAD"*) ok "item 6 names secret-scan-range.sh <dest>..HEAD" ;;
+               *) bad "item 6 does not name secret-scan-range.sh <dest>..HEAD" ;; esac
+n=0; while IFS= read -r pat; do [ -n "$pat" ] && grep -qF -- "$pat" "$SKILL" && n=$((n+1)); done <<<"$GUARD_PATS"
+say "$n" 0 "…and carries none of the six patterns (a copy there is one nothing runs)"
 
 # The git pre-commit hook runs the same six on what the commit records (#71). A key the
 # agent guard knows and the git hook does not is a key that leaks through `git add && commit`.

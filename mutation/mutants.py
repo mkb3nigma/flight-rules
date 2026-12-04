@@ -31,6 +31,7 @@ SUITES = {
     'merge-gate': 'hooks/git/merge-gate.test.sh',
     'ref-gate': 'hooks/git/ref-gate.test.sh',
     'secret-scan': 'hooks/git/secret-scan.test.sh',
+    'secret-scan-range': 'hooks/git/secret-scan-range.test.sh',
     'install': 'hooks/git/install.test.sh',
     'chain': 'hooks/git/chain.test.sh',
     'flight-rules-doctor': 'hooks/flight-rules-doctor.test.sh',
@@ -56,6 +57,8 @@ DOC = 'hooks/flight-rules-doctor.sh'
 CHN = 'hooks/git/flight-rules-chain.sh'
 PRW = 'hooks/git/post-rewrite'
 RR = '.github/workflows/release-review.yml'
+SRS = 'hooks/git/secret-scan-range.sh'
+CIW = '.github/workflows/tests.yml'
 
 M = []
 def mut(id, file, old, new, suites, expect="killed", what=""):
@@ -1133,7 +1136,7 @@ mut('CH15', PRW, '{ [ -r "${0%"${0##*/}"}./flight-rules-chain.sh" ] &&', 'exit 0
 mut('I129', INS, '                printf \'   mv -n %s %s\\n\' "$(shq "$dst")" "$(shq "$_aside")"\n                REFUSED=1', '                printf \'   mv -n %s %s\\n\' "$(shq "$dst")" "$(shq "$_aside")"', 'install', what='install: the sync updates hooks under a chain file that is not flight-rules\'')
 mut('I130', INS, '            echo "   $h: unreadable — could not check it, and every hook sources it"\n            REFUSED=1', '            echo "   $h: unreadable — could not check it, and every hook sources it"', 'install', what='install: the sync updates hooks under an unreadable chain file')
 mut('I131', INS, "no project hook runs after flight-rules' own.\"\n    exit 1", "no project hook runs after flight-rules' own.\"", 'install', what='install: wires hooks whose chain file is missing')
-mut('I132', INS, 'FILES="$CHAIN $HOOKS $PASSTHRU install.sh"', 'FILES="$CHAIN $HOOKS install.sh"', 'install', what='install: the pass-throughs never arrive')
+mut('I132', INS, 'FILES="$CHAIN $HOOKS $PASSTHRU install.sh $RANGE_SCAN"', 'FILES="$CHAIN $HOOKS install.sh $RANGE_SCAN"', 'install', what='install: the pass-throughs never arrive')
 mut('I133', INS, '                echo "   $h: not flight-rules\' — your project\'s own, which git runs from here; left alone"\n                LEFT=$((LEFT+1))', '                TO_COPY="$TO_COPY $h"', 'install', what='install: the sync overwrites a project\'s own hook under a pass-through\'s name')
 mut('I134', INS, '    local d="$1" r f\n    r=$(resolved "$d")', '    local d="$1" r f; return 0\n    r=$(resolved "$d")', 'install', what='install: writes into a project\'s or a manager\'s hooks folder')
 mut('I135', INS, '        git config flight-rules.projectHooks "$_want"; _key="$_want"', '        _key="$_want"', 'install', what='install: a new install leaves the project\'s hooks unrun')
@@ -1174,7 +1177,7 @@ mut('D189', DOC, '          else _on=""; fi', '          else _on="To run them: 
 mut('I147', INS, '                while [ -e "$_aside" ] || [ -L "$_aside" ]; do _n=$((_n+1)); _aside="$dst.orig.$_n"; done\n', '', 'install', what='install: the printed mv -n for a foreign chain file does nothing when .orig is taken (#111 review, V10)')
 mut('I148', INS, '        if [ "$_key" = "$DISPLACED" ]; then\n            echo "   flight-rules\' hooks are in $_rel, core.hooksPath now names it, and', '        if true; then\n            echo "   flight-rules\' hooks are in $_rel, core.hooksPath now names it, and', 'install', what='install: with the key off, says the displaced folder runs (#111 review, V11)')
 mut('I149', INS, '                              pre-commit|pre-push)\n', '                              pre-commit-never)\n', 'install', what='install: a replaced pre-commit gets no .local command to paste (#111 review, V13)')
-mut('I150', INS, 'FILES="$CHAIN $HOOKS $PASSTHRU install.sh"', 'FILES="$HOOKS $CHAIN $PASSTHRU install.sh"', 'install', expect='survives: not held — the copy order shows only when a copy fails partway (#111 review, V14)', what='install: the chain file copied after the hooks that source it')
+mut('I150', INS, 'FILES="$CHAIN $HOOKS $PASSTHRU install.sh $RANGE_SCAN"', 'FILES="$HOOKS $CHAIN $PASSTHRU install.sh $RANGE_SCAN"', 'install', expect='survives: not held — the copy order shows only when a copy fails partway (#111 review, V14)', what='install: the chain file copied after the hooks that source it')
 mut('D185', DOC, '          if [[ -n "$_run" ]]; then _on="To run$_run after flight-rules\' own checks: git config flight-rules.projectHooks default   "', '          if [[ -n "$_run" ]]; then _on=""', 'flight-rules-doctor', what='doctor: the chain-off ⚠️ gives no line that turns the chain on (#111 review, V17)')
 mut('S142', SS, '      [ -f "$_f" ] && [ -x "$_f" ] && [ "${_f%.sample}" = "$_f" ] || continue\n      exit 0', '      :', 'session-start', what='session start: the project\'s own hooks folder reported as flight-rules\' changes')
 mut('D181', DOC, '  ! ours_folder "$HOOKS_DIR"\n}', '  false\n}', 'flight-rules-doctor', what='doctor: a manager\'s folder draws a ❌ per hook and a cp into it')
@@ -1185,6 +1188,38 @@ mut('D177', DOC, '[[ -x "$HOOKS_DIR/$h.local" ]] && _twice="$_twice $h"', ':', '
 mut('D178', DOC, '    if [[ -n "$_miss" ]]; then', '    if false; then', 'flight-rules-doctor', what='doctor: missing pass-throughs unsaid')
 mut('D179', DOC, '|| _nochain="; it has no', '|| :; : _nochain="; it has no', 'flight-rules-doctor', what='doctor: an adapted hook without the chain line is not said to run no project hook')
 mut('D180', DOC, '        bad "$h is the flight-rules $_ver copy — this flight-rules is ${SRC_VERSION:-newer}, so the copy here is behind the one you installed"', '        :', 'flight-rules-doctor', what='doctor: a behind pass-through unsaid')
+
+# ---- hooks/git/secret-scan-range.sh (#114)
+mut('SR01', SRS, ' --root -M --text', ' -M --text', 'secret-scan-range', expect='killed', what='range scan: a root commit unread where log.showRoot=false')
+mut('SR02', SRS, 'MERGES=(--remerge-diff); CFG=()', 'MERGES=(); CFG=()', 'secret-scan-range', expect='killed', what='range scan: a merge read with no diff: a conflict resolution unscanned')
+mut('SR03', SRS, '!h && /^\\+/ { print c', '/^\\+/ && !/^\\+\\+\\+/ { print c', 'secret-scan-range', expect='killed', what='range scan: a ^+++ filter drops an added line that begins ++ (#77)')
+mut('SR04', SRS, "tr '\\000' ' '", "tr -d '\\000'", 'secret-scan-range', expect='killed', what='range scan: a NUL dropped joins the byte before a key, and the sk- anchor misses')
+mut('SR05', SRS, ' -M --text --no-color', ' -M --no-color', 'secret-scan-range', expect='killed', what='range scan: a -diff attribute hides a file as "Binary files differ"')
+mut('SR06', SRS, '     --no-textconv --src-prefix', '     --src-prefix', 'secret-scan-range', expect='killed', what='range scan: a textconv driver redacts what is read')
+mut('SR07', SRS, '--no-color --no-ext-diff', '--no-color', 'secret-scan-range', expect='survives: not held — git log runs no external diff unless --ext-diff asks; the flag is kept as pre-commit keeps it', what='range scan: diff.external or GIT_EXTERNAL_DIFF prints in place of the diff')
+mut('SR08', SRS, '-p -U0 --root -M ', '-p -U0 --root ', 'secret-scan-range', expect='killed', what="range scan: a renamed file's old key read as added under diff.renames=false")
+mut('SR09', SRS, '; if ($1 ~ /^[RC]/ && NF >= 3) env($3)', '', 'secret-scan-range', expect='killed', what='range scan: a file renamed to .env is not read')
+mut('SR10', SRS, 'f ~ /(^|\\/)\\.env(\\.|$)/', 'f ~ /^\\.env(\\.|$)/', 'secret-scan-range', expect='killed', what='range scan: a .env below the top folder is not read')
+mut('SR11', SRS, ' && f !~ /\\.env\\.(example|sample|template|dist|md)$/', '', 'secret-scan-range', expect='killed', what='range scan: .env.example and the other templates reported')
+mut('SR12', SRS, '  local last=$1 i=0 n st pipe=0; shift; n=$#', '  echo 0; return; local last', 'secret-scan-range', expect='killed', what='range scan: a failed git, tr, awk or grep reads as nothing found')
+mut('SR13', SRS, '  true) cannot "this is a shallow clone', '  true) : "this is a shallow clone', 'secret-scan-range', expect='killed', what='range scan: a shallow clone is scanned as if whole')
+mut('SR14', SRS, '  *...*) usage', '  *...*NOPE) usage', 'secret-scan-range', expect='killed', what="range scan: A...B scans the destination's own history")
+mut('SR15', SRS, ' -c diff.relative=false', '', 'secret-scan-range', expect='killed', what='range scan: diff.relative from a subfolder reads only that folder')
+mut('SR16', SRS, 'GIT=(git -c core.quotePath=false ', 'GIT=(git ', 'secret-scan-range', expect='killed', what='range scan: a non-ASCII path is printed quoted and escaped')
+mut('SR17', SRS, ' -c log.showSignature=false', '', 'secret-scan-range', expect='survives: not held — the gpg lines it adds are never read as added lines; kept so that log prints only what is read', what="range scan: log.showSignature adds gpg lines among the diff's")
+mut('SR18', SRS, '\nexport LC_ALL=C', '\n: export LC_ALL=C', 'secret-scan-range', expect='killed', what="range scan: a Latin-1 byte on a key's line hides it under a UTF-8 locale")
+mut('SR19', SRS, ' --src-prefix=a/ --dst-prefix=b/', '', 'secret-scan-range', expect='killed', what='range scan: diff.noprefix strips a real b/ folder off a path')
+mut('SR20', SRS, '\nexit 1\n', '\nexit 0\n', 'secret-scan-range', expect='killed', what='range scan: a finding exits 0')
+mut('SR21', SRS, '  echo "flight-rules secret scan: $N commit(s) in $SHOWN, nothing found"', '  :', 'secret-scan-range', expect='killed', what='range scan: a clean run prints no summary line')
+mut('SR22', SRS, 'add "${LABELS[$i]} — ${c:0:12} $f"', 'add "${LABELS[$i]} — ${c:0:12} $f $text"', 'secret-scan-range', expect='killed', what='range scan: the report prints the matching line')
+mut('SR23', SRS, '  [ "${FLIGHT_RULES_GO_AHEAD:-}" = 1 ] || return 1', '  :', 'secret-scan-range', expect='killed', what='range scan: every run goes ahead')
+mut('SR24', SRS, '  [ "${FLIGHT_RULES_GO_AHEAD:-}" = 1 ] || return 1', '  return 1', 'secret-scan-range', expect='killed', what='range scan: the way through never goes ahead')
+mut('SR25', SRS, "writing it literally. Going ahead as it is is the person's decision, never an\nassistant's own, and it is said when it is used:\n  FLIGHT_RULES_GO_AHEAD=1 <the same command>\nEOF\ngo_ahead", 'writing it literally.\nEOF\ngo_ahead', 'secret-scan-range', expect='killed', what='range scan: the report does not print the way through')
+mut('SR26', SRS, '    || cannot "\\`$1\\` does not name a commit', '    || : "', 'secret-scan-range', expect='killed', what='range scan: a revision that is not here is not refused')
+mut('SR27', SRS, '[ "$last" = grep ] && [ "$st" = 1 ] && continue', '[ "$last" = grep ] && continue', 'secret-scan-range', expect='killed', what='range scan: grep failing reads as no match')
+mut('I161', INS, 'FILES="$CHAIN $HOOKS $PASSTHRU install.sh $RANGE_SCAN"', 'FILES="$CHAIN $HOOKS $PASSTHRU install.sh"', 'install', what='install: the range scan never arrives (#114)')
+mut('D221', DOC, '    if [[ ! -f "$HOOKS_DIR/$_rs" ]]; then\n      if [[ -f "$GIT_HOOKS_SRC/$_rs" ]]; then', '    if false; then\n      if [[ -f "$GIT_HOOKS_SRC/$_rs" ]]; then', 'flight-rules-doctor', what='doctor: a missing range scan unsaid (#114)')
+mut('SR28', CIW, '          fetch-depth: 0\n', '', 'docs-consistency', what='CI: the secret-scan job checks out a shallow clone, and the scan exits 2 on every run (#114)')
 
 
 def _check_data():
