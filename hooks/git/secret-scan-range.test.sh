@@ -40,13 +40,19 @@ label() {
   esac
 }
 
+# own <dir>: a repo that leans on nothing in the machine's global git config: its own
+# identity (CI has none: a commit without one aborted the suite there, /dg of 6871cb2,
+# W1), no hooks, no signing.
+own() {
+  git -C "$1" config user.email t@t.t && git -C "$1" config user.name t \
+    && git -C "$1" config core.hooksPath "$NOHOOKS" && git -C "$1" config commit.gpgsign false \
+    || die "could not configure $1"
+}
 # A fresh repo, its first commit `base` (file t) unless $1 is "empty"; cd'd into.
 fresh() {
   R=$(mktemp -d "$TMPROOT/r.XXXXXX") || die "mktemp"
   cd "$R" || die "cd $R"
-  git init -q -b main || die "git init"
-  git config user.email t@t.t; git config user.name t; git config core.hooksPath "$NOHOOKS"
-  git config commit.gpgsign false
+  git init -q -b main || die "git init"; own .
   [ "${1:-}" = empty ] && return 0
   echo base > t; git add t; git commit -qm base || die "base commit"
   git tag base
@@ -201,6 +207,9 @@ cfg_norenames()  { git config diff.renames false; }
 cfg_hunks()      { KEYPATH=src/k.txt; mkdir -p src; printf 'l%s\n' 1 2 3 4 5 6 7 > src/k.txt; git add src; c lines
                    PRE_EDIT=1; }
 cfg_interhunk()  { cfg_hunks; git config diff.interHunkContext 5; }
+# Blank lines in the context, printed empty under diff.suppressBlankEmpty (/dg of 6871cb2, W4).
+cfg_blank()      { KEYPATH=src/k.txt; mkdir -p src; printf 'l1\nl2\n\nl4\n\nl6\n\n' > src/k.txt; git add src; c lines
+                   PRE_EDIT=1; git config diff.suppressBlankEmpty true; SCAN_ENV="GIT_DIFF_OPTS=-u3"; }
 cfg_diffopts()   { cfg_hunks; SCAN_ENV="GIT_DIFF_OPTS=-u3"; }
 cfg_bprefix()    { git config diff.noprefix true; KEYPATH="b/k.txt"; ENVPATH="b/.env"; }
 cfg_signature()  { git config log.showSignature true; }
@@ -208,7 +217,7 @@ cfg_nonascii()   { KEYPATH="dir-ü/k.txt"; ENVPATH="dir-ü/.env"; }
 cfg_space()      { KEYPATH="a dir/k.txt"; ENVPATH="a dir/.env"; }
 cfg_worktree()   { git worktree add -q "$TMPROOT/wt.$$.$RANDOM" -b wt >/dev/null 2>&1 || die "worktree"; RUN_FROM=$(git worktree list --porcelain | sed -n 's/^worktree //p' | tail -1); TIP=main; }
 cfg_latin1()     { SCAN_ENV="LC_ALL=$(utf8_locale)"; printf 'caf\351\n' > latin; git add latin; c latin; }
-for cfg in color external envext nodiff textconv noprefix bprefix mnemonic relative norenames signature nonascii space worktree latin1 interhunk diffopts; do
+for cfg in color external envext nodiff textconv noprefix bprefix mnemonic relative norenames signature nonascii space worktree latin1 interhunk diffopts blank; do
   for x in AWS ENV; do
     where_cfg() { fresh; "cfg_$cfg"; [ "$cfg" = latin1 ] && [ "$1" != ENV ] && SHAPE=latin
                   [ -n "${PRE_EDIT:-}" ] && { awk 'NR == 2 { print "changed"; next } 1' src/k.txt > k.tmp && mv k.tmp src/k.txt && git add src/k.txt; }
@@ -270,6 +279,23 @@ if touch .git/objects/probe 2>/dev/null; then rm -f .git/objects/probe; ok "a re
 else scan "$ARG"; unread "a read-only object store (git drops the merges, exit 0)" "read 1 of the 2 commit(s)"; fi
 chmod -R u+w .git/objects
 
+# Each pass's count on its own: a stub that drops the commit markers from the .env pass's
+# output, and one that fails only the count of octopus merges.
+stub git "case \" \$* \" in *' --name-status '*) '$REALGIT' \"\$@\" | grep -v \"\$(printf '^\\001')\"; exit 0 ;; esac; exec '$REALGIT' \"\$@\""
+fresh; filler a; ARG=base..HEAD
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "the .env pass reads fewer commits than it was given" "git log --name-status read 0 of the 1 commit(s)"
+stub git "case \" \$* \" in *' --min-parents=3 '*) echo 'fatal: stub' >&2; exit 1 ;; esac; exec '$REALGIT' \"\$@\""
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "the count of octopus merges fails" "could not count the merges of three or more parents"
+rm -f "$STUB/git"
+
+echo "A clean run says one line, past diff.renameLimit too (/dg of 6871cb2, W3):"
+fresh; for i in 1 2 3 4 5 6; do echo "old $i content" > "o$i"; done; git add .; c olds; git tag base2
+git rm -q o1 o2 o3 o4 o5 o6; for i in 1 2 3 4 5 6; do echo "new $i other" > "n$i"; done; git add .; c swap
+git config diff.renameLimit 2; ARG=base2..HEAD
+ERR=$(cd "$R" && bash "$S" "$ARG" 2>&1 >/dev/null); RC=$?
+say "$RC" 0 "a commit past the rename limit — exit 0"
+say "$ERR" "" "…and nothing on stderr"
+
 echo "Reported once per pattern, commit and file, at its first line:"
 fresh; mkdir -p src; printf 'one = "%s"\nok\ntwo = "%s"\n' "$AWS" "$AWS" > src/k.txt; git add src; c two
 ARG=base..HEAD; scan "$ARG"; say "$RC" 1 "two keys in one file — exit 1"
@@ -283,9 +309,9 @@ scan "$ARG"; say "$RC" 0 "a stashed .env under --all — exit 0"
 case $OUT in *"1 commit(s) in all refs, nothing found"*) ok "…the stash is not read" ;; *) bad "…the stash is not read (got: $OUT)" ;; esac
 
 echo "A submodule's own history is not this repository's:"
-fresh; SUB=$(mktemp -d "$TMPROOT/sub.XXXXXX"); git -C "$SUB" init -q -b main; git -C "$SUB" config user.email t@t.t
-git -C "$SUB" config user.name t; echo s > "$SUB/s"; git -C "$SUB" add s; git -C "$SUB" commit -qm s || die "sub"
-git -c protocol.file.allow=always submodule add -q "$SUB" sm >/dev/null 2>&1 || die "submodule add"; c sm; git tag base2
+fresh; SUB=$(mktemp -d "$TMPROOT/sub.XXXXXX"); git -C "$SUB" init -q -b main || die "sub init"; own "$SUB"
+echo s > "$SUB/s"; git -C "$SUB" add s; git -C "$SUB" commit -qm s || die "sub"
+git -c protocol.file.allow=always submodule add -q "$SUB" sm >/dev/null 2>&1 || die "submodule add"; own sm; c sm; git tag base2
 printf 'value = "%s"\n' "$AWS" > sm/k.txt; git -C sm add k.txt; git -C sm commit -qm key || die "sub commit"
 git add sm; c bump; git config diff.submodule diff; ARG=base2..HEAD; WANT=1
 clean "a submodule bumped to a commit holding a key, diff.submodule=diff"

@@ -63,13 +63,14 @@ locally with no PR, its commit messages.
    `${CLAUDE_PLUGIN_ROOT}/hooks/git/secret-scan-range.sh` or
    `~/.claude/plugins/cache/*/flight-rules/*/hooks/git/secret-scan-range.sh` (highest
    version). The project's copy first: it is the one the project's CI runs, an adapted
-   one included, and the one a branch that changes it changes. Exit 0 → ✅ with the
-   command, its status and its summary line. Exit 1 → ❌ with its report, which names
-   commit, file and pattern and never the value. Exit 2 → ❌ *could not scan*, with what
-   it printed. None of the four exists → ❌ *not run*: never report a scan not run, and
-   never run the patterns by hand in its place. flight-rules' doctor,
-   `hooks/flight-rules-doctor.sh` in the plugin or a flight-rules checkout, says what is
-   missing and prints the command that puts it in.
+   one included, and the one a branch that changes it changes. The cost: a project copy
+   behind the plugin's runs with its older behaviour, which the doctor names with a ❌
+   and the line that updates it. Exit 0 → ✅ with the command, its status and its summary
+   line. Exit 1 → ❌ with its report, which names commit, file and pattern and never the
+   value. Exit 2 → ❌ *could not scan*, with what it printed. None of the four exists → ❌
+   *not run*: never report a scan not run, and never run the patterns by hand in its
+   place. flight-rules' doctor, `hooks/flight-rules-doctor.sh` in the plugin or a
+   flight-rules checkout, says what is missing and prints the command that puts it in.
 
    Then a credential literal, by hand, over the added lines of `git diff
    <dest>...HEAD` (the `+` lines inside hunks, as the guard's `ADDED` awk selects them:

@@ -86,11 +86,18 @@ jobs:
           BEFORE: ${{ github.event.before }}
           SHA: ${{ github.sha }}
           DEFAULT: ${{ github.event.repository.default_branch }}
-        # As hooks/README.md gives it: a new branch, or a force push whose old tip is
-        # gone, is read against the default branch, not from the root.
+          REF: ${{ github.ref_name }}
+        # As hooks/README.md gives it. Another branch, new or force-pushed, is read
+        # against the default branch, not from the root. The default branch itself is
+        # not: origin/<default> is the pushed tip by now, so that range is empty and reads
+        # clean (/dg of 6871cb2, W2). Its first push reads the whole history; a force
+        # push whose old tip is gone stops, exit 2. docs-consistency.test.sh runs this.
         run: |
+          zeros=0000000000000000000000000000000000000000
           if [ "$EVENT" = pull_request ]; then range="origin/$BASE_REF..$PR_HEAD"
-          elif [ -z "$BEFORE" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ] \
-               || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then range="origin/$DEFAULT..$SHA"
+          elif [ "$REF" = "$DEFAULT" ]; then
+            if [ -z "$BEFORE" ] || [ "$BEFORE" = "$zeros" ]; then range="$SHA"; else range="$BEFORE..$SHA"; fi
+          elif [ -z "$BEFORE" ] || [ "$BEFORE" = "$zeros" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null
+          then range="origin/$DEFAULT..$SHA"
           else range="$BEFORE..$SHA"; fi
           bash hooks/git/secret-scan-range.sh "$range"

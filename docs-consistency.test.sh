@@ -114,6 +114,33 @@ else
       || bad "the secret-scan job has no fetch-depth: 0 — a shallow checkout makes the scan exit 2"
     grep -qE 'bash hooks/git/secret-scan-range\.sh "\$range"' <<<"$JOB" && ok "…and runs hooks/git/secret-scan-range.sh" \
       || bad "the secret-scan job does not run hooks/git/secret-scan-range.sh"
+    # The range it picks, run, not read: its `run: |` block, the scan swapped for an echo,
+    # under each event. On the default branch, origin/<default> is the pushed tip, so a
+    # fallback to it read a force push as 0 commits, clean (/dg of 6871cb2, W2). Read-only
+    # here: the one git command is cat-file, on this repo's own HEAD and a missing sha.
+    RUN=$(awk '/^ +run: \|$/ { f = 1; match($0, /^ +/); ind = RLENGTH + 2; next }
+               f && /^ +[A-Za-z_-]+:/ && match($0, /^ +/) && RLENGTH < ind { f = 0 }
+               f { print substr($0, ind + 1) }' <<<"$JOB" \
+          | sed 's|^bash hooks/git/secret-scan-range\.sh "\$range"$|echo "$range"|')
+    if ! grep -q '^echo "\$range"$' <<<"$RUN"; then
+      bad "the secret-scan job's run block was not found, or does not end in the scan — this test is reading the wrong thing"
+    else
+      Z=0000000000000000000000000000000000000000; GONE=1111111111111111111111111111111111111111
+      H=$(git rev-parse HEAD); P=$(git rev-parse HEAD~1)
+      # pick <event> <ref> <before>: the range the job picks; PR_HEAD and SHA are $H.
+      pick() { EVENT=$1 REF=$2 BEFORE=$3 BASE_REF=dev PR_HEAD=$H SHA=$H DEFAULT=main bash -c "$RUN" 2>/dev/null; }
+      while IFS='|' read -r what ev ref before want; do
+        say "$(pick "$ev" "$ref" "$before")" "$want" "the secret-scan job reads $what"
+      done <<EOF
+a PR against its base|pull_request|x||origin/dev..$H
+the default branch's first push whole|push|main|$Z|$H
+a force push to the default branch as <before>..<sha>, which stops|push|main|$GONE|$GONE..$H
+a push to the default branch from its old tip|push|main|$P|$P..$H
+another branch's first push against the default branch|push|dev|$Z|origin/main..$H
+a force push to another branch against the default branch|push|dev|$GONE|origin/main..$H
+a push to another branch from its old tip|push|dev|$P|$P..$H
+EOF
+    fi
   fi
 fi
 

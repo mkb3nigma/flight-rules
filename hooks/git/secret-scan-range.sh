@@ -16,14 +16,14 @@
 #   secret-scan-range.sh <A>..<B>   the commits in B not in A: what a merge of B into A,
 #                                   or a push of B over A, brings in
 #   secret-scan-range.sh <rev>      every commit reachable from <rev>, the root included
-#   secret-scan-range.sh --all      every commit reachable from any ref
+#   secret-scan-range.sh --all      every commit reachable from any ref but a stash
 #
 # Exit 0: nothing found, said in one line with the count of commits read (an empty or
 # reversed range shows as its count). Exit 1: a finding, reported by commit, file and
 # line, never with the matching text: CI logs are public. Exit 2: it could not scan,
 # with the cause and the fix; nothing is reported as clean. The way through, the
 # person's call for a reviewed finding: FLIGHT_RULES_GO_AHEAD=1 <the same command>
-# exits 0 and says so. A usage error stays 2. Writes nothing.
+# exits 0 and says so. A usage error stays 2. It writes nothing into the repository.
 #
 # The six patterns are also in hooks/agent/pre-commit-check.sh and hooks/git/pre-commit;
 # skills/catalogue.test.sh fails until all three match.
@@ -117,7 +117,9 @@ N=$(git rev-list --count "${RANGE[@]}" -- 2>/dev/null) || cannot "git rev-list c
 # (-c/--cc) ignores --text and prints "Binary files differ" (#114, M1). Older git reads
 # each parent's diff instead: more is scanned, never less, and it is said. A merge of
 # three or more parents gets no remerge-diff at all, only a warning on stderr and exit 0
-# (/dg of 8c93eb4, V3), so it is read in a pass of its own, against each parent.
+# (/dg of 8c93eb4, V3), so it is read in a pass of its own, against each parent: what
+# came in through it is reported again, and an octopus that merges the destination in
+# reports the destination's keys as the branch's (#210), on any git; said when it runs.
 MERGES=(--remerge-diff); CFG=()
 if ! git log --remerge-diff --max-count=0 "${RANGE[@]}" -- >/dev/null 2>&1; then
   MERGES=(-m); CFG=(-c log.diffMerges=separate)
@@ -132,10 +134,12 @@ N3=$(git rev-list --count --min-parents=3 "${RANGE[@]}" -- 2>/dev/null) || canno
 # run from a subfolder would read only it), core.quotePath (a non-ASCII path), and
 # log.showSignature (gpg lines among the diff's). Context lines are counted below, so
 # a line number stays true where diff.interHunkContext or GIT_DIFF_OPTS=-u3 puts them
-# in. -M: a moved file's lines are not added.
+# in; diff.suppressBlankEmpty would print a blank one as an empty line, uncounted (/dg
+# of 6871cb2, W4). -M: a moved file's lines are not added.
 # --root: a first commit is read. %x01 marks each commit: no diff line starts with that
 # byte. git's stderr is not hidden: what it says is the person's to see.
 GIT=(git -c core.quotePath=false -c diff.relative=false -c log.showSignature=false
+     -c diff.suppressBlankEmpty=false
      ${CFG[@]+"${CFG[@]}"})
 LOGF=(log --format=%x01%H -p -U0 --root -M --text --no-color --no-ext-diff
       --no-textconv --src-prefix=a/ --dst-prefix=b/ --submodule=short)
@@ -159,11 +163,15 @@ failed() {
   [ $n -gt 0 ] || { echo 1; return; }
   echo $pipe
 }
-# whole <what> <seen> <want> <command…>: git can exit 0 having left commits out (a
-# --remerge-diff with no writable object store drops every merge, /dg of 8c93eb4, V1), so
-# each pass counts the commits it read, and a shortfall is a range it could not read.
-whole() {
-  [ "$2" = "$3" ] || cannot "$1 read $2 of the $3 commit(s) it was given in $SHOWN" "Fix the cause git names above (an object store it cannot write; a missing object), then run it again."
+# short <what> <read> <want> <command…>: git can exit 0 having left commits out (a
+# --remerge-diff with no writable object store drops every merge, /dg of 8c93eb4, V1),
+# so each pass counts the commits it read, and a shortfall is a range it could not read.
+# git's stderr is kept out of a run that succeeds: past diff.renameLimit it warns on a
+# healthy range and says to retry (/dg of 6871cb2, W3). Where a pass stops, the command
+# is run again for git's own last lines, as pre-commit's unread does.
+short() {
+  local what=$1 got=$2 want=$3; shift 3
+  [ "$got" = "$want" ] || cannot "$what read $got of the $want commit(s) it was given in $SHOWN" "Fix the cause git names (an object store it cannot write; a missing object), then run it again." "$(last3 "$@")"
 }
 
 # Each added line, as <commit> TAB <path> TAB <line> TAB <text>: everything from
@@ -192,12 +200,12 @@ h && /^\+\+\+ / { p = substr($0, 5); sub(/\t$/, "", p)
 END { printf "#read %d\n", k }
 '
 GREP=(grep -aE -e '^#read '); for p in "${PATS[@]}"; do GREP+=(-e "$p"); done
-# added <command…>: the pipeline over one pass; appends its hits to HITS and its count of
-# commits read to SEEN_N.
-HITS=""; SEEN_N=0
+# added <what> <want> <command…>: one pass of the added lines; appends its hits to HITS,
+# and stops unless it read <want> commits.
+HITS=""
 added() {
-  local out st
-  out=$("$@" | tr '\000' '\002' | awk "$ADDED_AWK" | "${GREP[@]}"
+  local what=$1 want=$2 out st; shift 2
+  out=$("$@" 2>/dev/null | tr '\000' '\002' | awk "$ADDED_AWK" | "${GREP[@]}"
         printf '\n\003%s' "${PIPESTATUS[*]}")
   st=${out##*$'\003'}; out=${out%$'\n\003'*}
   case $(failed grep $st) in
@@ -208,13 +216,12 @@ added() {
     *) cannot "grep failed reading the added lines ($st)" "Check that grep works here." ;;
   esac
   local n=${out##*#read }; HITS="$HITS
-${out%#read *}"; LAST_N=${n%%[!0-9]*}
+${out%#read *}"; short "$what" "${n%%[!0-9]*}" "$want" "$@"
 }
-added "${GIT[@]}" "${LOGF[@]}" --max-parents=2 "${MERGES[@]}" "${RANGE[@]}" --
-whole "git log" "${LAST_N:-0}" $((N - N3))
+added "git log" $((N - N3)) "${GIT[@]}" "${LOGF[@]}" --max-parents=2 "${MERGES[@]}" "${RANGE[@]}" --
 if [ "$N3" -gt 0 ]; then
-  added "${GIT[@]}" "${OCTO[@]}" "${LOGF[@]:1}" "${RANGE[@]}" --
-  whole "git log -m, over merges of three or more parents," "${LAST_N:-0}" "$N3"
+  echo "flight-rules secret scan: $N3 merge(s) of three or more parents in $SHOWN, read against each parent: what came in through one is reported again, and one that merges the destination in reports the destination's own keys (#210)." >&2
+  added "git log -m, over merges of three or more parents," "$N3" "${GIT[@]}" "${OCTO[@]}" "${LOGF[@]:1}" "${RANGE[@]}" --
 fi
 
 # The .env rule, as pre-commit's: any change but its removal; a rename or copy counts
@@ -229,10 +236,10 @@ NF >= 2 && $1 !~ /^D/ { env($2); if ($1 ~ /^[RC]/ && NF >= 3) env($3) }
 END { printf "#read %d\n", k }
 '
 ENVS=""
-# envs <command…>: as added, for the .env pass.
+# envs <what> <want> <command…>: as added, for the .env pass.
 envs() {
-  local out st
-  out=$("$@" | awk -F '\t' "$ENV_AWK"
+  local what=$1 want=$2 out st; shift 2
+  out=$("$@" 2>/dev/null | awk -F '\t' "$ENV_AWK"
         printf '\n\003%s' "${PIPESTATUS[*]}")
   st=${out##*$'\003'}; out=${out%$'\n\003'*}
   case $(failed awk $st) in
@@ -241,13 +248,11 @@ envs() {
     *) cannot "awk failed listing .env files ($st)" "Check that awk works here." ;;
   esac
   local n=${out##*#read }; ENVS="$ENVS
-${out%#read *}"; LAST_N=${n%%[!0-9]*}
+${out%#read *}"; short "$what" "${n%%[!0-9]*}" "$want" "$@"
 }
-envs "${GIT[@]}" "${NAMEF[@]}" --max-parents=2 "${MERGES[@]}" "${RANGE[@]}" --
-whole "git log --name-status" "${LAST_N:-0}" $((N - N3))
+envs "git log --name-status" $((N - N3)) "${GIT[@]}" "${NAMEF[@]}" --max-parents=2 "${MERGES[@]}" "${RANGE[@]}" --
 if [ "$N3" -gt 0 ]; then
-  envs "${GIT[@]}" "${OCTO[@]}" "${NAMEF[@]:1}" "${RANGE[@]}" --
-  whole "git log -m --name-status, over merges of three or more parents," "${LAST_N:-0}" "$N3"
+  envs "git log -m --name-status, over merges of three or more parents," "$N3" "${GIT[@]}" "${OCTO[@]}" "${NAMEF[@]:1}" "${RANGE[@]}" --
 fi
 
 # ── The report: one line per pattern, commit and file ────────────────────────────────

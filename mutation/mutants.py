@@ -1220,8 +1220,8 @@ mut('SR27', SRS, '[ "$last" = grep ] && [ "$st" = 1 ] && continue', '[ "$last" =
 mut('I161', INS, 'FILES="$CHAIN $HOOKS $PASSTHRU install.sh $RANGE_SCAN"', 'FILES="$CHAIN $HOOKS $PASSTHRU install.sh"', 'install', what='install: the range scan never arrives (#114)')
 mut('D221', DOC, '    if [[ ! -f "$HOOKS_DIR/$_rs" ]]; then\n      if [[ -f "$GIT_HOOKS_SRC/$_rs" ]]; then', '    if false; then\n      if [[ -f "$GIT_HOOKS_SRC/$_rs" ]]; then', 'flight-rules-doctor', what='doctor: a missing range scan unsaid (#114)')
 mut('SR28', CIW, '          fetch-depth: 0\n', '', 'docs-consistency', what='CI: the secret-scan job checks out a shallow clone, and the scan exits 2 on every run (#114)')
-mut('SR29', SRS, '  [ "$2" = "$3" ] || cannot "$1 read $2 of the $3 commit(s)', '  true || cannot "$1 read $2 of the $3 commit(s)', 'secret-scan-range', expect='killed', what='range scan: a pass that read fewer commits than it was given reads clean (a read-only object store, V1)')
-mut('SR30', SRS, 'if [ "$N3" -gt 0 ]; then\n  added', 'if false; then\n  added', 'secret-scan-range', expect='killed', what='range scan: a merge of three or more parents goes unread (V3)')
+mut('SR29', SRS, '  [ "$got" = "$want" ] || cannot', '  true || cannot', 'secret-scan-range', expect='killed', what='range scan: a pass that read fewer commits than it was given reads clean (a read-only object store, V1)')
+mut('SR30', SRS, 'if [ "$N3" -gt 0 ]; then\n  echo', 'if false; then\n  echo', 'secret-scan-range', expect='killed', what='range scan: a merge of three or more parents goes unread (V3)')
 mut('SR31', SRS, 'if [ "$N3" -gt 0 ]; then\n  envs', 'if false; then\n  envs', 'secret-scan-range', expect='killed', what='range scan: a .env added in a merge of three or more parents goes unread (V3)')
 mut('SR32', SRS, 'gsub(/\\002/, "", a); print c "\\t" p "\\t" n "\\t" a', 'gsub(/\\002/, "", a)', 'secret-scan-range', expect='killed', what='range scan: a NUL only made a space: a key in a UTF-16 file goes unread (V2)')
 mut('SR33', SRS, '!h && /^ / { n++ }\n', '', 'secret-scan-range', expect='killed', what='range scan: context lines not counted: a line number off where GIT_DIFF_OPTS puts them in (V6)')
@@ -1235,6 +1235,10 @@ mut('SR40', SRS, 'n = s + 0; next }', 'n = 0; next }', 'secret-scan-range', expe
 mut('SR41', SRS, 'add() { case $SEEN in *$\'\\002\'"$1"$\'\\002\'*) return 1 ;; esac', 'add() {', 'secret-scan-range', expect='killed', what='range scan: one finding reported once per line (V14)')
 mut('SR42', SRS, '  \'\') usage "the argument is empty" ;;', '', 'secret-scan-range', expect='killed', what='range scan: an empty argument scans HEAD (V14)')
 mut('SR43', SRS, ' --submodule=short)', ')', 'secret-scan-range', expect='killed', what="range scan: diff.submodule=diff reads a submodule's own history as this repository's (V14)")
+mut('SR44', SRS, 'out=$("$@" 2>/dev/null | tr', 'out=$("$@" | tr', 'secret-scan-range', what="range scan: git's warnings past diff.renameLimit printed on a clean run (/dg of 6871cb2, W3)")
+mut('SR45', SRS, '-- 2>/dev/null) || cannot "git rev-list could not count the merges', '-- 2>/dev/null) || : cannot "git rev-list could not count the merges', 'secret-scan-range', what='range scan: a failed count of octopus merges goes unsaid (/dg of 6871cb2, W6)')
+mut('SR46', SRS, '\n     -c diff.suppressBlankEmpty=false\n', '\n', 'secret-scan-range', what='range scan: diff.suppressBlankEmpty makes a line number short (/dg of 6871cb2, W4)')
+mut('SR47', CIW, '          elif [ "$REF" = "$DEFAULT" ]; then', '          elif false; then', 'docs-consistency', what='CI: a force push to the default branch reads origin/<default>..<sha>, empty, and clean (/dg of 6871cb2, W2)')
 
 
 def _check_data():
