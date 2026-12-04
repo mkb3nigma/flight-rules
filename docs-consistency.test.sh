@@ -116,10 +116,11 @@ else
       || bad "the secret-scan job does not run hooks/git/secret-scan-range.sh"
     # The range it picks, run, not read: its `run: |` block, the scan swapped for an echo,
     # under each event. On the default branch, origin/<default> is the pushed tip, so a
-    # fallback to it read a force push as 0 commits, clean (/dg of 6871cb2, W2). Read-only
-    # here: the one git command is cat-file, on HEAD and a missing sha. HEAD, not HEAD~1,
-    # stands for the old tip that is present: CI's test job checks out one commit (run
-    # three, F1).
+    # fallback to it read a force push as 0 commits, clean (/dg of 6871cb2, W2). The job's
+    # one git command, cat-file, meets a stand-in that knows one made-up commit, the old tip
+    # that is present: no real history is needed, so it runs in CI's one-commit checkout,
+    # and that tip differs from the pushed one, so a range built from the wrong end shows
+    # (/dg run three, F1; run four, F1).
     RUN=$(awk '/^ +run: \|$/ { f = 1; match($0, /^ +/); ind = RLENGTH + 2; next }
                f && /^ +[A-Za-z_-]+:/ && match($0, /^ +/) && RLENGTH < ind { f = 0 }
                f { print substr($0, ind + 1) }' <<<"$JOB" \
@@ -128,9 +129,12 @@ else
       bad "the secret-scan job's run block was not found, or does not end in the scan — this test is reading the wrong thing"
     else
       Z=0000000000000000000000000000000000000000; GONE=1111111111111111111111111111111111111111
-      H=$(git rev-parse HEAD); P=$H
+      P=2222222222222222222222222222222222222222; H=3333333333333333333333333333333333333333
+      GS=$(mktemp -d) || exit 2
+      printf '#!/bin/sh\n[ "$1 $2" = "cat-file -e" ] || exit 2\ncase $3 in %s*) exit 0 ;; *) exit 1 ;; esac\n' "$P" > "$GS/git"
+      chmod +x "$GS/git"
       # pick <event> <ref> <before>: the range the job picks; PR_HEAD and SHA are $H.
-      pick() { EVENT=$1 REF=$2 BEFORE=$3 BASE_REF=dev PR_HEAD=$H SHA=$H DEFAULT=main bash -c "$RUN" 2>/dev/null; }
+      pick() { PATH="$GS:$PATH" EVENT=$1 REF=$2 BEFORE=$3 BASE_REF=dev PR_HEAD=$H SHA=$H DEFAULT=main bash -c "$RUN" 2>/dev/null; }
       while IFS='|' read -r what ev ref before want; do
         say "$(pick "$ev" "$ref" "$before")" "$want" "the secret-scan job reads $what"
       done <<EOF
@@ -142,6 +146,7 @@ another branch's first push against the default branch|push|dev|$Z|origin/main..
 a force push to another branch against the default branch|push|dev|$GONE|origin/main..$H
 a push to another branch from its old tip|push|dev|$P|$P..$H
 EOF
+      rm -rf "$GS"
     fi
   fi
 fi
