@@ -20,7 +20,7 @@ The assistant designs and builds the interface; the person checks the result by 
 This guide is the standard the work is held to, so that the design is sound and the
 experience stays in good shape as the product grows. Visual taste — typefaces, colour,
 a look that is not generic — is the project's, or a design skill's, above the readable
-floor this guide sets (UX-P25, UX-P26); this guide covers whether the interface works.
+floor this guide sets (UX-V07, UX-V08); this guide covers whether the interface works.
 
 ## The topics
 

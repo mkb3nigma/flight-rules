@@ -12,31 +12,31 @@ tendencies, each with its limit, not laws.
 
 From Gestalt psychology (Wertheimer 1923, and later work):
 
-- **UX-P08** [finding] Things close together are seen as related (proximity): space
+- **UX-V01** [finding] Things close together are seen as related (proximity): space
   between groups larger than space within them. Spacing is the cheapest grouping there
   is.
-- **UX-P09** [finding] Things that look alike are taken to work alike (similarity): give
+- **UX-V02** [finding] Things that look alike are taken to work alike (similarity): give
   things that behave the same the same look, and things that behave differently a
   different one. A link styled like a heading is a finding.
-- **UX-P10** [finding] A shared background or border binds what is inside it into a group
+- **UX-V03** [finding] A shared background or border binds what is inside it into a group
   (common region, Palmer 1992).
-- **UX-P11** [finding] Things joined by a line or connector are seen as one group, often
+- **UX-V04** [finding] Things joined by a line or connector are seen as one group, often
   overriding closeness or likeness (uniform connectedness, Palmer and Rock 1994):
   steps in a progress bar, a label linked to its value.
-- **UX-P12** [finding] People read a layout in the simplest shape it can have
+- **UX-V05** [finding] People read a layout in the simplest shape it can have
   (Prägnanz): aligned edges, a few consistent sizes and a clear grid read as order;
   near-misses — 13 px here, 15 px there — read as mistakes.
 
 ## Pointing
 
-- **UX-P13** [finding] The time to hit a target grows with its distance and shrinks with
+- **UX-V06** [finding] The time to hit a target grows with its distance and shrinks with
   its size (Fitts 1954): make frequent and primary targets
   large, and put them near where the pointer or thumb already is. The edges and corners
   of a screen are easy targets for a mouse, hard ones for a thumb.
 
 ## Reading text
 
-- **UX-P25** [rule of thumb] On the web, a block of running text — what holds more than
+- **UX-V07** [rule of thumb] On the web, a block of running text — what holds more than
   one sentence, read line after line, in a table cell too — keeps its lines to about 80
   characters (40 in CJK) at the widest layout; its line spacing to at least 1.5; and is
   not justified where its script puts spaces between words: long or tight lines lose the
@@ -50,7 +50,7 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   (`justify` a finding where the script spaces its words). A `max-width` in `ch` is a
   way to hold the length, not evidence of it. Else **not checked**. A native screen:
   **does not apply**. A person's own spacing is UX-A13.
-- **UX-P26** [rule of thumb] Text a person is meant to read — a chart's labels, a
+- **UX-V08** [rule of thumb] Text a person is meant to read — a chart's labels, a
   caption and a legal line included — is set no smaller than the platform's published
   minimum. Apple's: 11 pt on iOS and iPadOS, 10 pt on macOS, 12 pt on visionOS and
   watchOS, 23 pt on tvOS (Apple HIG, *Typography*). Microsoft's, for Windows: 12

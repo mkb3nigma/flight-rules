@@ -13,26 +13,26 @@ priorities, not a rule a finding cites.
 
 ## Choice
 
-- **UX-P01** [finding] The time to choose grows with the number of options (Hick 1952,
-  Hyman 1953): show fewer at once (UX-P22 says how to hold the rest back), and break a
+- **UX-C01** [finding] The time to choose grows with the number of options (Hick 1952,
+  Hyman 1953): show fewer at once (UX-C06 says how to hold the rest back), and break a
   hard decision into steps. The limit: it holds for picking among similar, unfamiliar
   options, not for scanning a familiar or ordered list — a long alphabetical list of
   countries is fine.
-- **UX-P02** [rule of thumb] Each screen has one purpose and one primary action, made
+- **UX-C02** [rule of thumb] Each screen has one purpose and one primary action, made
   visibly the most prominent; secondary actions look secondary. With two that look
   primary, the person has to stop and work out which one moves them on. What the task
-  does not need is left off the screen, or held back as UX-P22 says: every extra item
+  does not need is left off the screen, or held back as UX-C06 says: every extra item
   competes with the ones that matter (Nielsen's heuristic 8). It is about content, not a
   sparse or flat look (the heuristic's own caveat): what the task needs stays.
-- **UX-P03** [finding] The item that differs is the one noticed (the isolation, or Von
+- **UX-C03** [finding] The item that differs is the one noticed (the isolation, or Von
   Restorff, effect, 1933): use emphasis for the one thing that matters on a screen.
   Emphasise everything and nothing stands out.
-- **UX-P04** [rule of thumb] Where the person may not know which option to pick, recommend
+- **UX-C04** [rule of thumb] Where the person may not know which option to pick, recommend
   one and say why.
-- **UX-P05** [rule of thumb] Complexity that cannot be removed is carried by the system,
+- **UX-C05** [rule of thumb] Complexity that cannot be removed is carried by the system,
   not handed to the person — compute it, default it, infer it (Tesler's law of
   conservation of complexity).
-- **UX-P22** [rule of thumb] Show first the few options most people need, and the rest on
+- **UX-C06** [rule of thumb] Show first the few options most people need, and the rest on
   request (progressive disclosure, Nielsen 2006). The way to the rest is a labelled
   button or link in plain view, not a gesture, which has to be recalled (Budiu 2024).
   Keep to the first screen and one level behind it; past that, usability typically drops,
@@ -43,11 +43,11 @@ priorities, not a rule a finding cites.
 
 ## Familiarity
 
-- **UX-P06** [rule of thumb] People spend most of their time on other products, and expect
+- **UX-C07** [rule of thumb] People spend most of their time on other products, and expect
   yours to work the same way (Jakob's law, Nielsen 2000): a logo that links home, a
   search box with a magnifying glass, a cart top right, standard form controls. Depart
   from a convention only for a reason worth the relearning.
-- **UX-P21** [rule of thumb] The browser's Back returns to the view the person took to be
+- **UX-C08** [rule of thumb] The browser's Back returns to the view the person took to be
   the previous one: it closes an overlay that looked like a page, undoes a filter or
   sort, goes back one step; expanding truncated text is not a new view (Nielsen Norman
   Group, *User Control and Freedom*; Baymard, where 59% of e-commerce sites benchmarked
@@ -55,14 +55,14 @@ priorities, not a rule a finding cites.
   practice: a view worth returning to or sending to someone — a record, a tab, a
   filtered or sorted list, a page of results — has its own URL, and a reload or a pasted
   link restores it. State held only in memory is where this breaks.
-- **UX-P07** [rule of thumb] Within the product, the same thing looks and behaves the same
+- **UX-C09** [rule of thumb] Within the product, the same thing looks and behaves the same
   everywhere: the project's design record decides how. Where it differs, a person
   carries what they learned on one screen to another and is wrong.
-- **UX-P20** [rule of thumb] What a person reads is in their terms, not the system's: a
+- **UX-C10** [rule of thumb] What a person reads is in their terms, not the system's: a
   label, not an enum or column name (`PENDING_REVIEW`); a name, not an ID; dates, times
   and numbers in the person's format, not ISO strings or raw `true` and `false`
   (Nielsen's heuristic 2, *match between the system and the real world*).
-- **UX-P23** [rule of thumb] The main task works without a tour, tutorial or manual.
+- **UX-C11** [rule of thumb] The main task works without a tour, tutorial or manual.
   People start using an interface at once and skip the instructions (the paradox of the
   active user: Carroll and Rosson 1987, via Nielsen 1998, the chapter not read), and a
   tutorial interrupts them and is soon forgotten. Help sits where it is needed, in
@@ -71,23 +71,23 @@ priorities, not a rule a finding cites.
 
 ## Memory and attention
 
-- **UX-P15** [finding] Working memory holds a few chunks at once — about three to five
+- **UX-C12** [finding] Working memory holds a few chunks at once — about three to five
   for young adults (Cowan 2001), revising the "seven, plus or minus two" often quoted
   from Miller 1956. Group long numbers and lists into chunks. Never use this number to
   size a menu.
-- **UX-P24** [rule of thumb] Show, rather than make people remember (recognition over
+- **UX-C13** [rule of thumb] Show, rather than make people remember (recognition over
   recall, Nielsen's heuristic 6): what the person chose or saw on one screen is shown
   when they need it on the next (in a form, UX-F09), and recent items, recent searches
   and suggestions are offered where they would otherwise recall and retype. Recognising
   is easier than recalling because the screen supplies the cues (Budiu 2024). Not for a
   secret: signing in is UX-F13's.
-- **UX-P16** [rule of thumb] People remember the first and last items of a sequence best
+- **UX-C14** [rule of thumb] People remember the first and last items of a sequence best
   (the serial position effect): put the most important navigation items first and
   last. Applying it to menus is an extrapolation from list recall; treat it as a
   tiebreaker.
 
 ## Judging your own work
 
-- **UX-P18** [finding] An attractive interface is judged easier to use than it is (the
+- **UX-C15** [finding] An attractive interface is judged easier to use than it is (the
   aesthetic-usability effect, Kurosu and Kashimura 1995): when a design looks good, check
   it against these rules anyway — looking good is when problems are missed.

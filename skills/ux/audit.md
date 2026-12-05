@@ -32,7 +32,7 @@ walk, page-wide ones included (the header, the skip link, the page language); a 
 is, if any of its instances is. `Where` says so: "main task: checkout / card form".
 
 An inconsistency is filed against an existing record as "record". Where there was no
-record before the audit, it is filed under UX-P07 instead, and the design record area is
+record before the audit, it is filed under UX-C09 instead, and the design record area is
 **not scored**: there was nothing yet to compare against.
 
 One defect is filed once, under the most specific rule that covers it — for a field or
@@ -69,8 +69,8 @@ even where accessibility scores 5.
 
 One score per area, from that area's findings in the register: **accessibility** (the
 `UX-A` rules), **states** (`UX-S`), **forms** (`UX-F`; a criterion its findings carry or
-keep counts here), **principles** (`UX-P`) and the **design record** (the "record"
-findings).
+keep counts here), **perception** (`UX-V`), **cognition** (`UX-C`) and the **design
+record** (the "record" findings).
 Take the worst Rating among the area's findings, and whether a finding at that Rating
 is on the main task:
 
