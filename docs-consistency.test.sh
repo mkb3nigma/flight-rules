@@ -130,9 +130,12 @@ else
     else
       Z=0000000000000000000000000000000000000000; GONE=1111111111111111111111111111111111111111
       P=2222222222222222222222222222222222222222; H=3333333333333333333333333333333333333333
-      GS=$(mktemp -d) || exit 2
-      printf '#!/bin/sh\n[ "$1 $2" = "cat-file -e" ] || exit 2\ncase $3 in %s*) exit 0 ;; *) exit 1 ;; esac\n' "$P" > "$GS/git"
-      chmod +x "$GS/git"
+      # The stand-in answers the job's one question; asked anything else, it says so on
+      # stdout, so the case shows that, not a wrong range (/dg run five, F2). A stand-in
+      # that cannot be made aborts the run, as every fixture here does (run five, F1).
+      GS=$(mktemp -d "${TMPDIR:-/tmp}/gitstand.XXXXXX") || die "could not make the git stand-in's folder"
+      printf '#!/bin/sh\nif [ "$1 $2" != "cat-file -e" ]; then echo "the git stand-in does not answer: git $*"; exit 2; fi\ncase $3 in %s*) exit 0 ;; *) exit 1 ;; esac\n' "$P" > "$GS/git" \
+        && chmod +x "$GS/git" || die "could not make the git stand-in"
       # pick <event> <ref> <before>: the range the job picks; PR_HEAD and SHA are $H.
       pick() { PATH="$GS:$PATH" EVENT=$1 REF=$2 BEFORE=$3 BASE_REF=dev PR_HEAD=$H SHA=$H DEFAULT=main bash -c "$RUN" 2>/dev/null; }
       while IFS='|' read -r what ev ref before want; do
