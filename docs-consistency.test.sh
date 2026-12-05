@@ -130,16 +130,21 @@ else
     else
       Z=0000000000000000000000000000000000000000; GONE=1111111111111111111111111111111111111111
       P=2222222222222222222222222222222222222222; H=3333333333333333333333333333333333333333
-      # The stand-in answers the job's one question; asked anything else, it says so on
-      # stdout, so the case shows that, not a wrong range (/dg run five, F2). A stand-in
-      # that cannot be made aborts the run, as every fixture here does (run five, F1).
+      # The stand-in answers the job's one question; asked anything else, it writes the
+      # question to a file beside it, which each case reads: stdout would not do, as a
+      # rewritten check sends its output to /dev/null (/dg run five, F2; run six, F1). A
+      # stand-in that cannot be made aborts the run through die (run five, F1).
       GS=$(mktemp -d "${TMPDIR:-/tmp}/gitstand.XXXXXX") || die "could not make the git stand-in's folder"
-      printf '#!/bin/sh\nif [ "$1 $2" != "cat-file -e" ]; then echo "the git stand-in does not answer: git $*"; exit 2; fi\ncase $3 in %s*) exit 0 ;; *) exit 1 ;; esac\n' "$P" > "$GS/git" \
+      printf '#!/bin/sh\nif [ "$1 $2" != "cat-file -e" ]; then echo "git $*" >> "%s/asked"; exit 2; fi\ncase $3 in %s*) exit 0 ;; *) exit 1 ;; esac\n' "$GS" "$P" > "$GS/git" \
         && chmod +x "$GS/git" || die "could not make the git stand-in"
       # pick <event> <ref> <before>: the range the job picks; PR_HEAD and SHA are $H.
       pick() { PATH="$GS:$PATH" EVENT=$1 REF=$2 BEFORE=$3 BASE_REF=dev PR_HEAD=$H SHA=$H DEFAULT=main bash -c "$RUN" 2>/dev/null; }
       while IFS='|' read -r what ev ref before want; do
         say "$(pick "$ev" "$ref" "$before")" "$want" "the secret-scan job reads $what"
+        if [ -s "$GS/asked" ]; then
+          bad "…the git stand-in was asked what it does not answer: $(tr '\n' ' ' < "$GS/asked")— teach it, or the job's change is wrong"
+          rm -f "$GS/asked"
+        fi
       done <<EOF
 a PR against its base|pull_request|x||origin/dev..$H
 the default branch's first push whole|push|main|$Z|$H
