@@ -17,7 +17,7 @@ UX-S07 are retired — and it stays with its rule if the rule moves to another f
 
 | Source | Kind | Rules |
 |---|---|---|
-| WCAG 2.2, W3C Recommendation, 12 December 2024 — https://www.w3.org/TR/WCAG22/ | living | UX-A01 UX-A02 UX-A03 UX-A04 UX-A05 UX-A06 UX-A07 UX-A08 UX-A09 UX-A10 UX-A11 UX-A12 UX-A13 UX-A14 UX-A15 UX-A16 UX-A17 UX-A18 UX-A19 UX-A20 UX-A21 UX-A22 UX-A23 UX-A24 UX-A25 UX-A26 UX-A27 UX-A28 UX-A29 UX-A30 UX-A31 UX-A33 UX-A34 UX-A35 UX-A37 UX-A38 UX-F01 UX-F02 UX-F04 UX-F09 UX-F13 UX-F14 UX-F15 UX-F20 |
+| WCAG 2.2, W3C Recommendation, 12 December 2024 — https://www.w3.org/TR/WCAG22/ | living | UX-A01 UX-A02 UX-A03 UX-A04 UX-A05 UX-A06 UX-A07 UX-A08 UX-A09 UX-A10 UX-A11 UX-A12 UX-A13 UX-A14 UX-A15 UX-A16 UX-A17 UX-A18 UX-A19 UX-A20 UX-A21 UX-A22 UX-A23 UX-A24 UX-A25 UX-A26 UX-A27 UX-A28 UX-A29 UX-A30 UX-A31 UX-A33 UX-A34 UX-A35 UX-A37 UX-A38 UX-F01 UX-F02 UX-F04 UX-F09 UX-F13 UX-F14 UX-F15 UX-F20 UX-P25 |
 | WAI-ARIA Authoring Practices, Dialog (Modal) pattern — https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/ | living | UX-A02 UX-A06 |
 | WAI-ARIA Authoring Practices, Developing a Keyboard Interface (persistence of focus; focusability of disabled controls) — https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/ | living | UX-A06 UX-S13 |
 | MDN, `<dialog>`: the Dialog element (`showModal()`) — https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/dialog | living | UX-A06 |
@@ -31,6 +31,11 @@ UX-S07 are retired — and it stays with its rule if the rule moves to another f
 | WCAG 2.2 failure F101, activating a control on the down-event — https://www.w3.org/WAI/WCAG22/Techniques/failures/F101 | living | UX-A37 |
 | WCAG 2.2 technique G212, native controls trigger on the up-event — https://www.w3.org/WAI/WCAG22/Techniques/general/G212 | living | UX-A37 |
 | WCAG 2.2 failure F54, pointing-device-specific event handlers only — https://www.w3.org/WAI/WCAG22/Techniques/failures/F54 | living | UX-A01 |
+| Understanding WCAG 2.2, 1.4.8 Visual Presentation (level AAA; a mechanism, not a required setting) — https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation.html | living | UX-P25 |
+| WCAG 2.2 technique C21, Specifying line spacing in CSS — https://www.w3.org/WAI/WCAG22/Techniques/css/C21 | living | UX-P25 |
+| Apple, Human Interface Guidelines, *Typography* (default and minimum text sizes) — https://developer.apple.com/design/human-interface-guidelines/typography | living | UX-P26 |
+| Chrome for Developers, Lighthouse, *Document doesn't use legible font sizes* (audit removed in Lighthouse 13) — https://developer.chrome.com/docs/lighthouse/seo/font-size | living | UX-P26 |
+| Chrome for Developers, *What's new in Lighthouse 13* (the removed audits, and why) — https://developer.chrome.com/blog/lighthouse-13-0 | living | UX-P26 |
 | Understanding WCAG 2.2, 1.4.13 Content on Hover or Focus (hover content also on focus) — https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html | living | UX-A01 |
 | MDN, the `hover` media feature (a primary input that cannot hover) — https://developer.mozilla.org/en-US/docs/Web/CSS/@media/hover | living | UX-A01 |
 | Understanding WCAG 2.2, 1.3.3 Sensory Characteristics — https://www.w3.org/WAI/WCAG22/Understanding/sensory-characteristics.html | living | UX-A10 |
@@ -50,7 +55,8 @@ UX-S07 are retired — and it stays with its rule if the rule moves to another f
 | Nielsen Norman Group, Budiu, *Memory Recognition and Recall in User Interfaces* (2024) — https://www.nngroup.com/articles/recognition-and-recall/ | living | UX-P22 UX-P24 |
 | Nielsen Norman Group, *User Control and Freedom (Usability Heuristic #3)* — https://www.nngroup.com/articles/user-control-and-freedom/ | living | UX-P21 |
 | Baymard Institute, *4 Design Patterns That Violate "Back" Button UX Expectations* (2020) — https://baymard.com/blog/back-button-expectations | living | UX-P21 |
-| Core Web Vitals thresholds (Interaction to Next Paint) — https://web.dev/articles/defining-core-web-vitals-thresholds | living | UX-S10 |
+| Core Web Vitals thresholds (Interaction to Next Paint; Largest Contentful Paint) — https://web.dev/articles/defining-core-web-vitals-thresholds | living | UX-S10 UX-S20 |
+| web.dev, *Largest Contentful Paint (LCP)* — https://web.dev/articles/lcp | living | UX-S20 |
 | Nielsen Norman Group, *Response Times: The 3 Important Limits* — https://www.nngroup.com/articles/response-times-3-important-limits/ | living | UX-S08 UX-S09 |
 | Ghibellini and Meier (2025), Zeigarnik and Ovsiankina meta-analysis, *Humanities and Social Sciences Communications* 12 — https://ideas.repec.org/a/pal/palcom/v12y2025i1d10.1057_s41599-025-05000-w.html | fixed | UX-S19 |
 | Kahneman et al., the peak-end rule (1993) | fixed | UX-S18 |

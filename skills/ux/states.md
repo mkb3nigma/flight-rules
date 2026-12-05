@@ -57,6 +57,15 @@ https://web.dev/articles/defining-core-web-vitals-thresholds
   next paint within 200 ms as good responsiveness, and over 500 ms as poor (Interaction
   to Next Paint, at the 75th percentile of real visits). Google's threshold, not a
   standard: a page over it is slow, not non-conforming.
+- **UX-S20** [rule of thumb] On the web, the main content appears quickly: Core Web
+  Vitals count a Largest Contentful Paint — the largest image, text block or video in
+  the viewport, drawn — within 2.5 s of the navigation as good, and over 4 s as poor, at
+  the 75th percentile of real visits, as UX-S10 (web.dev, *Largest Contentful Paint*). A
+  lab run (Lighthouse, DevTools) is one load, not that percentile: on a production
+  build, one within 2.5 s is no finding and one over it is a finding, each reported with
+  the device and network settings it ran under; a run on a development server is **not
+  checked**; and the real-visit figure is **not checked** unless the project collects
+  it. Google's threshold, not a standard.
 - **UX-S11** [rule of thumb] Show a busy indicator only after a short delay (a few hundred
   milliseconds), so fast responses do not flicker.
 

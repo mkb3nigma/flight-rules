@@ -108,6 +108,26 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   last. Applying it to menus is an extrapolation from list recall; treat it as a
   tiebreaker.
 
+## Reading text
+
+- **UX-P25** [rule of thumb] A block of running text — more than one sentence, read line
+  after line — has lines of at most about 80 characters (40 in Chinese, Japanese or
+  Korean), line spacing of at least 1.5 (`line-height: 1.5`), and is aligned to one
+  side, never justified: a long or tight line loses the reader's place, and justified
+  text opens uneven gaps between words. The values are WCAG 1.4.8's (level AAA;
+  technique C21), which asks only that a person can get them; starting with them is this
+  guide's own practice, and missing one is no conformance failure. A label, a button or
+  a table cell is not a block of text. How the layout takes a person's own spacing is
+  UX-A13.
+- **UX-P26** [rule of thumb] Text a person is meant to read is not set below the
+  platform's published minimum: on Apple's platforms 11 pt on iOS and iPadOS and 10 pt
+  on macOS, with 17 pt and 13 pt the defaults for body text (Human Interface Guidelines,
+  *Typography*). The web has no published minimum: WCAG sets none, only that text
+  resizes (UX-A11). This guide's own floor there is 12 px, the size under which Chrome's
+  Lighthouse called text "often difficult to read on mobile devices"; Chrome withdrew
+  that audit as no longer a search signal, still calling small fonts "a legibility
+  issue". Above the floor, sizes and type are the project's.
+
 ## Judging your own work
 
 - **UX-P18** [finding] An attractive interface is judged easier to use than it is (the

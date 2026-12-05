@@ -18,9 +18,9 @@ accessibility target stricter than the default, the components to reuse, and
 
 The assistant designs and builds the interface; the person checks the result by eye.
 This guide is the standard the work is held to, so that the design is sound and the
-experience stays in good shape as the product grows. Visual taste — typography, colour,
-a look that is not generic — is the project's, or a design skill's; this guide covers
-whether the interface works.
+experience stays in good shape as the product grows. Visual taste — typefaces, colour,
+a look that is not generic — is the project's, or a design skill's, above the readable
+floor this guide sets (UX-P25, UX-P26); this guide covers whether the interface works.
 
 ## The topics
 
