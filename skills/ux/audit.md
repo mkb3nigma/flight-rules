@@ -108,10 +108,10 @@ counted elsewhere.
 
 It opens with the flight-rules version its rules came from: `version` in
 `.claude-plugin/plugin.json`, two folders above this file, or "version unknown" where
-there is none. Where that folder is a git checkout, the commit too, as `git describe
---always --dirty` prints it there: between releases a checkout still carries the last
-release's number. A rule's text can change between versions under the same ID, so an ID
-in the report means that version's text. Then `SKILL.md`'s Report, in this order:
+there is none. Where that folder is the top of a git checkout (`git rev-parse
+--show-toplevel` prints it), its commit too (`git describe --always --dirty` there):
+between releases a checkout still carries the last release's number. An ID means its
+text at that version. Then `SKILL.md`'s Report, in this order:
 
 1. **The walk** — the main task, and every screen and flow walked, the main task's
    marked.
@@ -142,7 +142,9 @@ flows, walked the same way. A different walk is a new baseline, not a comparison
 which screens changed between the two. Two audits on different flight-rules versions
 compare only with the `/ux` rules changed between them named, from the entries in
 between in flight-rules' `CHANGELOG.md`, beside `.claude-plugin/` (its *Upgrading* maps
-a renamed ID), and a score that moved with a changed rule says so. An area split or
-merged between the versions is recomputed from the earlier register under the new areas,
-or not compared. Either audit's version unknown, or that CHANGELOG missing: the rules
+a renamed ID), and a score that moved with a changed rule says so. On one version but
+different commits, or either one `-dirty`: the rules changed between them, from `git
+diff <a> <b> -- skills/ux/` where the checkout holds both. An area split or merged
+between the versions is recomputed from the earlier register under the new areas, or not
+compared. Either audit's version unknown, or what names the changes missing: the rules
 may differ, and the comparison says that.
