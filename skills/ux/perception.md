@@ -46,13 +46,15 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   by eye off a screenshot: the characters on its longest line, counted at 3840 px wide,
   and unwrapped where a line there holds more characters than at 3600 px; the line
   pitch, two lines' tops apart (a one-line block narrowed until it wraps), over the
-  computed `font-size`, **not checked** under a CSS `zoom`, `scale`, scaling `transform`
-  or a `rotate` off the z axis on or above it; the computed `text-align` (`justify` a
-  finding where the script spaces its words). A `max-width` in `ch` is a way to hold the
-  length, not evidence of it. A finding in any of the three decides the outcome; failing
-  that, what was checked decides it, naming what was not; with none checked, **not
-  checked**. No running text on the walked screens, or a native screen: **does not
-  apply**. A person's own spacing is UX-A13.
+  computed `font-size`, **not checked** under a CSS `zoom`, `scale`, `rotate`,
+  `perspective`, or a `transform` whose matrix is not a pure translation, on or above
+  it; the computed `text-align` (`justify` a finding where the script spaces its words).
+  A block in a vertical `writing-mode`, whose lines are columns: **not checked**, naming
+  it. A `max-width` in `ch` is a way to hold the length, not evidence of it. A finding
+  in any of the three decides the outcome; failing that, what was checked decides it,
+  naming what was not; with none checked, **not checked**. Native screens are outside
+  it; no running text on the walked web screens: **does not apply**. A person's own
+  spacing is UX-A13.
 - **UX-V08** [rule of thumb] Text a person is meant to read — a chart's labels, a
   caption and a legal line included — is set no smaller than the platform's published
   minimum. Apple's: 11 pt on iOS and iPadOS, 10 pt on macOS, 12 pt on visionOS and

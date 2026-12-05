@@ -106,11 +106,11 @@ counted elsewhere.
 
 ## The report
 
-It opens with the flight-rules version of its rules: `version` from
-`.claude-plugin/plugin.json` two folders above this file, or "version unknown". At a
-checkout's top (`git rev-parse --show-prefix` exits 0, printing an empty line), its
-commit too (`git describe --always --dirty`): the number changes only at a release. An
-ID means its text at that version. Then `SKILL.md`'s Report, in this order:
+It opens with the version of its rules: `version` from `.claude-plugin/plugin.json` two
+folders above this file, or "version unknown". Where that folder is a checkout's top
+(`git rev-parse --show-prefix` there exits 0, printing an empty line), its commit too
+(`git describe --always --dirty` there), as the number changes only at a release. An ID
+means its text at that version. Then `SKILL.md`'s Report, in this order:
 
 1. **The walk** — the main task, and every screen and flow walked, the main task's
    marked.
