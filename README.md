@@ -2,6 +2,7 @@
 
 [![Claude Code plugin](https://img.shields.io/badge/Claude_Code-plugin-8A63D4)](.claude-plugin/plugin.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Status: beta](https://img.shields.io/badge/status-beta-orange)](#flight-rules)
 
 Generic, project-agnostic engineering rules and AI workflows, distilled from real
 projects (first: [AppliHawk](https://applihawk.com)). One source of truth — projects
@@ -16,7 +17,9 @@ Claude Code, Codex, Copilot, Antigravity, or any assistant that reads Markdown
 context. A thin Claude Code plugin wrapper is included so Claude installs the skills
 natively.
 
-See [CHANGELOG.md](CHANGELOG.md) for what changes between versions.
+> **Beta.** flight-rules is pre-1.0: its rules, skills and rule IDs can change in any
+> release. Each [CHANGELOG.md](CHANGELOG.md) entry says what changed, and its *Upgrading*
+> what an adopter must do.
 
 > **What the hooks are for.** They catch the slip, not someone who means to get past
 > them: [What these hooks are — and are not](hooks/README.md#what-these-hooks-are--and-are-not).
