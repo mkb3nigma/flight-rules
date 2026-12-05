@@ -36,6 +36,7 @@ UX-S07 are retired — and it stays with its rule if the rule moves to another f
 | Apple, Human Interface Guidelines, *Typography* (default and minimum text sizes) — https://developer.apple.com/design/human-interface-guidelines/typography | living | UX-P26 |
 | Chrome for Developers, Lighthouse, *Document doesn't use legible font sizes* (audit removed in Lighthouse 13) — https://developer.chrome.com/docs/lighthouse/seo/font-size | living | UX-P26 |
 | Chrome for Developers, *What's new in Lighthouse 13* (the removed audits, and why) — https://developer.chrome.com/blog/lighthouse-13-0 | living | UX-P26 |
+| Microsoft, *Typography in Windows* (minimum values, in effective pixels) — https://learn.microsoft.com/en-us/windows/apps/design/signature-experiences/typography | living | UX-P26 |
 | Understanding WCAG 2.2, 1.4.13 Content on Hover or Focus (hover content also on focus) — https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html | living | UX-A01 |
 | MDN, the `hover` media feature (a primary input that cannot hover) — https://developer.mozilla.org/en-US/docs/Web/CSS/@media/hover | living | UX-A01 |
 | Understanding WCAG 2.2, 1.3.3 Sensory Characteristics — https://www.w3.org/WAI/WCAG22/Understanding/sensory-characteristics.html | living | UX-A10 |
