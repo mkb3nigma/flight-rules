@@ -47,17 +47,18 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   and unwrapped where a line there holds more characters than at 3600 px; the line
   pitch, two lines' tops apart (a one-line block narrowed until it wraps), over the
   computed `font-size`; the computed `text-align`, where the script spaces its words
-  (`justify` a finding). A block inside a `<foreignObject>`, or under a CSS `zoom`,
-  `scale`, `rotate`, `perspective`, `offset-path`, or a `transform` whose matrix is not
-  a pure translation, on it or on an element above it: its line spacing is **not
-  checked**, and its line length too, unless each of these is a `zoom`, or a `scale` or
-  `transform` that scales evenly and at most moves. In a vertical `writing-mode`, whose
-  lines are columns, both are **not checked**. Either way the block is named, and its
-  `text-align` is still checked as above. A `max-width` in `ch` is a way to hold the
-  length, not evidence of it. A finding in any of the three decides the outcome; failing
-  that, what was checked decides it, naming what was not; with none checked, **not
-  checked**. Native screens are outside it: an audit of them only, or no running text on
-  the walked web screens, **does not apply**. A person's own spacing is UX-A13.
+  (`justify` a finding; other scripts have none to check). A block inside a
+  `<foreignObject>`, or under a CSS `zoom`, `scale`, `rotate`, `perspective`,
+  `offset-path`, or a `transform` whose matrix is not a pure translation, on it or on an
+  element above it: its line spacing is **not checked**; its line length is **not
+  checked** either, unless each of these is a `zoom`, or a `scale` or `transform` that
+  scales evenly and at most moves. In a vertical `writing-mode`, whose lines are
+  columns, both are **not checked**. Either way the block is named, and its `text-align`
+  is still checked as above. A `max-width` in `ch` is a way to hold the length, not
+  evidence of it. A finding in any of the three decides the outcome; failing that, what
+  was checked decides it, naming what was not; with none checked, **not checked**.
+  Native screens are outside it: an audit of them only, or no running text on the walked
+  web screens, **does not apply**. A person's own spacing is UX-A13.
 - **UX-V08** [rule of thumb] Text a person is meant to read — a chart's labels, a
   caption and a legal line included — is set no smaller than the platform's published
   minimum. Apple's: 11 pt on iOS and iPadOS, 10 pt on macOS, 12 pt on visionOS and
