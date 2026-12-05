@@ -106,11 +106,10 @@ counted elsewhere.
 
 ## The report
 
-It opens with the flight-rules version its rules came from: `version` in
-`.claude-plugin/plugin.json`, two folders above this file, or "version unknown" where
-there is none. Where that folder is the top of a git checkout (`git rev-parse
---show-prefix` prints an empty line there), its commit too (`git describe --always
---dirty` there): between releases a checkout still carries the last release's number. An
+It opens with the flight-rules version of its rules: `version` from
+`.claude-plugin/plugin.json` two folders above this file, or "version unknown". At a
+checkout's top (`git rev-parse --show-prefix` exits 0, printing an empty line), its
+commit too (`git describe --always --dirty`): the number changes only at a release. An
 ID means its text at that version. Then `SKILL.md`'s Report, in this order:
 
 1. **The walk** — the main task, and every screen and flow walked, the main task's
@@ -128,8 +127,9 @@ ID means its text at that version. Then `SKILL.md`'s Report, in this order:
    they count where the defect is filed.
 5. **Not checked**, and why — the rules not checked and the rules that do not apply, by
    area; each rule evidenced on only some of the walked screens where it applied, with
-   the screens missed (the scores do not change); the passes that could not run — and,
-   for each rule the eye cannot judge, the evidence, as `SKILL.md`'s Report asks.
+   the screens missed; each rule checked only in part, with the part not checked (both
+   count as checked; the scores do not change); the passes that could not run — and, for
+   each rule the eye cannot judge, the evidence, as `SKILL.md`'s Report asks.
 6. **Any rule traded** for another, and why.
 7. **The fixes, in order**: Major first; within each Rating, the smallest fix first.
 8. **The design record**: the draft, or the changes the existing one needs.
@@ -146,5 +146,5 @@ a renamed ID), and a score that moved with a changed rule says so. On one versio
 different clean commits: the rules changed between them, from `git diff <a> <b> --
 skills/ux/` where the checkout holds both. An area split or merged between the versions
 is recomputed from the earlier register under the new areas, or not compared. Either
-audit's version unknown or `-dirty` (a stamp that misses untracked files), or what names
-the changes missing: the rules may differ, and the comparison says that.
+audit's version unknown or `-dirty` (its edits are in no commit), or what names the
+changes missing: the rules may differ, and the comparison says that.
