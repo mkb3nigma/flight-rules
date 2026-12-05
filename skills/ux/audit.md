@@ -106,7 +106,10 @@ counted elsewhere.
 
 ## The report
 
-`SKILL.md`'s Report, in this order:
+It opens with the flight-rules version its rules came from: `version` in
+`.claude-plugin/plugin.json`, two folders above this file, or "version unknown" where
+there is none. A rule's text can change between versions under the same ID, so an ID
+in the report means that version's text. Then `SKILL.md`'s Report, in this order:
 
 1. **The walk** — the main task, and every screen and flow walked, the main task's
    marked.
@@ -134,4 +137,8 @@ counted elsewhere.
 
 A later audit compares its scores with an earlier one only over the same screens and
 flows, walked the same way. A different walk is a new baseline, not a comparison: say
-which screens changed between the two.
+which screens changed between the two. Two audits on different flight-rules versions
+compare only with the `/ux` rules changed between them named, from the CHANGELOG's
+entries in between (its *Upgrading* maps a renamed ID), and a score that moved with a
+changed rule says so. Either audit's version unknown: the rules may differ, and the
+comparison says that.
