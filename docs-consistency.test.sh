@@ -133,10 +133,11 @@ else
       # The stand-in answers the job's one question; asked anything else, it writes the
       # question to a file beside it, which each case reads: stdout would not do, as a
       # rewritten check sends its output to /dev/null (/dg run five, F2; run six, F1). A
-      # stand-in that cannot be made aborts the run through die (run five, F1).
+      # stand-in that cannot be made aborts the run through die, its folder removed first
+      # (run five, F1; run six, F2).
       GS=$(mktemp -d "${TMPDIR:-/tmp}/gitstand.XXXXXX") || die "could not make the git stand-in's folder"
       printf '#!/bin/sh\nif [ "$1 $2" != "cat-file -e" ]; then echo "git $*" >> "%s/asked"; exit 2; fi\ncase $3 in %s*) exit 0 ;; *) exit 1 ;; esac\n' "$GS" "$P" > "$GS/git" \
-        && chmod +x "$GS/git" || die "could not make the git stand-in"
+        && chmod +x "$GS/git" || { rm -rf "$GS"; die "could not make the git stand-in"; }
       # pick <event> <ref> <before>: the range the job picks; PR_HEAD and SHA are $H.
       pick() { PATH="$GS:$PATH" EVENT=$1 REF=$2 BEFORE=$3 BASE_REF=dev PR_HEAD=$H SHA=$H DEFAULT=main bash -c "$RUN" 2>/dev/null; }
       while IFS='|' read -r what ev ref before want; do
