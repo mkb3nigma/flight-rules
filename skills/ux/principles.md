@@ -112,16 +112,19 @@ From Gestalt psychology (Wertheimer 1923, and later work):
 
 - **UX-P25** [rule of thumb] On the web, a block of running text — what holds more than
   one sentence, read line after line, in a table cell too — keeps its lines to about 80
-  characters (40 in Chinese, Japanese or Korean) at the widest layout, which a
-  `max-width` in `ch` holds; its line spacing to at least 1.5 (`line-height: 1.5`); and
-  is not justified where its script puts spaces between words: a long or tight line
-  loses the reader's place, and justified text opens uneven gaps between words. The
-  values are WCAG 1.4.8's (level AAA; technique C21), which asks only that a person can
-  get them; starting with them is this guide's own practice, and missing one is no
-  conformance failure. A native app sets running text in its platform's own text styles
-  (UX-P06). Checked on the computed `max-width`, `line-height` and `text-align`, not a
-  screenshot; else **not checked**. How the layout takes a person's own spacing is
-  UX-A13.
+  characters (40 in Chinese, Japanese or Korean) at the widest layout; its line spacing
+  to at least 1.5; and is not justified where its script puts spaces between words: a
+  long or tight line loses the reader's place, and justified text opens uneven gaps
+  between words. The values are WCAG 1.4.8's (level AAA; technique C21), which asks only
+  that a person can get them; starting with them is this guide's own practice, and
+  missing one is no conformance failure. Checked on the rendered page at the widest
+  layout: the characters on the longest full line, counted, or the text's rendered width
+  over its font's `1ch` (counted by hand near the limit; a table cell by its rendered
+  width); the computed `line-height` over the computed `font-size` (`normal` is under
+  1.5); the computed `text-align` (`justify` is a finding). A `max-width` in `ch` holds
+  the length; it is not the evidence. Not a screenshot; else **not checked**. A native
+  screen: **does not apply**, its platform's text styles set its spacing. A person's own
+  spacing is UX-A13.
 - **UX-P26** [rule of thumb] Text a person is meant to read — a chart's labels, a
   caption and a legal line included — is set no smaller than the platform's published
   minimum. Apple's: 11 pt on iOS and iPadOS, 10 pt on macOS, 12 pt on visionOS and
@@ -131,10 +134,14 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   all such text, the size under which Chrome's Lighthouse called text "often difficult
   to read on mobile devices": stricter than that audit, which passed a page with 12 px
   on 60% of its text. Chrome withdrew the audit as no longer a search signal and costly
-  to run, still calling small fonts "a legibility issue". A platform that publishes no
-  minimum gets no number here: the report says so. Checked on the computed size at 100%
-  zoom and the default text size, not a screenshot; else **not checked**. Above the
-  floor, sizes and type are the project's.
+  to run, still calling small fonts "a legibility issue". Checked on the size as drawn.
+  On the web, at 100% zoom and the default text size: the computed `font-size` times any
+  scale on it (an SVG's rendered width over its `viewBox` width, a CSS `transform`); a
+  page with no viewport `<meta>`, which a phone draws shrunk, is a finding for the whole
+  page; text drawn on a `<canvas>` is checked in the code that sets its size. Natively:
+  the point size at the default text size. Not a screenshot; else **not checked**. A
+  platform that publishes no minimum: **does not apply**, the report naming the
+  platform. Above the floor, sizes and type are the project's.
 
 ## Judging your own work
 
