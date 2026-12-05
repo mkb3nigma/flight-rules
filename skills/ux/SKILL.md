@@ -34,7 +34,7 @@ where it has one, its source.
 | `accessibility.md` beside this file | puts anything on a screen. Always, for interface work. |
 | `states.md` beside this file | loads, saves, submits or waits on anything; shows a list or data that can be empty. |
 | `forms.md` beside this file | takes input: a form, a field, a search box, a settings page, a destructive action. |
-| `principles.md` beside this file | lays out a screen, a menu or a flow; moves between views; adds choices; decides what is primary. |
+| `principles.md` beside this file | lays out a screen, a menu or a flow; moves between views; adds choices; decides what is primary; sets text: its size, line length, spacing or alignment. |
 
 `sources.md` beside this file lists every source and the rules that rest on it. It is
 for maintaining this guide, not for building: do not load it for a task.

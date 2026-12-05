@@ -60,12 +60,14 @@ https://web.dev/articles/defining-core-web-vitals-thresholds
 - **UX-S20** [rule of thumb] On the web, the main content appears quickly: Core Web
   Vitals count a Largest Contentful Paint — the largest image, text block or video in
   the viewport, drawn — within 2.5 s of the navigation as good, and over 4 s as poor, at
-  the 75th percentile of real visits, as UX-S10 (web.dev, *Largest Contentful Paint*). A
-  lab run (Lighthouse, DevTools) is one load, not that percentile: on a production
-  build, one within 2.5 s is no finding and one over it is a finding, each reported with
-  the device and network settings it ran under; a run on a development server is **not
-  checked**; and the real-visit figure is **not checked** unless the project collects
-  it. Google's threshold, not a standard.
+  the 75th percentile of real visits (web.dev, *Largest Contentful Paint* and *Defining
+  the Core Web Vitals thresholds*). It has one outcome. Where the project collects real
+  visits, their 75th percentile decides it: over 2.5 s is a finding. Otherwise a lab run
+  on a production build under a named throttled mobile profile (Lighthouse's default
+  mobile settings) decides it: within 2.5 s no finding, over it a finding, reported with
+  the profile. A run without throttling, on desktop only or on a development server is
+  **not checked**. A view change with no page load has no Largest Contentful Paint:
+  UX-S08 and UX-S09 govern it. Google's threshold, not a standard.
 - **UX-S11** [rule of thumb] Show a busy indicator only after a short delay (a few hundred
   milliseconds), so fast responses do not flicker.
 

@@ -110,23 +110,31 @@ From Gestalt psychology (Wertheimer 1923, and later work):
 
 ## Reading text
 
-- **UX-P25** [rule of thumb] A block of running text — more than one sentence, read line
-  after line — has lines of at most about 80 characters (40 in Chinese, Japanese or
-  Korean), line spacing of at least 1.5 (`line-height: 1.5`), and is aligned to one
-  side, never justified: a long or tight line loses the reader's place, and justified
-  text opens uneven gaps between words. The values are WCAG 1.4.8's (level AAA;
-  technique C21), which asks only that a person can get them; starting with them is this
-  guide's own practice, and missing one is no conformance failure. A label, a button or
-  a table cell is not a block of text. How the layout takes a person's own spacing is
+- **UX-P25** [rule of thumb] On the web, a block of running text — what holds more than
+  one sentence, read line after line, in a table cell too — keeps its lines to about 80
+  characters (40 in Chinese, Japanese or Korean) at the widest layout, which a
+  `max-width` in `ch` holds; its line spacing to at least 1.5 (`line-height: 1.5`); and
+  is not justified where its script puts spaces between words: a long or tight line
+  loses the reader's place, and justified text opens uneven gaps between words. The
+  values are WCAG 1.4.8's (level AAA; technique C21), which asks only that a person can
+  get them; starting with them is this guide's own practice, and missing one is no
+  conformance failure. A native app sets running text in its platform's own text styles
+  (UX-P06). Checked on the computed `max-width`, `line-height` and `text-align`, not a
+  screenshot; else **not checked**. How the layout takes a person's own spacing is
   UX-A13.
-- **UX-P26** [rule of thumb] Text a person is meant to read is not set below the
-  platform's published minimum: on Apple's platforms 11 pt on iOS and iPadOS and 10 pt
-  on macOS, with 17 pt and 13 pt the defaults for body text (Human Interface Guidelines,
-  *Typography*). The web has no published minimum: WCAG sets none, only that text
-  resizes (UX-A11). This guide's own floor there is 12 px, the size under which Chrome's
-  Lighthouse called text "often difficult to read on mobile devices"; Chrome withdrew
-  that audit as no longer a search signal, still calling small fonts "a legibility
-  issue". Above the floor, sizes and type are the project's.
+- **UX-P26** [rule of thumb] Text a person is meant to read — a chart's labels, a
+  caption and a legal line included — is set no smaller than the platform's published
+  minimum. Apple's: 11 pt on iOS and iPadOS, 10 pt on macOS, 12 pt on visionOS and
+  watchOS, 23 pt on tvOS, with 17 pt and 13 pt the iOS and macOS defaults for body text
+  (Human Interface Guidelines, *Typography*). The web has no published minimum: WCAG
+  sets none, only that text resizes (UX-A11). This guide's own floor there is 12 px, for
+  all such text, the size under which Chrome's Lighthouse called text "often difficult
+  to read on mobile devices": stricter than that audit, which passed a page with 12 px
+  on 60% of its text. Chrome withdrew the audit as no longer a search signal and costly
+  to run, still calling small fonts "a legibility issue". A platform that publishes no
+  minimum gets no number here: the report says so. Checked on the computed size at 100%
+  zoom and the default text size, not a screenshot; else **not checked**. Above the
+  floor, sizes and type are the project's.
 
 ## Judging your own work
 
