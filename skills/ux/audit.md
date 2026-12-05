@@ -108,7 +108,9 @@ counted elsewhere.
 
 It opens with the flight-rules version its rules came from: `version` in
 `.claude-plugin/plugin.json`, two folders above this file, or "version unknown" where
-there is none. A rule's text can change between versions under the same ID, so an ID
+there is none. Where that folder is a git checkout, the commit too, as `git describe
+--always --dirty` prints it there: between releases a checkout still carries the last
+release's number. A rule's text can change between versions under the same ID, so an ID
 in the report means that version's text. Then `SKILL.md`'s Report, in this order:
 
 1. **The walk** — the main task, and every screen and flow walked, the main task's
@@ -138,7 +140,9 @@ in the report means that version's text. Then `SKILL.md`'s Report, in this order
 A later audit compares its scores with an earlier one only over the same screens and
 flows, walked the same way. A different walk is a new baseline, not a comparison: say
 which screens changed between the two. Two audits on different flight-rules versions
-compare only with the `/ux` rules changed between them named, from the CHANGELOG's
-entries in between (its *Upgrading* maps a renamed ID), and a score that moved with a
-changed rule says so. Either audit's version unknown: the rules may differ, and the
-comparison says that.
+compare only with the `/ux` rules changed between them named, from the entries in
+between in flight-rules' `CHANGELOG.md`, beside `.claude-plugin/` (its *Upgrading* maps
+a renamed ID), and a score that moved with a changed rule says so. An area split or
+merged between the versions is recomputed from the earlier register under the new areas,
+or not compared. Either audit's version unknown, or that CHANGELOG missing: the rules
+may differ, and the comparison says that.

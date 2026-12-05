@@ -44,12 +44,12 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   (level AAA; technique C21), which asks only that a person can get them: missing one is
   no conformance failure. Checked on the rendered text, never estimated from a width or
   by eye off a screenshot: the characters on its longest line, counted at the widest
-  layout, a block that nothing — its own width or an ancestor's — caps short of the
-  window counted unwrapped; the line pitch, two lines' tops apart (a one-line block
-  narrowed until it wraps), over the computed `font-size`; the computed `text-align`
-  (`justify` a finding where the script spaces its words). A `max-width` in `ch` is a
-  way to hold the length, not evidence of it. Else **not checked**. A native screen:
-  **does not apply**. A person's own spacing is UX-A13.
+  layout, a block that no fixed width caps, its own or an ancestor's, counted unwrapped
+  (a percentage of the window or a grid fraction is no cap); the line pitch, two lines'
+  tops apart (a one-line block narrowed until it wraps), over the computed `font-size`;
+  the computed `text-align` (`justify` a finding where the script spaces its words). A
+  `max-width` in `ch` is a way to hold the length, not evidence of it. Else **not
+  checked**. A native screen: **does not apply**. A person's own spacing is UX-A13.
 - **UX-V08** [rule of thumb] Text a person is meant to read — a chart's labels, a
   caption and a legal line included — is set no smaller than the platform's published
   minimum. Apple's: 11 pt on iOS and iPadOS, 10 pt on macOS, 12 pt on visionOS and
@@ -62,14 +62,18 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   legibility issue". Checked on the size as drawn, never passed on a size read from code
   or CSS alone; one there below the floor is a finding where nothing in the code scales
   it up, else **not checked**. On the web, at 100% zoom and the default text size: the
-  computed `font-size` times the scale it is drawn at — for SVG text √(c² + d²) of its
-  `getScreenCTM()`, which holds every transform on and above it, so a turned label keeps
-  its size; for other text, the same from the CSS transforms on and above it. A page
-  whose viewport `<meta>` sets neither `width=device-width` nor `initial-scale=1`, which
-  a phone draws shrunk, is a finding for the whole page unless the design record says
-  the product is used only on desktop. Natively: the size, in the platform's unit, at
-  the default text size. Text that cannot be read as drawn, such as on a `<canvas>`, is
-  judged from its code as above. A finding anywhere decides the outcome; failing that,
-  any text **not checked** makes it **not checked**, naming that text. Any other
-  platform that publishes no minimum: **does not apply**, naming it. Above the floor,
-  sizes and type are the project's.
+  computed `font-size` times the scale it is drawn at, each matrix's √(c² + d²), so a
+  turned label keeps its size. For SVG text, its `getScreenCTM()`, which holds every
+  transform on and above it, and a CSS `zoom` too in Chromium and WebKit; in Firefox,
+  times its `currentCSSZoom`. For other text, the `transform`, `scale` and `rotate` on
+  it and on each element above it, times its `currentCSSZoom`. A scale that cannot be
+  composed: **not checked**. A page whose viewport `<meta>` sets neither
+  `width=device-width` nor `initial-scale=1`, which a phone draws shrunk, is a finding
+  for the whole page unless the design record says the product is used only on desktop.
+  Natively: the size, in the platform's unit, at the default text size. Text that cannot
+  be read as drawn, such as on a `<canvas>`, is judged from its code as above. A finding
+  anywhere decides the outcome. Failing that, a screen whose text all went unchecked is
+  listed as `audit.md` lists a missed screen; within a checked screen, any text **not
+  checked** makes it **not checked**, naming that text. Any other platform that
+  publishes no minimum: **does not apply**, naming it. Above the floor, sizes and type
+  are the project's.

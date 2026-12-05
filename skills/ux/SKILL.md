@@ -35,7 +35,7 @@ where it has one, its source.
 | `states.md` beside this file | loads, saves, submits or waits on anything; shows a list or data that can be empty. |
 | `forms.md` beside this file | takes input: a form, a field, a search box, a settings page, a destructive action. |
 | `perception.md` beside this file | lays out a screen; places or sizes what a person reads, taps or clicks; puts running text, a chart or small print on screen, or sets text's size, line length, spacing or alignment. |
-| `cognition.md` beside this file | lays out a menu or a flow; moves between views; adds choices; decides what is primary. |
+| `cognition.md` beside this file | lays out a screen, a menu or a flow; moves between views; adds choices; decides what is primary. |
 
 `sources.md` beside this file maps sources to rules, to maintain the guide: never load it for a task.
 

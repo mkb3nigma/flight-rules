@@ -4,12 +4,12 @@ What a screen asks a person to think through: how many choices they face, what t
 already expect from the other products they use, and what they must hold in memory to
 finish a task — and why a design that looks good can hide these problems when you test
 it. Get these wrong and people hesitate, pick the wrong thing, or give up, even on a
-screen that is laid out well. The rules come from research on how people decide,
-remember and pay attention. Several are popularly called "laws" (Hick's law, Jakob's
-law); they are measured tendencies, each with its limit, not laws. For what to build
-first: a few features usually carry most of the use (the Pareto principle, a rough
-regularity), so make those fast and obvious before polishing the rest — a note on
-priorities, not a rule a finding cites.
+screen that is laid out well. The `[finding]` rules come from research on how people
+decide, remember and pay attention; the `[rule of thumb]` ones are practice. Several are
+popularly called "laws" (Hick's law, Jakob's law); none is a law, and each has its
+limit. For what to build first: a few features usually carry most of the use (the Pareto
+principle, a rough regularity), so make those fast and obvious before polishing the rest
+— a note on priorities, not a rule a finding cites.
 
 ## Choice
 
