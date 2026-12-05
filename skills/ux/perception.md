@@ -43,14 +43,15 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   reader's place, and justified text opens uneven gaps. The values are WCAG 1.4.8's
   (level AAA; technique C21), which asks only that a person can get them: missing one is
   no conformance failure. Checked on the rendered text, never estimated from a width or
-  by eye off a screenshot: the characters on its longest line, counted at a window wide
-  enough that widening it lengthens no line, and counted unwrapped where its lines still
-  lengthen at 3840 px wide; the line pitch, two lines' tops apart (a one-line block
-  narrowed until it wraps), over the computed `font-size`, **not checked** under a CSS
-  `zoom`, `scale` or scaling `transform` on or above it; the computed `text-align`
-  (`justify` a finding where the script spaces its words). A `max-width` in `ch` is a
-  way to hold the length, not evidence of it. Else **not checked**. A native screen:
-  **does not apply**. A person's own spacing is UX-A13.
+  by eye off a screenshot: the characters on its longest line, counted at 3840 px wide,
+  and unwrapped where a line there is longer than at 3600 px; the line pitch, two lines'
+  tops apart (a one-line block narrowed until it wraps), over the computed `font-size`,
+  **not checked** under a CSS `zoom`, `scale` or scaling `transform` on or above it; the
+  computed `text-align` (`justify` a finding where the script spaces its words). A
+  `max-width` in `ch` is a way to hold the length, not evidence of it. A finding in any
+  of the three decides the outcome; failing that, what was checked decides it, naming
+  what was not; with none checked, **not checked**. A native screen: **does not apply**.
+  A person's own spacing is UX-A13.
 - **UX-V08** [rule of thumb] Text a person is meant to read — a chart's labels, a
   caption and a legal line included — is set no smaller than the platform's published
   minimum. Apple's: 11 pt on iOS and iPadOS, 10 pt on macOS, 12 pt on visionOS and
@@ -65,12 +66,14 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   it up, else **not checked**. On the web, at 100% zoom and the default text size: the
   computed `font-size` times the scale it is drawn at, so a turned label keeps its size.
   For SVG text, √(c² + d²) of its `getScreenCTM()`, which holds every transform on and
-  above it, and a CSS `zoom` too in Chromium 159 and WebKit 27.2; in Firefox 159, times
-  its `currentCSSZoom`. For other text, the scales on it and on each element above it
-  multiplied, a `scale` value and √(c² + d²) of a `transform`, times its
-  `currentCSSZoom`; an inline box's are not drawn, and skipped. A scale uneven across
-  its axes, a 3D transform or `perspective` on that path, text inside a
-  `<foreignObject>`, or a scale that cannot be read: **not checked**. A page whose
+  above it, and a CSS `zoom` too in Chromium and WebKit; in Firefox, times its
+  `currentCSSZoom` (as probed in Chromium 159, WebKit 27.2 and Firefox 159). For other
+  text, the scales on it and on each element above it multiplied, a `scale` value's
+  magnitude and √(c² + d²) of a `transform`, times its `currentCSSZoom`; an inline box's
+  are not drawn, and skipped. A scale uneven across its axes or a skew, a 3D transform,
+  a `rotate` off the z axis or `perspective` on that path, text inside a
+  `<foreignObject>` or in a top-layer element (a modal dialog, an open popover) under a
+  scaled ancestor, or a scale that cannot be read: **not checked**. A page whose
   viewport `<meta>` sets neither `width=device-width` nor `initial-scale=1`, which a
   phone draws shrunk, is a finding for the whole page unless the design record says the
   product is used only on desktop. Natively: the size, in the platform's unit, at the

@@ -18,8 +18,8 @@ context. A thin Claude Code plugin wrapper is included so Claude installs the sk
 natively.
 
 > **Beta.** flight-rules is pre-1.0: its rules, skills and rule IDs can change in any
-> release. Each [CHANGELOG.md](CHANGELOG.md) entry says what changed, and its *Upgrading*
-> what an adopter must do.
+> release. Each [CHANGELOG.md](CHANGELOG.md) entry says what changed and, from 0.23.0 on,
+> under *Upgrading*, what an adopter must do.
 
 > **What the hooks are for.** They catch the slip, not someone who means to get past
 > them: [What these hooks are — and are not](hooks/README.md#what-these-hooks-are--and-are-not).
