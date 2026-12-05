@@ -377,7 +377,8 @@ the same checks in that tool's hook protocol; the point of keeping them in
   (0.27.0 release review) — and both refusals say not to unstage a file mid-merge:
   the merge would keep `HEAD`'s copy and drop the incoming change, with nothing said. The accepted cost: an
   incoming commit is scanned only if this hook ran when it was made, so one from before
-  it, or made with `--no-verify`, lands with the merge. "Being concluded" means git's
+  it, or made with `--no-verify`, lands with the merge; `secret-scan-range.sh`, below,
+  is what reads those. "Being concluded" means git's
   `MERGE_HEAD` file exists and names a commit `HEAD` does not already contain (a branch
   or tag named `MERGE_HEAD` does not count, nor a leftover file naming `HEAD` or an
   ancestor, from which git makes an ordinary commit), and the
@@ -398,6 +399,43 @@ the same checks in that tool's hook protocol; the point of keeping them in
   **Install all of `hooks/git/`**, or the gate is half built; `install.sh` refuses
   unless all seven hooks are present, and `flight-rules-chain.sh` once they source it
   (without it no project hook runs after them).
+- **`secret-scan-range.sh`** — not a hook: git never runs it. The same six patterns and
+  `.env` rule as `pre-commit`, over every commit in a range, one by one, for what no
+  commit-time hook read: a commit from before the hooks were installed, from a clone
+  that never ran `install.sh`, made with `--no-verify`, or by a clean
+  `cherry-pick`/`revert`/`rebase`/`git am` (#114). `<A>..<B>` reads what a merge of `B`
+  into `A`, or a push of `B` over `A`, brings in; `<rev>` everything reachable from it;
+  `--all` every ref's history but a stash's. Two dots: three (`A...B`) would read `A`'s
+  own history too, and are refused. It reads each commit's added lines and the files it
+  adds or changes, not its message. A merge is read for what it holds beyond git's own
+  merge of its parents, the conflict resolution, as `pre-commit` reads one
+  (`--remerge-diff`, git ≥ 2.36). A merge of three or more parents, which that does not
+  read, is read against each parent, on any git, and said; so is every merge on older
+  git. Read so, what came in through a merge is reported again, and one that merged the
+  destination in shows the destination's keys as the branch's own (#210). A NUL byte is
+  read both ways, dropped and as a space, so a key in a binary and one in a UTF-16 file
+  are both found. A key added and removed again inside the range is reported: the commit
+  that held it is in the history. Exit 0 prints one line, the commits read; 1 is a
+  finding, named by pattern, commit, file and line, never by the value (a CI log is
+  public); 2 is a range it could not read (a shallow clone, a revision not fetched, a
+  git that failed part-way or left commits out, as it does with an object store it
+  cannot write), with the cause and the fix, and nothing reported clean. A reviewed
+  false positive: `FLIGHT_RULES_GO_AHEAD=1 <the same command>`, the person's to run. It
+  leaves nothing behind (git's own temporary objects for a merge are removed).
+  `/pre-merge-check` item 6 runs it over a branch, and `install.sh` copies it into
+  `.flight-rules/hooks/` with the hooks, so a project's own CI, which has no plugin, can
+  run it there. **To run it in your CI:** check out the whole history (`fetch-depth: 0`
+  in GitHub Actions; a shallow clone exits 2), then `bash
+  .flight-rules/hooks/secret-scan-range.sh <range>`: for a PR, `origin/<base>..<head
+  sha>`; for a push, `<before>..<after>`. On a branch other than the default, where
+  `<before>` is all zeros (a new branch) or not in the clone (a force push, whose old
+  tip is gone), `origin/<default branch>..<after>`: `<after>` alone would read the whole
+  history, and an old fixture in it would turn every new branch red. Not on the default
+  branch itself, whose `origin/` copy is the pushed tip by then, so that range is empty
+  and reads clean: there a first push reads `<after>`, the whole history, and a force
+  push stays `<before>..<after>`, which stops with exit 2. flight-rules' own CI runs it
+  so, advisory: not a required check, and `docs-consistency.test.sh` runs its range
+  choice for each case. Tests: `secret-scan-range.test.sh`.
 - **`pre-push`** — **warns, never refuses**, when a push puts commits on a protected
   branch that no merge brought in: those on its first-parent line that the remote lacks
   and that are not merges, up to five named and the rest counted (#144). The push is
@@ -464,8 +502,8 @@ the same checks in that tool's hook protocol; the point of keeping them in
   names the template instead, and from the template beside `--from`'s
   directory or its own, failing when there is none there (a project's own copy).
   **After a plugin update**, `bash <plugin>/hooks/git/install.sh --from <plugin>/hooks/git`
-  copies the seven hooks, `flight-rules-chain.sh`, the eight pass-throughs and itself
-  into the project first, then installs as usual —
+  copies the seven hooks, `flight-rules-chain.sh`, the eight pass-throughs,
+  `secret-scan-range.sh` and itself into the project first, then installs as usual —
   the update refreshes the agent hooks but cannot touch these, which are the
   project's committed files (AppliHawk ran four 0.22.0 hooks under a 0.23.0 plugin,
   2026-10-12). From a linked worktree whose hooks are in the main checkout, that form
@@ -756,6 +794,15 @@ output to `/dev/null` shows neither, and `git push --no-verify` skips `pre-push`
 reads `origin` only, as the PR-only rule does: a fast-forward pull into `dev` from
 another remote (a fork's `upstream`) that brings plain commits is warned of; a pull that
 makes a merge on `dev` is not.
+
+**A scan of what is pushed comes after the push** (#114). `secret-scan-range.sh` in CI
+reads a commit once it is on the remote: a real key there is leaked already, and the
+scan tells you to revoke it; it does not prevent the leak. Only a scan before the push
+prevents it, and nothing in flight-rules runs one at `git push` (a `pre-push` scan is
+a follow-up, to be weighed on the false positives this one meets). It reads each
+commit, so a key a branch added and removed is reported even though the tip no longer
+holds it; and it has no list of reviewed findings, so a whole-history scan repeats an
+old fixture every run.
 
 **A project's own hook runs after flight-rules' checks, and outside them** (#111).
 Its `pre-commit` runs after the secret scan, so what it stages — a formatter's

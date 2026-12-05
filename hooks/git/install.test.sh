@@ -13,7 +13,9 @@ HOOKS='pre-merge-commit post-merge commit-msg pre-rebase reference-transaction p
 # the pass-throughs for names flight-rules has no check for.
 CHAIN=flight-rules-chain.sh
 PASSTHRU='applypatch-msg pre-applypatch post-applypatch prepare-commit-msg post-commit post-checkout post-rewrite pre-auto-gc'
-FILES="$HOOKS $CHAIN $PASSTHRU install.sh"
+# And the secret scan over a range of commits (#114): no hook, no gate needs it.
+RANGE_SCAN=secret-scan-range.sh
+FILES="$HOOKS $CHAIN $PASSTHRU install.sh $RANGE_SCAN"
 
 # A "plugin" directory laid out as the cache has it: <root>/hooks/git/* and
 # <root>/.claude-plugin/plugin.json, so install.sh can name the version it syncs from.
@@ -84,6 +86,24 @@ say "$(grep -c 'synced pre-commit (flight-rules 9.9.9)' <<<"$OUT")" "1" "says it
 say "$([ -x "$D/.flight-rules/hooks/pre-commit" ] && echo yes)" "yes" "pre-commit is there and executable"
 say "$(same "$D/.flight-rules/hooks/pre-commit" "$P/hooks/git/pre-commit")" "same" "…and is the source's copy"
 say "$(grep -c 'updated in .*commit them' <<<"$OUT")" "1" "…and the owner is told to commit the result"
+rm -rf "$D" "$P"
+
+echo "The range scan travels with the hooks, and nothing needs it (#114):"
+m=$(eval "$(sed -n '/^hook_marker() {/,/^}/p' "$H/install.sh")"; hook_marker "$RANGE_SCAN") || m=""
+say "$([ -n "$m" ] && grep -qF -- "$m" "$H/$RANGE_SCAN" && echo marked)" "marked" "$RANGE_SCAN: install.sh has a marker for it, and the shipped file carries it"
+D=$(mkrepo); P=$(mkplugin); rm "$D/.flight-rules/hooks/$RANGE_SCAN"
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only --check-only)
+say "$(head -1 <<<"$OUT")/$(grep -c "^   $RANGE_SCAN: missing$" <<<"$OUT")/$(ls "$D/.flight-rules/hooks" | grep -c "$RANGE_SCAN")" "3/1/0" "--check-only: behind (exit 3), named missing, nothing written"
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only)
+say "$(head -1 <<<"$OUT")/$(same "$D/.flight-rules/hooks/$RANGE_SCAN" "$P/hooks/git/$RANGE_SCAN")/$([ -x "$D/.flight-rules/hooks/$RANGE_SCAN" ] && echo x)" "0/same/x" "--stale-only: copied in when missing, executable"
+make_stale "$D" "$RANGE_SCAN"
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only)
+say "$(head -1 <<<"$OUT")/$(same "$D/.flight-rules/hooks/$RANGE_SCAN" "$P/hooks/git/$RANGE_SCAN")" "0/same" "--stale-only: an older release's copy is updated"
+make_adapted "$D" "$RANGE_SCAN"; echo '# flight-rules: adapted' >> "$D/.flight-rules/hooks/$RANGE_SCAN"
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only)
+say "$(head -1 <<<"$OUT")/$(grep -c "^   $RANGE_SCAN: adapted here" <<<"$OUT")/$(same "$D/.flight-rules/hooks/$RANGE_SCAN" "$P/hooks/git/$RANGE_SCAN")" "0/1/differs" "--stale-only: an adapted copy is left alone"
+rm "$D/.flight-rules/hooks/$RANGE_SCAN"
+say "$(rc "$D" .flight-rules/hooks/install.sh)" "0" "a plain install without it succeeds"
 rm -rf "$D" "$P"
 
 echo "The chain file and the pass-throughs travel with the hooks (#111):"

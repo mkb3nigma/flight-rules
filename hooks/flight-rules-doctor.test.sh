@@ -17,7 +17,7 @@ mkrepo() {
   # expect for other reasons — the 2026-09-11 shape where a suite silently tested the
   # wrong copy. So it is checked, not assumed.
   cp "$H/git/pre-merge-commit" "$H/git/commit-msg" "$H/git/pre-rebase" "$H/git/post-merge" \
-     "$H/git/reference-transaction" "$H/git/pre-commit" "$H/git/pre-push" "$H/git/flight-rules-chain.sh" "$d/.flight-rules/hooks/" || die "could not copy the git hooks from $H/git"
+     "$H/git/reference-transaction" "$H/git/pre-commit" "$H/git/pre-push" "$H/git/flight-rules-chain.sh" "$H/git/secret-scan-range.sh" "$d/.flight-rules/hooks/" || die "could not copy the git hooks from $H/git"
   for h in applypatch-msg pre-applypatch post-applypatch prepare-commit-msg post-commit post-checkout post-rewrite pre-auto-gc; do
     cp "$H/git/$h" "$d/.flight-rules/hooks/" || die "could not copy $h from $H/git"
   done
@@ -1324,6 +1324,24 @@ for mode in run runp; do
   OUT=$($mode "$D")
   say "$(head -1 <<<"$OUT")/$(grep -c '⚠️  not in .flight-rules/hooks: post-checkout pre-auto-gc — git runs' <<<"$OUT")$(grep -c 'to update: bash' <<<"$OUT")" "0/11" "$mode: two pass-throughs missing: exit 0, one ⚠️ naming both, and the update line"
 done
+rm -rf "$D"
+# The range scan (#114): missing is a ⚠️ with the update line; behind a release, a ❌.
+D=$(mkrepo); rm "$D/.flight-rules/hooks/secret-scan-range.sh"
+for mode in run runp; do
+  OUT=$($mode "$D")
+  say "$(head -1 <<<"$OUT")/$(grep -c '⚠️  secret-scan-range.sh is not in .flight-rules/hooks — /pre-merge-check item 6' <<<"$OUT")$(grep -c 'to update: bash' <<<"$OUT")" "0/11" "$mode: the range scan missing: exit 0, a ⚠️, and the update line"
+done
+rm -rf "$D"
+D=$(mkrepo); mkcache "$D" secret-scan-range.sh; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/secret-scan-range.sh" "$D/.flight-rules/hooks/secret-scan-range.sh"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")/$(grep -c '❌ secret-scan-range.sh is the flight-rules 0.0.1 copy' <<<"$OUT")$(grep -c 'to update: bash' <<<"$OUT")" "1/11" "the range scan an older release's copy: a ❌, behind, and the update line"
+rm -rf "$D"
+D=$(mkrepo); chmod -x "$D/.flight-rules/hooks/secret-scan-range.sh"; OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")/$(grep -c '⚠️  secret-scan-range.sh is not executable' <<<"$OUT")" "0/1" "the range scan not executable: exit 0, a ⚠️"
+rm -rf "$D"
+D=$(mkrepo); mkcache "$D" secret-scan-range.sh; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/secret-scan-range.sh" "$D/.flight-rules/hooks/secret-scan-range.sh"
+chmod -x "$D/.flight-rules/hooks/secret-scan-range.sh"; OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")/$(grep -c '⚠️  secret-scan-range.sh is not executable' <<<"$OUT")$(grep -c '❌ secret-scan-range.sh is the flight-rules 0.0.1 copy' <<<"$OUT")" "1/11" "the range scan stale and not executable: both said on one run"
 rm -rf "$D"
 D=$(mkrepo); mkcache "$D" post-commit; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/post-commit" "$D/.flight-rules/hooks/post-commit"
 OUT=$(run "$D")

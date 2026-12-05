@@ -102,6 +102,64 @@ else
   else
     bad "CI has no push trigger for $INTEGRATION — it moves by local merge, which no pull_request event covers"
   fi
+
+  # The secret-scan job (#114) reads a range of history: without fetch-depth: 0 the
+  # checkout is shallow, the scan exits 2 on every run, and the fix that suggests itself
+  # is to scan less. Its block runs from `  secret-scan:` to the next job or the end.
+  JOB=$(awk '/^  secret-scan:$/{f=1; print; next} f && /^  [A-Za-z0-9_-]+:$/{f=0} f' "$CI")
+  if [ -z "$JOB" ]; then
+    bad "$CI has no secret-scan job — nothing scans what is pushed (#114)"
+  else
+    grep -qE '^ +fetch-depth: 0$' <<<"$JOB" && ok "the secret-scan job checks out the whole history (fetch-depth: 0)" \
+      || bad "the secret-scan job has no fetch-depth: 0 — a shallow checkout makes the scan exit 2"
+    grep -qE 'bash hooks/git/secret-scan-range\.sh "\$range"' <<<"$JOB" && ok "…and runs hooks/git/secret-scan-range.sh" \
+      || bad "the secret-scan job does not run hooks/git/secret-scan-range.sh"
+    # The range it picks, run, not read: its `run: |` block, the scan swapped for an echo,
+    # under each event. On the default branch, origin/<default> is the pushed tip, so a
+    # fallback to it read a force push as 0 commits, clean (/dg of 6871cb2, W2). The job's
+    # one git command, cat-file, meets a stand-in that knows one made-up commit, the old tip
+    # that is present: no real history is needed, so it runs in CI's one-commit checkout,
+    # and that tip differs from the pushed one, so a range built from the wrong end shows
+    # (/dg run three, F1; run four, F1).
+    RUN=$(awk '/^ +run: \|$/ { f = 1; match($0, /^ +/); ind = RLENGTH + 2; next }
+               f && /^ +[A-Za-z_-]+:/ && match($0, /^ +/) && RLENGTH < ind { f = 0 }
+               f { print substr($0, ind + 1) }' <<<"$JOB" \
+          | sed 's|^bash hooks/git/secret-scan-range\.sh "\$range"$|echo "$range"|')
+    if ! grep -q '^echo "\$range"$' <<<"$RUN"; then
+      bad "the secret-scan job's run block was not found, or does not end in the scan — this test is reading the wrong thing"
+    else
+      Z=0000000000000000000000000000000000000000; GONE=1111111111111111111111111111111111111111
+      P=2222222222222222222222222222222222222222; H=3333333333333333333333333333333333333333
+      # The stand-in answers the job's one question; asked anything else, it writes the
+      # question to a file beside it, which each case reads: stdout would not do, as a
+      # rewritten check sends its output to /dev/null (/dg run five, F2; run six, F1). A
+      # stand-in that cannot be made aborts the run through die, its folder removed first
+      # (run five, F1; run six, F2).
+      GS=$(mktemp -d "${TMPDIR:-/tmp}/gitstand.XXXXXX") || die "could not make the git stand-in's folder"
+      printf '#!/bin/sh\nif [ "$1 $2" != "cat-file -e" ]; then echo "git $*" >> "$ASKED"; exit 2; fi\ncase $3 in %s*) exit 0 ;; *) exit 1 ;; esac\n' "$P" > "$GS/git" \
+        && chmod +x "$GS/git" || { rm -rf "$GS"; die "could not make the git stand-in"; }
+      # pick <event> <ref> <before>: the range the job picks; PR_HEAD and SHA are $H.
+      # The stand-in's folder reaches it through ASKED, never pasted into its source: a
+      # TMPDIR holding a quote or a $ broke it there (run seven, F1).
+      pick() { PATH="$GS:$PATH" ASKED="$GS/asked" EVENT=$1 REF=$2 BEFORE=$3 BASE_REF=dev PR_HEAD=$H SHA=$H DEFAULT=main bash -c "$RUN" 2>/dev/null; }
+      while IFS='|' read -r what ev ref before want; do
+        say "$(pick "$ev" "$ref" "$before")" "$want" "the secret-scan job reads $what"
+        if [ -s "$GS/asked" ]; then
+          bad "…the git stand-in was asked what it does not answer: $(tr '\n' ' ' < "$GS/asked")— teach it, or the job's change is wrong"
+          rm -f "$GS/asked"
+        fi
+      done <<EOF
+a PR against its base|pull_request|x||origin/dev..$H
+the default branch's first push whole|push|main|$Z|$H
+a force push to the default branch as <before>..<sha>, which stops|push|main|$GONE|$GONE..$H
+a push to the default branch from its old tip|push|main|$P|$P..$H
+another branch's first push against the default branch|push|dev|$Z|origin/main..$H
+a force push to another branch against the default branch|push|dev|$GONE|origin/main..$H
+a push to another branch from its old tip|push|dev|$P|$P..$H
+EOF
+      rm -rf "$GS"
+    fi
+  fi
 fi
 
 echo "The skill that opens PRs can open the one this project needs:"
