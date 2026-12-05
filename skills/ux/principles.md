@@ -116,32 +116,32 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   to at least 1.5; and is not justified where its script puts spaces between words: a
   long or tight line loses the reader's place, and justified text opens uneven gaps
   between words. The values are WCAG 1.4.8's (level AAA; technique C21), which asks only
-  that a person can get them; starting with them is this guide's own practice, and
-  missing one is no conformance failure. Checked on the rendered page at the widest
-  layout: the characters on the longest full line, counted, or the text's rendered width
-  over its font's `1ch` (counted by hand near the limit; a table cell by its rendered
-  width); the computed `line-height` over the computed `font-size` (`normal` is under
-  1.5); the computed `text-align` (`justify` is a finding). A `max-width` in `ch` holds
-  the length; it is not the evidence. Not a screenshot; else **not checked**. A native
-  screen: **does not apply**, its platform's text styles set its spacing. A person's own
-  spacing is UX-A13.
+  that a person can get them: missing one is no conformance failure. Checked on the
+  rendered page at its widest layout, a block nothing caps short of the viewport being a
+  finding: the characters on its longest line, counted, never estimated from a width;
+  the line height as used (for `normal`, the rendered line's height) over the computed
+  `font-size`; the computed `text-align` (`justify` a finding where the script spaces
+  its words). A `max-width` in `ch` is a way to hold the length, not evidence of it.
+  Else **not checked**. A native screen: **does not apply**, its platform's text styles
+  set its spacing. A person's own spacing is UX-A13.
 - **UX-P26** [rule of thumb] Text a person is meant to read — a chart's labels, a
   caption and a legal line included — is set no smaller than the platform's published
   minimum. Apple's: 11 pt on iOS and iPadOS, 10 pt on macOS, 12 pt on visionOS and
   watchOS, 23 pt on tvOS, with 17 pt and 13 pt the iOS and macOS defaults for body text
   (Human Interface Guidelines, *Typography*). The web has no published minimum: WCAG
-  sets none, only that text resizes (UX-A11). This guide's own floor there is 12 px, for
-  all such text, the size under which Chrome's Lighthouse called text "often difficult
-  to read on mobile devices": stricter than that audit, which passed a page with 12 px
-  on 60% of its text. Chrome withdrew the audit as no longer a search signal and costly
-  to run, still calling small fonts "a legibility issue". Checked on the size as drawn.
-  On the web, at 100% zoom and the default text size: the computed `font-size` times any
-  scale on it (an SVG's rendered width over its `viewBox` width, a CSS `transform`); a
-  page with no viewport `<meta>`, which a phone draws shrunk, is a finding for the whole
-  page; text drawn on a `<canvas>` is checked in the code that sets its size. Natively:
-  the point size at the default text size. Not a screenshot; else **not checked**. A
-  platform that publishes no minimum: **does not apply**, the report naming the
-  platform. Above the floor, sizes and type are the project's.
+  sets none, only that text resizes (UX-A11). This guide's own floor there is 12 px, the
+  size under which Chrome's Lighthouse called text "often difficult to read on mobile
+  devices": stricter than that audit, which passed a page with 12 px on 60% of its text.
+  Chrome withdrew the audit as no longer a search signal and costly to run, still
+  calling small fonts "a legibility issue". Checked on the size as drawn, never a size
+  read from code or CSS alone. On the web, at 100% zoom and the default text size: the
+  computed `font-size` times every scale it is drawn at (`getScreenCTM()` reads an
+  SVG's; a CSS `transform` its own). A page whose viewport `<meta>` does not set
+  `width=device-width`, which a phone draws shrunk, is a finding for the whole page
+  unless the design record says the product is used only on desktop. Natively: the point
+  size at the default text size. What cannot be read as drawn, such as text on a
+  `<canvas>`, is **not checked**. Any other platform, with no published minimum: **does
+  not apply**, the report naming it. Above the floor, sizes and type are the project's.
 
 ## Judging your own work
 
