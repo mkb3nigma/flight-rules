@@ -151,7 +151,7 @@ Standard](https://html.spec.whatwg.org/)**'s form submission algorithm, and GDPR
 recital 32 on consent. Each is summarised in this skill's own words and named beside
 its rule.
 
-`principles.md`, `states.md` and `forms.md` restate published findings in their own
+`perception.md`, `cognition.md`, `states.md` and `forms.md` restate published findings in their own
 words, each named with its source: Hick (1952) and Hyman (1953); Fitts (1954); the
 isolation effect (von Restorff 1933); the Gestalt principles, with common region (Palmer 1992) and
 uniform connectedness (Palmer and Rock 1994); working-memory capacity (Cowan 2001,

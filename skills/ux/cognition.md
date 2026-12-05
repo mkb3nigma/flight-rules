@@ -1,11 +1,15 @@
-# Basic principles
+# Cognition
 
-The long-established findings behind most interface advice, each with its limit. Several
-are popularly called "laws"; few are laws. The kind tells you how far to trust one: a
-`[finding]` was measured, a `[rule of thumb]` is practice. For what to build first: a
-few features usually carry most of the use (the Pareto principle, a rough regularity),
-so make those fast and obvious before polishing the rest — a note on priorities, not a
-rule a finding cites.
+What a screen asks a person to think through: how many choices they face, what they
+already expect from the other products they use, and what they must hold in memory to
+finish a task — and why a design that looks good can hide these problems when you test
+it. Get these wrong and people hesitate, pick the wrong thing, or give up, even on a
+screen that is laid out well. The rules come from research on how people decide,
+remember and pay attention. Several are popularly called "laws" (Hick's law, Jakob's
+law); they are measured tendencies, each with its limit, not laws. For what to build
+first: a few features usually carry most of the use (the Pareto principle, a rough
+regularity), so make those fast and obvious before polishing the rest — a note on
+priorities, not a rule a finding cites.
 
 ## Choice
 
@@ -65,32 +69,6 @@ rule a finding cites.
   context, easy to dismiss and to call back (Laubheimer 2023), so a tour is never the
   only way to learn a step: a step that only the tour explains is a finding.
 
-## Grouping and layout
-
-From Gestalt psychology (Wertheimer 1923, and later work):
-
-- **UX-P08** [finding] Things close together are seen as related (proximity): space
-  between groups larger than space within them. Spacing is the cheapest grouping there
-  is.
-- **UX-P09** [finding] Things that look alike are taken to work alike (similarity): give
-  things that behave the same the same look, and things that behave differently a
-  different one. A link styled like a heading is a finding.
-- **UX-P10** [finding] A shared background or border binds what is inside it into a group
-  (common region, Palmer 1992).
-- **UX-P11** [finding] Things joined by a line or connector are seen as one group, often
-  overriding closeness or likeness (uniform connectedness, Palmer and Rock 1994):
-  steps in a progress bar, a label linked to its value.
-- **UX-P12** [finding] People read a layout in the simplest shape it can have
-  (Prägnanz): aligned edges, a few consistent sizes and a clear grid read as order;
-  near-misses — 13 px here, 15 px there — read as mistakes.
-
-## Pointing
-
-- **UX-P13** [finding] The time to hit a target grows with its distance and shrinks with
-  its size (Fitts 1954): make frequent and primary targets
-  large, and put them near where the pointer or thumb already is. The edges and corners
-  of a screen are easy targets for a mouse, hard ones for a thumb.
-
 ## Memory and attention
 
 - **UX-P15** [finding] Working memory holds a few chunks at once — about three to five
@@ -107,41 +85,6 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   (the serial position effect): put the most important navigation items first and
   last. Applying it to menus is an extrapolation from list recall; treat it as a
   tiebreaker.
-
-## Reading text
-
-- **UX-P25** [rule of thumb] On the web, a block of running text — what holds more than
-  one sentence, read line after line, in a table cell too — keeps its lines to about 80
-  characters (40 in CJK) at the widest layout; its line spacing to at least 1.5; and is
-  not justified where its script puts spaces between words: long or tight lines lose the
-  reader's place, and justified text opens uneven gaps. The values are WCAG 1.4.8's
-  (level AAA; technique C21), which asks only that a person can get them: missing one is
-  no conformance failure. Checked on the rendered text, never estimated from a width or
-  by eye off a screenshot: the characters on its longest line, counted at the widest
-  layout, a block whose width grows with the window (a percentage or a grid fraction
-  too) counted unwrapped; the line pitch, two lines' tops apart, over the computed
-  `font-size`; the computed `text-align` (`justify` a finding where the script spaces
-  its words). A `max-width` in `ch` holds it; it is not evidence. Else **not checked**.
-  A native screen: **does not apply**. A person's own spacing is UX-A13.
-- **UX-P26** [rule of thumb] Text a person is meant to read — a chart's labels, a
-  caption and a legal line included — is set no smaller than the platform's published
-  minimum. Apple's: 11 pt on iOS and iPadOS, 10 pt on macOS, 12 pt on visionOS and
-  watchOS, 23 pt on tvOS (Apple HIG, *Typography*). The web has no published minimum:
-  WCAG sets none, only that text resizes (UX-A11). This guide's own floor there is 12
-  px, under which Chrome's Lighthouse called text "often difficult to read on mobile
-  devices" (stricter than its 60%-of-text test). Chrome withdrew the audit, no longer a
-  search signal and costly to run, still calling small fonts "a legibility issue".
-  Checked on the size as drawn, and never passed on a size read from code or CSS alone;
-  a size below the floor there is a finding, as only a scale up could save it. On the
-  web, at 100% zoom and the default text size: the computed `font-size` times the scale
-  it is drawn at, for SVG text the vertical factor of its `getScreenCTM()`, which holds
-  every transform above it, for other text its transforms. A page whose viewport
-  `<meta>` sets neither `width=device-width` nor `initial-scale=1`, which a phone draws
-  shrunk, is a finding for the whole page unless the design record says the product is
-  used only on desktop. Natively: the point size at the default text size. What cannot
-  be read as drawn, such as text on a `<canvas>`, is **not checked**, listed so where
-  the rest passes. Any other platform that publishes no minimum: **does not apply**,
-  naming it. Above the floor, sizes and type are the project's.
 
 ## Judging your own work
 
