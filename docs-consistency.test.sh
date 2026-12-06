@@ -101,19 +101,29 @@ else
   [ "$nr" -gt 0 ] && [ "$nr" -eq "$(printf '%s\n' "$LISTED" | grep -c .)" ] && ok "all $nr listed suites are run by a step of $CI (run: bash <suite>)"
 
   # A branch that moves by LOCAL merge is never covered by a pull_request event. dev was
-  # pushed untested for two days under a CLAUDE.md that claimed CI on both branches.
-  if grep -qE '^ *branches: \[.*\b'"$INTEGRATION"'\b.*\]' "$CI"; then
-    ok "CI triggers on a push to the integration branch ($INTEGRATION)"
-  else
-    bad "CI has no push trigger for $INTEGRATION — it moves by local merge, which no pull_request event covers"
-  fi
+  # pushed untested for two days under a CLAUDE.md that claimed CI on both branches. The
+  # secret scan's own workflow too: one push trigger served both jobs until T3.
+  SCAN=.github/workflows/secret-scan.yml
+  for wf in "$CI" "$SCAN"; do
+    if grep -qE '^ *branches: \[.*\b'"$INTEGRATION"'\b.*\]' "$wf" 2>/dev/null; then
+      ok "$wf triggers on a push to the integration branch ($INTEGRATION)"
+    else
+      bad "$wf has no push trigger for $INTEGRATION — it moves by local merge, which no pull_request event covers"
+    fi
+  done
 
   # The secret-scan job (#114) reads a range of history: without fetch-depth: 0 the
   # checkout is shallow, the scan exits 2 on every run, and the fix that suggests itself
   # is to scan less. Its block runs from `  secret-scan:` to the next job or the end.
-  JOB=$(awk '/^  secret-scan:$/{f=1; print; next} f && /^  [A-Za-z0-9_-]+:$/{f=0} f' "$CI")
+  # It is advisory, so it has a workflow of its own: in tests.yml its red was `hook
+  # tests`', whose conclusion pr-create step 2a reads, and a reviewed false positive
+  # turned the release's tests red (0.30.0 release review, T3).
+  scanjob() { awk '/^  secret-scan:$/{f=1; print; next} f && /^  [A-Za-z0-9_-]+:$/{f=0} f' "$1" 2>/dev/null; }
+  [ -z "$(scanjob "$CI")" ] && ok "$CI, whose conclusion pr-create step 2a reads, holds no secret-scan job" \
+    || bad "$CI holds the advisory secret-scan job: a reviewed false positive would turn the release's tests red — it belongs in $SCAN"
+  JOB=$(scanjob "$SCAN")
   if [ -z "$JOB" ]; then
-    bad "$CI has no secret-scan job — nothing scans what is pushed (#114)"
+    bad "$SCAN has no secret-scan job — nothing scans what is pushed (#114)"
   else
     grep -qE '^ +fetch-depth: 0$' <<<"$JOB" && ok "the secret-scan job checks out the whole history (fetch-depth: 0)" \
       || bad "the secret-scan job has no fetch-depth: 0 — a shallow checkout makes the scan exit 2"

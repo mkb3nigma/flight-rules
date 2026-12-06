@@ -59,6 +59,7 @@ PRW = 'hooks/git/post-rewrite'
 RR = '.github/workflows/release-review.yml'
 SRS = 'hooks/git/secret-scan-range.sh'
 CIW = '.github/workflows/tests.yml'
+SSW = '.github/workflows/secret-scan.yml'
 
 M = []
 def mut(id, file, old, new, suites, expect="killed", what=""):
@@ -1247,7 +1248,7 @@ mut('SR26', SRS, '    || cannot "\\`$1\\` does not name a commit', '    || : "',
 mut('SR27', SRS, '[ "$last" = grep ] && [ "$st" = 1 ] && continue', '[ "$last" = grep ] && continue', 'secret-scan-range', expect='killed', what='range scan: grep failing reads as no match')
 mut('I161', INS, 'FILES="$CHAIN $HOOKS $PASSTHRU install.sh $RANGE_SCAN"', 'FILES="$CHAIN $HOOKS $PASSTHRU install.sh"', 'install', what='install: the range scan never arrives (#114)')
 mut('D221', DOC, '    if [[ ! -f "$HOOKS_DIR/$_rs" ]]; then\n      if [[ -f "$GIT_HOOKS_SRC/$_rs" ]]; then', '    if false; then\n      if [[ -f "$GIT_HOOKS_SRC/$_rs" ]]; then', 'flight-rules-doctor', what='doctor: a missing range scan unsaid (#114)')
-mut('SR28', CIW, '          fetch-depth: 0\n', '', 'docs-consistency', what='CI: the secret-scan job checks out a shallow clone, and the scan exits 2 on every run (#114)')
+mut('SR28', SSW, '          fetch-depth: 0\n', '', 'docs-consistency', what='CI: the secret-scan job checks out a shallow clone, and the scan exits 2 on every run (#114)')
 mut('SR29', SRS, '  [ "$got" = "$want" ] || cannot', '  true || cannot', 'secret-scan-range', expect='killed', what='range scan: a pass that read fewer commits than it was given reads clean (a read-only object store, V1)')
 mut('SR30', SRS, 'if [ "$N3" -gt 0 ]; then\n  echo', 'if false; then\n  echo', 'secret-scan-range', expect='killed', what='range scan: a merge of three or more parents goes unread (V3)')
 mut('SR31', SRS, 'if [ "$N3" -gt 0 ]; then\n  envs', 'if false; then\n  envs', 'secret-scan-range', expect='killed', what='range scan: a .env added in a merge of three or more parents goes unread (V3)')
@@ -1266,12 +1267,14 @@ mut('SR43', SRS, ' --submodule=short)', ')', 'secret-scan-range', expect='killed
 mut('SR44', SRS, 'out=$("$@" 2>/dev/null | tr', 'out=$("$@" | tr', 'secret-scan-range', what="range scan: git's warnings past diff.renameLimit printed on a clean run (/dg of 6871cb2, W3)")
 mut('SR45', SRS, '-- 2>/dev/null) || cannot "git rev-list could not count the merges', '-- 2>/dev/null) || : cannot "git rev-list could not count the merges', 'secret-scan-range', what='range scan: a failed count of octopus merges goes unsaid (/dg of 6871cb2, W6)')
 mut('SR46', SRS, '\n     -c diff.suppressBlankEmpty=false\n', '\n', 'secret-scan-range', what='range scan: diff.suppressBlankEmpty makes a line number short (/dg of 6871cb2, W4)')
-mut('SR47', CIW, '          elif [ "$REF" = "$DEFAULT" ]; then', '          elif false; then', 'docs-consistency', what='CI: a force push to the default branch reads origin/<default>..<sha>, empty, and clean (/dg of 6871cb2, W2)')
+mut('SR47', SSW, '          elif [ "$REF" = "$DEFAULT" ]; then', '          elif false; then', 'docs-consistency', what='CI: a force push to the default branch reads origin/<default>..<sha>, empty, and clean (/dg of 6871cb2, W2)')
 
 
 # ---- 0.30.0 release review, the minor findings on tests and CI (T1-T6, K12-K15).
 mut('CI501', CIW, ' mutation/*.sh prereview/*.sh; do', ' mutation/*.sh; do', 'docs-consistency', what="CI: the syntax check leaves prereview/ out, and bash -n never reads agy.sh (T6)")
 mut('CI502', CIW, '        run: bash prereview/agy.test.sh\n', '        run: true  # bash prereview/agy.test.sh\n', 'docs-consistency', what="CI: a suite's step runs nothing, and a comment naming the suite reads as running it (T2)")
+mut('CI503', CIW, 'jobs:\n  test:\n', 'jobs:\n  secret-scan:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: bash hooks/git/secret-scan-range.sh HEAD\n  test:\n', 'docs-consistency', what="CI: the advisory secret scan back in `hook tests`, whose conclusion pr-create 2a reads: a reviewed false positive turns the release's tests red (T3)")
+mut('CI504', SSW, '    branches: [main, dev]\n', '    branches: [main]\n', 'docs-consistency', what='CI: the secret scan no longer runs on a push to dev, which moves by local merge (T3)')
 
 def _check_data():
     seen = set()
