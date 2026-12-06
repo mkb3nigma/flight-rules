@@ -1167,8 +1167,18 @@ rm -rf "$D" "$P"
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR/skills/x" "$D/$OLD_DIR/skills/z" "$D/.flight-rules/skills/y"
 printf 'An extra check.\n' > "$D/$OLD_DIR/skills/x/EXTENSIONS.md"; printf 'Its own skill.\n' > "$D/$OLD_DIR/skills/z/SKILL.md"; printf 'y\n' > "$D/.flight-rules/skills/y/EXTENSIONS.md"
 OUT=$(run "$D")
-say "$(old_says "$OUT" "$OLD_DIR/skills/x/EXTENSIONS.md → .flight-rules/skills/x/.")$(grep -c 'skills/z\|skills/y\|flight-rules\.conf\|built-in defaults' <<<"$OUT")" "110" "an extension in the old folder: a problem, with its new home, and no word of the project's own skill, a conf or its defaults"
-rm "$D/$OLD_DIR/skills/x/EXTENSIONS.md"
+say "$(old_says "$OUT" "$OLD_DIR/skills/x/EXTENSIONS.md → copy it to .flight-rules/skills/x/ and keep it until every clone's plugin is on 0.30.0.")$(grep -c 'skills/z\|skills/y\|flight-rules\.conf\|built-in defaults' <<<"$OUT")" "110" "an extension in the old folder: a problem, with its new home, and no word of the project's own skill, a conf or its defaults"
+# Copied, the same, and kept for clones still on 0.29.0, as the CHANGELOG's step 1 says:
+# not the ❌ that moves it, which was on screen daily through that window (0.30.0
+# release review, N1). A ✅, saying when the old one goes; --problems-only says nothing.
+mkdir -p "$D/.flight-rules/skills/x"; cp "$D/$OLD_DIR/skills/x/EXTENSIONS.md" "$D/.flight-rules/skills/x/EXTENSIONS.md" || die "could not copy the extension in $D"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")$(grep -cF "✅ $OLD_DIR/skills/x/EXTENSIONS.md: copied to .flight-rules/skills/, the same, and kept for clones whose plugin is still 0.29.0, which reads only the old copy. Once every clone's plugin is on 0.30.0, remove it, on a branch: git rm -r $OLD_DIR/skills" <<<"$OUT")" "001" "…copied, the same: exit 0, no ❌, a ✅ that it is kept and when it goes"
+OUT=$(cd "$D" && HOME="$D/fakehome" bash "$DOCTOR" --problems-only 2>&1); RC=$?
+say "$RC$(grep -c 'skills/x' <<<"$OUT")$(grep -c '^enforcement installed' <<<"$OUT")" "001" "…and --problems-only, having run, says nothing of it"
+printf 'A second check.\n' >> "$D/.flight-rules/skills/x/EXTENSIONS.md"
+say "$(old_says "$(run "$D")" "$OLD_DIR/skills/x/EXTENSIONS.md → .flight-rules/skills/x/EXTENSIONS.md is there and differs from it: carry over by hand what each adds, so the two are the same until every clone's plugin is on 0.30.0.")" "11" "…a copy that differs: the ❌, saying the two differ"
+rm -r "$D/$OLD_DIR/skills/x" "$D/.flight-rules/skills/x"
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")" "00" "…the project's own skill alone draws no ❌"
 rm -rf "$D"

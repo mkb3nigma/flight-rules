@@ -1059,10 +1059,10 @@ mkdir -p "$D/.husky"; printf '#!/bin/sh\nnpx lint-staged\n' > "$D/.husky/pre-com
 say "$(raw "$D" | usr | grep -cF "$OLD_RE")" "1" "the old conf, core.hooksPath on a hook manager's folder: the ❌ is on screen"
 rm -rf "$D"
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR/skills/x"; printf 'An extra check.\n' > "$D/$OLD_DIR/skills/x/EXTENSIONS.md"; rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath; rm "$D/.flight-rules/hooks/pre-merge-commit"   # not adopted by the committed gate
-say "$(raw "$D" | usr | grep -cF "$OLD_DIR/skills/x/EXTENSIONS.md → .flight-rules/skills/x/")" "1" "an extension left in the old folder, no conf, no core.hooksPath: the ❌ is on screen"
+say "$(raw "$D" | usr | grep -cF "$OLD_DIR/skills/x/EXTENSIONS.md → copy it to .flight-rules/skills/x/")" "1" "an extension left in the old folder, no conf, no core.hooksPath: the ❌ is on screen"
 rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; the hint flag kept
 J=$(raw "$D")
-say "$(usr <<<"$J" | grep -cF "$OLD_DIR/skills/x/EXTENSIONS.md → .flight-rules/skills/x/")$(ctx <<<"$J" | grep -c 'flight-rules doctor')" "11" "…and again the next day (run 4, F4)"
+say "$(usr <<<"$J" | grep -cF "$OLD_DIR/skills/x/EXTENSIONS.md → copy it to .flight-rules/skills/x/")$(ctx <<<"$J" | grep -c 'flight-rules doctor')" "11" "…and again the next day (run 4, F4)"
 rm -rf "$D"
 # flight-rules' gate committed in .flight-rules/hooks/ is adoption, whatever this clone's
 # core.hooksPath says: on one left naming the old folder, gone, git runs no hooks, and
@@ -1102,6 +1102,12 @@ say "$(sed -n '/^fr_rules_in() {/,/^}/p' "$HOOK" | grep -c .)" "7" "…and is th
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR/rules"; printf 'x\n' > "$D/$OLD_DIR/rules/git-worktree-workflow.md"; rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath; rm "$D/.flight-rules/hooks/pre-merge-commit"   # not adopted by the committed gate
 raw "$D" >/dev/null; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; the hint flag kept
 say "$(raw "$D" | usr | grep -cF "$OLD_DIR/rules/ → .flight-rules/rules/")" "1" "another of flight-rules' rule files in the old folder, no conf, no core.hooksPath: on screen the next day too"
+rm -rf "$D"
+# An extension copied, the same, and kept for clones still on 0.29.0 (the CHANGELOG's
+# step 1): the doctor's ✅, so nothing on screen (0.30.0 release review, N1).
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR/skills/x" "$D/.flight-rules/skills/x"; printf 'An extra check.\n' > "$D/$OLD_DIR/skills/x/EXTENSIONS.md"; cp "$D/$OLD_DIR/skills/x/EXTENSIONS.md" "$D/.flight-rules/skills/x/"
+J=$( (cd "$D" && HOME="$D/fakehome" bash "$HOOK" 2>/dev/null); echo "rc=$?")
+say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -vc '^rc=')$(ctx <<<"$J" | grep -c 'skills/x\|HARNESS')" "100" "an extension copied and kept, the same: exit 0, nothing on screen, nothing to the assistant"
 rm -rf "$D"
 # A ⚠️ alone stays off the screen: no conf is a choice in a main-only project, and a
 # warning only the project can silence would repeat every day (review, 2026-10-13).

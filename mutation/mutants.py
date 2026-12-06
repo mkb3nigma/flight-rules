@@ -1139,6 +1139,8 @@ mut('D227', DOC, '      && ! git cat-file -e "refs/heads/$int:$CONF" 2>/dev/null
 # ---- 0.30.0 release review, minors (owner D3 (b), 2026-12-06): the doctor and session start.
 mut('D301', DOC, '  if fr_rules_in "$o"; then ours=1; map=', '  if [[ -n "$(ls "$o"/rules/*.md "$o"/rules/opt-in/*.md 2>/dev/null)" ]]; then ours=1; map=', 'flight-rules-doctor', what='doctor: any rules/*.md in the old folder, another tool\'s included, draws the daily ❌ (B3/G4)')
 mut('D302', DOC, '    if [[ -n "$ours$readers$pm" ]]; then map="$map${map:+; }$o/design.md', '    if true; then map="$map${map:+; }$o/design.md', 'flight-rules-doctor', what='doctor: a design.md alone in the old folder, maybe another tool\'s, draws the daily ❌ (B3/G4)')
+mut('D303', DOC, '    elif cmp -s "$e" "$c"; then OLD_KEPT=', '    elif false; then OLD_KEPT=', 'flight-rules-doctor', what='doctor: an extension copied and kept as step 1 says still draws the ❌ to move it (N1)')
+mut('D304', DOC, '    if [[ ! -f "$c" ]]; then map=', '    if [[ -f "$c" ]]; then OLD_KEPT="$OLD_KEPT${OLD_KEPT:+, }$e"; elif true; then map=', 'flight-rules-doctor', what='doctor: an extension with a copy that differs is taken as kept (N1)')
 mut('S300', SS, '  for n in engineering-principles git-worktree-workflow multi-ai-setup dependency-lockfile opt-in/code-design opt-in/communication-style-sbar; do', '  for n in engineering-principles; do', 'session-start', what='session start: a rule file of flight-rules\' other than the principles is not adoption, so the doctor\'s ❌ for it stays off screen (B3/G4)')
 mut('D300', DOC, '      bad_if_behind "$_rs"', '      :', 'flight-rules-doctor', what='doctor: the range scan, an older release\'s copy, unsaid (K6)')
 

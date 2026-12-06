@@ -156,7 +156,7 @@ hook_marker() {
 # rules went to the defaults with nothing said (0.30.0 release review, 2b: A1, B1, E1).
 # 0.29.0 wired them where they are; so does the line it prints, then the steps.
 # Temporary: #202 removes it, and the folder's name with it (owner, 2026-11-30).
-OLD_DONE=""; OLD_MSG=""; OLD_CONF_LEFT=""; OLD_UPD_FIRST=""; OLD_RULES_NOTE=""; OLD_WIRE=""; OLD_RECORD=""
+OLD_DONE=""; OLD_MSG=""; OLD_CONF_LEFT=""; OLD_UPD_FIRST=""; OLD_RULES_NOTE=""; OLD_WIRE=""; OLD_KEPT=""; OLD_RECORD=""
 # fr_rules_in <folder>: status 0 when <folder>/rules/ holds a file by a name flight-rules'
 # own rules/ has held, the opt-in rules included. A frozen list: no release after 0.29.0
 # reads the folder it is asked of. Any *.md there drew the old-layout ❌, so a project
@@ -172,7 +172,7 @@ fr_rules_in() {
 old_layout_check() {
   [[ -z "$OLD_DONE" ]] || return 0; OLD_DONE=1
   local o=.ai   # old_layout_check: docs-consistency.test.sh lists this line; #202 removes it
-  local map="" e n dd hp h f readers="" pm="" inold="" why="" upd="" dot='/./' gone int ours=""
+  local map="" e n c dd hp h f readers="" pm="" inold="" why="" upd="" dot='/./' gone int ours=""
   if [[ -z "${HOOKS_PATH:-}" && ! -f .flight-rules/hooks/pre-merge-commit ]] \
      && grep -q "$(hook_marker pre-merge-commit)" "$o/hooks/pre-merge-commit" 2>/dev/null; then
     OLD_WIRE="core.hooksPath is not set — this clone is not running the hooks committed in $o/hooks/. To wire them up where they are: git config core.hooksPath $o/hooks && git config merge.ff false   (git config is per clone. Not install.sh: it would put a second set in .flight-rules/hooks/. Those hooks then run on your git commands — in a repo you do not trust, read them first.) Then move them to .flight-rules/. The steps are in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading"
@@ -214,11 +214,18 @@ old_layout_check() {
       && ! git cat-file -e "refs/heads/$int:$CONF" 2>/dev/null \
       && OLD_UPD_FIRST="Once $CONF has landed on $int, where $o/flight-rules.conf is still the only conf: "
   fi
+  # An extension is copied in step 1 and the old one kept until every clone's plugin is on
+  # 0.30.0: 0.29.0's skills read only it. A copy that is the same is that state, not a
+  # problem: named as the ❌ to move it, it was on screen daily through the window the
+  # steps say to keep it (0.30.0 release review, N1). One that differs is.
   for e in "$o"/skills/*/EXTENSIONS.md; do
     [[ -f "$e" ]] || continue
-    ours=1; n=${e#"$o"/skills/}; n=${n%/EXTENSIONS.md}
-    map="$map${map:+; }$e → .flight-rules/skills/$n/"
+    ours=1; n=${e#"$o"/skills/}; n=${n%/EXTENSIONS.md}; c=".flight-rules/skills/$n/EXTENSIONS.md"
+    if [[ ! -f "$c" ]]; then map="$map${map:+; }$e → copy it to .flight-rules/skills/$n/ and keep it until every clone's plugin is on 0.30.0"
+    elif cmp -s "$e" "$c"; then OLD_KEPT="$OLD_KEPT${OLD_KEPT:+, }$e"
+    else map="$map${map:+; }$e → $c is there and differs from it: carry over by hand what each adds, so the two are the same until every clone's plugin is on 0.30.0"; fi
   done
+  [[ -z "$OLD_KEPT" ]] || OLD_KEPT="$OLD_KEPT: copied to .flight-rules/skills/, the same, and kept for clones whose plugin is still 0.29.0, which reads only the old copy. Once every clone's plugin is on 0.30.0, remove it, on a branch: git rm -r $o/skills (step 3 in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading)"
   if fr_rules_in "$o"; then ours=1; map="$map${map:+; }$o/rules/ → .flight-rules/rules/ (if these are flight-rules' copies)"; fi
   [[ -f "$o/rules/engineering-principles.md" ]] && OLD_RULES_NOTE="The project's copies may be in $o/rules/, which flight-rules no longer reads: if these are flight-rules' copies, they go to .flight-rules/rules/ (the steps are in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading)"
   # core.hooksPath on the old hooks folder: git runs what is there, moved set or not
@@ -686,6 +693,7 @@ fi
 old_layout_check
 [[ -z "$OLD_MSG" ]] || bad "$OLD_MSG"
 [[ -z "$OLD_RECORD" ]] || warn "$OLD_RECORD"
+[[ -z "$OLD_KEPT" ]] || ok "$OLD_KEPT"
 # The default worktree folder has no fallback (owner, 2026-11-11). A
 # project that never set WORKTREE_DIR puts its next worktree in .flight-rules/worktrees/;
 # un-ignored, that checkout shows in `git status` and goes in with a `git add -A`. Said
