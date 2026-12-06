@@ -43,14 +43,23 @@ updates the hooks and moves the conf lands through a merge nothing checks.
    to `.flight-rules/conf`, commit, and merge it by your usual route. Old hooks keep
    reading the old file; 0.29.0 and later read the new one. Copy, not `git mv`: a move
    lifts the hold below in a clone without the integration branch, and, once merged,
-   leaves hook copies from before 0.29.0 with no conf to read.
+   leaves hook copies from before 0.29.0 with no conf to read. Copy the skill extensions
+   on the same branch, keeping the old ones too: `mkdir -p .flight-rules/skills && cp -Rn
+   .ai/skills/. .flight-rules/skills/`. Each step's branch is stamped by
+   `/pre-merge-check`, which in 0.30.0 reads only `.flight-rules/skills/`: without the
+   copy, those checks run without your `{TEST_COMMANDS}` and extra items. `-n` keeps a
+   file already there, and then `cp` exits 1 on macOS: expected, so chain nothing after
+   it with `&&`. `diff -r .ai/skills .flight-rules/skills` shows a file that differs, to
+   carry over by hand.
 2. **Then, on another branch:** update the hook copies with the line the doctor prints
    (`install.sh --from … --stale-only --this-checkout`), commit and merge.
 3. **Then remove `.ai/flight-rules.conf`**, on a branch, once no hook copy reads it and
    every clone's plugin is on 0.29.0 or later. The sync leaves some copies alone (see
    `--stale-only` below): update those by hand first; the doctor names any copy that
    still reads the old file. A plugin before 0.29.0 reads only that file, so its agent
-   guard would run on the defaults.
+   guard would run on the defaults. Remove `.ai/skills/` (`git rm -r .ai/skills`) once
+   every clone's plugin is on 0.30.0: 0.29.0's skills read only that folder. Until then
+   the doctor's ❌ names each old extension.
 
 With `HOOK_SYNC=auto`, session start does not update the hook copies while
 `.ai/flight-rules.conf` is still there, or while the integration branch still has it and
@@ -68,27 +77,39 @@ says, and review the diff before you commit what its last lines name: this form 
 replaces a copy marked `# flight-rules: adapted`, and moves a hook that is not
 flight-rules' aside to `<hook>.orig`.
 
-**Hook copies still in `.ai/hooks/`:** in step 2, update the copies where they are
-first. Then follow 0.29.0's three steps, which keep a hook folder in place throughout.
-Copy the folder (`mkdir -p .flight-rules && cp -R .ai/hooks .flight-rules/hooks`) and
-land that, keeping `.ai/hooks/`. Run `git config core.hooksPath .flight-rules/hooks` in
-every clone. Only then remove the old folder with `git rm -r .ai/hooks`. Don't move the
-folder in one commit: git looks for the merge gate in the folder `core.hooksPath` names
-after the merge has removed it, finds none, and the merge lands unchecked. A clone
-whose `core.hooksPath` still names the old folder after it has gone runs no hooks, and
-the doctor says so.
+**Hook copies still in `.ai/hooks/`:** in step 2, update the copies where they are,
+then copy the folder on the same branch, keeping `.ai/hooks/`: `mkdir -p
+.flight-rules/hooks && cp -R .ai/hooks/. .flight-rules/hooks/`. Commit both and land
+them. Without the copy, a new clone's `bash .ai/hooks/install.sh` (or a hook manager's
+setup line that runs it) stops on `.flight-rules/hooks/pre-merge-commit is missing` and
+wires nothing: 0.30.0's installer no longer wires `.ai/hooks`. The merge is safe: it
+removes nothing, and each clone runs the updated `.ai/hooks` copies it brings. Then run
+`git config core.hooksPath .flight-rules/hooks` in every clone. Only then remove the old
+folder with `git rm -r .ai/hooks`. Don't move the folder in one commit: git looks for
+the merge gate in the folder `core.hooksPath` names after the merge has removed it,
+finds none, and the merge lands unchecked. A clone whose `core.hooksPath` still names
+the old folder after it has gone runs no hooks, and the doctor says so.
 
-**Then, on a branch, move the rest:**
+**Then, on a branch, move the rest.** `.ai/skills/` was copied in step 1 and goes in
+step 3. The rules are copied, then removed, never moved as a folder: where
+`.flight-rules/rules/` already exists (an opt-in rule's copy step makes it), `git mv
+.ai/rules .flight-rules/rules` nests it as `.flight-rules/rules/rules/`, and `git mv
+.ai/rules/*` stops on a subfolder already there and skips dotfiles. `cp -R …/.` copies
+dotfiles too; `-n` keeps a file already there, and then `cp` exits 1 on macOS, which
+is expected: run the lines one by one, not chained with `&&`.
 
 ```bash
-git mv .ai/skills .flight-rules/skills                 # each skill's EXTENSIONS.md, and skills of your own
-git mv .ai/rules .flight-rules/rules                   # your rule files, and copies of opt-in rules
+mkdir -p .flight-rules/rules && cp -Rn .ai/rules/. .flight-rules/rules/   # your rule files, and copies of opt-in rules
+diff -r .ai/rules .flight-rules/rules                  # a file in both that differs was kept as it was
 git mv .ai/master-rules.md .flight-rules/master-rules.md
 mkdir -p .flight-rules/docs && git mv .ai/design.md .flight-rules/docs/design-record.md   # /ux's record, if you have one
 git grep -n '\.ai/'                                    # what still points at the old folder
 ```
 
-Then edit whatever that last line finds: the pointer files (`CLAUDE.md`, `AGENTS.md`,
+Carry over by hand what a differing rule file of yours adds, then `git add
+.flight-rules/rules && git rm -r .ai/rules`.
+
+Then edit whatever `git grep` found: the pointer files (`CLAUDE.md`, `AGENTS.md`,
 `GEMINI.md`, `.github/copilot-instructions.md`), any `.claude/skills/*/SKILL.md` or
 `.claude/commands/*.md` that says `.ai/skills/…`, and paths inside your own rules.
 
@@ -109,7 +130,8 @@ Then edit whatever that last line finds: the pointer files (`CLAUDE.md`, `AGENTS
   its `EXTENSIONS.md` sets `{LOCAL_RULES_DIRS}`.
 - **`/ux`** no longer finds a design record at `.ai/design.md`.
 - **A fresh clone** of a project whose hooks are still in `.ai/hooks` is no longer
-  wired there by `install.sh`. Wire it where they are, as 0.29.0 did, and as the doctor
+  wired there by `install.sh`. Until step 2 has landed their copy in
+  `.flight-rules/hooks/`, wire it where they are, as 0.29.0 did, and as the doctor
   prints: `git config core.hooksPath .ai/hooks && git config merge.ff false`. Then take
   the three steps above. `install.sh` would put a second set in `.flight-rules/hooks/`;
   while the conf is only at `.ai/flight-rules.conf`, neither it nor `--conf` writes a
@@ -168,7 +190,9 @@ checks:
 **`secret-scan-range.sh`** (#114) is copied into `.flight-rules/hooks/` with the rest
 by the sync above; commit it. Nothing runs it by itself. `/pre-merge-check` item 6 now
 runs it over the branch's commits, and it reads each commit, so a branch that added a
-key and removed it again is now ❌ where it passed before. A key-pattern match in a
+key and removed it again is now ❌ where it passed before. A hit the person has reviewed
+as harmless stays ❌ and unstamped: going ahead, with the way through the scan or the
+note gate prints, is the person's command, never the assistant's. A key-pattern match in a
 prose file, or on a line marked `flight-rules: allow`, which item 6 reported as ⚠️, is
 now ❌ too: the scan has no exemptions. Where neither the plugin nor a copy of the
 script is there, item 6 reports ❌ *not run*, where the assistant once ran the patterns
@@ -185,7 +209,12 @@ keys as well; the scan says so when it reads that way.
 their refusal of one prints. All are in the sync above.
 - **Before upgrading, run `flight-rules-doctor.sh` and fix any `PROTECTED_BRANCHES` or
   `PR_ONLY_BRANCHES` it marks ❌.** `commit-msg`, `pre-merge-commit`, the agent guard
-  and the doctor already called those patterns broken; the hooks above now do too.
+  and the doctor already called those patterns broken; the hooks above now do too. With
+  `HOOK_SYNC=auto` there is no "before": the first session after the plugin update
+  writes the new copies into a checkout on a work branch, and git runs them there at
+  once (on a protected branch it only reports). Fix the pattern in the conf on the
+  branch that lands the sync, committed with the hooks; or set `HOOK_SYNC=report` before
+  updating the plugin, and `auto` again once the pattern is fixed.
 - What such a pattern now does. In `PR_ONLY_BRANCHES`: the ref gate takes every branch
   as PR-only and refuses moving any pushed branch to a commit not on its upstream (a
   commit, amend, cherry-pick, merge, or reset to a local commit), naming the pattern

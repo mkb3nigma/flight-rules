@@ -90,6 +90,11 @@ LTS, stopping unless they pass), and the stamp it writes pushed
 requires a clean stamp on the PR's head, so a commit after it means running it again,
 and an assistant never writes one by hand — `mutation/README.md`), and `--base main`. That promotion is the one PR whose head is
 a protected branch, which `pr-create`'s constraint names as its only exception.
+Once the owner has merged it, the release is published, by the owner: tag that merge
+commit `v<version>`, push the tag, and publish the GitHub release from it, titled
+`flight-rules <version>`, its notes the CHANGELOG entry, marked a pre-release while
+flight-rules is beta (#213). Unlisted, the step was missing while the CHANGELOG said
+v0.30.0 is published as one (0.30.0 release review, E4).
 
 ## Which model does what
 
