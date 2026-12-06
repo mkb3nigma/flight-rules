@@ -4,6 +4,506 @@ What changes for someone who installs a new version — behaviour first, because
 what arrives without being asked for. Each entry says what the old version did and what
 this one does; every verdict below was run against both, not reasoned about.
 
+## 0.30.0 — 2026-12-06
+
+flight-rules no longer reads `.ai/`: a project that still keeps its conf there runs on
+the built-in defaults until it moves, so read *Upgrading* first. A project's own git
+hooks — in `.git/hooks`, a global folder, or a hook manager's such as husky's — run
+again after flight-rules' checks, once a clone turns that on; 0.29.0's install named
+them once, and then they stopped running with nothing said again. A new script reads
+every commit in a range for keys, so `/pre-merge-check` now finds a key a branch added
+and removed again, and a project's CI can run the same scan. Opt-in rules arrive: a
+project names one in its conf and the session-start hook adds it to every session. Two
+ship, the Situation, Background, Assessment, Recommendation reply shape and a set of
+code-design rules, the second with a skill that checks code against them,
+`/code-design-check`. A second new skill, `/mission-ready`, checks a release before it
+is deployed. A merge of a stamped branch that lacks the destination's newest commits is
+now warned of. `/dg` says what holds up a merge, and when a run of fix reviews ends.
+`/ux` splits its principles into perception and cognition, renames those rule IDs, and
+gains rules for readable text and load time. flight-rules is now marked beta: its rules,
+skills and rule IDs can change in any release.
+
+### Upgrading
+
+**`.ai/` is no longer read** (#201). Everything a project keeps for flight-rules lives
+in `.flight-rules/`, and the fallbacks 0.29.0 kept are gone: no hook or skill looks in
+`.ai/` on its own. Until a project has moved, the doctor shows a ❌ on screen in the
+first session each day. The ❌ names what flight-rules read there (the conf, each
+`EXTENSIONS.md`, `rules/`, `design.md` and the hooks folder) and where each goes; it
+does not name `master-rules.md` or skills of your own, so look in the folder too. It
+is temporary: #202 removes it.
+
+**The conf moves in steps, so that no branch is ever unprotected.** Hook copies
+from before 0.29.0 read only `.ai/flight-rules.conf`. 0.30.0's copies, and its agent
+guard and skills, read only `.flight-rules/conf`. git runs the *incoming* branch's
+hooks during a merge, against the target branch's conf. So a single commit that
+updates the hooks and moves the conf lands through a merge nothing checks.
+
+1. **On a branch, add the new conf and keep the old one:** copy `.ai/flight-rules.conf`
+   to `.flight-rules/conf`, commit, and merge it by your usual route. Old hooks keep
+   reading the old file; 0.29.0 and later read the new one.
+2. **Then, on another branch:** update the hook copies with the line the doctor prints
+   (`install.sh --from … --stale-only --this-checkout`), commit and merge.
+3. **Then remove `.ai/flight-rules.conf`**, on a branch, once no hook copy reads it and
+   every clone's plugin is on 0.29.0 or later. The sync leaves some copies alone (see
+   `--stale-only` below): update those by hand first; the doctor names any copy that
+   still reads the old file. A plugin before 0.29.0 reads only that file, so its agent
+   guard would run on the defaults.
+
+With `HOOK_SYNC=auto`, session start does not update the hook copies while
+`.ai/flight-rules.conf` is still there: it only compares them, and prints the step-2
+line when one is behind. Without that pause, step 1's branch would carry the updated
+hooks too, and land in one unchecked merge. Automatic updates resume once the old conf
+is gone.
+
+`--stale-only` replaces only copies identical to a release in the plugin cache. A copy
+it leaves alone, either adapted or matching no cached release (an old project whose
+release the cache no longer holds), is updated by hand: compare it with flight-rules'
+`hooks/git/` copy, then carry your changes over. Until it is updated, the doctor names
+it. Codex and Antigravity installs have no plugin cache for `--stale-only` to compare
+with: run the full `install.sh --from <plugin>/hooks/git`, as README → *Consuming*
+says, and review the diff before you commit what its last lines name: this form also
+replaces a copy marked `# flight-rules: adapted`, and moves a hook that is not
+flight-rules' aside to `<hook>.orig`.
+
+**Hook copies still in `.ai/hooks/`:** in step 2, update the copies where they are
+first. Then follow 0.29.0's three steps, which keep a hook folder in place throughout.
+Copy the folder (`mkdir -p .flight-rules && cp -R .ai/hooks .flight-rules/hooks`) and
+land that, keeping `.ai/hooks/`. Run `git config core.hooksPath .flight-rules/hooks` in
+every clone. Only then remove the old folder with `git rm -r .ai/hooks`. Don't move the
+folder in one commit: git looks for the merge gate in the folder `core.hooksPath` names
+after the merge has removed it, finds none, and the merge lands unchecked. A clone
+whose `core.hooksPath` still names the old folder after it has gone runs no hooks, and
+the doctor says so.
+
+**Then, on a branch, move the rest:**
+
+```bash
+git mv .ai/skills .flight-rules/skills                 # each skill's EXTENSIONS.md, and skills of your own
+git mv .ai/rules .flight-rules/rules                   # your rule files, and copies of opt-in rules
+git mv .ai/master-rules.md .flight-rules/master-rules.md
+mkdir -p .flight-rules/docs && git mv .ai/design.md .flight-rules/docs/design-record.md   # /ux's record, if you have one
+git grep -n '\.ai/'                                    # what still points at the old folder
+```
+
+Then edit whatever that last line finds: the pointer files (`CLAUDE.md`, `AGENTS.md`,
+`GEMINI.md`, `.github/copilot-instructions.md`), any `.claude/skills/*/SKILL.md` or
+`.claude/commands/*.md` that says `.ai/skills/…`, and paths inside your own rules.
+
+**What stops working if you do not move:**
+
+- **The conf.** While the conf is only at `.ai/flight-rules.conf`, the agent guard, the
+  skills and 0.30.0's hooks run on the built-in defaults. That resets a branch name of
+  your own, the note gate, a wider `PR_ONLY_BRANCHES`, `INTEGRATION_BRANCH`,
+  `OPT_IN_RULES` and the limits to their defaults, and undoes `PROTECTED_BRANCHES=off`.
+  Once the old conf is gone, the same is true for hook copies from before 0.29.0. The
+  doctor names both cases.
+- **Skill extensions.** `.ai/skills/<name>/EXTENSIONS.md` is not read, so your extra
+  `pre-merge-check` items and your `{TEST_COMMANDS}` are skipped. The same ❌ names the
+  file.
+- **A hand-wired `session-start-rules.sh`** reads `.flight-rules/rules/`, not
+  `.ai/rules/`. With nothing there, it injects nothing, and the doctor warns.
+- **`/rules-sync`** looks in `.flight-rules/rules/` and `.flight-rules/skills/` unless
+  its `EXTENSIONS.md` sets `{LOCAL_RULES_DIRS}`.
+- **`/ux`** no longer finds a design record at `.ai/design.md`.
+- **A fresh clone** of a project whose hooks are still in `.ai/hooks` is no longer
+  wired there by `install.sh`.
+- Merged worktrees left in `.ai/worktrees/` no longer appear in the cleanup reminder,
+  unless the conf sets `WORKTREE_DIR=.ai/worktrees`, as 0.29.0 offered: that keeps
+  working. To move: finish or `git worktree move` those worktrees, add
+  `.flight-rules/worktrees/` to `.gitignore`, then drop the setting.
+
+**Git hooks:** this release changes all seven and `install.sh`, and adds ten files
+(the next paragraph names them). Update them in step 2 above.
+
+Nothing about `.ai/` is needed in a project that adopted flight-rules at 0.29.0 or
+later and never had an `.ai/` folder.
+
+**Git hooks changed** — `commit-msg`, `pre-commit`, `pre-merge-commit`, `pre-push`,
+`pre-rebase`, `post-merge`, `reference-transaction` and `install.sh` — **and ten new
+files arrive beside them:** `flight-rules-chain.sh`, which six of the hooks now load
+on line 2, after the `#!`; eight pass-through hooks, `applypatch-msg`, `pre-applypatch`,
+`post-applypatch`, `prepare-commit-msg`, `post-commit`, `post-checkout`, `post-rewrite`
+and `pre-auto-gc`; and `secret-scan-range.sh`, which git never runs. Sync them as for
+0.29.0 (`HOOK_SYNC=auto`, or `install.sh --stale-only`), and **commit every file the
+update adds**: new files do not show in `git diff`, so the install's last lines, and
+`HOOK_SYNC=auto`'s notice, name them and print the `git add` that takes them all. Without the chain file each hook says
+so in one line, runs its own check, and runs no project hook. The agent guard, the
+session-start hooks and the doctor arrive with the plugin; a hand-wired copy of
+`session-start-rules.sh` in `.flight-rules/hooks/` takes this release's too.
+
+**Your project's own hooks** (#111), for the chain that runs them after flight-rules'
+checks:
+- **Existing clones run nothing new** until a person runs `git config
+  flight-rules.projectHooks default` in each one; the doctor names the hooks it would
+  run. A new install, and a new clone's install, turn it on.
+- **A project's own hook under one of flight-rules' hook names**, in flight-rules'
+  folder, is moved aside to `<hook>.orig` by a full install, and the install says so.
+  For `pre-commit` and `pre-push` it prints the `mv` to `<hook>.local`, which runs it
+  after flight-rules' check in every clone once committed. One under a pass-through's
+  name (`post-checkout`, …), where 0.29.0 told adopters to place it, is left alone.
+- **Hook managers** (husky): add `bash .flight-rules/hooks/install.sh` after the
+  manager in the same setup script, for example `"prepare": "husky && bash
+  .flight-rules/hooks/install.sh"`. It exits 0 outside a git work tree, and with one
+  line where git is not installed.
+- In a repository git refuses as of **dubious ownership** (a repo mounted into a
+  container or a CI job), `install.sh` now prints git's own message and its
+  `safe.directory` line as a ⚠️, installs nothing and exits 0; 0.29.0 exited 128. So a
+  CI job running `npm ci` with the setup line above keeps passing. On a developer's
+  mounted repo, session start shows nothing on screen there, and the doctor, run there,
+  says "not inside a git repository", until `safe.directory` is set and the install is
+  run again.
+- A hook copy adapted before 0.30.0 (`# flight-rules: adapted`) has no chain line and
+  runs no project hook until it gets line 2 of this release's copy; the doctor names
+  it.
+- An existing `pre-commit.local` or `pre-push.local` that is also in `.git/hooks` would
+  run twice once the chain is on; the doctor says so.
+
+**`secret-scan-range.sh`** (#114) is copied into `.flight-rules/hooks/` with the rest
+by the sync above; commit it. Nothing runs it by itself. `/pre-merge-check` item 6 now
+runs it over the branch's commits, and it reads each commit, so a branch that added a
+key and removed it again is now ❌ where it passed before. A key-pattern match in a
+prose file, or on a line marked `flight-rules: allow`, which item 6 reported as ⚠️, is
+now ❌ too: the scan has no exemptions. Where neither the plugin nor a copy of the
+script is there, item 6 reports ❌ *not run*, where the assistant once ran the patterns
+by hand. To scan a whole history: `bash .flight-rules/hooks/secret-scan-range.sh
+--all`. To run it in your CI, see `hooks/README.md`. A project that copied item 6's
+pattern list into its own extension can drop the copy. Nothing an adopter set is
+replaced. On git older than 2.36 (Ubuntu 22.04 ships 2.34) each merge is read against
+each parent, so a branch that merged the destination in reports the destination's own
+keys as well; the scan says so when it reads that way.
+
+**A branch pattern that does not compile is now read alike by every git hook** (#176).
+`post-merge`, `pre-push` and `reference-transaction` changed how they read a pattern;
+`commit-msg`, `pre-merge-commit`, `pre-rebase` and `reference-transaction` changed what
+their refusal of one prints. All are in the sync above.
+- **Before upgrading, run `flight-rules-doctor.sh` and fix any `PROTECTED_BRANCHES` or
+  `PR_ONLY_BRANCHES` it marks ❌.** `commit-msg`, `pre-merge-commit`, the agent guard
+  and the doctor already called those patterns broken; the hooks above now do too.
+- What such a pattern now does. In `PR_ONLY_BRANCHES`: the ref gate takes every branch
+  as PR-only and refuses moving any pushed branch to a commit not on its upstream (a
+  commit, amend, cherry-pick, merge, or reset to a local commit), naming the pattern
+  and printing the command that goes ahead anyway. In `PROTECTED_BRANCHES`: the ref
+  gate and `pre-push` warn of a direct change on every pushed branch, and `post-merge`
+  keeps every branch (none listed for cleanup) and names the pattern on each merge into
+  the integration branch; warnings only, nothing is stopped.
+- Which patterns: on Linux, a glob typed for a regex (`*-prod`) or an unclosed `{`
+  (`^release-{1`), which GNU grep read literally, so they protected nothing; on Linux
+  and macOS, Perl-style `(?i)` and `(?:`; on macOS, lazy `+?`, `*?`, `??` and `{1,2}?`.
+  The defaults are unaffected.
+- The refusal for a pattern that does not compile now prints the go-ahead command as
+  well, so a branch the pattern was meant to cover shows a way through; before, it
+  printed only the pattern override, which is refused there too.
+
+**Opt-in rules and `OPT_IN_RULES`.** Nothing is needed. To use a rule from
+`rules/opt-in/`, name it in `OPT_IN_RULES` in `.flight-rules/conf`; the session-start
+hook adds it to every session from the plugin (Claude Code with the plugin, and Codex
+with the `SessionStart` entry in README → Consuming). A project that copied a rule in
+and added a pointer line to it can drop both once the conf names it there. An assistant
+the hook does not reach keeps the pointer route the rule's file gives.
+
+**A first install writes `.flight-rules/conf`**, commented, setting nothing. An
+existing project never gets one unasked. **`install.sh --conf`** writes that commented
+default conf into a project already installed, never over an existing one, and does
+nothing else. A conf turns on the open-branch warning in the day's first session.
+
+**`/ux` rule IDs renamed.** `principles.md` is split into `perception.md` (UX-V) and
+`cognition.md` (UX-C), and every UX-P ID is retired. A report or design record that
+cites a UX-P ID finds its rule through this map:
+
+| Old | New | Old | New | Old | New |
+|---|---|---|---|---|---|
+| UX-P01 | UX-C01 | UX-P20 | UX-C10 | UX-P08 | UX-V01 |
+| UX-P02 | UX-C02 | UX-P23 | UX-C11 | UX-P09 | UX-V02 |
+| UX-P03 | UX-C03 | UX-P15 | UX-C12 | UX-P10 | UX-V03 |
+| UX-P04 | UX-C04 | UX-P24 | UX-C13 | UX-P11 | UX-V04 |
+| UX-P05 | UX-C05 | UX-P16 | UX-C14 | UX-P12 | UX-V05 |
+| UX-P22 | UX-C06 | UX-P18 | UX-C15 | UX-P13 | UX-V06 |
+| UX-P06 | UX-C07 | | | UX-P25 | UX-V07 |
+| UX-P21 | UX-C08 | | | UX-P26 | UX-V08 |
+| UX-P07 | UX-C09 | | | | |
+
+UX-P22 to UX-P26 were never released: they are new in this release. A `/ux` audit now
+scores perception and cognition as two areas, where 0.29.0 had one, "principles"; an
+audit compared with a 0.29.0 one recomputes that area from the earlier findings under
+the new two, or does not compare it. The design record is now `design-record.md` in
+the folder a new conf setting, `DOCS_DIR`, names (default `.flight-rules/docs`); the
+move from `.ai/design.md` is in the `.ai/` steps above.
+
+**`/dg`'s stopping rule**, step 5, *What holds up a merge*: nothing needed; the next
+`/dg` reads it. A critical or important finding, and a regression a fix brings in, is
+fixed before the merge unless the person rules otherwise; every other minor is put to
+the person — fix it now, file it, or decline it with the reason — and one left
+unanswered holds the assistant's merge. One verdict's fixes get one `/dg` run on their
+combined diff. A fix commit names, for each finding it fixes, its part and which run
+in a row found it, and from the third run on, one more run or cutting the part into an
+issue of its own is asked, not fixed. `/pr-create` step 2b follows it: the assistant no
+longer declines a minor or important finding unasked.
+
+**`/dg`: a wired pre-review writes its prompt whole from checked files.** A project
+whose extension copied the old `cat <brief> <subject> | <cli> …` example from
+`skills/dg/pre-review-cli.md` should take the new form. A brief or subject that arrives
+as a stream (a pipe from `git diff`, `/dev/stdin`) is written to a file first: the new
+form reads each input twice, and a stream read twice arrives cut short. Nothing breaks
+if a project does not update, but a failed `cat` can still pass as a clean review.
+
+**`HOOK_SYNC=auto` on a protected branch** says it cannot act there, and prints the
+whole route a person runs: nothing to do. A project whose own docs say `auto` keeps the
+hooks current in the worktree layout should correct that sentence, as one adopter's
+did.
+
+**`commit-msg` warns on a stamped branch that lacks the destination's newest commits**
+(#182): a new warning, no new stop; nothing needed. **`/pre-merge-check` item 0** judges
+"behind the destination" by `git merge-base --is-ancestor` (#181); nothing needed.
+
+**Rules changed**: `rules/engineering-principles.md`, injected into every session, gains
+one bullet in §4 (below); `rules/multi-ai-setup.md` and `rules/git-worktree-workflow.md`
+name `.flight-rules/` for what `.ai/` held; and two opt-in rules are new,
+`rules/opt-in/communication-style-sbar.md` and `rules/opt-in/code-design.md`. A project
+that copied the rules runs `/rules-sync` to fold the changes in; one that reads the
+plugin's copy needs nothing.
+
+**Skills changed**: every skill reads its extension from
+`.flight-rules/skills/<name>/EXTENSIONS.md`; `/dg`, `/pr-create`, `/pre-merge-check`,
+`/rules-sync` and `/ux` change beyond that (below), and two are new,
+`/code-design-check` and `/mission-ready`. Plugin users need do nothing; a project that
+copied one runs `/rules-sync`.
+
+**Beta** (#213): nothing to do. The README carries a "status: beta" badge and a note
+that rules, skills and rule IDs can change in any release, each entry's *Upgrading*
+saying what an adopter must do; `plugin.json` and `marketplace.json` descriptions start
+"Beta."; and v0.30.0 is published as a GitHub pre-release.
+
+### Fixed
+
+- **A branch pattern that does not compile protected nothing on Linux, and named nothing
+  in `post-merge`** (#176). GNU grep read a glob typed for a regex (`*-prod`) or an
+  unclosed `{` literally, so the ref gate let a reset, cherry-pick or fetch move a
+  branch it was meant to keep PR-only, and its warnings and `pre-push`'s said nothing.
+  `post-merge` printed grep's own error after every merge, then "Branches: none to
+  delete ✓", with nothing saying the pattern was the cause. Every hook that decides
+  whether a branch is protected or PR-only now reads the pattern with bash's regex
+  compiler, and with grep too where it uses grep, and a pattern either refuses is
+  broken: what each hook then does is under *Upgrading*. `post-merge` names the key and
+  the pattern on screen and at the top of its note, which then claims nothing clean.
+- **The refusal for a pattern that does not compile printed no way through** (#176). It
+  printed only the pattern override, which is refused too on a branch the pattern
+  means. It now prints `FLIGHT_RULES_GO_AHEAD=1` in front of the command that finishes
+  what was stopped — `git cherry-pick --continue`, `git am --continue`, `git commit
+  --no-edit` (then `git revert --continue` for a revert of several) — as every other
+  stop does.
+- **`/pre-merge-check` item 0 could stamp a branch that was behind** (#181). It said
+  `git log HEAD..<dest>` must be empty and gave no command whose exit status said so;
+  an adopting project's assistant counted it with `| wc -l`, which exits 0, and stamped
+  a branch six commits behind. It now runs `git merge-base --is-ancestor <dest> HEAD`
+  and judges by the status: 1 stops and lists what is missing, any other non-zero
+  status stops and reports git's error.
+- **`HOOK_SYNC=auto`'s notice said "review the diff and commit it"**, and passed on only
+  the synced lines. A file the sync adds never shows in `git diff`, so an adopter who
+  committed what it showed left the new files out; without `flight-rules-chain.sh`,
+  every new clone's `install.sh` stops. The notice now says "commit them all", names
+  the new files and prints the `git add`, and the doctor's line for `auto` says the
+  same.
+- **`HOOK_SYNC=auto` left hook copies releases behind in the worktree layout** (#179).
+  The main checkout rests on the protected integration branch, where `auto` has written
+  nothing since 0.27.0, and its notice gave one install line. The notice now says
+  `auto` cannot update the copies there, and prints the whole route as one chain that
+  stops at the first command that fails, every path quoted: a worktree on a new branch,
+  the update there, the commit, then "merge it the way this project merges into it". It
+  prints and never runs. Pasted again while that branch waits, it is not printed;
+  instead the notice says to merge it, gives the pull if it was merged upstream and the
+  delete if it was abandoned, or the commit if the update is still uncommitted in its
+  worktree. It and the doctor's hint say the printed plugin paths are this version's.
+  Mid-merge, -rebase or -bisect on a protected branch it compares first and prints the
+  route only when a copy is behind. `hooks/README.md`'s `HOOK_SYNC` row, `conf.example`,
+  the README and `/rules-sync` say the same.
+- **`/dg`: a wired pre-review could pass on the brief alone.** Both examples in
+  `skills/dg/pre-review-cli.md` piped `cat <brief> <subject> | <cli>`; when `cat` failed
+  on a missing file or a folder, the CLI got the brief alone and could answer "0
+  findings", which passed step 2's completion check. A wired pre-review now writes its
+  prompt to a file before the CLI starts, from a brief and a subject that are each a
+  file checked to hold more than whitespace, each read through `<`, and says why in
+  `$err` when that check stops the run. Both examples do so, and step 2's summary lists
+  the duty.
+- **`install.sh` failed a hook manager's setup script where there is no repository**,
+  such as a Docker build: it exited non-zero outside a git work tree. It now says so in
+  one line and exits 0, and the same where git is not installed. A repository git
+  refuses as of dubious ownership is under *Upgrading*.
+- **A `core.hooksPath` set in a worktree's own config** (`extensions.worktreeConfig`),
+  which is what git uses there, was not read by the doctor or session start, which read
+  the clone's. The doctor reads it first now, as git ranks it, and so does session start
+  when it decides whether a project uses flight-rules; its `HOOK_SYNC=auto` and
+  uncommitted-changes checks, and `install.sh`, still read the clone's (#207).
+
+### Added
+
+- **Your project's own git hooks keep running** (#111). Installing flight-rules points
+  `core.hooksPath` at its own folder, and a project's hooks in `.git/hooks`, a global
+  folder, or a folder a hook manager set stopped running: 0.29.0's install named them
+  once, with a way to keep each, and nothing said so after. Six of flight-rules' hooks
+  now load `flight-rules-chain.sh` on line 2: once a clone sets
+  `flight-rules.projectHooks`, each runs flight-rules' check, then the project's hook of
+  the same name with the same arguments and input, and the project's refusal stops the
+  command where git lets a hook stop it (not `post-merge`); a refusal of flight-rules'
+  own runs no project hook. `reference-transaction` runs none: git fires it several
+  times a commit. Eight pass-through hooks give git a file to run for the other names a
+  hook manager uses; each runs the project's hook, or does nothing. An install records
+  where git read hooks before (`default`: `.git/hooks`, or a global `core.hooksPath`);
+  where a local `core.hooksPath` named another folder (`.githooks`, husky's `.husky/_`),
+  a full install writes nothing there, points `core.hooksPath` at `.flight-rules/hooks`,
+  records the old folder and prints the line that undoes it. 0.29.0 refused such a
+  folder, or wrote into it. The doctor names the project hooks that run, those that
+  would once the key is set, a hook that would run twice, and a missing chain file or
+  pass-through; where a hook manager took `core.hooksPath` back (husky does on every
+  `npm install`), it gives one ❌ with the plugin's `install.sh` to run and the line for
+  the project's setup script. Measured on macOS: about 35–40 ms more per commit with
+  nothing to chain, the key on or off; each project hook chained adds its own start
+  (`hooks/README.md` measures it). lefthook, the pre-commit framework and git-lfs were
+  not tried with it, nor Windows; `hooks/README.md` → *Your project's own hooks* has the
+  rest.
+- **`secret-scan-range.sh`, the secret scan over a range of commits** (#114). The
+  agent guard and `pre-commit` judge one commit as it is made; neither reads a commit
+  made before the hooks were installed, in a clone that never ran `install.sh`, with
+  `--no-verify`, or by a clean cherry-pick, revert, rebase or `git am`. This script
+  reads every commit in `<A>..<B>`, everything reachable from `<rev>`, or `--all`, one
+  by one, for the six key patterns and any `.env` added, edited or renamed away, and
+  reports pattern, commit, file and line, never the value. A merge is read for its
+  conflict resolution, and a merge of three or more parents against each parent; a key
+  in a binary or a UTF-16 file is found. Exit 0 prints one line with the commits read; 1
+  is a finding; 2 is a range it could not read (a shallow clone, a revision not
+  fetched, a git that left commits out), never reported clean. `FLIGHT_RULES_GO_AHEAD=1`
+  in front of the same command is the person's way through for a reviewed false
+  positive. `/pre-merge-check` item 6 runs it in place of its hand-copied pattern list,
+  which is gone; the credential-literal check stays in item 6.
+  `skills/catalogue.test.sh` holds the three copies of the patterns equal.
+  `hooks/README.md` says how a project runs it in its own CI, and that such a scan
+  comes after the push.
+- **Opt-in rules** (`rules/opt-in/`): a way of working some projects want and others
+  do not, applied only where a project names one. `OPT_IN_RULES` in the conf names
+  them, and the session-start hook adds each one's body to every session from the
+  plugin, after the principles; a name it does not have is said to the assistant, and
+  the doctor warns of it. `hooks/conf.example` is the template a first install and
+  `install.sh --conf` write: every key the doctor knows, commented out at its default,
+  with what it does and the opt-in rules there are. Two ship:
+  - **`communication-style-sbar`**: replies in four parts, Situation, Background,
+    Assessment, Recommendation, decisions last, each decidable from its item alone, in
+    plain language, with a worked example. It builds on `engineering-principles.md` §7.
+  - **`code-design`** (#200): 22 rules, CD1–CD22, for the code an assistant writes —
+    one definition per fact, failures, partial updates, repeats, deploys, structure,
+    names and comments, tests — each saying what goes wrong without it.
+- **`/code-design-check`** (#200): checks a change, or a whole codebase, against the
+  `code-design` rules, and reports findings by rule ID with a rating (Major, Medium,
+  Minor); it changes nothing. It reads the one rules file the session is given, so the
+  session, the check and `/dg` hold one text, and says where another copy differs. The
+  codebase mode asks first past about 50 files, naming the cost in time and tokens, and
+  with nobody to ask does not start. Where a project opts in, `/dg` step 2 sends its
+  reviewers the same file.
+- **`/mission-ready`, the pre-deployment check** (#177): six checks before a build goes
+  where people use it — the commit deployed is the one that passed, the built artefact
+  holds no secret, the target has every config name the code needs, a data change has a
+  way back and a restored backup, the way back is written before the deploy, and one
+  check on the deployed thing afterwards — each reported ✅, ⚠️, ❌, not applicable or
+  not checked, with its evidence, before the deploy and after it. It checks and runs no
+  deploy; advisory, since no hook sees a deploy. A project's extension gives it its
+  targets and commands.
+- **A warning when a stamped branch lacks the destination's newest commits** (#182).
+  A `pre-merge-check` note vouches for the branch's tip; merged while behind, or after
+  the destination moved on, the merge makes a tree nothing tested, and the note gate let
+  it through without a word. `commit-msg` now warns, on a merge into a note-gated branch
+  whose note passed, how many commits the branch lacks, and the route: merge the
+  destination into the branch, test and stamp it there, merge back. The merge goes on.
+  It is silent when the branch holds the destination's tip, or, on git 2.38 or later,
+  when the merge commits exactly the tree the note tested; where git cannot tell, it
+  says so with git's own line.
+- **`engineering-principles.md` §4: find out why a thing failed before going round
+  it.** When something fails, the assistant looks for the cause, or says what it tried;
+  it goes round it only once the cause, or what is still unknown of it, is filed as an
+  issue (or put in its report where it cannot file one), or is found outside the
+  project and named, and it says what the workaround gives up. Weakening a test or
+  check is the person's choice. Warrant: an assistant went round a failing probe on a
+  guessed cause, with a restore that would have discarded its own uncommitted work
+  (2026-11-27).
+- **`/ux` gains six rules** (the guide goes from 101 rules to 107): show the common
+  options first and the rest by a visible route, at most one level behind the first
+  screen (UX-C06); the main task works without a tour (UX-C11); show rather than make
+  people remember (UX-C13); on the web, running text keeps lines to about 80 characters,
+  line spacing of at least 1.5, and is not justified (UX-V07, WCAG 1.4.8's values, never
+  a conformance failure); text meant to be read is not set below the platform's
+  published minimum, 12 px on the web by this guide's own floor (UX-V08); and on the web
+  the main content appears within 2.5 s (UX-S20, Largest Contentful Paint). Each is a
+  rule of thumb.
+- **A `/ux` audit report names the flight-rules version its rules came from**, and, from
+  a checkout, its commit. Two audits on different versions compare only with the `/ux`
+  rules changed between them named, from this file's entries; a score that moved with a
+  changed rule says so.
+- **The doctor warns where a hand-wired `session-start-rules.sh` has no
+  `.flight-rules/rules/engineering-principles.md`** to inject, and prints the copy.
+
+### Changed
+
+- **What a project keeps for flight-rules lives in `.flight-rules/` only** (#201): its
+  rules, skill extensions and `master-rules.md` join the conf, the hook copies and the
+  worktrees there, and nothing reads `.ai/`. The doctor's ❌ names what is left in the
+  old folder; *Upgrading* has the steps.
+- **`/dg`**: step 5 says what holds up a merge, as under *Upgrading*; step 2 sends the
+  `code-design` rules to each reviewer where the project opts in; a wired pre-review
+  writes its prompt from checked files (*Fixed*). `/pr-create`'s release step 2b defers
+  to step 5, keeping a critical finding the owner's.
+- **`/pre-merge-check`**: item 6 runs `secret-scan-range.sh` and states which copy ran,
+  the project's own first; item 0 judges by exit status (*Fixed*); item 18 names
+  `.flight-rules/rules/`.
+- **`/ux`**: `principles.md` is split into `perception.md` (grouping and layout,
+  pointing, reading text) and `cognition.md` (choice, familiarity, memory and
+  attention, judging your own work), each loaded on its own triggers, and an ID's letter
+  now names its file: a rule that moves takes a new ID, mapped in *Upgrading*, and an ID
+  is never reused. The design record defaults to `.flight-rules/docs/design-record.md`,
+  in its own folder so it never lands on a project's `docs/design.md`; `DOCS_DIR` moves
+  the folder. UX-S01's worst-case content now includes the short and odd — a one-letter
+  name, a count of exactly 1, a missing optional value, translated text — entered where
+  the real data enters, never typed into the page. Build mode's passes may use browser
+  automation. Visual taste stays the project's, above the readable floor UX-V07 and
+  UX-V08 set.
+- **A full install replaces a file that is not flight-rules' under one of its hook
+  names, and keeps it** as `<hook>.orig`, the first free name, saying so; 0.29.0
+  refused the install. The sync (`--stale-only`) still leaves such a file alone and
+  names it, and refuses to write when the chain file in place is not flight-rules' or
+  cannot be read, printing the `mv` that clears it.
+- **`/rules-sync`** maps `rules/opt-in/`, lists a rule the conf names as adopted with
+  nothing to sync, and for one the session-start hook cannot reach prints its copy and
+  says a copy alone does not opt in.
+- **`rules/multi-ai-setup.md`**: the layout puts a project's rules, skills and
+  `docs/` in `.flight-rules/`, beside what flight-rules keeps there.
+- **The plugin's description** names all eleven skills, and starts "Beta.".
+
+### Changed — this repo
+
+- The Situation, Background, Assessment, Recommendation headings ship as the opt-in
+  rule `communication-style-sbar`; `AGENTS.md` points at it, and this repo's conf sets
+  `OPT_IN_RULES=communication-style-sbar code-design`.
+- `MISSION.md` names opt-in rules beside the guides, gives question 2 a narrower test
+  for them, and says a project's flavour lives in its extension files and its own
+  rules.
+- `AGENTS.md`: *How a rule gets in* 1(c) covers an event in a history its owner does not
+  publish; a release runs `/code-design-check` on its diff; a release review asks the
+  owner each minor finding; the Google top tier is Gemini 4 Hydrogen. This repo's own
+  skill extensions moved to `.flight-rules/skills/`, and `/dg` here runs an Antigravity
+  pre-review through a checked script, `prereview/agy.sh`, with its own suite.
+- CI runs the new suites (`chain`, `secret-scan-range`, `agy`) and a secret-scan job
+  over each push and PR, advisory, never a required check. `docs-consistency.test.sh`
+  fails when a tracked file names the old folder again (this file and the doctor's
+  temporary ❌ aside), checks conf keys against the code that reads them, in files git
+  tracks only, and runs the CI scan's choice of range; `catalogue.test.sh` checks the
+  `code-design` IDs, the `/mission-ready` items' sources and the three copies of the key
+  patterns. The suites share one UTF-8 locale picker.
+- `UPSTREAMS.md` and `ATTRIBUTIONS.md` pin and credit the sources of `/mission-ready`,
+  the new `/ux` rules, `code-design`'s CD13 and UX-S01's worst-case content, and record
+  a warrant for `/pre-merge-check` items 7, 11 and 14 (#150). `/upstream-check` judges a
+  change in a `/mission-ready` source item by item.
+- Corrections to the record: 0.29.0's entry called the four reply headings "this
+  repo's own convention, not the shipped rule"; since 0.30.0 they ship, as the opt-in
+  rule `communication-style-sbar`. Commit 6e69499 called its edit of `/pr-create` step
+  2b a weakening; it restrains the assistant more, so it widened the rule.
+
 ## 0.29.0 — 2026-11-16
 
 Every stop now prints the one command that goes ahead anyway —
