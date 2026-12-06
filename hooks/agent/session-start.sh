@@ -208,7 +208,7 @@ PROT="${PROT:-^(main|master|dev|develop|development|staging|stage|qa|uat|prod|pr
 # made the next `bisect good` refuse to check out (final release /dg, 2026-10-17).
 #
 # A headless session syncs too: the synced hook protects the clone at once, which a
-# headless-only setup would otherwise never get. Its "commit the diff" reaches no
+# headless-only setup would otherwise never get. Its "commit them all" reaches no
 # screen, though, so an attended session that finds the hook directory changed and
 # uncommitted says so (final release /dg, 2026-10-17).
 HOOK_SYNC="$(conf_get HOOK_SYNC)"

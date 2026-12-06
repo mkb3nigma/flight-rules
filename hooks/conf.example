@@ -38,8 +38,8 @@
 # ── Upkeep ───────────────────────────────────────────────────────────────────
 # `report`: the doctor names a git hook that is behind the plugin, and prints the
 # command that updates it. `auto`: the first session each day updates the ones that
-# are unmodified copies of an older release, and prints the `git add` that commits
-# them, new files included —
+# are unmodified copies of an older release, and prints the `git add` that stages
+# them, new files included, for you to commit —
 # except in a checkout on a protected branch (the main checkout, in the worktree
 # workflow), where it only reports and prints the commands a person runs on a branch.
 # HOOK_SYNC=report
