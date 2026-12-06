@@ -7,6 +7,13 @@
 set -uo pipefail
 H="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"   # hooks/git dir under test
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../test-lib.sh" || exit 2
+# The machine's own git config is not the fixture's: a global or system
+# flight-rules.projectHooks=default beside a core.hooksPath that holds hooks chained
+# those hooks into the merges and pulls here, and three cases that read a hook's output
+# for silence read theirs (0.30.0 release review, T5). GIT_CONFIG_SYSTEM as well as
+# NOSYSTEM: the chain asks `git config --system` by name where git has no --show-scope.
+# Every repository here sets its own identity.
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_GLOBAL=/dev/null
 
 
 mkrepo() {
@@ -653,6 +660,42 @@ D=$(mkauth)
 git -C "$D" commit -q --allow-empty -m "chore: nothing changed" >/dev/null 2>&1 || die "could not add an empty commit in $D"
 OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-edit feature/x 2>&1); RC=$?
 say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")$(grep -c 'lacks' <<<"$OUT")" "010" "dev moved by a commit that changed no file: lands, nothing warned"
+rm -rf "$D"
+
+echo "The passing path with the project's own hooks chained after flight-rules' (#111):"
+# Every case above runs with the chain off, so a chain that ate an exit status, the
+# trailer or the note on a merge that passes went unseen (0.30.0 release review, T4).
+# An authorised, stamped merge into dev, behind dev, with flight-rules.projectHooks=default
+# and the project's hooks in .git/hooks: each logs what flight-rules had done before it.
+D=$(mkauth); dev_moves "$D" 1
+git -C "$D" config flight-rules.projectHooks default
+PLOG="$D/.git/project-hooks.log"
+for h in pre-merge-commit commit-msg post-merge; do
+  printf '#!/bin/sh
+t=$(grep -c "^Merge-authorisation:" "${1:-/dev/null}" 2>/dev/null)
+n=$(grep -cx "## Post-merge to dev: feature/x" .claude/post-merge-note.md 2>/dev/null)
+echo "%s trailer=${t:-0} note=${n:-0}" >> %s
+' "$h" "$PLOG" > "$D/.git/hooks/$h" \
+    && chmod +x "$D/.git/hooks/$h" || die "could not write the project's $h in $D"
+done
+# flight-rules' own check runs, under the chain, as `bash <hook>` with
+# FLIGHT_RULES_OWN_CHECK=<name>: a bash first on PATH logs that to the same file, so the
+# log shows each own check and each project hook in the order they ran. pre-merge-commit
+# leaves nothing for the project's hook to read, so this is what shows its order
+# (Codex's review of fix/tests-ci, C3).
+RB=$(command -v bash) || die "no bash on PATH"
+mkdir -p "$D/.git/shim" && printf '#!%s\n[ -z "${FLIGHT_RULES_OWN_CHECK:-}" ] || echo "own $FLIGHT_RULES_OWN_CHECK" >> %s\nexec %s "$@"\n' "$RB" "$PLOG" "$RB" > "$D/.git/shim/bash" \
+  && chmod +x "$D/.git/shim/bash" || die "could not write the bash shim in $D"
+OUT=$(cd "$D" && PATH="$D/.git/shim:$PATH" FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-edit feature/x 2>&1); RC=$?
+say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")" "01" "an authorised, stamped merge with the chain on: it lands, verified"
+say "$(git -C "$D" rev-parse dev^2 2>/dev/null)" "$(git -C "$D" rev-parse feature/x)" "…as a merge of feature/x"
+say "$(git -C "$D" log -1 --format='%(trailers:key=Merge-authorisation,valueonly)')" "explicit (FLIGHT_RULES_MERGE_AUTHORISED)" "…with its Merge-authorisation trailer"
+say "$(grep -cx '## Post-merge to dev: feature/x' "$D/.claude/post-merge-note.md" 2>/dev/null)" "1" "…the post-merge note written"
+say "$(lacks "$OUT" '1 commit')$(makes "$OUT")" "10" "…and the warning that it lacks dev's one commit (#182)"
+# After flight-rules' own: each own check is logged before the project's hook of its
+# name; the project's commit-msg reads the trailer flight-rules wrote, and its
+# post-merge the note flight-rules wrote.
+say "$(tr '\n' ',' < "$PLOG" 2>/dev/null)" "own pre-merge-commit,pre-merge-commit trailer=0 note=0,own commit-msg,commit-msg trailer=1 note=0,own post-merge,post-merge trailer=0 note=1," "…and the project's three hooks ran once each, each after flight-rules' own check"
 rm -rf "$D"
 
 D=$(mkauth)

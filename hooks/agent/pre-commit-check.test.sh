@@ -10,6 +10,12 @@
 set -uo pipefail
 HOOK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/pre-commit-check.sh"
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../test-lib.sh" || exit 2
+# The machine's own git config is not the fixture's: a global core.hooksPath whose hooks
+# print ran them in the clones here, and ten cases that read a command's output read
+# theirs ("got 'GLOBAL HOOK pre-push ran … ran tip'"; review of fix/tests-ci, F2).
+# GIT_CONFIG_SYSTEM as well as NOSYSTEM, as bf394e7 gives the other suites. HOME is
+# kept: the ~ and $HOME cases set their own. Every repository here sets its identity.
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_GLOBAL=/dev/null
 # Assembled at run time so this file never carries a literal key for a scanner to flag.
 AKIA=$(printf 'AKIA%s' IOSFODNN7EXAMPLE)
 

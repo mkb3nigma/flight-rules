@@ -1035,7 +1035,7 @@ for F in .flight-rules/hooks .githooks; do
   [ "$F" = .flight-rules/hooks ] || { mkdir -p "$D/$(dirname "$F")"; mv "$D/.flight-rules/hooks" "$D/$F"; }
   git -C "$D" config core.hooksPath "$F"; own "$D/.git/hooks/commit-msg"
   OUT=$(grun "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
-  say "$(head -1 <<<"$OUT")/$(git -C "$D" config core.hooksPath)/$(git -C "$D" config flight-rules.projectHooks)" "0/$F/" "$F holding flight-rules' hooks: exit 0, core.hooksPath kept, the key unset"
+  say "$(head -1 <<<"$OUT")/$(git -C "$D" config --local core.hooksPath)/$(git -C "$D" config --local flight-rules.projectHooks)" "0/$F/" "$F holding flight-rules' hooks: exit 0, core.hooksPath kept, the key unset"
   rm -rf "$D" "$P"
 done
 
@@ -1045,7 +1045,7 @@ for co in "" --check-only; do
   B1=$(sums "$D/.githooks"); B2=$(sums "$D/.flight-rules/hooks")
   OUT=$(grun "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only $co)
   say "$(head -1 <<<"$OUT")/$(tail -n +2 <<<"$OUT" | grep -c .)" "0/0" "--stale-only $co over .githooks: exit 0, nothing said"
-  say "$(sums "$D/.githooks")|$(sums "$D/.flight-rules/hooks")|$(git -C "$D" config core.hooksPath)|$(git -C "$D" config flight-rules.projectHooks)" "$B1|$B2|.githooks|" "…nothing written anywhere, no setting changed"
+  say "$(sums "$D/.githooks")|$(sums "$D/.flight-rules/hooks")|$(git -C "$D" config --local core.hooksPath)|$(git -C "$D" config --local flight-rules.projectHooks)" "$B1|$B2|.githooks|" "…nothing written anywhere, no setting changed"
   rm -rf "$D" "$P"
 done
 D=$(fresh); P=$(mkplugin); mkdir -p "$D/.githooks"; own "$D/.githooks/commit-msg"; git -C "$D" config core.hooksPath .githooks

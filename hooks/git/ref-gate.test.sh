@@ -11,6 +11,12 @@
 set -uo pipefail
 HOOK_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/reference-transaction"
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../test-lib.sh" || exit 2
+# The machine's own git config is not the fixture's: a global core.hooksPath that holds
+# hooks ran them in every repository here, the "bare" ones meant to run none, and their
+# output went into the path make_repo prints, aborting the suite (0.30.0 release review,
+# T5). GIT_CONFIG_SYSTEM as well as NOSYSTEM, as in merge-gate.test.sh. Every repository
+# here sets its own identity.
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_GLOBAL=/dev/null
 TMPROOT=$(tmpd)
 trap 'rm -rf "$TMPROOT"' EXIT
 

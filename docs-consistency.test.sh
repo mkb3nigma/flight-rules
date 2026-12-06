@@ -84,31 +84,60 @@ for f in $LISTED; do
   [ -f "$f" ] || bad "{TEST_COMMANDS} lists $f, which is not there"
 done
 [ "$ON_DISK" = "$LISTED" ] && ok "$(printf '%s\n' "$ON_DISK" | grep -c .) suites, all listed, none missing"
+# Each through the shared harness, hooks/test-lib.sh: prereview/agy.test.sh kept a say()
+# of its own, so a fix to the harness (its abort on a broken fixture) missed it (0.30.0
+# release review, K12).
+OWN=$(for f in $LISTED; do grep -qE '^\. .*/test-lib\.sh' "$f" 2>/dev/null || printf '%s ' "$f"; done)
+[ -z "$OWN" ] && ok "…and every one sources hooks/test-lib.sh" || bad "suites with a harness of their own, not hooks/test-lib.sh: $OWN"
+# And the mutation kit's: a whole-kit run's baseline, Linux leg and control run what
+# mutants.py suites names, which left prereview/agy.test.sh out unsaid (0.30.0, T1).
+if ! MSUITES=$(python3 -I mutation/mutants.py suites 2>&1); then
+  bad "mutation/mutants.py suites failed: $(tail -1 <<<"$MSUITES")"
+else
+  MSUITES=$(sort <<<"$MSUITES")
+  [ "$MSUITES" = "$LISTED" ] && ok "…and mutation/mutants.py's SUITES are the same $(grep -c . <<<"$MSUITES")" \
+    || bad "mutation/mutants.py suites differs from {TEST_COMMANDS}: $(diff <(printf '%s\n' "$LISTED") <(printf '%s\n' "$MSUITES") | grep '^[<>]' | tr '\n' ' ')"
+fi
 
 echo "CI runs every suite in {TEST_COMMANDS}:"
 CI=.github/workflows/tests.yml
 if [ ! -r "$CI" ]; then
   bad "$CI is not readable"
 else
+  # Each by a step of its own, `run: bash <suite>`: read as the path anywhere in the
+  # file, a comment naming it passed for a suite no step ran, and the ok printed
+  # whatever was missing (0.30.0 release review, T2).
+  RUNS=$(sed -n 's/^ *run: bash \([^ ]*\) *$/\1/p' "$CI")
+  nr=0
   for f in $LISTED; do
-    grep -qF -- "$f" "$CI" || bad "$f is in {TEST_COMMANDS} but CI never runs it"
+    if grep -qxF -- "$f" <<<"$RUNS"; then nr=$((nr+1)); else bad "$f is in {TEST_COMMANDS} but no step of $CI runs it (run: bash $f)"; fi
   done
-  ok "all $(printf '%s\n' "$LISTED" | grep -c .) listed suites appear in $CI"
+  [ "$nr" -gt 0 ] && [ "$nr" -eq "$(printf '%s\n' "$LISTED" | grep -c .)" ] && ok "all $nr listed suites are run by a step of $CI (run: bash <suite>)"
 
   # A branch that moves by LOCAL merge is never covered by a pull_request event. dev was
-  # pushed untested for two days under a CLAUDE.md that claimed CI on both branches.
-  if grep -qE '^ *branches: \[.*\b'"$INTEGRATION"'\b.*\]' "$CI"; then
-    ok "CI triggers on a push to the integration branch ($INTEGRATION)"
-  else
-    bad "CI has no push trigger for $INTEGRATION — it moves by local merge, which no pull_request event covers"
-  fi
+  # pushed untested for two days under a CLAUDE.md that claimed CI on both branches. The
+  # secret scan's own workflow too: one push trigger served both jobs until T3.
+  SCAN=.github/workflows/secret-scan.yml
+  for wf in "$CI" "$SCAN"; do
+    if grep -qE '^ *branches: \[.*\b'"$INTEGRATION"'\b.*\]' "$wf" 2>/dev/null; then
+      ok "$wf triggers on a push to the integration branch ($INTEGRATION)"
+    else
+      bad "$wf has no push trigger for $INTEGRATION — it moves by local merge, which no pull_request event covers"
+    fi
+  done
 
   # The secret-scan job (#114) reads a range of history: without fetch-depth: 0 the
   # checkout is shallow, the scan exits 2 on every run, and the fix that suggests itself
   # is to scan less. Its block runs from `  secret-scan:` to the next job or the end.
-  JOB=$(awk '/^  secret-scan:$/{f=1; print; next} f && /^  [A-Za-z0-9_-]+:$/{f=0} f' "$CI")
+  # It is advisory, so it has a workflow of its own: in tests.yml its red was that of
+  # `hook tests`, whose conclusion pr-create step 2a reads, and a reviewed false positive
+  # turned the release's tests red (0.30.0 release review, T3).
+  scanjob() { awk '/^  secret-scan:$/{f=1; print; next} f && /^  [A-Za-z0-9_-]+:$/{f=0} f' "$1" 2>/dev/null; }
+  [ -z "$(scanjob "$CI")" ] && ok "$CI, whose conclusion pr-create step 2a reads, holds no secret-scan job" \
+    || bad "$CI holds the advisory secret-scan job: a reviewed false positive would turn the release's tests red — it belongs in $SCAN"
+  JOB=$(scanjob "$SCAN")
   if [ -z "$JOB" ]; then
-    bad "$CI has no secret-scan job — nothing scans what is pushed (#114)"
+    bad "$SCAN has no secret-scan job — nothing scans what is pushed (#114)"
   else
     grep -qE '^ +fetch-depth: 0$' <<<"$JOB" && ok "the secret-scan job checks out the whole history (fetch-depth: 0)" \
       || bad "the secret-scan job has no fetch-depth: 0 — a shallow checkout makes the scan exit 2"
@@ -160,6 +189,25 @@ EOF
       rm -rf "$GS"
     fi
   fi
+fi
+
+echo "CI syntax-checks every shell script git tracks:"
+# The step names folders by glob, so a folder added later was left out, unread by
+# bash -n, until someone noticed: prereview/ and the root's docs-consistency.test.sh
+# were (0.30.0 release review, T6). Its globs are expanded here, as the step's shell
+# would, and held to git's list: every *.sh, and every file whose first line runs sh or bash.
+GLOBS=$(awk '/name: Syntax check every script/ { f = 1 } f && /^ *for f in .*; do$/ { sub(/^ *for f in /, ""); sub(/; do$/, ""); print; exit }' "$CI")
+if [ -z "$GLOBS" ]; then
+  bad "the syntax-check step's loop was not found in $CI — this test is reading the wrong thing"
+else
+  CHECKED=$(for g in $GLOBS; do for f in $g; do [ -f "$f" ] && printf '%s\n' "$f"; done; done | sort -u)
+  # bash 3.2 cannot parse a case inside $( ), so this is a function.
+  shell_script() { case "$1" in *.sh) return 0 ;; esac; [ -f "$1" ] && head -1 "$1" | grep -qE '^#!.*[/ ](ba)?sh$'; }
+  SHELLS=$(git ls-files | while IFS= read -r f; do shell_script "$f" && printf '%s\n' "$f"; done | sort -u)
+  [ -n "$SHELLS" ] || bad "git ls-files found no shell script — nothing was checked"
+  MISSED=$(comm -23 <(printf '%s\n' "$SHELLS") <(printf '%s\n' "$CHECKED") | grep .)
+  [ -z "$MISSED" ] && ok "all $(grep -c . <<<"$SHELLS") tracked shell scripts are in its loop ($GLOBS)" \
+    || bad "CI's syntax check leaves out: $(tr '\n' ' ' <<<"$MISSED")— add their folder to its loop"
 fi
 
 echo "The skill that opens PRs can open the one this project needs:"
@@ -720,8 +768,9 @@ echo "The mutation run proves the path a mutant takes before any mutant:"
 MF=$(mktemp -d "${TMPDIR:-/tmp}/mctl.XXXXXX") && MF=$(cd -P "$MF" && pwd -P) || die "could not make the control fixture"
 mkdir -p "$MF/mutation" "$MF/tmp" && cp mutation/run.sh mutation/status.py "$MF/mutation/" || die "could not copy run.sh into $MF"
 cat >"$MF/mutation/mutants.py" <<'PY' || die "could not write the fixture's mutants.py"
-import sys
+import os, sys
 if sys.argv[1] == 'list': print('X1\tf.txt\tt.sh\tkilled'); sys.exit(0)
+if sys.argv[1] == 'suites': print('\n'.join(os.environ.get('FIX_SUITES', 't.sh').split())); sys.exit(0)
 if sys.argv[1] == 'apply': open(sys.argv[3] + '/f.txt', 'w').write('mutated\n'); sys.exit(0)
 if sys.argv[1] == 'check': print('1 mutants, 0 not anchored'); sys.exit(0)
 sys.exit(2)
@@ -852,6 +901,14 @@ A=$(cat "$MF/shim/argv")
 grep -qx -- '--pull' <<<"$A" && grep -qx 'always' <<<"$A" && grep -qx -- '--init' <<<"$A" && grep -qx 'TINI_KILL_PROCESS_GROUP=1' <<<"$A" \
   && grep -qF 'cd ~/w && rm -rf .git' <<<"$A" && grep -qF 'timeout --kill-after=10' <<<"$A" && [ "$(sed -n '/^_$/{n;p;q;}' <<<"$A")" = 77 ] && [ "$(tail -1 <<<"$A")" = t.sh ] \
   && ok "…handed --pull always, --init with the group kill, a fresh .git, each suite under the timeout, then the timeout and the suites" || bad "docker was handed something else: $(tr '\n' ' ' <<<"$A" | cut -c1-300)"
+# Every suite, not only those the mutants name: taken from the mutants, the baseline,
+# the leg and the control left out prereview/agy.test.sh, which none named then, and
+# said nothing (0.30.0 release review, T1). Here u.sh is a suite no mutant names.
+printf '#!/bin/sh\nexit 0\n' >"$MF/u.sh" && "${GF[@]}" add u.sh && "${GF[@]}" commit -qm 'a suite no mutant names' >/dev/null 2>&1 || die "could not commit u.sh"
+OUT=$(FIX_SUITES='t.sh u.sh' krun pass); RC=$?
+[ "$RC" -eq 0 ] && grep -q '^baseline: 2 suite(s) pass unmutated' <<<"$OUT" && grep -qF 'linux: 2 suite(s) pass on ubuntu:latest' <<<"$OUT" \
+  && grep -q '^control: 2 suite(s) pass' <<<"$OUT" && [ "$(sed -n '/^_$/,$p' "$MF/shim/argv" | tail -2 | tr '\n' ' ')" = 't.sh u.sh ' ] \
+  && ok "…and a whole-kit run's baseline, Linux leg and control run every suite, one no mutant names included" || bad "a suite no mutant names was left out of the whole-kit run (exit $RC: $(grep -E '^(baseline|linux|control):' <<<"$OUT" | tr '\n' ' '))"
 OUT=$(krun noinfo skip); RC=$?
 [ "$RC" -eq 0 ] && [ "$(grep -c 'linux: skipped (MUTATION_LINUX=skip)' <<<"$OUT")" -eq 2 ] && grep -q '— 1 killed' <<<"$OUT" \
   && ok "MUTATION_LINUX=skip: no Docker needed, the run goes on, and the skip is said at the start and the end" || bad "the skip (exit $RC: $(tail -6 <<<"$OUT" | tr '\n' ' '))"

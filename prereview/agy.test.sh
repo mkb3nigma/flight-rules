@@ -6,15 +6,23 @@ set -uo pipefail
 unset AGY_PRINT_TIMEOUT STUB
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 SCRIPT="$HERE/agy.sh"
-PASS=0; FAIL=0
-say() { if [ "$1" = "$2" ]; then PASS=$((PASS+1)); echo "  ✅ $3"; else FAIL=$((FAIL+1)); echo "  ❌ $3 (got '$1', want '$2')"; fi; }
+. "$HERE/../hooks/test-lib.sh" || exit 2
 
-T=$(mktemp -d) && T=$(cd "$T" && pwd -P) || { echo "mktemp failed"; exit 2; }
+T=$(tmpd) || { echo "mktemp failed"; exit 2; }
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin" "$T/files" "$T/elsewhere"
 
-# The stub: STUB picks the run's shape; it saves its stdin and cwd, and writes the model
-# line into the --log-file it is given, as agy 1.5.16 does.
+# What agy prints is a fixture beside this file, one run that counts, and each case is
+# that run edited (CD21), not shapes typed from what agy.sh reads (0.30.0 release review,
+# K15). Its name says what it is: no recorded run was at hand, and a real agy run calls
+# the model over the network, so it was RECONSTRUCTED from the lines this test typed
+# before, which were written against agy 1.5.16. Swap in a recorded run when one is made.
+FIXTURE="$HERE/agy-1.5.16-reconstructed.jsonl"
+[ -s "$FIXTURE" ] || die "the stream-json fixture $FIXTURE is missing"
+export FIXTURE
+
+# The stub: STUB picks the edit; it saves its stdin and cwd, and writes the model line
+# into the --log-file it is given, as agy 1.5.16 does.
 cat > "$T/bin/agy" <<'STUB'
 #!/usr/bin/env bash
 log=""; prev=""
@@ -22,21 +30,31 @@ for a in "$@"; do [ "$prev" = --log-file ] && log=$a; prev=$a; done
 cat > "$STUB_DIR/stdin"; pwd -P > "$STUB_DIR/cwd"; printf '%s\n' "$@" > "$STUB_DIR/args"
 [ -n "$log" ] && echo "I1124 model_resolver.go:107] Resolving model gemini-stub-high" > "$log"
 mode=${STUB:-ok}
-perm=request-review; [ "$mode" = perm ] && perm=always-allow
-reply='"| ID | Finding |\n| G1 | something |\n\nPRE-REVIEW COMPLETE: 1 findings"'
-[ "$mode" = nomarker ] && reply='"| G1 | something |"'
-[ "$mode" = markermid ] && reply='"PRE-REVIEW COMPLETE: 1 findings\n| G1 | said after it |"'
-[ "$mode" = nullresp ] && reply=null
-status='"SUCCESS"'; [ "$mode" = error ] && status='"ERROR"'
 [ "$mode" = exit ] && { echo "fatal: stub refused" >&2; exit 3; }
-[ "$mode" = noinit ] || echo '{"event":"init","init":{"cwd":"x","tools":["view_file"],"permission_mode":"'"$perm"'"}}'
-[ "$mode" = tool ] && echo '{"event":"step_update","step_update":{"step_type":"tool","state":"ERROR"}}'
-[ "$mode" = noresult ] && exit 0
-if [ "$mode" = nostatus ]; then
-  printf '{"event":"result","result":{"response":%s}}\n' "$reply"
-else
-  printf '{"event":"result","result":{"status":%s,"response":%s,"error":%s}}\n' "$status" "$reply" "$([ "$mode" = error ] && echo '"stub error"' || echo null)"
-fi
+python3 -I - "$FIXTURE" "$mode" <<'PY'
+import json, sys
+mode = sys.argv[2]
+run = [json.loads(l) for l in open(sys.argv[1], encoding="utf-8") if l.strip()]
+init = next(e for e in run if e["event"] == "init")
+res = next(e for e in run if e["event"] == "result")["result"]
+if mode == "perm": init["init"]["permission_mode"] = "always-allow"
+if mode == "nomarker": res["response"] = "| G1 | something |"
+if mode == "markermid": res["response"] = "PRE-REVIEW COMPLETE: 1 findings\n| G1 | said after it |"
+if mode == "nullresp": res["response"] = None
+if mode == "respint": res["response"] = 5
+if mode == "resplist": res["response"] = ["PRE-REVIEW COMPLETE: 1 findings"]
+if mode == "error": res["status"], res["error"] = "ERROR", "stub error"
+if mode == "nostatus": del res["status"], res["error"]
+out = [json.dumps(e) for e in run]
+if mode == "noinit": out.pop(0)
+if mode == "noresult": out.pop()
+# Lines no run that counts holds, typed: a tool step, and two that are JSON but not of
+# the shape agy.sh reads (K13).
+if mode == "tool": out.insert(1, json.dumps({"event": "step_update", "step_update": {"step_type": "tool", "state": "ERROR"}}))
+if mode == "notobject": out.insert(1, json.dumps(["not", "an", "object"]))
+if mode == "initnokey": out[0] = json.dumps({"event": "init"})
+print("\n".join(out))
+PY
 STUB
 chmod +x "$T/bin/agy"
 export STUB_DIR="$T"
@@ -115,10 +133,15 @@ say "$RC$(grep -c '^usage:' "$T/err")" "21" "one argument: exit 2, usage"
 echo "Runs that do not count (step 2's check):"
 for c in "nomarker:does not end with the completion line" "tool:reached for a tool" "perm:not request-review" "error:status is 'ERROR'" "noresult:printed no result" "exit:agy exited 3: fatal: stub refused" \
          "markermid:does not end with the completion line" "nullresp:does not end with the completion line" \
-         "noinit:permission mode is None" "nostatus:status is None"; do
+         "noinit:permission mode is None" "nostatus:status is None" \
+         "notobject:line 2 of agy's stream-json is not an object, so the run cannot be read: [\"not\", \"an\", \"object\"]" \
+         "initnokey:line 1 of agy's stream-json has event init but no init object, so the run cannot be read: {\"event\": \"init\"}" \
+         "respint:line 2 of agy's stream-json has a result whose response is not text, so the run cannot be read: {\"event\": \"result\"" \
+         "resplist:line 2 of agy's stream-json has a result whose response is not text, so the run cannot be read: {\"event\": \"result\""; do
   s=${c%%:*}; why=${c#*:}
   RC=$(STUB=$s run "$T/files/brief.md" "$T/files/subject.diff")
-  say "$RC$(grep -cF -- "$why" "$T/err")$(grep -c 'PRE-REVIEW COMPLETE' "$T/out")" "110" "$s: exit 1, \"$why\", no reply passed on"
+  # A Python traceback is no reason: the script's own message, and nothing else (K13).
+  say "$RC$(grep -cF -- "$why" "$T/err")$(grep -c 'PRE-REVIEW COMPLETE' "$T/out")$(grep -c Traceback "$T/err")" "1100" "$s: exit 1, \"$why\", no reply passed on"
 done
 
 echo "No agy on PATH:"
@@ -135,6 +158,4 @@ say "$RC$(ls -A "$T/tmp" | wc -l | tr -d ' ')" "00" "…exit 0, and that folder 
 RC=$(TMPDIR="$T/tmp" STUB=nomarker run "$T/files/brief.md" "$T/files/subject.diff")
 say "$RC$(ls -A "$T/tmp" | wc -l | tr -d ' ')" "10" "a run that does not: exit 1, removed too"
 
-echo ""
-echo "$PASS passed, $FAIL failed"
-[ "$FAIL" -eq 0 ]
+finish
