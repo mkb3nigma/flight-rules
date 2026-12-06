@@ -13,6 +13,12 @@ exec </dev/null
 # lines matched only while TMPDIR held nothing to quote (fourth review, G6).
 eval "$(sed -n '/^shq() {/,/^}/p' "$HOOK")"
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../test-lib.sh" || exit 2
+# The machine's own git config is not under test: a system core.hooksPath made seven
+# cases read wrong (Fable's review of the CI fixes, 2026-12-06). The global scope is the
+# fake HOME's .gitconfig, which several cases below write, so GIT_CONFIG_GLOBAL, which
+# would override it, is unset. GIT_CONFIG_SYSTEM as well as NOSYSTEM: doctor asks
+# `git config --system` by name, which reads the file whatever NOSYSTEM says.
+unset GIT_CONFIG_GLOBAL; export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null
 
 command -v jq >/dev/null 2>&1 || { echo "  ❌ harness: jq is required to read the hook's JSON" >&2; exit 2; }
 
@@ -1142,8 +1148,8 @@ rm -rf "$F"
 # F3/D-2): core.hooksPath unset at every scope — on screen daily, not once — but beside a
 # local folder that is there, a project's own or husky's, nothing on screen, as before.
 F=$(mkrepo); git -C "$F" config --unset core.hooksPath; rm "$F/.flight-rules/conf"
-GIT_CONFIG_NOSYSTEM=1 raw "$F" >/dev/null; rm -f "$F"/fakehome/.claude/hooks/.worktree-check-*    # the next day; the hint flag kept
-J=$( (cd "$F" && GIT_CONFIG_NOSYSTEM=1 HOME="$F/fakehome" bash "$HOOK" 2>/dev/null) )
+raw "$F" >/dev/null; rm -f "$F"/fakehome/.claude/hooks/.worktree-check-*    # the next day; the hint flag kept
+J=$( (cd "$F" && HOME="$F/fakehome" bash "$HOOK" 2>/dev/null) )
 say "$(usr <<<"$J" | grep -c 'core.hooksPath is not set')$(ctx <<<"$J" | grep -c 'flight-rules doctor')" "11" "the gate committed, no conf, no core.hooksPath at any scope: on screen the next day"
 rm -rf "$F"
 for own in githooks husky; do
