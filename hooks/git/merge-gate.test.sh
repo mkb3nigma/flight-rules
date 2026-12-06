@@ -7,6 +7,13 @@
 set -uo pipefail
 H="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"   # hooks/git dir under test
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../test-lib.sh" || exit 2
+# The machine's own git config is not the fixture's: a global or system
+# flight-rules.projectHooks=default beside a core.hooksPath that holds hooks chained
+# those hooks into the merges and pulls here, and three cases that read a hook's output
+# for silence read theirs (0.30.0 release review, T5). GIT_CONFIG_SYSTEM as well as
+# NOSYSTEM: the chain asks `git config --system` by name where git has no --show-scope.
+# Every repository here sets its own identity.
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_GLOBAL=/dev/null
 
 
 mkrepo() {
@@ -654,6 +661,7 @@ git -C "$D" commit -q --allow-empty -m "chore: nothing changed" >/dev/null 2>&1 
 OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-edit feature/x 2>&1); RC=$?
 say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")$(grep -c 'lacks' <<<"$OUT")" "010" "dev moved by a commit that changed no file: lands, nothing warned"
 rm -rf "$D"
+
 
 D=$(mkauth)
 FLIGHT_RULES_MERGE_AUTHORISED=1 git -C "$D" merge --no-edit feature/x >/dev/null 2>&1
