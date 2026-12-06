@@ -1178,7 +1178,9 @@ say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")$(grep -c '✅' <
 rm -rf "$D"
 # The project's rules and the design record, if they are flight-rules' (run one: D-4,
 # G-2; run two, D-8: another tool may own them). Each clears once moved (run three).
-for f in mine.md opt-in/x.md; do
+# Rules by the names flight-rules shipped only: any *.md drew the ❌, on screen daily in
+# a project keeping another tool's files in the old folder (0.30.0 release review, B3/G4).
+for f in git-worktree-workflow.md opt-in/code-design.md; do
   D=$(mkrepo); mkdir -p "$D/$OLD_DIR/rules/opt-in"; printf 'x\n' > "$D/$OLD_DIR/rules/$f"
   say "$(old_says "$(run "$D")" "$OLD_DIR/rules/ → .flight-rules/rules/ (if these are flight-rules' copies).")" "11" "rules/$f in the old folder: a problem, with their new home, if they are flight-rules'"
   mkdir -p "$D/.flight-rules/rules/opt-in"; mv "$D/$OLD_DIR/rules/$f" "$D/.flight-rules/rules/$f" || die "could not move rules/$f in $D"
@@ -1186,9 +1188,20 @@ for f in mine.md opt-in/x.md; do
   say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")" "00" "…and once moved, the doctor passes"
   rm -rf "$D"
 done
+for f in mine.md opt-in/x.md; do
+  D=$(mkrepo); mkdir -p "$D/$OLD_DIR/rules/opt-in"; printf 'x\n' > "$D/$OLD_DIR/rules/$f"
+  OUT=$(run "$D")
+  say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads\|rules/ →' <<<"$OUT")$(grep -c '✅' <<<"$OUT" | sed 's/^[1-9][0-9]*$/ran/')" "00ran" "rules/$f in the old folder, a name flight-rules never shipped: exit 0, no ❌, from a doctor that ran"
+  rm -rf "$D"
+done
+# The design record by its name alone may be another tool's: a ⚠️, off the screen, with its
+# new home; beside another of flight-rules' files there, in the ❌.
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; printf 'the record\n' > "$D/$OLD_DIR/design.md"; printf 'DOCS_DIR=docs/\n' >> "$D/.flight-rules/conf"
-say "$(old_says "$(run "$D")" "$OLD_DIR/design.md → docs/design-record.md (if these are flight-rules' copies).")" "11" "the design record in the old folder: a problem, with its new home in DOCS_DIR"
-mkdir -p "$D/docs"; mv "$D/$OLD_DIR/design.md" "$D/docs/design-record.md" || die "could not move the record in $D"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")$(grep -cF "⚠️  $OLD_DIR/design.md is where /ux kept its design record before 0.30.0; /ux now looks in the folder DOCS_DIR names: if it is that record, it goes to docs/design-record.md" <<<"$OUT")" "001" "the design record alone in the old folder: exit 0, no ❌, a ⚠️ with its new home in DOCS_DIR"
+mkdir -p "$D/$OLD_DIR/rules"; printf 'x\n' > "$D/$OLD_DIR/rules/multi-ai-setup.md"
+say "$(old_says "$(run "$D")" "$OLD_DIR/design.md → docs/design-record.md (if these are flight-rules' copies).")" "11" "…beside one of flight-rules' rule files: a problem, with its new home in DOCS_DIR"
+rm -r "$D/$OLD_DIR/rules"; mkdir -p "$D/docs"; mv "$D/$OLD_DIR/design.md" "$D/docs/design-record.md" || die "could not move the record in $D"
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")" "00" "…and once moved, the doctor passes"
 rm -rf "$D"

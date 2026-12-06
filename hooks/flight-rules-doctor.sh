@@ -156,11 +156,23 @@ hook_marker() {
 # rules went to the defaults with nothing said (0.30.0 release review, 2b: A1, B1, E1).
 # 0.29.0 wired them where they are; so does the line it prints, then the steps.
 # Temporary: #202 removes it, and the folder's name with it (owner, 2026-11-30).
-OLD_DONE=""; OLD_MSG=""; OLD_CONF_LEFT=""; OLD_UPD_FIRST=""; OLD_RULES_NOTE=""; OLD_WIRE=""
+OLD_DONE=""; OLD_MSG=""; OLD_CONF_LEFT=""; OLD_UPD_FIRST=""; OLD_RULES_NOTE=""; OLD_WIRE=""; OLD_RECORD=""
+# fr_rules_in <folder>: status 0 when <folder>/rules/ holds a file by a name flight-rules'
+# own rules/ has held, the opt-in rules included. A frozen list: no release after 0.29.0
+# reads the folder it is asked of. Any *.md there drew the old-layout ❌, so a project
+# keeping another tool's rules under that folder had it on screen daily (0.30.0 release
+# review, B3/G4). session-start.sh holds it verbatim (session-start.test.sh compares).
+fr_rules_in() {
+  local n
+  for n in engineering-principles git-worktree-workflow multi-ai-setup dependency-lockfile opt-in/code-design opt-in/communication-style-sbar; do
+    [ -f "$1/rules/$n.md" ] && return 0
+  done
+  return 1
+}
 old_layout_check() {
   [[ -z "$OLD_DONE" ]] || return 0; OLD_DONE=1
   local o=.ai   # old_layout_check: docs-consistency.test.sh lists this line; #202 removes it
-  local map="" e n r dd hp h f readers="" pm="" inold="" why="" upd="" dot='/./' gone int
+  local map="" e n dd hp h f readers="" pm="" inold="" why="" upd="" dot='/./' gone int ours=""
   if [[ -z "${HOOKS_PATH:-}" && ! -f .flight-rules/hooks/pre-merge-commit ]] \
      && grep -q "$(hook_marker pre-merge-commit)" "$o/hooks/pre-merge-commit" 2>/dev/null; then
     OLD_WIRE="core.hooksPath is not set — this clone is not running the hooks committed in $o/hooks/. To wire them up where they are: git config core.hooksPath $o/hooks && git config merge.ff false   (git config is per clone. Not install.sh: it would put a second set in .flight-rules/hooks/. Those hooks then run on your git commands — in a repo you do not trust, read them first.) Then move them to .flight-rules/. The steps are in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading"
@@ -179,7 +191,7 @@ old_layout_check() {
       && pm="${f#"$ROOT"/} reads its branch names only from $o/flight-rules.conf (a copy from before 0.29.0: it stops nothing, but with that file gone it can list a branch the project protects as safe to delete)"
   fi
   if [[ -f "$o/flight-rules.conf" ]]; then
-    OLD_CONF_LEFT=1
+    OLD_CONF_LEFT=1; ours=1
     # Keyed on the old conf, not on $CONF in the working tree: that is there the moment the
     # copy is made, before it has landed (run 5, F2).
     OLD_UPD_FIRST="Once $CONF has landed beside $o/flight-rules.conf (the ❌ below): "
@@ -204,19 +216,11 @@ old_layout_check() {
   fi
   for e in "$o"/skills/*/EXTENSIONS.md; do
     [[ -f "$e" ]] || continue
-    n=${e#"$o"/skills/}; n=${n%/EXTENSIONS.md}
+    ours=1; n=${e#"$o"/skills/}; n=${n%/EXTENSIONS.md}
     map="$map${map:+; }$e → .flight-rules/skills/$n/"
   done
-  for r in "$o"/rules/*.md "$o"/rules/opt-in/*.md; do
-    [[ -f "$r" ]] && { map="$map${map:+; }$o/rules/ → .flight-rules/rules/ (if these are flight-rules' copies)"; break; }
-  done
+  if fr_rules_in "$o"; then ours=1; map="$map${map:+; }$o/rules/ → .flight-rules/rules/ (if these are flight-rules' copies)"; fi
   [[ -f "$o/rules/engineering-principles.md" ]] && OLD_RULES_NOTE="The project's copies may be in $o/rules/, which flight-rules no longer reads: if these are flight-rules' copies, they go to .flight-rules/rules/ (the steps are in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading)"
-  if [[ -f "$o/design.md" ]]; then
-    # Where /ux will look once the conf is moved: the new conf's DOCS_DIR, else the old's.
-    if [[ -f "$CONF" ]]; then dd=$(read_conf DOCS_DIR "$CONF" || true); else dd=$(read_conf DOCS_DIR "$o/flight-rules.conf" || true); fi
-    dd="${dd:-.flight-rules/docs}"
-    map="$map${map:+; }$o/design.md → ${dd%/}/design-record.md (if these are flight-rules' copies)"
-  fi
   # core.hooksPath on the old hooks folder: git runs what is there, moved set or not
   # (run one, G-6; run two, G-4). With no moved set, the folder is copied first (run
   # three), not moved: a merge that removes the folder core.hooksPath names finds no
@@ -224,10 +228,21 @@ old_layout_check() {
   # three steps, copy, switch, remove.
   hp="${HOOKS_DIR:-}"; hp="${hp%/}"; hp="${hp//"$dot"//}"
   if [[ "$hp" == "$ROOT/$o/hooks" ]]; then
-    inold=1
+    inold=1; ours=1
     # Copied, it is the middle step: the rest of the order is still said (run 8, F2).
     if [[ -f .flight-rules/hooks/pre-merge-commit ]]; then map="$map${map:+; }core.hooksPath=$HOOKS_PATH → .flight-rules/hooks in every clone, once .flight-rules/hooks/ has landed, then remove $o/hooks/ (a merge that removes the folder git runs the hooks from runs no merge gate)"
     else map="$map${map:+; }$o/hooks/ → copy it to .flight-rules/hooks/ and land that, keeping $o/hooks/, then core.hooksPath=$HOOKS_PATH → .flight-rules/hooks in every clone, then remove $o/hooks/ (a merge that removes the folder git runs the hooks from runs no merge gate)"; fi
+  fi
+  # The design record by its name alone may be another tool's: it is in the ❌ only beside
+  # another of flight-rules' files there, and alone a ⚠️, which stays off the screen — a
+  # ❌ for it was on screen daily in a project that keeps another tool's design.md there
+  # (0.30.0 release review, B3/G4). Where /ux will look once the conf is moved: the new
+  # conf's DOCS_DIR, else the old's.
+  if [[ -f "$o/design.md" ]]; then
+    if [[ -f "$CONF" ]]; then dd=$(read_conf DOCS_DIR "$CONF" || true); else dd=$(read_conf DOCS_DIR "$o/flight-rules.conf" || true); fi
+    dd="${dd:-.flight-rules/docs}"
+    if [[ -n "$ours$readers$pm" ]]; then map="$map${map:+; }$o/design.md → ${dd%/}/design-record.md (if these are flight-rules' copies)"
+    else OLD_RECORD="$o/design.md is where /ux kept its design record before 0.30.0; /ux now looks in the folder DOCS_DIR names: if it is that record, it goes to ${dd%/}/design-record.md (the steps are in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading)"; fi
   fi
   # A reader is named after everything else moved too: then the ❌ is all that says those
   # hooks enforce nothing the project set (run 4, G-1).
@@ -670,6 +685,7 @@ fi
 # The old-layout ❌ (old_layout_check, before section 1): temporary, #202 removes it.
 old_layout_check
 [[ -z "$OLD_MSG" ]] || bad "$OLD_MSG"
+[[ -z "$OLD_RECORD" ]] || warn "$OLD_RECORD"
 # The default worktree folder has no fallback (owner, 2026-11-11). A
 # project that never set WORKTREE_DIR puts its next worktree in .flight-rules/worktrees/;
 # un-ignored, that checkout shows in `git status` and goes in with a `git add -A`. Said

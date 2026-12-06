@@ -309,8 +309,18 @@ sync_route() {
   printf '  git add %s && git commit -m %s\n' "$(shq "${rel:--A}")" "$(shq "$msg")"
   echo "Then merge $br into \"$1\" the way this project merges into it."
 }
-# old_layout <top> [conf <integration branch>]: a conf, a skill extension or the
-# principles' copy still in the folder flight-rules reads no more (#201): adoption, so the
+# fr_rules_in <folder>: status 0 when <folder>/rules/ holds a file by a name flight-rules'
+# own rules/ has held. The doctor's, verbatim (session-start.test.sh compares), so what
+# counts as adoption here is what its ❌ names (0.30.0 release review, B3/G4).
+fr_rules_in() {
+  local n
+  for n in engineering-principles git-worktree-workflow multi-ai-setup dependency-lockfile opt-in/code-design opt-in/communication-style-sbar; do
+    [ -f "$1/rules/$n.md" ] && return 0
+  done
+  return 1
+}
+# old_layout <top> [conf <integration branch>]: a conf, a skill extension or a rule file
+# of flight-rules' still in the folder flight-rules reads no more (#201): adoption, so the
 # doctor's ❌ for them is on screen daily, as it was while the old conf was read (/dg of
 # #201, runs one and two). Only flight-rules' own names: any rules/*.md or design.md took
 # a repo that never adopted flight-rules for one, the 2026-10-13 bug back (run three,
@@ -332,10 +342,10 @@ old_layout() {
     fi
     return 0
   fi
-  for x in "$1/$old/flight-rules.conf" "$1/$old/rules/engineering-principles.md" "$1/$old"/skills/*/EXTENSIONS.md; do
+  for x in "$1/$old/flight-rules.conf" "$1/$old"/skills/*/EXTENSIONS.md; do
     [ -f "$x" ] && return 0
   done
-  return 1
+  fr_rules_in "$1/$old"
 }
 SYNC_MSG=$(
 if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \

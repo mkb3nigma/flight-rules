@@ -1083,7 +1083,7 @@ rm -rf "$D"
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; printf 'the record\n' > "$D/$OLD_DIR/design.md"; rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath; rm "$D/.flight-rules/hooks/pre-merge-commit"   # not adopted by the committed gate
 raw "$D" >/dev/null; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; the hint flag kept
 J=$(raw "$D")
-say "$(ctx <<<"$J" | grep -c "$OLD_DIR/design.md → ")$(jq -r 'has("systemMessage")' <<<"$J")" "1false" "only an old design record, no conf, no core.hooksPath: the assistant is told, the screen is not, the next day"
+say "$(ctx <<<"$J" | grep -c "$OLD_DIR/design.md is where /ux kept its design record")$(jq -r 'has("systemMessage")' <<<"$J")" "1false" "only an old design record, no conf, no core.hooksPath: the assistant is told, the screen is not, the next day"
 rm -rf "$D"
 F=$(tmpd); git -C "$F" init -q || die "git init failed in $F"
 mkdir -p "$F/.husky" "$F/fakehome" "$F/$OLD_DIR/rules"; printf '#!/bin/sh\nnpx lint-staged\n' > "$F/.husky/pre-commit"; chmod +x "$F/.husky/pre-commit"
@@ -1094,6 +1094,14 @@ rm -rf "$F"
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR/rules"; printf '# Engineering Principles\n' > "$D/$OLD_DIR/rules/engineering-principles.md"; rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath; rm "$D/.flight-rules/hooks/pre-merge-commit"   # not adopted by the committed gate
 raw "$D" >/dev/null; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; the hint flag kept
 say "$(raw "$D" | usr | grep -cF "$OLD_DIR/rules/ → .flight-rules/rules/")" "1" "the principles' copy in the old folder, no conf, no core.hooksPath: on screen the next day too"
+rm -rf "$D"
+# Any rule file by a name flight-rules shipped is adoption, as the doctor's ❌ names it:
+# the two read one list (0.30.0 release review, B3/G4).
+say "$(sed -n '/^fr_rules_in() {/,/^}/p' "$HOOK")" "$(sed -n '/^fr_rules_in() {/,/^}/p' "$H/../flight-rules-doctor.sh")" "fr_rules_in is the doctor's, verbatim"
+say "$(sed -n '/^fr_rules_in() {/,/^}/p' "$HOOK" | grep -c .)" "7" "…and is there to compare (7 lines)"
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR/rules"; printf 'x\n' > "$D/$OLD_DIR/rules/git-worktree-workflow.md"; rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath; rm "$D/.flight-rules/hooks/pre-merge-commit"   # not adopted by the committed gate
+raw "$D" >/dev/null; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; the hint flag kept
+say "$(raw "$D" | usr | grep -cF "$OLD_DIR/rules/ → .flight-rules/rules/")" "1" "another of flight-rules' rule files in the old folder, no conf, no core.hooksPath: on screen the next day too"
 rm -rf "$D"
 # A ⚠️ alone stays off the screen: no conf is a choice in a main-only project, and a
 # warning only the project can silence would repeat every day (review, 2026-10-13).

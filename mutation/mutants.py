@@ -1103,7 +1103,7 @@ mut('D219', DOC, 'core.hooksPath=$HOOKS_PATH → .flight-rules/hooks in every cl
 mut('D220', DOC, 'then upd=" On a branch, once $CONF has landed: $SYNC_CMD"', 'then upd=" On a branch: $SYNC_CMD"', 'flight-rules-doctor', what='doctor: with the old conf gone from the checkout, the update line no longer waits for the new conf to land, though a branch that moved it has not landed it (run 8, F1)')
 mut('S144', SS, ' || old_layout "$TOP"; then', '; then', 'session-start', what='session start: the old-layout ❌ off screen beside a hook manager, and after the first day (H1, F1)')
 mut('S145', SS, '  _ohp="${_ohp%/}"; _dot=\'/./\'; _ohp="${_ohp//"$_dot"//}"\n', '  :\n', 'session-start', what='session start: ./.flight-rules/hooks/ not taken for .flight-rules/hooks, and the sync stands down (F6)')
-mut('S146', SS, ' "$1/$old/rules/engineering-principles.md" ', ' ', 'session-start', what='session start: the principles\' copy left in the old folder off screen after the first day (H3, F4)')
+mut('S146', SS, '  fr_rules_in "$1/$old"\n}', '  return 1\n}', 'session-start', what='session start: the principles\' copy left in the old folder off screen after the first day (H3, F4)')
 mut('S147', SS, ' "$1/$old"/skills/*/EXTENSIONS.md; do', '; do', 'session-start', what='session start: an extension left in the old folder off screen after the first day (run 4, F4)')
 mut('S148', SS, ' || [ -n "$_committed" ] ||', ' ||', 'session-start', what='session start: the gate committed in .flight-rules/hooks not taken for adoption (run 4, F6)')
 mut('S149', SS, ' && [ ! -d "$HP_DIR" ]; }; } && _committed=1', '; }; } && _committed=1', 'session-start', what='session start: the gate committed beside a local hooks folder that is there taken for adoption (run 5, F3/D-2)')
@@ -1137,6 +1137,9 @@ mut('D226', DOC, '    int=$(read_conf INTEGRATION_BRANCH "$CONF" || true); int="
 mut('D227', DOC, '      && ! git cat-file -e "refs/heads/$int:$CONF" 2>/dev/null \\', '      && true \\', 'flight-rules-doctor', what='doctor: the update line still waits once the new conf has landed (2b, X2)')
 
 # ---- 0.30.0 release review, minors (owner D3 (b), 2026-12-06): the doctor and session start.
+mut('D301', DOC, '  if fr_rules_in "$o"; then ours=1; map=', '  if [[ -n "$(ls "$o"/rules/*.md "$o"/rules/opt-in/*.md 2>/dev/null)" ]]; then ours=1; map=', 'flight-rules-doctor', what='doctor: any rules/*.md in the old folder, another tool\'s included, draws the daily ❌ (B3/G4)')
+mut('D302', DOC, '    if [[ -n "$ours$readers$pm" ]]; then map="$map${map:+; }$o/design.md', '    if true; then map="$map${map:+; }$o/design.md', 'flight-rules-doctor', what='doctor: a design.md alone in the old folder, maybe another tool\'s, draws the daily ❌ (B3/G4)')
+mut('S300', SS, '  for n in engineering-principles git-worktree-workflow multi-ai-setup dependency-lockfile opt-in/code-design opt-in/communication-style-sbar; do', '  for n in engineering-principles; do', 'session-start', what='session start: a rule file of flight-rules\' other than the principles is not adoption, so the doctor\'s ❌ for it stays off screen (B3/G4)')
 mut('D300', DOC, '      bad_if_behind "$_rs"', '      :', 'flight-rules-doctor', what='doctor: the range scan, an older release\'s copy, unsaid (K6)')
 
 # ---- #111: install adds, never displaces — the chain, its install and its doctor rows.
