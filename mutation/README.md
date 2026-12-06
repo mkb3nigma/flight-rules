@@ -98,7 +98,8 @@ one is in once `git add`ed; the checkout is only read, but for the stamp a clean
 whole-kit run writes. A tracked file that differs from
 the commit is named at the start, with the route above, and marks the summary line
 "+ uncommitted changes". Before any mutant, each suite in use runs unmutated and must
-pass — then once more down the path a mutant takes (its own copy of the tree, `TMPDIR`
+pass: in a whole-kit run every suite in `{TEST_COMMANDS}` (`mutants.py suites`), one no
+mutant names included, and in a selection those its mutants name — then once more down the path a mutant takes (its own copy of the tree, `TMPDIR`
 under it, `MUTATION_UNDER_TEST` set), with nothing applied: the control. A kill is any
 non-zero suite exit, so a fault in that path alone would read as every mutant killed;
 a suite failing there is named with its log, and the run exits 2 with no stamp. The

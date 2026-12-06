@@ -84,6 +84,15 @@ for f in $LISTED; do
   [ -f "$f" ] || bad "{TEST_COMMANDS} lists $f, which is not there"
 done
 [ "$ON_DISK" = "$LISTED" ] && ok "$(printf '%s\n' "$ON_DISK" | grep -c .) suites, all listed, none missing"
+# And the mutation kit's: a whole-kit run's baseline, Linux leg and control run what
+# mutants.py suites names, which left prereview/agy.test.sh out unsaid (0.30.0, T1).
+if ! MSUITES=$(python3 -I mutation/mutants.py suites 2>&1); then
+  bad "mutation/mutants.py suites failed: $(tail -1 <<<"$MSUITES")"
+else
+  MSUITES=$(sort <<<"$MSUITES")
+  [ "$MSUITES" = "$LISTED" ] && ok "…and mutation/mutants.py's SUITES are the same $(grep -c . <<<"$MSUITES")" \
+    || bad "mutation/mutants.py suites differs from {TEST_COMMANDS}: $(diff <(printf '%s\n' "$LISTED") <(printf '%s\n' "$MSUITES") | grep '^[<>]' | tr '\n' ' ')"
+fi
 
 echo "CI runs every suite in {TEST_COMMANDS}:"
 CI=.github/workflows/tests.yml
@@ -754,8 +763,9 @@ echo "The mutation run proves the path a mutant takes before any mutant:"
 MF=$(mktemp -d "${TMPDIR:-/tmp}/mctl.XXXXXX") && MF=$(cd -P "$MF" && pwd -P) || die "could not make the control fixture"
 mkdir -p "$MF/mutation" "$MF/tmp" && cp mutation/run.sh mutation/status.py "$MF/mutation/" || die "could not copy run.sh into $MF"
 cat >"$MF/mutation/mutants.py" <<'PY' || die "could not write the fixture's mutants.py"
-import sys
+import os, sys
 if sys.argv[1] == 'list': print('X1\tf.txt\tt.sh\tkilled'); sys.exit(0)
+if sys.argv[1] == 'suites': print('\n'.join(os.environ.get('FIX_SUITES', 't.sh').split())); sys.exit(0)
 if sys.argv[1] == 'apply': open(sys.argv[3] + '/f.txt', 'w').write('mutated\n'); sys.exit(0)
 if sys.argv[1] == 'check': print('1 mutants, 0 not anchored'); sys.exit(0)
 sys.exit(2)
@@ -886,6 +896,14 @@ A=$(cat "$MF/shim/argv")
 grep -qx -- '--pull' <<<"$A" && grep -qx 'always' <<<"$A" && grep -qx -- '--init' <<<"$A" && grep -qx 'TINI_KILL_PROCESS_GROUP=1' <<<"$A" \
   && grep -qF 'cd ~/w && rm -rf .git' <<<"$A" && grep -qF 'timeout --kill-after=10' <<<"$A" && [ "$(sed -n '/^_$/{n;p;q;}' <<<"$A")" = 77 ] && [ "$(tail -1 <<<"$A")" = t.sh ] \
   && ok "…handed --pull always, --init with the group kill, a fresh .git, each suite under the timeout, then the timeout and the suites" || bad "docker was handed something else: $(tr '\n' ' ' <<<"$A" | cut -c1-300)"
+# Every suite, not only those the mutants name: taken from the mutants, the baseline,
+# the leg and the control left out prereview/agy.test.sh, which none names, and said
+# nothing (0.30.0 release review, T1). Here u.sh is a suite no mutant names.
+printf '#!/bin/sh\nexit 0\n' >"$MF/u.sh" && "${GF[@]}" add u.sh && "${GF[@]}" commit -qm 'a suite no mutant names' >/dev/null 2>&1 || die "could not commit u.sh"
+OUT=$(FIX_SUITES='t.sh u.sh' krun pass); RC=$?
+[ "$RC" -eq 0 ] && grep -q '^baseline: 2 suite(s) pass unmutated' <<<"$OUT" && grep -qF 'linux: 2 suite(s) pass on ubuntu:latest' <<<"$OUT" \
+  && grep -q '^control: 2 suite(s) pass' <<<"$OUT" && [ "$(sed -n '/^_$/,$p' "$MF/shim/argv" | tail -2 | tr '\n' ' ')" = 't.sh u.sh ' ] \
+  && ok "…and a whole-kit run's baseline, Linux leg and control run every suite, one no mutant names included" || bad "a suite no mutant names was left out of the whole-kit run (exit $RC: $(grep -E '^(baseline|linux|control):' <<<"$OUT" | tr '\n' ' '))"
 OUT=$(krun noinfo skip); RC=$?
 [ "$RC" -eq 0 ] && [ "$(grep -c 'linux: skipped (MUTATION_LINUX=skip)' <<<"$OUT")" -eq 2 ] && grep -q '— 1 killed' <<<"$OUT" \
   && ok "MUTATION_LINUX=skip: no Docker needed, the run goes on, and the skip is said at the start and the end" || bad "the skip (exit $RC: $(tail -6 <<<"$OUT" | tr '\n' ' '))"

@@ -9,6 +9,7 @@ never by line number: a hook edit that moves an anchor updates the mutant in the
 change, and one whose `old` no longer occurs once is an error, not a skip.
 
     python3 -I mutation/mutants.py list [id ...]   # id, file, suite paths, expect (TSV)
+    python3 -I mutation/mutants.py suites          # every suite, one path a line
     python3 -I mutation/mutants.py apply <id> <tree>
     python3 -I mutation/mutants.py check <tree>     # every anchor occurs exactly once
     python3 -I mutation/mutants.py verify <sha> <stamp-file>   # the release check's test
@@ -38,6 +39,7 @@ SUITES = {
     'wiring': 'hooks/wiring.test.sh',
     'catalogue': 'skills/catalogue.test.sh',
     'docs-consistency': 'docs-consistency.test.sh',
+    'agy': 'prereview/agy.test.sh',
 }
 
 PCC = 'hooks/agent/pre-commit-check.sh'
@@ -1275,6 +1277,8 @@ mut('CI501', CIW, ' mutation/*.sh prereview/*.sh; do', ' mutation/*.sh; do', 'do
 mut('CI502', CIW, '        run: bash prereview/agy.test.sh\n', '        run: true  # bash prereview/agy.test.sh\n', 'docs-consistency', what="CI: a suite's step runs nothing, and a comment naming the suite reads as running it (T2)")
 mut('CI503', CIW, 'jobs:\n  test:\n', 'jobs:\n  secret-scan:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: bash hooks/git/secret-scan-range.sh HEAD\n  test:\n', 'docs-consistency', what="CI: the advisory secret scan back in `hook tests`, whose conclusion pr-create 2a reads: a reviewed false positive turns the release's tests red (T3)")
 mut('CI504', SSW, '    branches: [main, dev]\n', '    branches: [main]\n', 'docs-consistency', what='CI: the secret scan no longer runs on a push to dev, which moves by local merge (T3)')
+mut('MR501', 'mutation/run.sh', 'if [ "$SCOPE" = all ]; then\n    python3 -I "$W/base/mutation/mutants.py" suites', 'if false; then\n    python3 -I "$W/base/mutation/mutants.py" suites', 'docs-consistency', what="mutation run: a whole-kit run's baseline, Linux leg and control run only the suites mutants name, and prereview/agy.test.sh goes unrun (T1)")
+mut('MR502', 'mutation/mutants.py', "    'agy': 'prereview/agy.test.sh',\n", '', 'docs-consistency', what='mutation kit: its SUITES leave out a suite {TEST_COMMANDS} lists, unsaid (T1)')
 
 def _check_data():
     seen = set()
@@ -1360,6 +1364,12 @@ def main(argv):
         for i in sel:
             m = by_id[i]
             print('\t'.join([i, m['file'], ' '.join(SUITES[s] for s in m['suites']), m['expect']]))
+        return 0
+    if cmd == 'suites' and len(argv) == 2:
+        # What a whole-kit run's baseline, Linux leg and control run: every suite, not
+        # only those a mutant names, which left prereview/agy.test.sh out (0.30.0 release
+        # review, T1). docs-consistency.test.sh holds this list to {TEST_COMMANDS}.
+        for s in sorted(SUITES.values()): print(s)
         return 0
     if cmd == 'apply' and len(argv) == 4:
         m = by_id.get(argv[2])
