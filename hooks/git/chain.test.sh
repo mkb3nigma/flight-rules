@@ -384,6 +384,24 @@ drive() {
 # reduced to their shape (two runs make different commits), sorted.
 what() { grep "^RAN p $2 " "$1" | sed -E 's/[0-9a-f]{40}/SHA/g; s/stdin=[0-9]+:/stdin=/' | sort; }
 
+echo "F1 — a nested git command in the same checkout still runs the project's hook (review of A3):"
+# Keyed on the hook's path alone, the loop guard took each of these for a loop and
+# skipped the project's hook for the nested command, with a false "loop" line. Each
+# project hook guards itself with a variable of its own, as a real one must.
+D=$(mkreal f1a); cp "$H/post-checkout" "$D/.flight-rules/hooks/" || die "no post-checkout in $D"
+git init -q --bare "$T/f1a-mirror.git" && git -C "$T/f1a-mirror.git" config core.hooksPath /dev/null && git -C "$D" remote add mirror "$T/f1a-mirror.git" || die "no mirror for $D"
+printf '#!/bin/sh\necho "RAN p pre-push remote=$1" >> "$LOG"\n[ -n "$F1_IN" ] && exit 0\nF1_IN=1 git push -q mirror feat/x\n' > "$D/.git/hooks/pre-push"; chmod +x "$D/.git/hooks/pre-push"
+quiet_commit "$D" f1; run_in "$D" git push -q origin feat/x
+say "$RC/$(nran p pre-push)/$(grep -c 'leads back' <<<"$ERR")/$(git -C "$T/f1a-mirror.git" rev-parse -q --verify feat/x >/dev/null && echo mirrored)" "0/2/0/mirrored" "a pre-push that pushes to a second remote: the project's pre-push ran for both pushes, no loop line"
+D=$(mkreal f1b); cp "$H/post-checkout" "$D/.flight-rules/hooks/" || die "no post-checkout in $D"
+printf '#!/bin/sh\necho "RAN p post-checkout flag=$3" >> "$LOG"\n[ -n "$F1_IN" ] && exit 0\nF1_IN=1 git checkout -q -- a\n' > "$D/.git/hooks/post-checkout"; chmod +x "$D/.git/hooks/post-checkout"
+run_in "$D" git checkout -q -b f1b
+say "$RC/$(nran p post-checkout)/$(grep -c 'leads back' <<<"$ERR")" "0/2/0" "a post-checkout that runs git checkout -- a: the project's post-checkout ran for both, no loop line"
+D=$(mkreal f1c); cp "$H/post-checkout" "$D/.flight-rules/hooks/" || die "no post-checkout in $D"
+printf '#!/bin/sh\necho "RAN p post-checkout flag=$3" >> "$LOG"\n[ -n "$F1_IN" ] && exit 0\nunset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX\nF1_IN=1 git worktree add -q "%s" -b f1w\n' "$T/f1c-wt" > "$D/.git/hooks/post-checkout"; chmod +x "$D/.git/hooks/post-checkout"
+run_in "$D" git checkout -q -b f1c
+say "$RC/$(nran p post-checkout)/$(grep -c 'leads back' <<<"$ERR")/$([ -d "$T/f1c-wt" ] && echo added)" "0/2/0/added" "a post-checkout that runs git worktree add: the project's post-checkout ran for both, no loop line"
+
 echo "T1-T3 — every name git runs, in every place a project's hook lives (L × H):"
 # L1 .git/hooks; L2 a global core.hooksPath; L3 a recorded folder, relative; L4 the same,
 # absolute; L5 L3 from a linked worktree; L6 key unset; L7 key off.
