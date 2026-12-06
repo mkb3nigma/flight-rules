@@ -189,6 +189,15 @@ CDH=$(grep -m1 '^## ' "$ROOT/rules/opt-in/code-design.md"); CDL=$(tail -n 1 "$RO
 [ -n "$CDH" ] && [ -n "$CDL" ] || die "could not read the heading and last line of rules/opt-in/code-design.md"
 say "$(grep -c '^# Engineering Principles' <<<"$OOUT"):$(grep -c '^## The shape' <<<"$OOUT"):$(grep -cxF "$CDH" <<<"$OOUT")" "1:1:1" "two rules on one line: the principles, and each rule once"
 say "$(grep -c '^OPT_IN_RULES=' <<<"$OOUT"):$(grep -cxF -- "$CDL" <<<"$OOUT")" "0:1" "…code-design from its first ## to its last line, how to opt in left out"
+# What a valid opt-in rule name is, and how those available are listed, are written in
+# the hook and again in the doctor, which says ✅ for a name the hook would skip if the
+# two drifted (code-design review, K5). Compared as written: the case pattern, and the
+# listing after the folder's name.
+optin_case() { grep -E "^[[:space:]]*case \"\\\$[A-Za-z_]+\" in ''\|-\*\|" "$1" | sed -E 's/^[[:space:]]*case "\$[A-Za-z_]+" in ([^)]*)\).*/\1/'; }
+optin_list() { grep -E '\(ls "\$[A-Za-z_]+" 2>/dev/null' "$1" | sed -E 's/.*\(ls "\$[A-Za-z_]+" //'; }
+say "$(optin_case "$ROOT/hooks/session-start-rules.sh")" "$(optin_case "$ROOT/hooks/flight-rules-doctor.sh")" "the opt-in name check is the doctor's, as written"
+say "$(optin_list "$ROOT/hooks/session-start-rules.sh")" "$(optin_list "$ROOT/hooks/flight-rules-doctor.sh")" "…and so is the listing of those available"
+say "$(optin_case "$ROOT/hooks/session-start-rules.sh" | grep -c .):$(optin_list "$ROOT/hooks/session-start-rules.sh" | grep -c .)" "1:1" "…each there to compare, once"
 AV=$(opt_in_names "$ROOT/rules/opt-in")
 : > "$LAB/proj/x.md"   # a file a glob would match, had a name been expanded as one
 printf 'OPT_IN_RULES=communication-style-sbar,nope ../engineering-principles * -rf Communication-Style-SBAR\n' > "$LAB/proj/.flight-rules/conf"

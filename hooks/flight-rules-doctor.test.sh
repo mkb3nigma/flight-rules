@@ -803,6 +803,21 @@ D=$(mkrepo); printf 'PROTECTED_BRANCHES=main\n' > "$D/.flight-rules/conf"
 say "$(has "$D" "⚠️  PROTECTED_BRANCHES='main' is unanchored")" "0" "unanchored pattern → warning"
 rm -rf "$D"
 
+# A Perl-style escape compiles, but bash and grep read it two ways (on macOS bash takes
+# \d for the letter d, grep for a digit), and on Linux a gate it sets can match none of
+# the branches it was written for (0.30.0 release review, A2). A ⚠️ naming the escape and
+# its POSIX form, never a ❌; an escaped dot or backslash is POSIX, and not named.
+D=$(mkrepo); printf 'PROTECTED_BRANCHES=^(main|release/\\d+)$\nPR_ONLY_BRANCHES=^\\bmain\\b$\nNOTE_GATED_BRANCHES=^dev\\.\\w+$\n' > "$D/.flight-rules/conf"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -c '❌' <<<"$OUT")" "00" "Perl-style escapes in the branch patterns: exit 0, no ❌"
+say "$(grep -cF "⚠️  PROTECTED_BRANCHES='^(main|release/\d+)\$' has a Perl-style escape, which POSIX regular expressions do not define: \d (POSIX: [0-9]). bash and grep read it two ways" <<<"$OUT")" "1" "…a ⚠️ for \\d, with [0-9]"
+say "$(grep -cF "⚠️  PR_ONLY_BRANCHES='^\bmain\b\$' has a Perl-style escape, which POSIX regular expressions do not define: \b (a word boundary: POSIX has no form for it" <<<"$OUT")" "1" "…for \\b, saying POSIX has none"
+say "$(grep -cF "⚠️  NOTE_GATED_BRANCHES='^dev\.\w+\$' has a Perl-style escape, which POSIX regular expressions do not define: \w (POSIX: [[:alnum:]_])." <<<"$OUT")" "1" "…for \\w, past an escaped dot it does not name"
+printf 'PROTECTED_BRANCHES=^(main|rel\\.x|a\\\\d)$\n' > "$D/.flight-rules/conf"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -c 'Perl-style' <<<"$OUT")$(grep -cF "✅ PROTECTED_BRANCHES=^(main|rel\.x|a\\\\d)\$" <<<"$OUT")" "001" "an escaped dot and an escaped backslash before d: no ⚠️, the ✅"
+rm -rf "$D"
+
 D=$(mkrepo); printf 'PROTECTED_BRANCHES=off\n' > "$D/.flight-rules/conf"
 say "$(rc "$D")" "0" "PROTECTED_BRANCHES=off is allowed"
 say "$(has "$D" "⚠️  PROTECTED_BRANCHES=off — no protected branches in the agent guard")" "0" "…with a warning naming the layers it stands down"
@@ -1115,6 +1130,83 @@ mkcache "$D" commit-msg; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0
 OUT=$(run "$D")
 say "$(grep -c 'to update: Once' <<<"$OUT")$(grep 'to update: bash ' <<<"$OUT" | grep -c 'runs this in the first session')" "01" "…and once trunk has the new conf beside it, the line no longer waits"
 rm -rf "$D"
+# A fresh clone often has origin's integration branch and no local one: the wait read only
+# refs/heads/ and lifted there (0.30.0 release review, U4). origin's, where there is no
+# local one, named as such.
+A=$(mkrepo); git -C "$A" symbolic-ref HEAD refs/heads/trunk; printf 'INTEGRATION_BRANCH=trunk\n' >> "$A/.flight-rules/conf"
+mkdir -p "$A/$OLD_DIR"; mv "$A/.flight-rules/conf" "$A/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $A"
+"${GN[@]}" -C "$A" add -A && "${GN[@]}" -C "$A" commit -qm "chore: the old layout's conf" || die "could not commit trunk in $A"
+D=$(tmpd)/clone; "${GN[@]}" clone -q "$A" "$D" || die "could not clone $A"
+git -C "$D" config user.email t@t.t; git -C "$D" config user.name t; git -C "$D" config core.hooksPath .flight-rules/hooks; git -C "$D" config merge.ff false
+"${GN[@]}" -C "$D" checkout -qb chore/move-conf && "${GN[@]}" -C "$D" mv "$OLD_DIR/flight-rules.conf" .flight-rules/conf && "${GN[@]}" -C "$D" commit -qm "chore: move the conf" && "${GN[@]}" -C "$D" branch -qD trunk || die "could not move the conf on a branch in $D"
+git -C "$D" rev-parse -q --verify refs/remotes/origin/trunk >/dev/null || die "no origin/trunk in $D"
+mkcache "$D" commit-msg; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -cF "to update: Once .flight-rules/conf has landed on origin/trunk, where $OLD_DIR/flight-rules.conf is still the only conf (your local trunk may be behind or diverged from its remote: fetch and pull it): bash " <<<"$OUT")$(grep -c 'runs this in the first session' <<<"$OUT")" "110" "a clone with origin/trunk and no local trunk, the old conf moved with git mv: the update line waits for origin/trunk"
+rm -rf "$A" "$(dirname "$D")"
+# A fully moved project whose local integration branch is behind, still at an old-layout
+# commit, was told to wait for nothing (Fable's review of fix/release-2b, F3): not where
+# the upstream it is behind has the new conf; where that cannot be read, the wait, saying
+# the branch may be behind.
+A=$(mkrepo); git -C "$A" symbolic-ref HEAD refs/heads/trunk; printf 'INTEGRATION_BRANCH=trunk\n' >> "$A/.flight-rules/conf"
+mkdir -p "$A/$OLD_DIR"; mv "$A/.flight-rules/conf" "$A/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $A"
+"${GN[@]}" -C "$A" add -A && "${GN[@]}" -C "$A" commit -qm "chore: the old layout's conf" || die "could not commit trunk in $A"
+D=$(tmpd)/clone; "${GN[@]}" clone -q "$A" "$D" || die "could not clone $A"
+"${GN[@]}" -C "$A" mv "$OLD_DIR/flight-rules.conf" .flight-rules/conf && "${GN[@]}" -C "$A" commit -qm "chore: moved" || die "could not move the conf in $A"
+git -C "$D" config user.email t@t.t; git -C "$D" config user.name t; git -C "$D" config core.hooksPath .flight-rules/hooks; git -C "$D" config merge.ff false
+"${GN[@]}" -C "$D" fetch -q origin && "${GN[@]}" -C "$D" checkout -qb feature/x origin/trunk || die "could not branch from origin/trunk in $D"
+mkcache "$D" commit-msg; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -c 'to update: Once' <<<"$OUT")$(grep 'to update: bash ' <<<"$OUT" | grep -c 'runs this in the first session')" "101" "moved, the local trunk behind an origin/trunk that has the new conf: the update line does not wait"
+git -C "$D" update-ref -d refs/remotes/origin/trunk || die "could not drop origin/trunk in $D"
+OUT=$(run "$D")
+say "$(grep -cF "to update: Once .flight-rules/conf has landed on trunk, where $OLD_DIR/flight-rules.conf is still the only conf (your local trunk may be behind or diverged from its remote: fetch and pull it): bash " <<<"$OUT")" "1" "…its upstream unreadable: the line waits, saying trunk may be behind and to pull it"
+rm -rf "$A" "$(dirname "$D")"
+# What lifts the wait is narrow, and each condition is held here (Fable's review of
+# fix/doctor-session, F1–F4): the local integration branch behind, not diverged from, an
+# upstream that has the new conf, and that upstream the same branch on the branch's own
+# remote. Where it may be behind or diverged, the line says to fetch and pull it; a
+# never-pushed branch is not told to.
+# wait_clone [git clone options]: an origin whose trunk has only the old conf, and a clone
+# of it on feature/x, the conf moved there with git mv, a hook copy behind.
+wait_clone() {
+  local a d; a=$(mkrepo); git -C "$a" symbolic-ref HEAD refs/heads/trunk; printf 'INTEGRATION_BRANCH=trunk\n' >> "$a/.flight-rules/conf"
+  mkdir -p "$a/$OLD_DIR"; mv "$a/.flight-rules/conf" "$a/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $a"
+  "${GN[@]}" -C "$a" add -A && "${GN[@]}" -C "$a" commit -qm "chore: the old layout's conf" || die "could not commit trunk in $a"
+  d=$(tmpd)/clone; "${GN[@]}" clone -q "$@" "$a" "$d" || die "could not clone $a"
+  git -C "$d" config user.email t@t.t; git -C "$d" config user.name t; git -C "$d" config core.hooksPath .flight-rules/hooks; git -C "$d" config merge.ff false
+  "${GN[@]}" -C "$d" checkout -qb feature/x && "${GN[@]}" -C "$d" mv "$OLD_DIR/flight-rules.conf" .flight-rules/conf && "${GN[@]}" -C "$d" commit -qm "chore: moved here" || die "could not move the conf in $d"
+  mkcache "$d" commit-msg; cp "$d/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/commit-msg" "$d/.flight-rules/hooks/commit-msg"
+  printf '%s\n%s' "$a" "$d"
+}
+# waits <clone>: "<exit><waits><note>".
+waits() {
+  local o; o=$(run "$1")
+  printf '%s%s%s' "$(head -1 <<<"$o")" "$(grep -c 'to update: Once .flight-rules/conf has landed on' <<<"$o")" "$(grep -c 'may be behind or diverged from its remote: fetch and pull it' <<<"$o")"
+}
+P=$(wait_clone); A=${P%%$'\n'*}; D=${P#*$'\n'}
+"${GN[@]}" -C "$A" mv "$OLD_DIR/flight-rules.conf" .flight-rules/conf && "${GN[@]}" -C "$A" commit -qm "chore: moved" || die "could not move the conf in $A"
+"${GN[@]}" -C "$D" fetch -q origin && git -C "$D" update-ref refs/heads/trunk "$(git -C "$D" commit-tree -p trunk -m "chore: local" "trunk^{tree}")" || die "could not diverge trunk in $D"
+say "$(waits "$D")" "111" "the local trunk diverged from an origin/trunk that has the new conf: the line waits, saying to fetch and pull it"
+rm -rf "$A" "$(dirname "$D")"
+P=$(wait_clone); A=${P%%$'\n'*}; D=${P#*$'\n'}
+"${GN[@]}" -C "$A" commit -q --allow-empty -m "chore: more" && "${GN[@]}" -C "$D" fetch -q origin || die "could not move origin's trunk on in $D"
+say "$(waits "$D")" "110" "…behind an origin/trunk that has not got the new conf: the line waits, no word of pulling"
+rm -rf "$A" "$(dirname "$D")"
+P=$(wait_clone); A=${P%%$'\n'*}; D=${P#*$'\n'}
+"${GN[@]}" -C "$A" mv "$OLD_DIR/flight-rules.conf" .flight-rules/conf && "${GN[@]}" -C "$A" commit -qm "chore: moved" && "${GN[@]}" -C "$A" branch main || die "could not move the conf, and branch main, in $A"
+"${GN[@]}" -C "$D" fetch -q origin && git -C "$D" branch -q -u origin/main trunk || die "could not point trunk at origin/main in $D"
+say "$(waits "$D")" "110" "…the local trunk tracking origin/main, though origin/trunk and origin/main both have the new conf: the line waits"
+rm -rf "$A" "$(dirname "$D")"
+P=$(wait_clone -o upstream); A=${P%%$'\n'*}; D=${P#*$'\n'}
+git -C "$D" branch -qD trunk || die "could not drop trunk in $D"
+OUT=$(run "$D")
+say "$(grep -cF "to update: Once .flight-rules/conf has landed on upstream/trunk, where $OLD_DIR/flight-rules.conf is still the only conf (your local trunk may be behind or diverged from its remote: fetch and pull it): bash " <<<"$OUT")" "1" "…the one remote named upstream and no local trunk: the line waits for upstream/trunk"
+rm -rf "$A" "$(dirname "$D")"
+P=$(wait_clone); A=${P%%$'\n'*}; D=${P#*$'\n'}
+git -C "$D" branch -q --unset-upstream trunk && git -C "$D" update-ref -d refs/remotes/origin/trunk || die "could not unpush trunk in $D"
+say "$(waits "$D")" "110" "…a never-pushed trunk: the line waits, no word of pulling"
+rm -rf "$A" "$(dirname "$D")"
 # Moved, a stale copy: the update line says auto runs it, as before.
 D=$(mkrepo); mkcache "$D" commit-msg; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"
 OUT=$(run "$D")
@@ -1167,8 +1259,31 @@ rm -rf "$D" "$P"
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR/skills/x" "$D/$OLD_DIR/skills/z" "$D/.flight-rules/skills/y"
 printf 'An extra check.\n' > "$D/$OLD_DIR/skills/x/EXTENSIONS.md"; printf 'Its own skill.\n' > "$D/$OLD_DIR/skills/z/SKILL.md"; printf 'y\n' > "$D/.flight-rules/skills/y/EXTENSIONS.md"
 OUT=$(run "$D")
-say "$(old_says "$OUT" "$OLD_DIR/skills/x/EXTENSIONS.md → .flight-rules/skills/x/.")$(grep -c 'skills/z\|skills/y\|flight-rules\.conf\|built-in defaults' <<<"$OUT")" "110" "an extension in the old folder: a problem, with its new home, and no word of the project's own skill, a conf or its defaults"
-rm "$D/$OLD_DIR/skills/x/EXTENSIONS.md"
+say "$(old_says "$OUT" "$OLD_DIR/skills/x/EXTENSIONS.md → copy it to .flight-rules/skills/x/ and keep it until every clone's plugin is on 0.30.0.")$(grep -c 'skills/z\|skills/y\|flight-rules\.conf\|built-in defaults' <<<"$OUT")" "110" "an extension in the old folder: a problem, with its new home, and no word of the project's own skill, a conf or its defaults"
+# Copied, the same, and kept for clones still on 0.29.0, as the CHANGELOG's step 1 says:
+# not the ❌ that moves it, which was on screen daily through that window (0.30.0
+# release review, N1). A ✅, saying when the old one goes; --problems-only says nothing.
+mkdir -p "$D/.flight-rules/skills/x"; cp "$D/$OLD_DIR/skills/x/EXTENSIONS.md" "$D/.flight-rules/skills/x/EXTENSIONS.md" || die "could not copy the extension in $D"
+KEPT="✅ $OLD_DIR/skills/x/EXTENSIONS.md: copied to .flight-rules/skills/, the same, and kept for clones whose plugin is still 0.29.0, which reads only the old copy."
+# The removal of the whole old skills folder only once all of it is copied and the same:
+# beside the project's own skill not yet copied, git rm -r would delete it (Fable's
+# review of fix/doctor-session, F5). What is left is named.
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")$(grep -cF "$KEPT Not yet copied to .flight-rules/skills/, or not the same there: $OLD_DIR/skills/z/SKILL.md — $OLD_DIR/skills/ goes only once all of it is" <<<"$OUT")$(grep -c 'git rm' <<<"$OUT")" "0010" "…copied, the same, beside the project's own skill not copied: exit 0, no ❌, a ✅ naming what is left, and no git rm"
+# …and beside a second extension not copied: its ❌ says to copy it, and the ✅ names it
+# and prints no git rm that would delete it uncopied.
+mkdir -p "$D/$OLD_DIR/skills/w"; printf 'Another check.\n' > "$D/$OLD_DIR/skills/w/EXTENSIONS.md"
+OUT=$(run "$D")
+say "$(old_says "$OUT" "$OLD_DIR/skills/w/EXTENSIONS.md → copy it to .flight-rules/skills/w/")$(grep -cF "$KEPT Not yet copied to .flight-rules/skills/, or not the same there: $OLD_DIR/skills/w/EXTENSIONS.md, $OLD_DIR/skills/z/SKILL.md —" <<<"$OUT")$(grep -c 'git rm' <<<"$OUT")" "1110" "…and beside an extension not copied: its ❌, the ✅ naming it, and no git rm"
+mkdir -p "$D/.flight-rules/skills/w" "$D/.flight-rules/skills/z"; cp "$D/$OLD_DIR/skills/w/EXTENSIONS.md" "$D/.flight-rules/skills/w/" && cp "$D/$OLD_DIR/skills/z/SKILL.md" "$D/.flight-rules/skills/z/" || die "could not copy the rest in $D"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")$(grep -cF "✅ $OLD_DIR/skills/w/EXTENSIONS.md, $OLD_DIR/skills/x/EXTENSIONS.md: copied to .flight-rules/skills/, the same, and kept for clones whose plugin is still 0.29.0, which reads only the old copy. Once every clone's plugin is on 0.30.0, remove it, on a branch: git rm -r $OLD_DIR/skills" <<<"$OUT")" "001" "…all of it copied, the same: exit 0, no ❌, a ✅ that it is kept and when it goes"
+OUT=$(cd "$D" && HOME="$D/fakehome" bash "$DOCTOR" --problems-only 2>&1); RC=$?
+say "$RC$(grep -c 'skills/x' <<<"$OUT")$(grep -c '^enforcement installed' <<<"$OUT")" "001" "…and --problems-only, having run, says nothing of it"
+rm -r "$D/$OLD_DIR/skills/w" "$D/.flight-rules/skills/w" "$D/.flight-rules/skills/z"
+printf 'A second check.\n' >> "$D/.flight-rules/skills/x/EXTENSIONS.md"
+say "$(old_says "$(run "$D")" "$OLD_DIR/skills/x/EXTENSIONS.md → .flight-rules/skills/x/EXTENSIONS.md is there and differs from it: carry over by hand what each adds, so the two are the same until every clone's plugin is on 0.30.0, then remove the old one (step 3).")" "11" "…a copy that differs: the ❌, saying the two differ, and that the old one goes once every clone is on 0.30.0 (F6)"
+rm -r "$D/$OLD_DIR/skills/x" "$D/.flight-rules/skills/x"
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")" "00" "…the project's own skill alone draws no ❌"
 rm -rf "$D"
@@ -1178,7 +1293,9 @@ say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")$(grep -c '✅' <
 rm -rf "$D"
 # The project's rules and the design record, if they are flight-rules' (run one: D-4,
 # G-2; run two, D-8: another tool may own them). Each clears once moved (run three).
-for f in mine.md opt-in/x.md; do
+# Rules by the names flight-rules shipped only: any *.md drew the ❌, on screen daily in
+# a project keeping another tool's files in the old folder (0.30.0 release review, B3/G4).
+for f in git-worktree-workflow.md opt-in/code-design.md; do
   D=$(mkrepo); mkdir -p "$D/$OLD_DIR/rules/opt-in"; printf 'x\n' > "$D/$OLD_DIR/rules/$f"
   say "$(old_says "$(run "$D")" "$OLD_DIR/rules/ → .flight-rules/rules/ (if these are flight-rules' copies).")" "11" "rules/$f in the old folder: a problem, with their new home, if they are flight-rules'"
   mkdir -p "$D/.flight-rules/rules/opt-in"; mv "$D/$OLD_DIR/rules/$f" "$D/.flight-rules/rules/$f" || die "could not move rules/$f in $D"
@@ -1186,9 +1303,20 @@ for f in mine.md opt-in/x.md; do
   say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")" "00" "…and once moved, the doctor passes"
   rm -rf "$D"
 done
+for f in mine.md opt-in/x.md; do
+  D=$(mkrepo); mkdir -p "$D/$OLD_DIR/rules/opt-in"; printf 'x\n' > "$D/$OLD_DIR/rules/$f"
+  OUT=$(run "$D")
+  say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads\|rules/ →' <<<"$OUT")$(grep -c '✅' <<<"$OUT" | sed 's/^[1-9][0-9]*$/ran/')" "00ran" "rules/$f in the old folder, a name flight-rules never shipped: exit 0, no ❌, from a doctor that ran"
+  rm -rf "$D"
+done
+# The design record by its name alone may be another tool's: a ⚠️, off the screen, with its
+# new home; beside another of flight-rules' files there, in the ❌.
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; printf 'the record\n' > "$D/$OLD_DIR/design.md"; printf 'DOCS_DIR=docs/\n' >> "$D/.flight-rules/conf"
-say "$(old_says "$(run "$D")" "$OLD_DIR/design.md → docs/design-record.md (if these are flight-rules' copies).")" "11" "the design record in the old folder: a problem, with its new home in DOCS_DIR"
-mkdir -p "$D/docs"; mv "$D/$OLD_DIR/design.md" "$D/docs/design-record.md" || die "could not move the record in $D"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")$(grep -cF "⚠️  $OLD_DIR/design.md is where /ux kept its design record before 0.30.0; /ux now looks in the folder DOCS_DIR names: if it is that record, it goes to docs/design-record.md" <<<"$OUT")" "001" "the design record alone in the old folder: exit 0, no ❌, a ⚠️ with its new home in DOCS_DIR"
+mkdir -p "$D/$OLD_DIR/rules"; printf 'x\n' > "$D/$OLD_DIR/rules/multi-ai-setup.md"
+say "$(old_says "$(run "$D")" "$OLD_DIR/design.md → docs/design-record.md (if these are flight-rules' copies).")" "11" "…beside one of flight-rules' rule files: a problem, with its new home in DOCS_DIR"
+rm -r "$D/$OLD_DIR/rules"; mkdir -p "$D/docs"; mv "$D/$OLD_DIR/design.md" "$D/docs/design-record.md" || die "could not move the record in $D"
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")" "00" "…and once moved, the doctor passes"
 rm -rf "$D"
