@@ -281,15 +281,27 @@ stub awk "case \" \$* \" in *'-F '*) exit 1 ;; esac; exec '$REALAWK' \"\$@\""
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "the .env pass's awk exits 1, with git failing too" "awk failed listing .env files"
 rm -f "$STUB/git" "$STUB/awk"
 # The same, for real: SIGPIPE ignored and a grep that dies unread, behind more than a
-# pipe's worth of added lines. awk and tr then print their own write errors, which said
-# nothing the cause line does not (Fable's review of the CI fixes, 2026-12-06): the scan's
-# message is the first line out, and no stage's complaint is among them.
+# pipe's worth of added lines. awk and tr then print their own write errors (macOS awk
+# adds indented lines naming the record), which say nothing the cause line does not
+# (Fable's review of the CI fixes, 2026-12-06): none is printed. Not asked to come first:
+# git before 2.36 prints its own notice ahead of it (review 1, F4).
 fresh; SHAPE=last; put AWS clean; c put; SHAPE=mid; ARG=base..HEAD; stub grep 'exit 2'
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash -c "trap '' PIPE; exec bash \"\$0\" \"\$1\"" "$S" "$ARG" 2>&1); RC=$?
 unread "SIGPIPE ignored, a grep that exits 2 unread" "grep failed reading the added lines"
-say "$(printf '%s\n' "$OUT" | head -1 | grep -c '^🔐 flight-rules secret scan: could not scan')" 1 "…and the scan's own message is the first line"
-say "$(printf '%s\n' "$OUT" | grep -ciE 'broken pipe|i/o error|write error|write failure')" 0 "…with no stage's broken-pipe complaint"
+say "$(printf '%s\n' "$OUT" | grep -c '^🔐 flight-rules secret scan: could not scan')" 1 "…and the scan's own message is there"
+say "$(printf '%s\n' "$OUT" | grep -ciE 'broken pipe|i/o error|write error|write failure|input record number')" 0 "…with no stage's broken-pipe complaint"
+# A stage's own error is the reason, and is printed after the cause line (review 1, F2):
+# a grep out of memory, an awk that cannot read its program.
+stub grep "echo 'grep: stub memory exhausted' >&2; exit 2"
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
+unread "a grep that says why it failed" "grep failed reading the added lines"
+say "$(printf '%s\n' "$OUT" | sed -n '/could not scan — grep failed reading the added lines/{n;p;}')" "grep: stub memory exhausted" "…and its own message follows the cause line"
 rm -f "$STUB/grep"
+stub awk "case \" \$* \" in *'-F '*) echo 'awk: stub syntax error at source line 2' >&2; exit 1 ;; esac; exec '$REALAWK' \"\$@\""
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
+unread "the .env pass's awk says why it failed" "awk failed listing .env files"
+say "$(printf '%s\n' "$OUT" | sed -n '/could not scan — awk failed listing .env files/{n;p;}')" "awk: stub syntax error at source line 2" "…and its own message follows the cause line"
+rm -f "$STUB/awk"
 where_plain AWS dirty; REALGREP=$(command -v grep) || die "no grep"
 stub grep "case \" \$* \" in *' -acE '*) exit 2 ;; esac; exec '$REALGREP' \"\$@\""
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "the grep judging a hit exits 2" "grep exited 2 judging a hit"

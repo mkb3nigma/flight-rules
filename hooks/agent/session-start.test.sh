@@ -16,9 +16,10 @@ eval "$(sed -n '/^shq() {/,/^}/p' "$HOOK")"
 # The machine's own git config is not under test: a system core.hooksPath made seven
 # cases read wrong (Fable's review of the CI fixes, 2026-12-06). The global scope is the
 # fake HOME's .gitconfig, which several cases below write, so GIT_CONFIG_GLOBAL, which
-# would override it, is unset. GIT_CONFIG_SYSTEM as well as NOSYSTEM: doctor asks
-# `git config --system` by name, which reads the file whatever NOSYSTEM says.
-unset GIT_CONFIG_GLOBAL; export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null
+# would override it, is unset, and XDG_CONFIG_HOME, whose git/config git reads as global
+# beside it wherever HOME points (review 1, F1). GIT_CONFIG_SYSTEM as well as NOSYSTEM:
+# doctor asks `git config --system` by name, which reads the file whatever NOSYSTEM says.
+unset GIT_CONFIG_GLOBAL XDG_CONFIG_HOME; export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null
 
 command -v jq >/dev/null 2>&1 || { echo "  ❌ harness: jq is required to read the hook's JSON" >&2; exit 2; }
 
