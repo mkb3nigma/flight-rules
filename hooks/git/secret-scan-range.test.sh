@@ -244,8 +244,23 @@ fresh; put AWS clean; c put; obj=$(git rev-parse HEAD:src/k.txt); rm -f ".git/ob
 ARG=base..HEAD; scan "$ARG"; unread "a missing object, git log fails part-way" "git log stopped part-way"
 STUB="$TMPROOT/stub"; mkdir -p "$STUB"
 stub() { printf '#!/bin/sh\n%s\n' "$2" > "$STUB/$1"; chmod +x "$STUB/$1"; }
+# nth <tool> <n> <script>: a stand-in that runs <script> on the <n>th call of <tool> in a
+# scan and is the real <tool> on every other. A case picks its call by its place in the
+# run, not by the flags the scan passes (CD20; 0.30.0 code-design check, K14): a flag
+# changed or moved fails no case. The count starts again each time a stand-in is
+# written. A range A..B, with no merge of three or more parents, runs git as: 1 the
+# repository check, 2 the shallow check, 3 and 4 the two ends, 5 the commit count, 6 the
+# --remerge-diff probe, 7 the count of octopus merges, 8 the added-lines pass, 9 the
+# .env pass; awk 1 in the added-lines pass, 2 in the .env pass; grep 1 in the
+# added-lines pass, 2 on judging the first hit. A miscounted call fails its case: each
+# names the cause it expects.
+nth() {
+  local real; real=$(command -v "$1") || die "no $1"
+  printf '#!/bin/sh\nc=$(( $(cat %s 2>/dev/null || echo 0) + 1 )); echo "$c" > %s\nif [ "$c" -eq %s ]; then\n%s\nfi\nexec %s "$@"\n' \
+    "'$STUB/.$1.n'" "'$STUB/.$1.n'" "$2" "$3" "'$real'" > "$STUB/$1" && chmod +x "$STUB/$1" && rm -f "$STUB/.$1.n" || die "could not write the $1 stand-in"
+}
 fresh; filler a; ARG=base..HEAD
-stub git "case \" \$* \" in *' log '*) echo 'fatal: stub log' >&2; exit 1 ;; esac; exec '$REALGIT' \"\$@\""
+nth git 8 "echo 'fatal: stub log' >&2; exit 1"
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "a git that fails on log" "git log stopped part-way"
 rm -f "$STUB/git"; stub awk 'exit 1'
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "an awk that exits 1" "awk failed reading the added lines"
@@ -253,14 +268,14 @@ rm -f "$STUB/awk"; stub grep 'exit 2'
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "a grep that exits 2 (not read as no match)" "grep failed reading the added lines"
 rm -f "$STUB/grep"
 # Each pass and count on its own: a stub that fails only the step named.
-stub git "case \" \$* \" in *' --name-status '*) echo 'fatal: stub' >&2; exit 1 ;; esac; exec '$REALGIT' \"\$@\""
+nth git 9 "echo 'fatal: stub' >&2; exit 1"
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "the .env pass's git log fails" "git log --name-status stopped part-way"
-stub git "case \" \$* \" in *' rev-list --count '*) echo 'fatal: stub' >&2; exit 1 ;; esac; exec '$REALGIT' \"\$@\""
+nth git 5 "echo 'fatal: stub' >&2; exit 1"
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "the commit count fails" "could not count the commits"
-stub git "case \" \$* \" in *' --is-shallow-repository '*) echo maybe; exit 0 ;; esac; exec '$REALGIT' \"\$@\""
+nth git 2 "echo maybe; exit 0"
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "a shallow check that answers neither" "printed 'maybe'"
-rm -f "$STUB/git"; REALAWK=$(command -v awk) || die "no awk"
-stub awk "case \" \$* \" in *'-F '*) exit 1 ;; esac; exec '$REALAWK' \"\$@\""
+rm -f "$STUB/git"
+nth awk 2 "exit 1"
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "the .env pass's awk exits 1" "awk failed listing .env files"
 rm -f "$STUB/awk"; stub tr 'exit 1'
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "a tr that exits 1" "tr failed reading the commits"
@@ -276,8 +291,7 @@ OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "an aw
 rm -f "$STUB/tr"; stub awk 'exit 2'; stub grep 'exit 2'
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "a grep that exits 2, with awk exiting 2 too" "grep failed reading the added lines"
 rm -f "$STUB/awk" "$STUB/grep"
-stub git "case \" \$* \" in *' --name-status '*) exit 1 ;; esac; exec '$REALGIT' \"\$@\""
-stub awk "case \" \$* \" in *'-F '*) exit 1 ;; esac; exec '$REALAWK' \"\$@\""
+nth git 9 "exit 1"; nth awk 2 "exit 1"
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "the .env pass's awk exits 1, with git failing too" "awk failed listing .env files"
 rm -f "$STUB/git" "$STUB/awk"
 # The same, for real: SIGPIPE ignored and a grep that dies unread, behind more than a
@@ -297,7 +311,7 @@ OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
 unread "a grep that says why it failed" "grep failed reading the added lines"
 say "$(printf '%s\n' "$OUT" | sed -n '/could not scan — grep failed reading the added lines/{n;p;}')" "grep: stub memory exhausted" "…and its own message follows the cause line"
 rm -f "$STUB/grep"
-stub awk "case \" \$* \" in *'-F '*) echo 'awk: stub syntax error at source line 2' >&2; exit 1 ;; esac; exec '$REALAWK' \"\$@\""
+nth awk 2 "echo 'awk: stub syntax error at source line 2' >&2; exit 1"
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
 unread "the .env pass's awk says why it failed" "awk failed listing .env files"
 say "$(printf '%s\n' "$OUT" | sed -n '/could not scan — awk failed listing .env files/{n;p;}')" "awk: stub syntax error at source line 2" "…and its own message follows the cause line"
@@ -305,14 +319,12 @@ rm -f "$STUB/awk"
 # A stage's message can quote what it was reading: macOS awk's "input record `…' too
 # long" holds the record's first 30 bytes, and a key at column 0 fits (review 2, H1).
 # The line is left out, never printed: the scan prints no value.
-cat > "$STUB/awk" <<EOS || die "could not write the awk stub"
-#!/bin/sh
-case " \$* " in *'-F '*) exec '$REALAWK' "\$@" ;; esac
-k=\$(printf 'AKIA%s' IOSFODNN7EXAMPLE)
-echo "awk: input record \\\`\$k = 1...' too long" >&2
+nth awk 1 "$(cat <<'EOS'
+k=$(printf 'AKIA%s' IOSFODNN7EXAMPLE)
+echo "awk: input record \`$k = 1...' too long" >&2
 exit 2
 EOS
-chmod +x "$STUB/awk"
+)"
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
 unread "an awk whose message quotes a key" "awk failed reading the added lines"
 case $OUT in *"$AWS"*) bad "…and the key it quoted is printed" ;; *) ok "…and the key it quoted is not printed" ;; esac
@@ -320,14 +332,12 @@ say "$(printf '%s\n' "$OUT" | grep -c 'left out')" 1 "…and the line that held 
 rm -f "$STUB/awk"
 # Cut short, a key matches no pattern: 30 bytes of a 40-character ghp_ token. A line
 # that quotes what the tool was reading is left out whole (review 3, of 5798a4a).
-cat > "$STUB/awk" <<EOS || die "could not write the awk stub"
-#!/bin/sh
-case " \$* " in *'-F '*) exec '$REALAWK' "\$@" ;; esac
-k=\$(printf 'ghp_%s' abcdefghijklmnopqrstuvwxyz0123456789 | cut -c1-30)
-echo "awk: input record \\\`\$k...' too long" >&2
+nth awk 1 "$(cat <<'EOS'
+k=$(printf 'ghp_%s' abcdefghijklmnopqrstuvwxyz0123456789 | cut -c1-30)
+echo "awk: input record \`$k...' too long" >&2
 exit 2
 EOS
-chmod +x "$STUB/awk"
+)"
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
 unread "an awk whose message quotes a key cut short" "awk failed reading the added lines"
 case $OUT in *ghp_*|*"${GHP:4:8}"*|*"${GHP:22:8}"*) bad "…and part of the key is printed" ;; *) ok "…and no part of the key is printed" ;; esac
@@ -335,18 +345,30 @@ say "$(printf '%s\n' "$OUT" | grep -c 'left out')" 1 "…and the line that held 
 rm -f "$STUB/awk"
 # The same with the key partway into the record, so the 30 bytes hold only its start
 # (security review of 5798a4a).
-cat > "$STUB/awk" <<EOS || die "could not write the awk stub"
-#!/bin/sh
-case " \$* " in *'-F '*) exec '$REALAWK' "\$@" ;; esac
-k=\$(printf 'aws_access_key_id = AKIA%s' IOSFODNN7EXAMPLE | cut -c1-30)
-echo "awk: input record \\\`\$k...' too long" >&2
+nth awk 1 "$(cat <<'EOS'
+k=$(printf 'aws_access_key_id = AKIA%s' IOSFODNN7EXAMPLE | cut -c1-30)
+echo "awk: input record \`$k...' too long" >&2
 exit 2
 EOS
-chmod +x "$STUB/awk"
+)"
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
 unread "an awk whose message quotes the start of a key partway in" "awk failed reading the added lines"
 case $OUT in *AKIA*|*"${AWS:4:6}"*) bad "…and part of the key is printed" ;; *) ok "…and no part of the key is printed" ;; esac
 say "$(printf '%s\n' "$OUT" | grep -c 'left out')" 1 "…and the line that held it is said to be left out"
+rm -f "$STUB/awk"
+# A line that names a record and holds a quote may quote nothing scanned: the note
+# says "may", so it claims no quote it cannot know of (0.30.0 release review).
+nth awk 1 "echo 'awk: record separator is \"x\"' >&2; exit 2"
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
+unread "an awk whose message names a record and holds a quote" "awk failed reading the added lines"
+say "$(printf '%s\n' "$OUT" | grep -c '^(a line of its message that may quote what was scanned is left out)$')" 1 "…and the note in its place says it may quote what was scanned"
+rm -f "$STUB/awk"
+# A stage that fails after writing 200,000 lines: the first 20 are shown, and the rest
+# counted, not put on screen (the same review).
+nth awk 1 "i=0; while [ \$i -lt 200000 ]; do echo \"awk: stub line \$i\"; i=\$((i+1)); done >&2; exit 2"
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
+unread "an awk that writes 200,000 lines and fails" "awk failed reading the added lines"
+say "$(printf '%s\n' "$OUT" | grep -c '^awk: stub line ')/$(printf '%s\n' "$OUT" | grep -c '^(and 199980 more line(s) of its message, left out)$')" "20/1" "…and 20 of them are shown, with the count of the rest"
 rm -f "$STUB/awk"
 # A message that holds a key in no quoted form is left out too, by the patterns.
 stub grep "printf 'grep: %s: stub error\\n' \"\$(printf 'AKIA%s' IOSFODNN7EXAMPLE)\" >&2; exit 2"
@@ -355,8 +377,8 @@ unread "a grep whose message holds a key" "grep failed reading the added lines"
 case $OUT in *"$AWS"*) bad "…and the key is printed" ;; *) ok "…and the key is not printed" ;; esac
 say "$(printf '%s\n' "$OUT" | grep -c 'left out')" 1 "…and the line that held it is said to be left out"
 rm -f "$STUB/grep"
-where_plain AWS dirty; REALGREP=$(command -v grep) || die "no grep"
-stub grep "case \" \$* \" in *' -acE '*) exit 2 ;; esac; exec '$REALGREP' \"\$@\""
+where_plain AWS dirty
+nth grep 2 "exit 2"
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "the grep judging a hit exits 2" "grep exited 2 judging a hit"
 rm -f "$STUB/grep"
 scan ""; unread "an empty argument" "the argument is empty"
@@ -372,10 +394,10 @@ chmod -R u+w .git/objects
 
 # Each pass's count on its own: a stub that drops the commit markers from the .env pass's
 # output, and one that fails only the count of octopus merges.
-stub git "case \" \$* \" in *' --name-status '*) '$REALGIT' \"\$@\" | grep -v \"\$(printf '^\\001')\"; exit 0 ;; esac; exec '$REALGIT' \"\$@\""
 fresh; filler a; ARG=base..HEAD
+nth git 9 "'$REALGIT' \"\$@\" | grep -v \"\$(printf '^\\001')\"; exit 0"
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "the .env pass reads fewer commits than it was given" "git log --name-status read 0 of the 1 commit(s)"
-stub git "case \" \$* \" in *' --min-parents=3 '*) echo 'fatal: stub' >&2; exit 1 ;; esac; exec '$REALGIT' \"\$@\""
+nth git 7 "echo 'fatal: stub' >&2; exit 1"
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "the count of octopus merges fails" "could not count the merges of three or more parents"
 rm -f "$STUB/git"
 
@@ -408,8 +430,8 @@ git add sm; c bump; git config diff.submodule diff; ARG=base2..HEAD; WANT=1
 clean "a submodule bumped to a commit holding a key, diff.submodule=diff"
 
 echo "A git with no --remerge-diff reads each parent, says so, and still finds a resolution:"
-stub git "case \" \$* \" in *' --remerge-diff '*) echo 'fatal: unrecognized argument: --remerge-diff' >&2; exit 128 ;; esac; exec '$REALGIT' \"\$@\""
 where_resolution AWS dirty
+nth git 6 "echo 'fatal: unrecognized argument: --remerge-diff' >&2; exit 128"
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
 say "$RC" 1 "no --remerge-diff — exit 1"
 case $OUT in *"no --remerge-diff"*) ok "no --remerge-diff — said" ;; *) bad "no --remerge-diff — said" ;; esac
