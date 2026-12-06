@@ -1264,12 +1264,25 @@ say "$(old_says "$OUT" "$OLD_DIR/skills/x/EXTENSIONS.md → copy it to .flight-r
 # not the ❌ that moves it, which was on screen daily through that window (0.30.0
 # release review, N1). A ✅, saying when the old one goes; --problems-only says nothing.
 mkdir -p "$D/.flight-rules/skills/x"; cp "$D/$OLD_DIR/skills/x/EXTENSIONS.md" "$D/.flight-rules/skills/x/EXTENSIONS.md" || die "could not copy the extension in $D"
+KEPT="✅ $OLD_DIR/skills/x/EXTENSIONS.md: copied to .flight-rules/skills/, the same, and kept for clones whose plugin is still 0.29.0, which reads only the old copy."
+# The removal of the whole old skills folder only once all of it is copied and the same:
+# beside the project's own skill not yet copied, git rm -r would delete it (Fable's
+# review of fix/doctor-session, F5). What is left is named.
 OUT=$(run "$D")
-say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")$(grep -cF "✅ $OLD_DIR/skills/x/EXTENSIONS.md: copied to .flight-rules/skills/, the same, and kept for clones whose plugin is still 0.29.0, which reads only the old copy. Once every clone's plugin is on 0.30.0, remove it, on a branch: git rm -r $OLD_DIR/skills" <<<"$OUT")" "001" "…copied, the same: exit 0, no ❌, a ✅ that it is kept and when it goes"
+say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")$(grep -cF "$KEPT Not yet copied to .flight-rules/skills/, or not the same there: $OLD_DIR/skills/z/SKILL.md — $OLD_DIR/skills/ goes only once all of it is" <<<"$OUT")$(grep -c 'git rm' <<<"$OUT")" "0010" "…copied, the same, beside the project's own skill not copied: exit 0, no ❌, a ✅ naming what is left, and no git rm"
+# …and beside a second extension not copied: its ❌ says to copy it, and the ✅ names it
+# and prints no git rm that would delete it uncopied.
+mkdir -p "$D/$OLD_DIR/skills/w"; printf 'Another check.\n' > "$D/$OLD_DIR/skills/w/EXTENSIONS.md"
+OUT=$(run "$D")
+say "$(old_says "$OUT" "$OLD_DIR/skills/w/EXTENSIONS.md → copy it to .flight-rules/skills/w/")$(grep -cF "$KEPT Not yet copied to .flight-rules/skills/, or not the same there: $OLD_DIR/skills/w/EXTENSIONS.md, $OLD_DIR/skills/z/SKILL.md —" <<<"$OUT")$(grep -c 'git rm' <<<"$OUT")" "1110" "…and beside an extension not copied: its ❌, the ✅ naming it, and no git rm"
+mkdir -p "$D/.flight-rules/skills/w" "$D/.flight-rules/skills/z"; cp "$D/$OLD_DIR/skills/w/EXTENSIONS.md" "$D/.flight-rules/skills/w/" && cp "$D/$OLD_DIR/skills/z/SKILL.md" "$D/.flight-rules/skills/z/" || die "could not copy the rest in $D"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")$(grep -cF "✅ $OLD_DIR/skills/w/EXTENSIONS.md, $OLD_DIR/skills/x/EXTENSIONS.md: copied to .flight-rules/skills/, the same, and kept for clones whose plugin is still 0.29.0, which reads only the old copy. Once every clone's plugin is on 0.30.0, remove it, on a branch: git rm -r $OLD_DIR/skills" <<<"$OUT")" "001" "…all of it copied, the same: exit 0, no ❌, a ✅ that it is kept and when it goes"
 OUT=$(cd "$D" && HOME="$D/fakehome" bash "$DOCTOR" --problems-only 2>&1); RC=$?
 say "$RC$(grep -c 'skills/x' <<<"$OUT")$(grep -c '^enforcement installed' <<<"$OUT")" "001" "…and --problems-only, having run, says nothing of it"
+rm -r "$D/$OLD_DIR/skills/w" "$D/.flight-rules/skills/w" "$D/.flight-rules/skills/z"
 printf 'A second check.\n' >> "$D/.flight-rules/skills/x/EXTENSIONS.md"
-say "$(old_says "$(run "$D")" "$OLD_DIR/skills/x/EXTENSIONS.md → .flight-rules/skills/x/EXTENSIONS.md is there and differs from it: carry over by hand what each adds, so the two are the same until every clone's plugin is on 0.30.0.")" "11" "…a copy that differs: the ❌, saying the two differ"
+say "$(old_says "$(run "$D")" "$OLD_DIR/skills/x/EXTENSIONS.md → .flight-rules/skills/x/EXTENSIONS.md is there and differs from it: carry over by hand what each adds, so the two are the same until every clone's plugin is on 0.30.0, then remove the old one (step 3).")" "11" "…a copy that differs: the ❌, saying the two differ, and that the old one goes once every clone is on 0.30.0 (F6)"
 rm -r "$D/$OLD_DIR/skills/x" "$D/.flight-rules/skills/x"
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")" "00" "…the project's own skill alone draws no ❌"

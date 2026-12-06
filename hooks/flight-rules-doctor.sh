@@ -206,7 +206,7 @@ old_conf_only_on() {
 old_layout_check() {
   [[ -z "$OLD_DONE" ]] || return 0; OLD_DONE=1
   local o=.ai   # old_layout_check: docs-consistency.test.sh lists this line; #202 removes it
-  local map="" e n c dd hp h f readers="" pm="" inold="" why="" upd="" dot='/./' gone int on s stale="" ours=""
+  local map="" e n c dd hp h f left readers="" pm="" inold="" why="" upd="" dot='/./' gone int on s stale="" ours=""
   if [[ -z "${HOOKS_PATH:-}" && ! -f .flight-rules/hooks/pre-merge-commit ]] \
      && grep -q "$(hook_marker pre-merge-commit)" "$o/hooks/pre-merge-commit" 2>/dev/null; then
     OLD_WIRE="core.hooksPath is not set — this clone is not running the hooks committed in $o/hooks/. To wire them up where they are: git config core.hooksPath $o/hooks && git config merge.ff false   (git config is per clone. Not install.sh: it would put a second set in .flight-rules/hooks/. Those hooks then run on your git commands — in a repo you do not trust, read them first.) Then move them to .flight-rules/. The steps are in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading"
@@ -257,9 +257,21 @@ old_layout_check() {
     ours=1; n=${e#"$o"/skills/}; n=${n%/EXTENSIONS.md}; c=".flight-rules/skills/$n/EXTENSIONS.md"
     if [[ ! -f "$c" ]]; then map="$map${map:+; }$e → copy it to .flight-rules/skills/$n/ and keep it until every clone's plugin is on 0.30.0"
     elif cmp -s "$e" "$c"; then OLD_KEPT="$OLD_KEPT${OLD_KEPT:+, }$e"
-    else map="$map${map:+; }$e → $c is there and differs from it: carry over by hand what each adds, so the two are the same until every clone's plugin is on 0.30.0"; fi
+    else map="$map${map:+; }$e → $c is there and differs from it: carry over by hand what each adds, so the two are the same until every clone's plugin is on 0.30.0, then remove the old one (step 3)"; fi
   done
-  [[ -z "$OLD_KEPT" ]] || OLD_KEPT="$OLD_KEPT: copied to .flight-rules/skills/, the same, and kept for clones whose plugin is still 0.29.0, which reads only the old copy. Once every clone's plugin is on 0.30.0, remove it, on a branch: git rm -r $o/skills (step 3 in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading)"
+  # The removal is printed only once all of the old skills folder is copied and the same:
+  # printed beside one kept extension, it would delete another not copied yet, or a
+  # project's own skill, which the same run's ❌ says to copy (Fable's review of
+  # fix/doctor-session, F5). Until then, what is left is named.
+  if [[ -n "$OLD_KEPT" ]]; then
+    left=""
+    while IFS= read -r f; do
+      [[ -z "$f" ]] || cmp -s "$f" ".flight-rules/skills/${f#"$o"/skills/}" || left="$left${left:+, }$f"
+    done < <(find "$o/skills" -type f 2>/dev/null | LC_ALL=C sort)
+    OLD_KEPT="$OLD_KEPT: copied to .flight-rules/skills/, the same, and kept for clones whose plugin is still 0.29.0, which reads only the old copy."
+    if [[ -z "$left" ]]; then OLD_KEPT="$OLD_KEPT Once every clone's plugin is on 0.30.0, remove it, on a branch: git rm -r $o/skills (step 3 in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading)"
+    else OLD_KEPT="$OLD_KEPT Not yet copied to .flight-rules/skills/, or not the same there: $left — $o/skills/ goes only once all of it is (step 3 in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading)"; fi
+  fi
   if fr_rules_in "$o"; then ours=1; map="$map${map:+; }$o/rules/ → .flight-rules/rules/ (if these are flight-rules' copies)"; fi
   [[ -f "$o/rules/engineering-principles.md" ]] && OLD_RULES_NOTE="The project's copies may be in $o/rules/, which flight-rules no longer reads: if these are flight-rules' copies, they go to .flight-rules/rules/ (the steps are in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading)"
   # core.hooksPath on the old hooks folder: git runs what is there, moved set or not
