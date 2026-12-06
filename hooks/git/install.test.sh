@@ -1125,6 +1125,39 @@ say "$(sed -n '/^shq() {/,/^}/p' "$H/install.sh")" "$(sed -n '/^shq() {/,/^}/p' 
 say "$(sed -n '/^shq() {/,/^}/p' "$H/install.sh")" "$(sed -n '/^shq() {/,/^}/p' "$H/../agent/pre-commit-check.sh")" "…and the agent guard's, verbatim (fix review, 2026-10-26)"
 say "$(sed -n '/^shq() {/,/^}/p' "$H/install.sh")" "$(sed -n '/^shq() {/,/^}/p' "$H/reference-transaction")" "…and the ref gate's, verbatim"
 say "$(sed -n '/^shq() {/,/^}/p' "$H/install.sh" | grep -c .)" "7" "…and is there to compare (7 lines)"
+# Three more functions each hook carries a copy of, as it cannot import one, compared
+# the same way (0.30.0 code-design check, K1): match_rc, the rule for a pattern that does
+# not compile, in pre-push, the ref gate and post-merge (whose own wording of it was a
+# third); local_hp in doctor and session-start; go_ahead, the way through, in the five
+# gates and the range scan. Indentation aside: a hook indents by two or by four.
+# fn_text <name> <file>: the function's text, from its first line to its closing brace
+# (that same line for a one-line function), each line's indentation dropped.
+fn_text() { awk -v f="$1() {" 'index($0, f) && $0 ~ "^[[:space:]]*" { s = $0; sub(/^[[:space:]]+/, "", s); if (index(s, f) == 1) on = 1 }
+  on { sub(/^[[:space:]]+/, ""); print; n++; if (/^}/ || (n == 1 && /}$/)) exit }' "$2"; }
+for f in reference-transaction post-merge; do
+  say "$(fn_text match_rc "$H/pre-push")" "$(fn_text match_rc "$H/$f")" "match_rc is pre-push's in $f, verbatim"
+done
+say "$(fn_text match_rc "$H/pre-push" | grep -c .)" "7" "…and is there to compare (7 lines)"
+say "$(fn_text local_hp "$H/../flight-rules-doctor.sh")" "$(fn_text local_hp "$H/../agent/session-start.sh")" "local_hp is doctor's in session-start, verbatim"
+say "$(fn_text local_hp "$H/../flight-rules-doctor.sh" | grep -c 'git config --worktree --get core.hooksPath')" "1" "…and is there to compare"
+for f in pre-rebase pre-merge-commit commit-msg reference-transaction secret-scan-range.sh; do
+  say "$(fn_text go_ahead "$H/pre-commit")" "$(fn_text go_ahead "$H/$f")" "go_ahead is pre-commit's in $f, verbatim"
+done
+say "$(fn_text go_ahead "$H/pre-commit" | grep -c .)" "4" "…and is there to compare (4 lines)"
+# ours_folder, install's answer to "is this folder flight-rules' own", over the table of
+# fixture folders test-lib.sh keeps for all three that answer it (K2): doctor's and
+# session-start's suites hold theirs to the same rows.
+OF=$(tmpd); git -C "$OF" init -q || die "git init failed in $OF"
+_bad=""; FNS=""
+for f in resolved hook_marker ours_folder; do FNS="$FNS$(sed -n "/^$f() {/,/^}/p" "$H/install.sh")
+"; done
+while read -r want path what; do
+  got=$(REPO_ROOT="$OF" CHAIN=flight-rules-chain.sh bash -c "$FNS"'
+    if ours_folder "$1"; then echo ours; else echo theirs; fi' _ "$path" 2>&1)
+  [ "$got" = "$want" ] || _bad="$_bad [$what: $got, want $want]"
+done <<<"$(ours_folder_cases "$OF" "$H")"
+say "${_bad:-none}/$(ours_folder_cases "$OF/again" "$H" | grep -c .)" "none/10" "install's ours_folder answers every row of the shared table (10 folders)"
+rm -rf "$OF"
 # shq itself, sourced from install.sh: bytes that are not UTF-8 made BSD sed stop and
 # shq print '' (fourth review, D1) — a branch reftable or packed-refs can hold.
 eval "$(sed -n '/^shq() {/,/^}/p' "$H/install.sh")"
