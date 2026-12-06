@@ -146,7 +146,8 @@ Worked examples:
   skills or 0.30.0's git hooks; hook copies from before 0.29.0 read only it until they
   are updated. The doctor names it ❌, with its new home and the order that keeps every
   merge checked: first add `.flight-rules/conf` beside it and land that, then update the
-  hook copies and remove the old conf once no copy reads it. While the old conf is there,
+  hook copies, and remove the old conf only once no copy reads it and every clone's
+  plugin is on 0.29.0 or later. While the old conf is there,
   `HOOK_SYNC=auto` reports instead of updating the copies, which would otherwise land
   with the conf, unchecked. Each copy that still reads
   it is named, with the update line where the hooks are flight-rules'. The steps are in

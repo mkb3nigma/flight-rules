@@ -134,7 +134,8 @@ hook_marker() {
 # Only the four hooks that carried that line in 0.22.0–0.28.0 are read: a backup git
 # never runs (commit-msg.orig, kept by git mergetool) was named, a false daily ❌ (run 5,
 # G-1/D-1).
-# The order it gives has two steps, each checked (run 4, F3). git runs the
+# The order it gives has three steps, each checked (run 4, F3; the third, 0.30.0 release
+# review): add the new conf and land it, update the hook copies, then remove the old conf. git runs the
 # incoming branch's hooks during a merge, and pre-merge-commit reads the target's conf at
 # HEAD, so hooks updated and the conf moved in one commit leave the merge that lands them
 # unchecked. First $CONF is added beside the old conf and landed: 0.29.0 copies prefer it,
@@ -152,7 +153,7 @@ OLD_DONE=""; OLD_MSG=""; OLD_CONF_LEFT=""; OLD_UPD_FIRST=""; OLD_RULES_NOTE=""
 old_layout_check() {
   [[ -z "$OLD_DONE" ]] || return 0; OLD_DONE=1
   local o=.ai   # old_layout_check: docs-consistency.test.sh lists this line; #202 removes it
-  local map="" e n r dd hp h f readers="" pm="" inold="" why="" upd="" dot='/./'
+  local map="" e n r dd hp h f readers="" pm="" inold="" why="" upd="" dot='/./' gone
   if [[ -n "${HOOKS_DIR:-}" ]]; then
     for h in pre-merge-commit commit-msg pre-rebase reference-transaction; do
       f="${HOOKS_DIR%/}/$h"
@@ -171,10 +172,13 @@ old_layout_check() {
     # Keyed on the old conf, not on $CONF in the working tree: that is there the moment the
     # copy is made, before it has landed (run 5, F2).
     OLD_UPD_FIRST="Once $CONF has landed beside $o/flight-rules.conf (the ❌ below): "
-    if [[ -e "$CONF" ]]; then map="$o/flight-rules.conf → carry its values into $CONF; remove it once no hook copy reads it"
+    # When the old conf may go: a copy from before 0.29.0 reads only it, and so does a
+    # plugin before 0.29.0, whose agent guard would otherwise run on the defaults.
+    gone="once no hook copy reads it and every clone's plugin is on 0.29.0 or later"
+    if [[ -e "$CONF" ]]; then map="$o/flight-rules.conf → carry its values into $CONF; remove it only $gone"
     else
-      map="$o/flight-rules.conf → copy it to $CONF, and keep it until no hook copy reads it"
-      why=" flight-rules' agent guard and skills (and any hook copy from 0.30.0) read only $CONF, so until it exists they are on the built-in defaults. In steps: first add $CONF, keep the old one, and land that; then update the hook copies; remove the old conf only once no hook copy reads it and every clone's plugin is on 0.29.0 or later."
+      map="$o/flight-rules.conf → copy it to $CONF and keep it; remove it only $gone"
+      why=" flight-rules' agent guard and skills (and any hook copy from 0.30.0) read only $CONF, so until it exists they are on the built-in defaults. In steps: first add $CONF, keep the old one, and land that; then update the hook copies; remove the old conf only $gone."
     fi
   fi
   for e in "$o"/skills/*/EXTENSIONS.md; do
