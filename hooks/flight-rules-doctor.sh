@@ -861,8 +861,10 @@ else
         val=$(read_conf OPT_IN_RULES "$CONF" || true)
         # The names the hook injects from rules/opt-in/ beside the principles it injects:
         # the plugin's, else a hand-wired project's .flight-rules/rules/opt-in/.
+        # The name check and the listing are session-start-rules.sh's (wiring.test.sh
+        # compares them), so a ✅ here is a name the hook injects.
         _od="$RULES_SRC/opt-in"; [[ -d "$_od" ]] || _od=".flight-rules/rules/opt-in"
-        _avail=$( (ls "$_od" 2>/dev/null || true) | sed -n 's/\.md$//p' | tr '\n' ' ' | sed 's/ $//')
+        _avail=$( (ls "$_od" 2>/dev/null || :) | sed -n 's/\.md$//p' | tr '\n' ' ' | sed 's/ $//')
         _bad=""; _uncopied=""
         set -f   # a name is a word, never a glob
         for _n in $(printf '%s' "$val" | tr ',' ' '); do
