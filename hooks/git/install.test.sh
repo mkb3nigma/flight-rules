@@ -1067,9 +1067,13 @@ cp "$H/pre-push" "$D/.flight-rules/hooks/" || die "could not copy pre-push"
 # The chain file missing: the hooks run without it (one line each, their own check
 # run), so the clone is wired all the same, and told how to restore it. Refused, it was
 # left with no gate at all, and the message named no source (0.30.0 release review, A5).
-rm "$D/.flight-rules/hooks/flight-rules-chain.sh"
-OUT=$(run "$D" .flight-rules/hooks/install.sh)
+rm "$D/.flight-rules/hooks/flight-rules-chain.sh"; own "$D/.git/hooks/commit-msg"
+OUT=$(grun "$D" .flight-rules/hooks/install.sh)
 say "$(head -1 <<<"$OUT")/$(git -C "$D" config --local core.hooksPath)/$(grep -c '^⚠️  .*flight-rules-chain.sh is missing, and the hooks here source it' <<<"$OUT")" "0/.flight-rules/hooks/1" "the chain file missing: exit 0, wired all the same, and said"
+# …and the project's own hooks are not said to keep running: they do not, until it is
+# back (review of A5, F2).
+say "$(grep -c 'These keep running' <<<"$OUT")/$(grep -c '^   Not run until flight-rules-chain.sh is restored (below), from .*: commit-msg' <<<"$OUT")" "0/1" "…and the project's commit-msg is said not to run until it is restored, not to keep running"
+rm -f "$D/.git/hooks/commit-msg"
 say "$(grep -cxF '   bash <flight-rules>/hooks/git/install.sh --from <flight-rules>/hooks/git' <<<"$OUT")/$(grep -c 'git checkout' <<<"$OUT")" "1/0" "…with the plugin's command, and no history line where it was never committed"
 P=$(mkplugin); git -C "$D" config --unset core.hooksPath
 OUT=$(run "$D" "$P/hooks/git/install.sh")

@@ -758,7 +758,13 @@ if [ "$PATH_IS_SET" -eq 0 ]; then
         elif [ -n "$_unw" ]; then _on=" To run$_unw once the hooks here are this release's: git config flight-rules.projectHooks default"; fi
         [ -z "$_run$_unw$_own$_none$_rt" ] || echo "   flight-rules.projectHooks=off: git no longer runs these from $_old:$_run$_unw$_own$_none${_rt:+ reference-transaction}.$_on"
     else
-        [ -z "$_run" ] || echo "   These keep running, after flight-rules' own checks, from $_old:$_run"
+        # Not while the chain file is missing: they do not run until it is back, and the
+        # line said they did five lines above the warning that none runs (review of A5, F2).
+        if [ -n "$_run" ] && [ -n "$CHAIN_GONE" ]; then
+            echo "   Not run until $CHAIN is restored (below), from $_old:$_run — your project's own hooks."
+        elif [ -n "$_run" ]; then
+            echo "   These keep running, after flight-rules' own checks, from $_old:$_run"
+        fi
         [ -z "$_own" ] || echo "   Not run:$_own in $_old — your project's own hooks of those names in $_rel run in their place. If both should run, merge the two into the one in $_rel."
         [ -z "$_unw" ] || echo "   Not run yet:$_unw in $_old — flight-rules' hooks of those names in $_rel are from before 0.30.0 and do not run a project's own. They do once those copies are updated to this release; flight-rules-doctor.sh prints the command."
         # A name with no file in flight-rules' folder is one git never runs. The pass-
