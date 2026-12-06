@@ -62,6 +62,7 @@ RR = '.github/workflows/release-review.yml'
 SRS = 'hooks/git/secret-scan-range.sh'
 CIW = '.github/workflows/tests.yml'
 SSW = '.github/workflows/secret-scan.yml'
+AGY = 'prereview/agy.sh'
 
 M = []
 def mut(id, file, old, new, suites, expect="killed", what=""):
@@ -1279,6 +1280,9 @@ mut('CI503', CIW, 'jobs:\n  test:\n', 'jobs:\n  secret-scan:\n    runs-on: ubunt
 mut('CI504', SSW, '    branches: [main, dev]\n', '    branches: [main]\n', 'docs-consistency', what='CI: the secret scan no longer runs on a push to dev, which moves by local merge (T3)')
 mut('MR501', 'mutation/run.sh', 'if [ "$SCOPE" = all ]; then\n    python3 -I "$W/base/mutation/mutants.py" suites', 'if false; then\n    python3 -I "$W/base/mutation/mutants.py" suites', 'docs-consistency', what="mutation run: a whole-kit run's baseline, Linux leg and control run only the suites mutants name, and prereview/agy.test.sh goes unrun (T1)")
 mut('MR502', 'mutation/mutants.py', "    'agy': 'prereview/agy.test.sh',\n", '', 'docs-consistency', what='mutation kit: its SUITES leave out a suite {TEST_COMMANDS} lists, unsaid (T1)')
+mut('AG501', AGY, '    if not isinstance(e, dict):\n', '    if False:\n', 'agy', what='agy pre-review: a stream-json line that is JSON but not an object ends in a Python traceback, not the script\'s message (K13)')
+mut('AG502', AGY, ' and not isinstance(e.get(ev), dict):', ' and False:', 'agy', what='agy pre-review: an init event with no init object ends in a Python traceback, not the script\'s message (K13)')
+mut('AG503', 'prereview/agy.test.sh', '. "$HERE/../hooks/test-lib.sh" || exit 2\n', 'PASS=0; FAIL=0; say() { if [ "$1" = "$2" ]; then PASS=$((PASS+1)); echo "  ✅ $3"; else FAIL=$((FAIL+1)); echo "  ❌ $3 (got \'$1\', want \'$2\')"; fi; }; tmpd() { mktemp -d; }; die() { echo "$1"; exit 2; }; finish() { echo; echo "$PASS passed, $FAIL failed"; [ "$FAIL" -eq 0 ]; }\n', 'docs-consistency', what='the agy suite keeps a harness of its own beside hooks/test-lib.sh (K12)')
 
 def _check_data():
     seen = set()

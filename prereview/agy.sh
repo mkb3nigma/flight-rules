@@ -61,22 +61,32 @@ echo "model: ${model:-unreported}" >&2
 # The verdict on the run: exit 0 counts. Its message on stderr, the reply on stdout.
 python3 -I - "$work/out.jsonl" <<'PY' || exit 1
 import json, re, sys
+def fail(why):
+    print("agy-prereview: " + why, file=sys.stderr)
+    sys.exit(1)
+# A line that is JSON but not of the shape read here ends the run with what it was:
+# read blind, a list or an init with no "init" ended in a Python traceback (0.30.0
+# release review, K13).
+def shape(n, line, why):
+    fail("line %d of agy's stream-json %s, so the run cannot be read: %s"
+         % (n, why, line.strip()[:200]))
 perm, tools, result = None, 0, None
-for line in open(sys.argv[1], encoding="utf-8"):
+for n, line in enumerate(open(sys.argv[1], encoding="utf-8"), 1):
     try:
         e = json.loads(line)
     except ValueError:
         continue
+    if not isinstance(e, dict):
+        shape(n, line, "is not an object")
     ev = e.get("event")
+    if ev in ("init", "step_update", "result") and not isinstance(e.get(ev), dict):
+        shape(n, line, "has event %s but no %s object" % (ev, ev))
     if ev == "init":
         perm = e["init"].get("permission_mode")
     elif ev == "step_update" and e["step_update"].get("step_type") == "tool":
         tools += 1
     elif ev == "result":
         result = e["result"]
-def fail(why):
-    print("agy-prereview: " + why, file=sys.stderr)
-    sys.exit(1)
 if result is None:
     fail("agy printed no result")
 if perm != "request-review":

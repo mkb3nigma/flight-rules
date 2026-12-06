@@ -84,6 +84,11 @@ for f in $LISTED; do
   [ -f "$f" ] || bad "{TEST_COMMANDS} lists $f, which is not there"
 done
 [ "$ON_DISK" = "$LISTED" ] && ok "$(printf '%s\n' "$ON_DISK" | grep -c .) suites, all listed, none missing"
+# Each through the shared harness, hooks/test-lib.sh: prereview/agy.test.sh kept a say()
+# of its own, so a fix to the harness (its abort on a broken fixture) missed it (0.30.0
+# release review, K12).
+OWN=$(for f in $LISTED; do grep -qE '^\. .*/test-lib\.sh' "$f" 2>/dev/null || printf '%s ' "$f"; done)
+[ -z "$OWN" ] && ok "…and every one sources hooks/test-lib.sh" || bad "suites with a harness of their own, not hooks/test-lib.sh: $OWN"
 # And the mutation kit's: a whole-kit run's baseline, Linux leg and control run what
 # mutants.py suites names, which left prereview/agy.test.sh out unsaid (0.30.0, T1).
 if ! MSUITES=$(python3 -I mutation/mutants.py suites 2>&1); then
