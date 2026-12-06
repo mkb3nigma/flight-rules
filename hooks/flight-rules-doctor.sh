@@ -174,7 +174,7 @@ old_layout_check() {
     if [[ -e "$CONF" ]]; then map="$o/flight-rules.conf → carry its values into $CONF; remove it once no hook copy reads it"
     else
       map="$o/flight-rules.conf → copy it to $CONF, and keep it until no hook copy reads it"
-      why=" flight-rules' agent guard and skills (and any hook copy from 0.30.0) read only $CONF, so until it exists they are on the built-in defaults. In two steps: first add $CONF, keep the old one, and land that; then update the hook copies and remove the old conf."
+      why=" flight-rules' agent guard and skills (and any hook copy from 0.30.0) read only $CONF, so until it exists they are on the built-in defaults. In steps: first add $CONF, keep the old one, and land that; then update the hook copies; remove the old conf only once no hook copy reads it and every clone's plugin is on 0.29.0 or later."
     fi
   fi
   for e in "$o"/skills/*/EXTENSIONS.md; do
