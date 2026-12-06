@@ -21,6 +21,12 @@ export HOME="$T/home" GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1 GIT
 unset FLIGHT_RULES_CHAIN_DEPTH FLIGHT_RULES_OWN_CHECK FLIGHT_RULES_GO_AHEAD LC_ALL
 mkdir -p "$HOME"; : > "$GIT_CONFIG_GLOBAL"
 git config --global user.email t@t.t; git config --global user.name t; git config --global init.defaultBranch main
+# No automatic maintenance: each commit here starts `git maintenance run --auto --detach`,
+# which repacks in the background. Under load it ran after drive's two repacks, folded
+# them into one pack, and the `gc --auto` that follows found nothing to do and ran no
+# pre-auto-gc ("L2 pre-auto-gc … got '0/fired/differs: '", 3 cases in 1 of 20 runs
+# with six suites at once). The cases' own `gc --auto` is explicit and still runs.
+git config --global maintenance.auto false
 LOG="$T/log"; export LOG
 
 # The prologue, as each of flight-rules' six chained hooks carries it on line 2: read
