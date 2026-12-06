@@ -39,19 +39,23 @@ case "$PROTECTED_RE" in off|none) PROTECTED_RE='^$' ;; esac
 # A pattern that does not compile fails closed (below): every branch is kept. It is
 # named once, in the hook's own words; unprobed, grep printed its own error after every
 # merge and the note said "none to delete ✓", which hid the cause (#176).
-# unreadable <pattern>: 0 when grep -E refuses it (exit 2) or bash's regcomp does — the
-# reading commit-msg, pre-merge-commit, the ref gate, pre-push and the agent guard use.
-# GNU grep takes a glob-shaped `*-prod` or an unclosed `{1` literally (3.8 and later
-# warn, older ones say nothing), where regcomp refuses it on Linux and macOS alike.
-# Stderr is not read: an old GNU grep's GREP_OPTIONS notice says nothing about the
-# pattern, and read as one it named the default broken (#176 fix review, E1).
-unreadable() {
-  printf '' | grep -E -e "$1" >/dev/null 2>&1
-  [[ $? -eq 2 ]] && return 0
-  local r=0
-  [[ x =~ $1 ]] 2>/dev/null || r=$?
-  [[ $r -eq 2 ]]
+# match_rc <subject> <pattern>: grep -qiE's status — 0 a match, 1 none — and 2 when
+# the pattern does not compile, to grep or to bash's regcomp. GNU grep takes a
+# glob-shaped `*-prod` or an unclosed `{1` literally (3.8 and later warn, older ones say
+# nothing), where regcomp refuses it on Linux and macOS alike (#176). Stderr is not
+# read: an old GNU grep's GREP_OPTIONS notice says nothing about the pattern, and read
+# as one it named the default broken (#176 fix review, E1). pre-push's and the ref
+# gate's, verbatim (install.test.sh compares): this was a third wording of the rule
+# (0.30.0 code-design check, K1).
+match_rc() {
+    local r=0
+    [[ x =~ $2 ]] 2>/dev/null || r=$?
+    [ "$r" -eq 2 ] && return 2
+    r=0; printf '%s' "$1" | grep -qiE -e "$2" 2>/dev/null || r=$?
+    return "$r"
 }
+# unreadable <pattern>: 0 when the pattern does not compile.
+unreadable() { local r=0; match_rc "" "$1" || r=$?; [[ $r -eq 2 ]]; }
 BAD_KEY=""; BAD_PATTERN=""
 if [[ "$PROTECTED_RE" != '^$' ]] && unreadable "$PROTECTED_RE"; then
   BAD_KEY=PROTECTED_BRANCHES; BAD_PATTERN=$PROTECTED_RE; PROTECTED_RE='.'

@@ -148,7 +148,7 @@ LOGF=(log --format=%x01%H -p -U0 --root -M --text --no-color --no-ext-diff
 NAMEF=(log --format=%x01%H --name-status -M --root --no-color)
 OCTO=(-c log.diffMerges=separate log -m --min-parents=3)
 
-# failed <last> <status…>: which stage of a pipeline failed, 1 for the first, 0 for
+# failed_stage <last> <status…>: which stage of a pipeline failed, 1 for the first, 0 for
 # none. Every status is read: grep's 1, no match, is the one clean result besides 0, and
 # only where grep is last. A stage whose reader died fails too: killed by SIGPIPE (141),
 # or, where SIGPIPE is ignored as a CI runner can leave it, exiting 1 or 2 on its failed
@@ -157,7 +157,7 @@ OCTO=(-c log.diffMerges=separate log -m --min-parents=3)
 # the last stage that failed otherwise; with only 141s, the first of them. Two stages
 # that fail on their own are named by the later one; the status list in the message
 # shows both.
-failed() {
+failed_stage() {
   local last=$1 i=0 n st pipe=0 hit=0; shift; n=$#
   for st in "$@"; do
     i=$((i+1))
@@ -180,8 +180,13 @@ failed() {
 # record `...' too long" quotes its first 30 bytes, and of any line a key pattern
 # matches: the scan prints no value (review 2, H1). A quote is left out whole, as one
 # that cuts a key short matches no pattern (review 3): any line that names a record or
-# says "too long" and holds a quote mark, in any awk's wording. It reads in bash alone:
-# the stage that failed may be grep or awk itself.
+# says "too long" and holds a quote mark, in any awk's wording. Such a line may quote
+# nothing scanned (`awk: record separator is "x"`), so the note says "may" (0.30.0
+# release review). It prints the first 17 lines and the last 3, with the count of those
+# between: a stage that failed after writing 200,000 lines put them all on screen (the
+# same review), and a tool's fatal line is usually its last, which the first 20 alone
+# lost (review of that fix, F4). Every line printed passes through shown_line. It reads
+# in bash alone: the stage that failed may be grep or awk itself.
 # fd 3 appends to a temporary file and fd 4 reads it; the file is removed once both are
 # open, so nothing is left behind however the scan ends. Not an EXIT trap: with one,
 # bash held a TERM or HUP sent to the scan alone until the running pass ended (review
@@ -192,27 +197,38 @@ exec 3>>"$ERRF" 4<"$ERRF" || { rm -f "$ERRF"; cannot "could not open $ERRF" "Che
 rm -f "$ERRF"
 stage_clear() { local l; while IFS= read -r -u 4 l; do :; done; }
 stage_err() (
-  shopt -s nocasematch; skip=0; q='[`'"'"'"]'
-  left="(a line of its message that quotes what was scanned is left out)"
+  shopt -s nocasematch; skip=0; q='[`'"'"'"]'; shown=0; late=0; t1=""; t2=""; t3=""
+  left="(a line of its message that may quote what was scanned is left out)"
+  # shown_line <line>: the line, or the note in its place.
+  shown_line() {
+    local l=$1 p
+    case $l in *record*$q*|*'too long'*$q*|*$q*'too long'*) l=$left ;; esac
+    for p in "${PATS[@]}"; do
+      [[ $l =~ $p ]] && { l=$left; break; }
+    done
+    printf '%s\n' "$l"
+  }
   while IFS= read -r -u 4 l || [ -n "$l" ]; do
     case $l in
       *'broken pipe'*|*'i/o error'*|*'write error'*|*'write failure'*) skip=1; continue ;;
       [[:space:]]*) [ $skip -eq 1 ] && continue ;;
     esac
-    case $l in *record*$q*|*'too long'*$q*|*$q*'too long'*) l=$left ;; esac
-    for p in "${PATS[@]}"; do
-      [[ $l =~ $p ]] && { l=$left; break; }
-    done
-    skip=0; printf '%s\n' "$l"
+    skip=0
+    if [ $shown -lt 17 ]; then shown_line "$l"; shown=$((shown+1)); continue; fi
+    t1=$t2; t2=$t3; t3=$l; late=$((late+1))
   done
+  [ $late -le 3 ] || echo "($((late - 3)) more line(s) of its message, left out)"
+  [ $late -lt 3 ] || shown_line "$t1"
+  [ $late -lt 2 ] || shown_line "$t2"
+  [ $late -lt 1 ] || shown_line "$t3"
 )
-# short <what> <read> <want> <command…>: git can exit 0 having left commits out (a
+# shortfall <what> <read> <want> <command…>: git can exit 0 having left commits out (a
 # --remerge-diff with no writable object store drops every merge, /dg of 8c93eb4, V1),
 # so each pass counts the commits it read, and a shortfall is a range it could not read.
 # git's stderr is kept out of a run that succeeds: past diff.renameLimit it warns on a
 # healthy range and says to retry (/dg of 6871cb2, W3). Where a pass stops, the command
 # is run again for git's own last lines, as pre-commit's unread does.
-short() {
+shortfall() {
   local what=$1 got=$2 want=$3; shift 3
   [ "$got" = "$want" ] || cannot "$what read $got of the $want commit(s) it was given in $SHOWN" "Fix the cause git names, then run it again. Where it cannot create its temporary object directory, the user running the scan cannot write .git/objects (a CI job run as another user than the checkout's owner): run it as that owner, or make .git/objects writable for it." "$(last3 "$@")"
 }
@@ -243,17 +259,17 @@ h && /^\+\+\+ / { p = substr($0, 5); sub(/\t$/, "", p)
 END { printf "#read %d\n", k }
 '
 GREP=(grep -aE -e '^#read '); for p in "${PATS[@]}"; do GREP+=(-e "$p"); done
-# added <what> <want> <command…>: one pass of the added lines; appends its hits to HITS,
+# scan_added_lines <what> <want> <command…>: one pass of the added lines; appends its hits to HITS,
 # and stops unless it read <want> commits. The stages' stderr goes to fd 3, and their
-# statuses in PIPESTATUS are what failed() reads to name the cause.
+# statuses in PIPESTATUS are what failed_stage() reads to name the cause.
 HITS=""
-added() {
+scan_added_lines() {
   local what=$1 want=$2 out st; shift 2
   stage_clear
   out=$("$@" 2>/dev/null | tr '\000' '\002' 2>&3 | awk "$ADDED_AWK" 2>&3 | "${GREP[@]}" 2>&3
         printf '\n\003%s' "${PIPESTATUS[*]}")
   st=${out##*$'\003'}; out=${out%$'\n\003'*}
-  case $(failed grep $st) in
+  case $(failed_stage grep $st) in
     0) ;;
     1) cannot "git log stopped part-way through $SHOWN" "Fix the cause git names (a missing object; a partial clone offline), then run it again." "$(last3 "$@")" ;;
     2) cannot "tr failed reading the commits ($st)" "Check that tr works here." "$(stage_err)" ;;
@@ -261,12 +277,12 @@ added() {
     *) cannot "grep failed reading the added lines ($st)" "Check that grep works here." "$(stage_err)" ;;
   esac
   local n=${out##*#read }; HITS="$HITS
-${out%#read *}"; short "$what" "${n%%[!0-9]*}" "$want" "$@"
+${out%#read *}"; shortfall "$what" "${n%%[!0-9]*}" "$want" "$@"
 }
-added "git log" $((N - N3)) "${GIT[@]}" "${LOGF[@]}" --max-parents=2 "${MERGES[@]}" "${RANGE[@]}" --
+scan_added_lines "git log" $((N - N3)) "${GIT[@]}" "${LOGF[@]}" --max-parents=2 "${MERGES[@]}" "${RANGE[@]}" --
 if [ "$N3" -gt 0 ]; then
   echo "flight-rules secret scan: $N3 merge(s) of three or more parents in $SHOWN, read against each parent: what came in through one is reported again, and one that merges the destination in reports the destination's own keys (#210)." >&2
-  added "git log -m, over merges of three or more parents," "$N3" "${GIT[@]}" "${OCTO[@]}" "${LOGF[@]:1}" "${RANGE[@]}" --
+  scan_added_lines "git log -m, over merges of three or more parents," "$N3" "${GIT[@]}" "${OCTO[@]}" "${LOGF[@]:1}" "${RANGE[@]}" --
 fi
 
 # The .env rule, as pre-commit's: any change but its removal; a rename or copy counts
@@ -281,24 +297,24 @@ NF >= 2 && $1 !~ /^D/ { env($2); if ($1 ~ /^[RC]/ && NF >= 3) env($3) }
 END { printf "#read %d\n", k }
 '
 ENVS=""
-# envs <what> <want> <command…>: as added, for the .env pass.
-envs() {
+# scan_env_files <what> <want> <command…>: as scan_added_lines, for the .env pass.
+scan_env_files() {
   local what=$1 want=$2 out st; shift 2
   stage_clear
   out=$("$@" 2>/dev/null | awk -F '\t' "$ENV_AWK" 2>&3
         printf '\n\003%s' "${PIPESTATUS[*]}")
   st=${out##*$'\003'}; out=${out%$'\n\003'*}
-  case $(failed awk $st) in
+  case $(failed_stage awk $st) in
     0) ;;
     1) cannot "git log --name-status stopped part-way through $SHOWN" "Fix the cause git names, then run it again." "$(last3 "$@")" ;;
     *) cannot "awk failed listing .env files ($st)" "Check that awk works here." "$(stage_err)" ;;
   esac
   local n=${out##*#read }; ENVS="$ENVS
-${out%#read *}"; short "$what" "${n%%[!0-9]*}" "$want" "$@"
+${out%#read *}"; shortfall "$what" "${n%%[!0-9]*}" "$want" "$@"
 }
-envs "git log --name-status" $((N - N3)) "${GIT[@]}" "${NAMEF[@]}" --max-parents=2 "${MERGES[@]}" "${RANGE[@]}" --
+scan_env_files "git log --name-status" $((N - N3)) "${GIT[@]}" "${NAMEF[@]}" --max-parents=2 "${MERGES[@]}" "${RANGE[@]}" --
 if [ "$N3" -gt 0 ]; then
-  envs "git log -m --name-status, over merges of three or more parents," "$N3" "${GIT[@]}" "${OCTO[@]}" "${NAMEF[@]:1}" "${RANGE[@]}" --
+  scan_env_files "git log -m --name-status, over merges of three or more parents," "$N3" "${GIT[@]}" "${OCTO[@]}" "${NAMEF[@]:1}" "${RANGE[@]}" --
 fi
 
 # ── The report: one line per pattern, commit and file ────────────────────────────────

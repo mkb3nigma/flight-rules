@@ -506,7 +506,9 @@ the same checks in that tool's hook protocol; the point of keeping them in
   written from `../conf.example`. Nothing else writes one unasked: a conf is what tells
   `session-start.sh` a project uses flight-rules, and switches on the open-branch
   limit, so a clone, an update or a re-run that wrote one changed a project that had
-  chosen none. `--conf` writes it and does nothing else: never over a conf, where it
+  chosen none. A run that finds the hooks there but not yet committed, and no conf (a
+  first install that stopped part-way, run again), prints the `--conf` line instead of
+  writing one. `--conf` writes it and does nothing else: never over a conf, where it
   names the template instead, and from the template beside `--from`'s
   directory or its own, failing when there is none there (a project's own copy).
   **After a plugin update**, `bash <plugin>/hooks/git/install.sh --from <plugin>/hooks/git`
@@ -604,16 +606,19 @@ run).
 - **The chain file missing** (the hooks committed without it): each hook says so in
   one line and goes on with its own check; the project's hook is not run. It once failed
   instead, which stopped every commit in every other clone with no way through printed,
-  and `prepare-commit-msg` has no `--no-verify`. Doctor names it, with the `cp`.
+  and `prepare-commit-msg` has no `--no-verify`. Doctor names it, with the `cp`. Install
+  wires the hooks all the same, and prints the commands that restore it: from the
+  plugin, and from the project's history where it was ever committed.
 - **Moved or gone**: a folder or hook that is not there, or not executable, runs
   nothing and says nothing, as git does with a `core.hooksPath` that names nothing;
   doctor names a recorded folder that is gone (not from a linked worktree whose main
   checkout has it, as husky's `.husky/_` is only where `node_modules` is).
 - **No loops**: nothing runs when the folder is flight-rules' own, or the hook is a link
   to flight-rules', or flight-rules' hook was called by another tool's rather than by
-  git. A project hook that calls flight-rules' back is stopped after five rounds, with
-  one line naming it. The one variable flight-rules adds to a project hook's
-  environment is `FLIGHT_RULES_CHAIN_DEPTH`.
+  git. A project hook that calls flight-rules' back is stopped the first time it does,
+  with one line naming it, and a chain five hops deep is stopped all the same. A nested
+  git command still chains. The two variables flight-rules adds to a project hook's
+  environment are `FLIGHT_RULES_CHAIN_DEPTH` and `FLIGHT_RULES_CHAIN_SEEN`.
 - **Hook managers** that set `core.hooksPath` themselves (husky, on every
   `npm install`): flight-rules stays in front and runs the manager's folder by path.
   When the manager takes the setting back, flight-rules' hooks stop running until its

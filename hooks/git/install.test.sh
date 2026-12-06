@@ -920,7 +920,18 @@ K=$(grep '^   These keep running' <<<"$OUT")
 say "$RC" "0" "a git without --show-scope, a global core.hooksPath: exit 0"
 say "$(grep -c "from $G:" <<<"$K")" "1" "…still names the global folder"
 say "$(grep -c ' commit-msg' <<<"$K")$(grep -c 'pre-push' <<<"$K")" "10" "…its commit-msg, not .git/hooks' pre-push"
-rm -rf "$D" "$G" "$GS"
+# Under GIT_CONFIG_NOSYSTEM git reads no system core.hooksPath, but `git config --system`
+# asked by name reads it all the same, and the line named it (0.30.0 release review, F6).
+S=$(tmpd); own "$S/commit-msg"; printf '[core]\n\thooksPath = %s\n' "$S" > "$S.cfg"
+D2=$(fresh); own "$D2/.git/hooks/commit-msg"
+OUT=$(cd "$D2" && HOME="$D2/fakehome" GIT_CONFIG_GLOBAL="$D2/gcfg" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM="$S.cfg" PATH="$GS:$PATH" bash .flight-rules/hooks/install.sh 2>&1); RC=$?
+K=$(grep '^   These keep running' <<<"$OUT")
+say "$RC/$(grep -c "from $S:" <<<"$K")/$(grep -c "from $(cd "$D2/.git/hooks" && pwd -P):" <<<"$K")" "0/0/1" "a git without --show-scope, GIT_CONFIG_NOSYSTEM=1 and a system core.hooksPath: exit 0, .git/hooks named, not the system folder"
+# …and under GIT_CONFIG_NOSYSTEM=0x0, which git reads as false, it is named (Codex C2).
+git -C "$D2" config --unset core.hooksPath
+OUT=$(cd "$D2" && HOME="$D2/fakehome" GIT_CONFIG_GLOBAL="$D2/gcfg" GIT_CONFIG_NOSYSTEM=0x0 GIT_CONFIG_SYSTEM="$S.cfg" PATH="$GS:$PATH" bash .flight-rules/hooks/install.sh 2>&1); RC=$?
+say "$RC/$(grep -c "^   These keep running.* from $S:" <<<"$OUT")" "0/1" "…and with GIT_CONFIG_NOSYSTEM=0x0, false to git, the system folder named"
+rm -rf "$D" "$G" "$GS" "$D2" "$S" "$S.cfg"
 # A global core.hooksPath that leads, through a link, to flight-rules' own folder: those
 # are flight-rules' hooks, not the project's to run after them (the chain skips them too).
 D=$(fresh); G=$(tmpd); ln -s "$D/.flight-rules/hooks" "$G/hk" || die "could not link"; printf '[core]\n\thooksPath = %s\n' "$G/hk" >> "$D/gcfg"
@@ -1057,10 +1068,31 @@ rm "$D/.flight-rules/hooks/pre-push"
 OUT=$(run "$D" .flight-rules/hooks/install.sh)
 say "$(head -1 <<<"$OUT")$(grep -c 'pre-push is missing' <<<"$OUT")$(grep -c 'Without it nothing says when a push puts commits no merge brought in on a protected branch.' <<<"$OUT")" "111" "install.sh refuses when pre-push is missing, and says what it loses"
 cp "$H/pre-push" "$D/.flight-rules/hooks/" || die "could not copy pre-push"
-rm "$D/.flight-rules/hooks/flight-rules-chain.sh"
-OUT=$(run "$D" .flight-rules/hooks/install.sh)
-say "$(head -1 <<<"$OUT")$(grep -c 'flight-rules-chain.sh is missing' <<<"$OUT")$(grep -c 'without it, no project hook runs after flight-rules'"'"' own' <<<"$OUT")" "111" "install.sh refuses when the chain file the hooks source is missing, and says why"
-cp "$H/flight-rules-chain.sh" "$D/.flight-rules/hooks/" || die "could not copy the chain file"
+# The chain file missing: the hooks run without it (one line each, their own check
+# run), so the clone is wired all the same, and told how to restore it. Refused, it was
+# left with no gate at all, and the message named no source (0.30.0 release review, A5).
+rm "$D/.flight-rules/hooks/flight-rules-chain.sh"; own "$D/.git/hooks/commit-msg"
+OUT=$(grun "$D" .flight-rules/hooks/install.sh)
+say "$(head -1 <<<"$OUT")/$(git -C "$D" config --local core.hooksPath)/$(grep -c '^⚠️  .*flight-rules-chain.sh is missing, and the hooks here source it' <<<"$OUT")" "0/.flight-rules/hooks/1" "the chain file missing: exit 0, wired all the same, and said"
+# …and the project's own hooks are not said to keep running: they do not, until it is
+# back (review of A5, F2).
+say "$(grep -c 'These keep running' <<<"$OUT")/$(grep -c '^   Not run until flight-rules-chain.sh is restored (below), from .*: commit-msg' <<<"$OUT")" "0/1" "…and the project's commit-msg is said not to run until it is restored, not to keep running"
+rm -f "$D/.git/hooks/commit-msg"
+say "$(grep -cxF '   bash <flight-rules>/hooks/git/install.sh --from <flight-rules>/hooks/git' <<<"$OUT")/$(grep -c 'git checkout' <<<"$OUT")" "1/0" "…with the plugin's command, and no history line where it was never committed"
+P=$(mkplugin); git -C "$D" config --unset core.hooksPath
+OUT=$(run "$D" "$P/hooks/git/install.sh")
+say "$(grep -cxF "   bash $P/hooks/git/install.sh --from $P/hooks/git" <<<"$OUT")" "1" "…run as the plugin's own install.sh, the command names its folder"
+CMD=$(grep -A1 'From the plugin' <<<"$OUT" | tail -1)
+(cd "$D" && HOME="$D/fakehome" eval "$CMD") >/dev/null 2>&1
+say "$(same "$D/.flight-rules/hooks/flight-rules-chain.sh" "$H/flight-rules-chain.sh")" "same" "…and that command puts it back"
+git -C "$D" add .flight-rules/hooks && git -C "$D" -c core.hooksPath=/dev/null commit -qm "chore: hooks" || die "could not commit the hooks in $D"
+rm "$D/.flight-rules/hooks/flight-rules-chain.sh"; mkdir -p "$D/sub"
+OUT=$(cd "$D/sub" && HOME="$D/fakehome" bash ../.flight-rules/hooks/install.sh 2>&1)
+CMD=$(grep -A1 "From this project's history" <<<"$OUT" | tail -1)
+say "$(grep -c '^   git checkout [0-9a-f]* -- ' <<<"$CMD")" "1" "…committed once: the line that restores it from the history"
+(cd "$D/sub" && eval "$CMD") >/dev/null 2>&1
+say "$(same "$D/.flight-rules/hooks/flight-rules-chain.sh" "$H/flight-rules-chain.sh")" "same" "…which, run from a subfolder, puts it back"
+rm -rf "$P"
 mkdir -p "$D/.flight-rules/hooks/agent"; touch "$D/.flight-rules/hooks/README.md"
 OUT=$(run "$D" .flight-rules/hooks/install.sh)
 say "$(head -1 <<<"$OUT")" "0" "install.sh exits 0 with an agent/ subdirectory and a README beside the hooks"
@@ -1101,6 +1133,39 @@ say "$(sed -n '/^shq() {/,/^}/p' "$H/install.sh")" "$(sed -n '/^shq() {/,/^}/p' 
 say "$(sed -n '/^shq() {/,/^}/p' "$H/install.sh")" "$(sed -n '/^shq() {/,/^}/p' "$H/../agent/pre-commit-check.sh")" "…and the agent guard's, verbatim (fix review, 2026-10-26)"
 say "$(sed -n '/^shq() {/,/^}/p' "$H/install.sh")" "$(sed -n '/^shq() {/,/^}/p' "$H/reference-transaction")" "…and the ref gate's, verbatim"
 say "$(sed -n '/^shq() {/,/^}/p' "$H/install.sh" | grep -c .)" "7" "…and is there to compare (7 lines)"
+# Three more functions each hook carries a copy of, as it cannot import one, compared
+# the same way (0.30.0 code-design check, K1): match_rc, the rule for a pattern that does
+# not compile, in pre-push, the ref gate and post-merge (whose own wording of it was a
+# third); local_hp in doctor and session-start; go_ahead, the way through, in the five
+# gates and the range scan. Indentation aside: a hook indents by two or by four.
+# fn_text <name> <file>: the function's text, from its first line to its closing brace
+# (that same line for a one-line function), each line's indentation dropped.
+fn_text() { awk -v f="$1() {" 'index($0, f) && $0 ~ "^[[:space:]]*" { s = $0; sub(/^[[:space:]]+/, "", s); if (index(s, f) == 1) on = 1 }
+  on { sub(/^[[:space:]]+/, ""); print; n++; if (/^}/ || (n == 1 && /}$/)) exit }' "$2"; }
+for f in reference-transaction post-merge; do
+  say "$(fn_text match_rc "$H/pre-push")" "$(fn_text match_rc "$H/$f")" "match_rc is pre-push's in $f, verbatim"
+done
+say "$(fn_text match_rc "$H/pre-push" | grep -c .)" "7" "…and is there to compare (7 lines)"
+say "$(fn_text local_hp "$H/../flight-rules-doctor.sh")" "$(fn_text local_hp "$H/../agent/session-start.sh")" "local_hp is doctor's in session-start, verbatim"
+say "$(fn_text local_hp "$H/../flight-rules-doctor.sh" | grep -c 'git config --worktree --get core.hooksPath')" "1" "…and is there to compare"
+for f in pre-rebase pre-merge-commit commit-msg reference-transaction secret-scan-range.sh; do
+  say "$(fn_text go_ahead "$H/pre-commit")" "$(fn_text go_ahead "$H/$f")" "go_ahead is pre-commit's in $f, verbatim"
+done
+say "$(fn_text go_ahead "$H/pre-commit" | grep -c .)" "4" "…and is there to compare (4 lines)"
+# ours_folder, install's answer to "is this folder flight-rules' own", over the table of
+# fixture folders test-lib.sh keeps for all three that answer it (K2): doctor's and
+# session-start's suites hold theirs to the same rows.
+OF=$(tmpd); git -C "$OF" init -q || die "git init failed in $OF"
+_bad=""; FNS=""
+for f in resolved hook_marker ours_folder; do FNS="$FNS$(sed -n "/^$f() {/,/^}/p" "$H/install.sh")
+"; done
+while read -r want path what; do
+  got=$(REPO_ROOT="$OF" CHAIN=flight-rules-chain.sh bash -c "$FNS"'
+    if ours_folder "$1"; then echo ours; else echo theirs; fi' _ "$path" 2>&1)
+  [ "$got" = "$want" ] || _bad="$_bad [$what: $got, want $want]"
+done <<<"$(ours_folder_cases "$OF" "$H")"
+say "${_bad:-none}/$(ours_folder_cases "$OF/again" "$H" | grep -c .)" "none/10" "install's ours_folder answers every row of the shared table (10 folders)"
+rm -rf "$OF"
 # shq itself, sourced from install.sh: bytes that are not UTF-8 made BSD sed stop and
 # shq print '' (fourth review, D1) — a branch reftable or packed-refs can hold.
 eval "$(sed -n '/^shq() {/,/^}/p' "$H/install.sh")"
@@ -1177,6 +1242,24 @@ say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")" 0 "a first inst
 say "$(cksum < "$E/.flight-rules/conf")" "$OWN" "…and the conf is left exactly as it was"
 E=$(mkempty); P=$(mkplugin)
 say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$E")" "0:none" "a first install from a source with no template beside it: exit 0, and no conf"
+# A first install that stopped after copying the hooks, run again, finds them there and
+# wrote no conf, with nothing said (0.30.0 code-design check, K8): it now prints the line
+# that writes one, and writes nothing unasked.
+E=$(mkempty); P=$(withtpl); mkdir -p "$E/.flight-rules/hooks"; cp "$P"/hooks/git/* "$E/.flight-rules/hooks/" || die "could not copy the hooks into $E"
+OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+CMD=$(grep -A1 '^   No .flight-rules/conf, and none written: the hooks were here before this run' <<<"$OUT" | tail -1)
+say "$(head -1 <<<"$OUT"):$(has_conf "$E"):$(grep -c -- ' --conf$' <<<"$CMD")" "0:none:1" "a first install that stopped after copying, run again: exit 0, no conf written, and the --conf line printed"
+(cd "$E" && HOME="$E/fakehome" eval "$CMD") >/dev/null 2>&1
+say "$(same "$E/.flight-rules/conf" "$TPL")" "same" "…which writes the template"
+rm "$E/.flight-rules/conf"
+# A project that keeps its hooks uncommitted and chose no conf: a run that finds them in
+# place, wired, copies nothing and says nothing of it (review of K8, F5).
+OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+say "$(head -1 <<<"$OUT"):$(has_conf "$E"):$(grep -c 'No .flight-rules/conf' <<<"$OUT")" "0:none:0" "…and a run that finds the uncommitted hooks in place and wired: no conf, nothing said"
+git -C "$E" add .flight-rules/hooks && git -C "$E" -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@t.t commit -qm "chore: hooks" || die "could not commit the hooks in $E"
+rm "$E/.flight-rules/hooks/post-commit"   # so the update copies one in
+OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+say "$(head -1 <<<"$OUT"):$(has_conf "$E"):$(grep -c 'No .flight-rules/conf' <<<"$OUT"):$(grep -c 'new: post-commit' <<<"$OUT")" "0:none:0:1" "…and once the hooks are committed, a project with no conf hears nothing of it, on an update that copies a hook in too"
 
 echo "--conf writes the template as the conf where there is none, and nothing else (owner, 2026-11-18):"
 D=$(mkrepo); P=$(withtpl); git -C "$D" config --unset core.hooksPath; HS=$(sums "$D/.flight-rules/hooks")
