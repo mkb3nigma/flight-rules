@@ -439,6 +439,66 @@ git -C "$D" reset -q --hard
 printf -- '-----BEGIN RSA %s KEY-----\nabc\n' PRIVATE > "$D/k.pem"; git -C "$D" add k.pem; run_in "$D" git commit -qm "feat: k"
 say "$([ "$RC" -ne 0 ] && echo refused)/$(grep -c '^RAN p husky-' "$LOG")/$(grep -c 'commit refused' <<<"$ERR")" "refused/0/1" "a staged key is refused by flight-rules before any husky script runs"
 
+echo "K3 — where flight-rules.projectHooks=default leads: install names, doctor names, and the chain runs, one folder:"
+# Worked out three times by two methods (the chain, install, doctor); nothing held them
+# to one answer (0.30.0 code-design check, K3). A global, a system, and no outer
+# core.hooksPath: install's "keep running" line, doctor's "project hooks:" line and the
+# folder of the hook a commit ran must name the same place.
+for where in global system none; do
+  D=$(mk "k3$where"); P="$T/k3$where.hooks"; sys=/dev/null
+  case $where in
+    global) git config --global core.hooksPath "$P" ;;
+    system) printf '[core]\n\thooksPath = %s\n' "$P" > "$T/k3.sys"; sys="$T/k3.sys" ;;
+    none) P="$D/.git/hooks" ;;
+  esac
+  mkdir -p "$P" && printf '#!/bin/sh\necho "FROM $(cd -P "$(dirname "$0")" && pwd -P)" >> "$LOG"\n' > "$P/commit-msg" && chmod +x "$P/commit-msg" \
+    || die "could not write $P/commit-msg"
+  git -C "$D" -c core.hooksPath=/dev/null checkout -qb feat/k3 || die "no feat/k3 in $D"
+  k3env() { (cd "$D" && if [ "$sys" != /dev/null ]; then unset GIT_CONFIG_NOSYSTEM; fi; GIT_CONFIG_SYSTEM="$sys" "$@"); }
+  OUT=$(k3env bash "$H/install.sh" --from "$H" 2>&1) || die "install failed in $D: $OUT"
+  inst=$(sed -n 's/^   These keep running, after flight-rules. own checks, from \(.*\): commit-msg$/\1/p' <<<"$OUT")
+  doc=$(k3env bash "$H/../flight-rules-doctor.sh" 2>&1 | sed -n 's/^  ✅ project hooks: \(.*\) — run after flight-rules. own checks: commit-msg$/\1/p')
+  : > "$LOG"; echo "x$RANDOM" >> "$D/a"; k3env git commit -qam "feat: k3" >/dev/null 2>&1
+  ran=$(sed -n 's/^FROM //p' "$LOG")
+  want=$(cd -P "$P" && pwd -P)
+  say "$(cd -P "$inst" 2>/dev/null && pwd -P)|$(cd -P "$doc" 2>/dev/null && pwd -P)|$ran" "$want|$want|$want" "$where: install names, doctor names and the chain runs the same folder"
+  git config --global --unset core.hooksPath 2>/dev/null
+done
+
+echo "K4 — the eight pass-throughs and the six hooks that chain: each file's list is the shipped one:"
+# Typed in eight places (install.sh, the chain, doctor), with no test comparing them
+# (0.30.0 code-design check, K4). The truth is the shipped files: the pass-throughs are
+# the files that say so, the six are the hooks whose line 2 sources the chain. Every
+# line of a script that lists either set is read and held to it; a line that lists only
+# some of them (the folder test's own short list) is no copy of either.
+names_of() { tr " |)(\"'=" '\n\n\n\n\n\n\n' <<<"$1" | grep -E '^[a-z]+(-[a-z]+)+$' | sort -u | tr '\n' ' '; }
+SHIP_PT=$(cd "$H" && grep -l 'flight-rules pass-through' * | grep -v '\.' | sort | tr '\n' ' ')
+chained() {
+  local h
+  for h in "$H"/*; do
+    case ${h##*/} in *.*) continue ;; esac
+    sed -n 2p "$h" | grep -q 'flight-rules-chain.sh' && echo "${h##*/}"
+  done
+}
+SHIP_SIX=$(chained | sort | tr '\n' ' ')
+say "$(wc -w <<<"$SHIP_PT" | tr -d ' ')/$(wc -w <<<"$SHIP_SIX" | tr -d ' ')" "8/6" "the shipped files: eight pass-throughs, six chained hooks"
+for f in "$H/install.sh" "$H/flight-rules-chain.sh" "$H/../flight-rules-doctor.sh"; do
+  npt=0; nsix=0
+  while IFS= read -r l; do
+    case ${l#"${l%%[![:space:]]*}"} in '#'*) continue ;; esac
+    got=$(names_of "$l")
+    case " $got " in *" applypatch-msg "*) npt=$((npt+1)); say "$got" "$SHIP_PT" "${f##*/}: the pass-throughs in: $(sed 's/^ *//' <<<"$l" | cut -c1-60)…" ;; esac
+    case " $got " in *" reference-transaction "*|*" applypatch-msg "*) continue ;; esac
+    case " $got " in *" pre-merge-commit "*) case " $got " in *" pre-push "*)
+      nsix=$((nsix+1)); say "$got" "$SHIP_SIX" "${f##*/}: the six in: $(sed 's/^ *//' <<<"$l" | cut -c1-60)…" ;; esac ;; esac
+  done < "$f"
+  case ${f##*/} in
+    install.sh) say "$npt/$nsix" "2/0" "install.sh: both pass-through lists read, and no six" ;;
+    flight-rules-chain.sh) say "$npt/$nsix" "0/1" "the chain: its list of the six read" ;;
+    *) [ "$npt" -ge 1 ] && [ "$nsix" -ge 1 ] && ok "doctor: $npt pass-through list(s) and $nsix of the six read" || bad "doctor: no list read ($npt/$nsix)" ;;
+  esac
+done
+
 echo "T17 — the prologue is the same line in each chained hook; the pass-throughs are one file; reference-transaction chains nothing:"
 for h in $SIX; do say "$(sed -n 2p "$H/$h")" "$(prologue "$h")" "$h: line 2 is the prologue, naming $h"; done
 for h in $PASSTHRU; do say "$(cmp -s "$H/$h" "$H/post-checkout" && [ -x "$H/$h" ] && echo same)" "same" "$h: the pass-through, executable"; done
