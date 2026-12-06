@@ -443,6 +443,42 @@ J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1)
 say "$(ctx <<<"$J" | grep -c '^rc=0$')/$( [ "$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )" = "$B" ] && echo same)" "1/same" "…its upstream unreadable: exit 0, held, no hook copy changed"
 say "$(ctx <<<"$J" | grep -c "^⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while trunk:$OLD_DIR/flight-rules.conf is still there. trunk here may be behind its upstream, which could not be read: pull it, and if the new conf has landed there this wait is over. If this branch moved it with git mv, make that a copy: put the old conf back beside the new one, and keep both.")" "1" "…and said to be perhaps behind, to pull it"
 rm -rf "$A" "$(dirname "$D")"
+# One table of folders, through the doctor and session start (code-design review, K2): is
+# the folder core.hooksPath names flight-rules'? Both scripts hold one ours_folder and
+# hook_marker, verbatim (install.sh holds the same test, compared in its own suite).
+# Flight-rules' — a ❌ from neither for the folder, and session start's sync writes into
+# it; not — the doctor's ❌ that it is not flight-rules' folder, and no sync.
+say "$(sed -n '/^ours_folder() {/,/^}/p' "$HOOK")" "$(sed -n '/^ours_folder() {/,/^}/p' "$H/../flight-rules-doctor.sh")" "ours_folder is the doctor's, verbatim"
+say "$(sed -n '/^hook_marker() {/,/^}/p' "$HOOK")" "$(sed -n '/^hook_marker() {/,/^}/p' "$H/../flight-rules-doctor.sh")" "…and so is hook_marker"
+say "$(sed -n '/^ours_folder() {/,/^}/p' "$HOOK" | grep -c .):$(sed -n '/^hook_marker() {/,/^}/p' "$HOOK" | grep -c .)" "13:25" "…both there to compare"
+k2_fr() { cp "$H/../git/$1" "$2/" || die "could not copy $1 into $2"; }
+k2_own() { printf '#!/bin/sh\nexit 0\n' > "$2/$1" && chmod +x "$2/$1" || die "could not write $1 in $2"; }
+# k2_fold <row> <repo>: lays out the row's folder, and prints the core.hooksPath to set.
+k2_fold() {
+  local F="$2/hk" h; mkdir -p "$F"
+  case "$1" in
+    its-own-path) for h in pre-merge-commit pre-rebase reference-transaction post-merge commit-msg pre-push flight-rules-chain.sh; do rm -f "$2/.flight-rules/hooks/$h"; done
+                  k2_own lint "$2/.flight-rules/hooks"; printf '.flight-rules/hooks' ;;
+    the-gate)     k2_fr pre-merge-commit "$F"; k2_own commit-msg "$F"; printf hk ;;
+    post-merge)   k2_fr post-merge "$F"; k2_own commit-msg "$F"; printf hk ;;
+    the-chain)    k2_fr flight-rules-chain.sh "$F"; k2_own pre-commit "$F"; printf hk ;;
+    pre-commit)   k2_fr pre-commit "$F"; chmod +x "$F/pre-commit"; printf hk ;;
+    projects-own) k2_own commit-msg "$F"; printf hk ;;
+    samples)      k2_own commit-msg.sample "$F"; printf 'x\n' > "$F/notes"; printf hk ;;
+    empty)        printf hk ;;
+    *)            die "no such row: $1" ;;
+  esac
+}
+for row in its-own-path:1 the-gate:1 post-merge:1 the-chain:1 pre-commit:0 projects-own:0 samples:1 empty:1; do
+  name=${row%:*}; want=${row##*:}
+  D=$(mkrepo); printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$D/.flight-rules/conf"
+  git -C "$D" config core.hooksPath "$(k2_fold "$name" "$D")"
+  DOC=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/flight-rules-doctor.sh" 2>&1) )
+  J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+  d=1; grep -q "is not flight-rules' folder\|holds hooks that are not flight-rules'" <<<"$DOC" && d=0
+  say "$(grep -c '^rc=0$' <<<"$J")$(grep -c 'core.hooksPath' <<<"$DOC" | sed 's/^[1-9][0-9]*$/ran/'):$d:$(ctx <<<"$J" | grep -c 'HOOK_SYNC=auto updated git hooks')" "1ran:$want:$want" "the folder ($name): $([ "$want" = 1 ] && echo "flight-rules'" || echo "not flight-rules'"), to the doctor and to session start alike"
+  rm -rf "$D"
+done
 # T45 (#111): core.hooksPath taken back by the project's own folder (a hook manager's
 # install does this): not flight-rules' to sync, nor its changes to report.
 D=$(mkrepo); stale "$D" commit-msg; printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$D/.flight-rules/conf"

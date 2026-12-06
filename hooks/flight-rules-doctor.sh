@@ -302,19 +302,21 @@ old_layout_check() {
 # runs the project's own hook of the same name, and the pass-throughs.
 CHAIN=flight-rules-chain.sh
 PASSTHRU='applypatch-msg pre-applypatch post-applypatch prepare-commit-msg post-commit post-checkout post-rewrite pre-auto-gc'
-# ours_folder <dir>: install.sh's, kept in step — flight-rules' folder is .flight-rules/hooks,
-# or holds one of flight-rules' hooks (not pre-commit) or its chain file, by its marker,
-# or holds nothing git would run.
+# ours_folder <dir> <top>: flight-rules' folder is <top>/.flight-rules/hooks, or holds one
+# of flight-rules' hooks (not pre-commit) or its chain file, by its marker, or holds
+# nothing git would run. session-start.sh holds it verbatim, with hook_marker, for its
+# sync (session-start.test.sh compares, and runs one table of folders through both);
+# install.sh's holds the same test (code-design review, K2).
 ours_folder() {
   local d="$1" r c f
-  [[ -d "$d" ]] || return 0
+  [ -d "$d" ] || return 0
   r=$(cd -P "$d" && pwd -P)
-  [[ -d "$ROOT/.flight-rules/hooks" && "$r" == "$(cd -P "$ROOT/.flight-rules/hooks" && pwd -P)" ]] && return 0
-  for c in pre-merge-commit pre-rebase reference-transaction post-merge commit-msg pre-push "$CHAIN"; do
+  [ -d "$2/.flight-rules/hooks" ] && [ "$r" = "$(cd -P "$2/.flight-rules/hooks" && pwd -P)" ] && return 0
+  for c in pre-merge-commit pre-rebase reference-transaction post-merge commit-msg pre-push flight-rules-chain.sh; do
     grep -qF "$(hook_marker "$c")" "$d/$c" 2>/dev/null && return 0
   done
   for f in "$d"/*; do
-    [[ -f "$f" && -x "$f" && "$f" != *.sample ]] && return 1
+    [ -f "$f" ] && [ -x "$f" ] && [ "${f%.sample}" = "$f" ] && return 1
   done
   return 0
 }
@@ -335,7 +337,7 @@ local_hp() { git config --worktree --get core.hooksPath 2>/dev/null || git confi
 # A pure test: the two values it reads are set below, each on its own line, not inside
 # it or inside an elif's condition, where a reader took them for tests (code-design
 # review, K10).
-displaced() { [[ -n "$(local_hp)" ]] && ! ours_folder "$HOOKS_DIR"; }
+displaced() { [[ -n "$(local_hp)" ]] && ! ours_folder "$HOOKS_DIR" "$ROOT"; }
 # --path: git expands a leading ~ in this value. Read raw, ~/x was joined to the repo
 # root and a working gate reported as "does not exist".
 HOOKS_PATH=$(git config --path core.hooksPath 2>/dev/null || true)

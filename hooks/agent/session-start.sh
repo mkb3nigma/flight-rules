@@ -375,6 +375,49 @@ old_layout() {
 # install.sh's line for a copy behind this release, stale or missing: one pattern for the
 # three reads of it below, which were typed out each time (code-design review, K16).
 BEHIND_RE='^   [a-z.-]+: (missing|.* — stale)$'
+# hook_marker and ours_folder: the doctor's, verbatim (session-start.test.sh compares), so
+# the folder the sync takes for flight-rules' is the one the doctor does. Written inline
+# here before, a third time beside the doctor's and install.sh's (code-design review, K2).
+# Defined outside the $( … ) below: a case pattern's `)` inside it is a syntax error to
+# bash 3.2.
+hook_marker() {
+  case "$1" in
+    pre-merge-commit)       printf 'PR_ONLY' ;;
+    commit-msg)             printf 'pre-merge-check' ;;
+    pre-rebase)             printf 'PR_ONLY' ;;
+    post-merge)             printf 'post-merge-note' ;;
+    reference-transaction)  printf 'PR_ONLY' ;;   # not is-ancestor, a common idiom (#97 review)
+    pre-commit)             printf 'PRIVATE KEY' ;;
+    pre-push)               printf 'pre-push.local' ;;
+    # Not a hook: tells flight-rules' install.sh from a project's own — a heuristic,
+    # like the rest. The phrase is in the header comment of every revision since it was
+    # added (7b7f968, 2026-07-19). merge.ff and core.hooksPath would not do: every
+    # flight-rules project is told to set both, so its own installer would match (second
+    # review, 2026-10-21). install.sh's hook_marker holds the same table; keep them in
+    # step (install.test.sh compares them).
+    install.sh)             printf 'committed git hooks into git' ;;
+    # The file six hooks source, and the pass-throughs (#111).
+    flight-rules-chain.sh)  printf 'flight-rules.projectHooks' ;;
+    # Not a hook either: the secret scan over a range of commits (#114).
+    secret-scan-range.sh)   printf 'the secret scan over a range of commits' ;;
+    applypatch-msg|pre-applypatch|post-applypatch|prepare-commit-msg|post-commit|post-checkout|post-rewrite|pre-auto-gc)
+                            printf 'flight-rules pass-through' ;;
+    *)                      printf 'flight-rules' ;;
+  esac
+}
+ours_folder() {
+  local d="$1" r c f
+  [ -d "$d" ] || return 0
+  r=$(cd -P "$d" && pwd -P)
+  [ -d "$2/.flight-rules/hooks" ] && [ "$r" = "$(cd -P "$2/.flight-rules/hooks" && pwd -P)" ] && return 0
+  for c in pre-merge-commit pre-rebase reference-transaction post-merge commit-msg pre-push flight-rules-chain.sh; do
+    grep -qF "$(hook_marker "$c")" "$d/$c" 2>/dev/null && return 0
+  done
+  for f in "$d"/*; do
+    [ -f "$f" ] && [ -x "$f" ] && [ "${f%.sample}" = "$f" ] && return 1
+  done
+  return 0
+}
 SYNC_MSG=$(
 if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
    && [ -n "$(git config --local core.hooksPath 2>/dev/null)" ]; then
@@ -385,21 +428,8 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
   # A folder of the project's own hooks or a hook manager's (.githooks, husky's .husky/_)
   # that took core.hooksPath back after the install: not flight-rules' to sync, and not
   # its changes to report. Nothing said; doctor's ❌ on this run gives the command
-  # (#111). install.sh's ours_folder, kept in step: the folder is flight-rules' when it
-  # is .flight-rules/hooks, holds one of flight-rules' hooks (not pre-commit)
-  # or its chain file, by its marker, or holds nothing git would run.
-  _ours=0
-  for _m in pre-merge-commit:PR_ONLY pre-rebase:PR_ONLY reference-transaction:PR_ONLY post-merge:post-merge-note \
-            commit-msg:pre-merge-check pre-push:pre-push.local flight-rules-chain.sh:flight-rules.projectHooks; do
-    grep -qF "${_m#*:}" "$_ohp/${_m%%:*}" 2>/dev/null && { _ours=1; break; }
-  done
-  if [ -d "$_ohp" ] && [ "$_ohp" != "$PROJECT_ROOT/.flight-rules/hooks" ] \
-     && [ "$_ours" -eq 0 ]; then
-    for _f in "$_ohp"/*; do
-      [ -f "$_f" ] && [ -x "$_f" ] && [ "${_f%.sample}" = "$_f" ] || continue
-      exit 0
-    done
-  fi
+  # (#111).
+  ours_folder "$_ohp" "$PROJECT_ROOT" || exit 0
   # On a protected branch nothing is written: the diff could not be committed there,
   # and `git restore` to clear it is refused as discarding work, so it sat in the
   # checkout blocking the very merge that would land it (AppliHawk, 2026-10-21, #99).
@@ -628,8 +658,8 @@ $PROBLEMS"
 $(printf '%s\n' "$PROBLEMS" | grep -E "$_show")"
   fi
 fi
-# fr_hooks <dir>: does it hold flight-rules' gate? Its marker, as doctor's hook_marker.
-fr_hooks() { [ -f "$1/pre-merge-commit" ] && grep -q 'PR_ONLY' "$1/pre-merge-commit" 2>/dev/null; }
+# fr_hooks <dir>: does it hold flight-rules' gate? By its marker.
+fr_hooks() { [ -f "$1/pre-merge-commit" ] && grep -q "$(hook_marker pre-merge-commit)" "$1/pre-merge-commit" 2>/dev/null; }
 HINT_FILE=""
 if [ -n "$DOCTOR_SCREEN" ]; then
   TOP=$(git rev-parse --show-toplevel 2>/dev/null)
