@@ -121,9 +121,11 @@ done
 [ "$THIS_CHECKOUT" -eq 1 ] && [ -z "$FROM" ] && { echo "❌ --this-checkout needs --from <dir>"; exit 1; }
 [ "$CONF_ONLY" -eq 1 ] && [ $((STALE_ONLY + THIS_CHECKOUT)) -gt 0 ] && { echo "❌ --conf writes the conf and nothing else: it takes only --from"; exit 1; }
 
+# This script's own folder: the plugin's hooks/git, or a project's copy.
+SELF_DIR=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 # flight-rules' conf template, hooks/conf.example: beside --from's directory, else beside
 # this script's. A project's own copy of this script has none beside it.
-TPL="${FROM:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}/../conf.example"
+TPL="${FROM:-$SELF_DIR}/../conf.example"
 # What a conf changes, said by both writers: the open-branch warning, which session-start
 # gives only where there is a conf. Not doctor's ❌ lines: those show daily wherever the
 # hooks are wired, conf or none, and both writers run there (review, 2026-11-18). No
@@ -146,12 +148,25 @@ old_conf_held() {
     echo "   Copy it instead, from the repository's top on a branch, then commit and land it, keeping the old one: mkdir -p .flight-rules && cp $o/flight-rules.conf .flight-rules/conf   (flight-rules' CHANGELOG.md, 0.30.0, Upgrading, step 1)"
 }
 
-# --conf: the template as the conf, for a project a first install did not give one: it
-# installed before first installs wrote one, or deleted it. Only a first install writes
-# one unasked, since a conf switches on the open-branch limit (below); here the person
-# asked for it. Never over a conf: doctor's hand-run cp, which this replaces, overwrote
-# one.
-if [ "$CONF_ONLY" -eq 1 ]; then
+# write_conf <lead>: the template as .flight-rules/conf, said after <lead> (✅, or the
+# indent under the install's own ✅), with what a conf changes. A failed write stops the
+# run. Both writers' one copy (0.30.0 code-design check, K6).
+write_conf() {
+    mkdir -p "$REPO_ROOT/.flight-rules" && cp "$TPL" "$REPO_ROOT/.flight-rules/conf" \
+        || { echo "❌ could not write $REPO_ROOT/.flight-rules/conf from $TPL"; exit 1; }
+    echo "$1 wrote .flight-rules/conf: every setting at its default, commented out, with what each"
+    echo "   does and the opt-in rules you can name. Change what you want, then commit it."
+    conf_effect
+}
+
+# run_conf_only: --conf, a job of its own, and the whole run: the template as the conf,
+# for a project a first install did not give one (it installed before first installs
+# wrote one, or deleted it). Only a first install writes one unasked, since a conf
+# switches on the open-branch limit (below); here the person asked for it. Never over a
+# conf: doctor's hand-run cp, which this replaces, overwrote one. Kept in this script
+# behind this one function, not a script of its own: a new file would be one more for
+# every project to sync and commit, and for doctor to list (owner's K9, 0.30.0).
+run_conf_only() {
     if [ -e "$REPO_ROOT/.flight-rules/conf" ]; then
         echo "✅ .flight-rules/conf is already there: nothing written."
         [ -f "$TPL" ] && echo "   Every key and opt-in rule, each at its default with what it does: $(shq "$TPL")"
@@ -166,13 +181,10 @@ if [ "$CONF_ONLY" -eq 1 ]; then
         fi
         exit 1
     fi
-    mkdir -p "$REPO_ROOT/.flight-rules" && cp "$TPL" "$REPO_ROOT/.flight-rules/conf" \
-        || { echo "❌ could not write $REPO_ROOT/.flight-rules/conf from $TPL"; exit 1; }
-    echo "✅ wrote .flight-rules/conf: every setting at its default, commented out, with what each"
-    echo "   does and the opt-in rules you can name. Change what you want, then commit it."
-    conf_effect
+    write_conf "✅"
     exit 0
-fi
+}
+[ "$CONF_ONLY" -eq 0 ] || run_conf_only
 
 # The directory git runs hooks from. LOCAL config only: the global one can name a
 # directory outside every repo (~/.githooks), and a sync that followed it wrote seven
@@ -393,15 +405,15 @@ if [ -n "$FROM" ]; then
     # The plain form, from a linked worktree whose hooks are in the main checkout, wrote
     # into that checkout's working tree — the docs said to run it (group A fix review
     # round 2, 2026-10-22, D1). Refused before anything is compared, with both ways on.
-    elif [ "$PATH_IS_SET" -eq 1 ] && ! inside_repo "$HOOKS_DIR" && _m=$(main_checkout) && inside "$HOOKS_DIR" "$_m"; then
+    elif [ "$PATH_IS_SET" -eq 1 ] && ! inside_repo "$HOOKS_DIR" && _main_wt=$(main_checkout) && inside "$HOOKS_DIR" "$_main_wt"; then
         # Missing there, --this-checkout stops at "does not exist" too, so it is not the
         # route printed — and git runs no hooks anywhere meanwhile (round 4, W1).
         if [ ! -d "$HOOKS_DIR" ]; then
-            echo "❌ core.hooksPath=$HOOKS_PATH is in the main checkout, $_m, and does not exist — git runs no hooks in any checkout until it does. Not made from this worktree; install it there, on a branch the diff can be committed on, not a protected one:"
-            printf '   cd %s && bash %s --from %s\n' "$(shq "$_m")" "$(shq "$FROM/install.sh")" "$(shq "$FROM")"
+            echo "❌ core.hooksPath=$HOOKS_PATH is in the main checkout, $_main_wt, and does not exist — git runs no hooks in any checkout until it does. Not made from this worktree; install it there, on a branch the diff can be committed on, not a protected one:"
+            printf '   cd %s && bash %s --from %s\n' "$(shq "$_main_wt")" "$(shq "$FROM/install.sh")" "$(shq "$FROM")"
             exit 1
         fi
-        echo "❌ core.hooksPath=$HOOKS_PATH is in the main checkout, $_m — not written from this worktree. To update this worktree's copy, on its branch, then commit and merge it:"
+        echo "❌ core.hooksPath=$HOOKS_PATH is in the main checkout, $_main_wt — not written from this worktree. To update this worktree's copy, on its branch, then commit and merge it:"
         printf '   bash %s --from %s --this-checkout\n' "$(shq "$FROM/install.sh")" "$(shq "$FROM")"
         echo "   To update the main checkout's copy instead, run the command without --this-checkout there, on a branch the diff can be committed on, not a protected one."
         exit 1
@@ -507,20 +519,20 @@ if [ -n "$FROM" ]; then
         # install.sh is still left alone: nothing runs it. A file that is neither marked
         # nor a release's copy is named as it is replaced, with where it can run from.
         else
-            _m=1; _mk=$(hook_marker "$h") || _mk=""
-            [ -z "$_mk" ] || { _m=0; grep -qF -e "$_mk" "$dst" 2>/dev/null || _m=$?; }
+            _marker_rc=1; _mk=$(hook_marker "$h") || _mk=""
+            [ -z "$_mk" ] || { _marker_rc=0; grep -qF -e "$_mk" "$dst" 2>/dev/null || _marker_rc=$?; }
             _v=$(release_of "$dst") || _v=""
-            if [ "$h" = install.sh ] && [ "$_m" -ne 0 ] && [ -z "$_v" ]; then
-                if [ "$_m" -eq 1 ]; then echo "   install.sh: the project's own, not flight-rules' — left alone"
-                else echo "   install.sh: could not be read (grep exited $_m) — left alone"; fi
+            if [ "$h" = install.sh ] && [ "$_marker_rc" -ne 0 ] && [ -z "$_v" ]; then
+                if [ "$_marker_rc" -eq 1 ]; then echo "   install.sh: the project's own, not flight-rules' — left alone"
+                else echo "   install.sh: could not be read (grep exited $_marker_rc) — left alone"; fi
                 LEFT=$((LEFT+1))
             # Under a pass-through's name, a project's own hook in flight-rules' folder is
             # one git runs from there already, as the sync says: 0.29.0 told adopters to
             # copy theirs in under its name, and moved aside it stopped running in every
             # clone whose key is unset (#111 review, V2).
-            elif case " $PASSTHRU " in *" $h "*) true ;; *) false ;; esac && [ "$_m" -ne 0 ] && [ -z "$_v" ]; then
-                if [ "$_m" -eq 1 ]; then echo "   $h: not flight-rules' — your project's own, which git runs from here; left alone"
-                else echo "   $h: could not be read (grep exited $_m) — left alone"; fi
+            elif case " $PASSTHRU " in *" $h "*) true ;; *) false ;; esac && [ "$_marker_rc" -ne 0 ] && [ -z "$_v" ]; then
+                if [ "$_marker_rc" -eq 1 ]; then echo "   $h: not flight-rules' — your project's own, which git runs from here; left alone"
+                else echo "   $h: could not be read (grep exited $_marker_rc) — left alone"; fi
                 LEFT=$((LEFT+1))
             else
                 TO_COPY="$TO_COPY $h"
@@ -528,8 +540,8 @@ if [ -n "$FROM" ]; then
                 # a newer one's copy — but says it is a downgrade, not "synced" (fix
                 # review, 2026-10-24: doctor's hint led here and it went by unremarked).
                 if newer_than "$_v" "${FROM_VERSION:-}"; then DOWN="$DOWN $h=$_v"; fi
-                if [ "$_m" -ne 0 ] && [ -z "$_v" ]; then
-                    if [ "$_m" -ne 1 ]; then FOREIGN="$FOREIGN $h=could not be read, so whose it was is not known"
+                if [ "$_marker_rc" -ne 0 ] && [ -z "$_v" ]; then
+                    if [ "$_marker_rc" -ne 1 ]; then FOREIGN="$FOREIGN $h=could not be read, so whose it was is not known"
                     elif [ -n "$_mk" ]; then FOREIGN="$FOREIGN $h=it had no '$_mk' in it, so it was not flight-rules'"
                     else FOREIGN="$FOREIGN $h=no marker is known for it, so it was not taken for flight-rules'"; fi
                     FOREIGN="$FOREIGN
@@ -637,9 +649,9 @@ if [ ! -f "$HOOKS_DIR/$CHAIN" ] && (cd "$HOOKS_DIR" && grep -qF "$CHAIN" $HOOKS)
     fi
     # The plugin's hooks/git where this run knows it: --from, or this script's own folder
     # when it is not the project's copy; else a placeholder, left unquoted.
-    _src=""; _self=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+    _src=""
     if [ -n "$FROM" ]; then _src=$FROM
-    elif [ -f "$_self/$CHAIN" ] && [ "$_self" != "$(resolved "$HOOKS_DIR")" ]; then _src=$_self; fi
+    elif [ -f "$SELF_DIR/$CHAIN" ] && [ "$SELF_DIR" != "$(resolved "$HOOKS_DIR")" ]; then _src=$SELF_DIR; fi
     if [ -n "$_src" ]; then _cmd="bash $(shq "$_src/install.sh") --from $(shq "$_src")"
     else _cmd="bash <flight-rules>/hooks/git/install.sh --from <flight-rules>/hooks/git"; fi
     CHAIN_GONE="$CHAIN_GONE
@@ -773,26 +785,39 @@ git config merge.ff false
 # limit, so writing one on a clone, an update or a re-run changed a project that had
 # chosen none (review, 2026-11-17). Never from the daily sync (--stale-only), which can
 # copy in a missing hook; never over a conf.
-CONF_WRITTEN=0; CONF_HELD=""
+CONF_TO_WRITE=0; CONF_HELD=""
 if [ "$STALE_ONLY" -eq 0 ] && [ "$FIRST_INSTALL" -eq 1 ] && [ ! -e "$REPO_ROOT/.flight-rules/conf" ]; then
     if CONF_HELD=$(old_conf_held); then
         :   # said below, after the hooks
     elif [ -f "$TPL" ]; then
-        mkdir -p "$REPO_ROOT/.flight-rules" && cp "$TPL" "$REPO_ROOT/.flight-rules/conf" \
-            || { echo "❌ could not write $REPO_ROOT/.flight-rules/conf from $TPL"; exit 1; }
-        CONF_WRITTEN=1
+        CONF_TO_WRITE=1
     fi
+fi
+
+# A first install that stopped after copying the hooks, run again, finds them there and
+# is no first install by the test above, so it wrote no conf (0.30.0 code-design check,
+# K8). Where this run ends with no conf, none in the old folder, and the hooks here not
+# yet in git's index (no clone's, and no install already committed), the line that
+# writes one is printed; nothing is written unasked. Not where they are committed: a
+# project that chose no conf would hear it on every install.
+CONF_HINT=0
+if [ "$STALE_ONLY" -eq 0 ] && [ "$CONF_TO_WRITE" -eq 0 ] && [ -z "$CONF_HELD" ] \
+    && [ ! -e "$REPO_ROOT/.flight-rules/conf" ] && ! old_conf_held >/dev/null && inside_repo "$HOOKS_DIR" \
+    && ! git -C "$REPO_ROOT" ls-files --error-unmatch -- ":(top)${HOOKS_DIR#"$REPO_ROOT"/}/pre-merge-commit" >/dev/null 2>&1; then
+    CONF_HINT=1
 fi
 
 echo "✅ git hooks installed"
 echo "   core.hooksPath = $(git config --local core.hooksPath)"
-if [ "$CONF_WRITTEN" -eq 1 ]; then
-    echo "   wrote .flight-rules/conf: every setting at its default, commented out, with what each"
-    echo "   does and the opt-in rules you can name. Change what you want, then commit it."
-    conf_effect
-fi
+[ "$CONF_TO_WRITE" -eq 0 ] || write_conf "  "
 [ -z "$CONF_HELD" ] || printf '%s\n' "$CONF_HELD"
 [ -z "$CHAIN_GONE" ] || printf '%s\n' "$CHAIN_GONE"
+if [ "$CONF_HINT" -eq 1 ] && [ -f "$TPL" ]; then
+    echo "   No .flight-rules/conf, and none written: the hooks were here before this run (a first install that stopped part-way?). To write one, every setting at its default:"
+    printf '   bash %s%s --conf\n' "$(shq "$SELF_DIR/install.sh")" "${FROM:+ --from $(shq "$FROM")}"
+elif [ "$CONF_HINT" -eq 1 ]; then
+    echo "   No .flight-rules/conf, and none written: this install.sh has no template beside it. The plugin's writes one: bash <flight-rules>/hooks/git/install.sh --conf"
+fi
 echo ""
 echo "   $ACTIVE:"
 for f in "$HOOKS_DIR"/*; do

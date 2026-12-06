@@ -1234,6 +1234,18 @@ say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")" 0 "a first inst
 say "$(cksum < "$E/.flight-rules/conf")" "$OWN" "…and the conf is left exactly as it was"
 E=$(mkempty); P=$(mkplugin)
 say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$E")" "0:none" "a first install from a source with no template beside it: exit 0, and no conf"
+# A first install that stopped after copying the hooks, run again, finds them there and
+# wrote no conf, with nothing said (0.30.0 code-design check, K8): it now prints the line
+# that writes one, and writes nothing unasked.
+E=$(mkempty); P=$(withtpl); mkdir -p "$E/.flight-rules/hooks"; cp "$P"/hooks/git/* "$E/.flight-rules/hooks/" || die "could not copy the hooks into $E"
+OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+CMD=$(grep -A1 '^   No .flight-rules/conf, and none written: the hooks were here before this run' <<<"$OUT" | tail -1)
+say "$(head -1 <<<"$OUT"):$(has_conf "$E"):$(grep -c -- ' --conf$' <<<"$CMD")" "0:none:1" "a first install that stopped after copying, run again: exit 0, no conf written, and the --conf line printed"
+(cd "$E" && HOME="$E/fakehome" eval "$CMD") >/dev/null 2>&1
+say "$(same "$E/.flight-rules/conf" "$TPL")" "same" "…which writes the template"
+rm "$E/.flight-rules/conf"; git -C "$E" add .flight-rules/hooks && git -C "$E" -c core.hooksPath=/dev/null commit -qm "chore: hooks" || die "could not commit the hooks in $E"
+OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+say "$(head -1 <<<"$OUT"):$(has_conf "$E"):$(grep -c 'No .flight-rules/conf' <<<"$OUT")" "0:none:0" "…and once the hooks are committed, a project with no conf hears nothing of it"
 
 echo "--conf writes the template as the conf where there is none, and nothing else (owner, 2026-11-18):"
 D=$(mkrepo); P=$(withtpl); git -C "$D" config --unset core.hooksPath; HS=$(sums "$D/.flight-rules/hooks")

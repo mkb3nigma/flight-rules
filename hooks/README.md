@@ -503,7 +503,9 @@ the same checks in that tool's hook protocol; the point of keeping them in
   written from `../conf.example`. Nothing else writes one unasked: a conf is what tells
   `session-start.sh` a project uses flight-rules, and switches on the open-branch
   limit, so a clone, an update or a re-run that wrote one changed a project that had
-  chosen none. `--conf` writes it and does nothing else: never over a conf, where it
+  chosen none. A run that finds the hooks there but not yet committed, and no conf (a
+  first install that stopped part-way, run again), prints the `--conf` line instead of
+  writing one. `--conf` writes it and does nothing else: never over a conf, where it
   names the template instead, and from the template beside `--from`'s
   directory or its own, failing when there is none there (a project's own copy).
   **After a plugin update**, `bash <plugin>/hooks/git/install.sh --from <plugin>/hooks/git`
