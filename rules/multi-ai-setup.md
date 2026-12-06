@@ -14,6 +14,7 @@ every assistant reaches them through a small pointer file.
 │   └── <name>/EXTENSIONS.md # This project's deltas to a shared skill
 ├── conf                     # Branch policy — the one file every hook and skill reads
 ├── hooks/                   # Git hooks (core.hooksPath); agent/ only when hand-wired
+├── docs/                    # Records the skills write, committed (DOCS_DIR moves it)
 └── worktrees/               # Feature worktrees, git-ignored (WORKTREE_DIR moves it)
 
 Root pointer files (each a few lines, all pointing at .flight-rules/master-rules.md):

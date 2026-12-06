@@ -142,7 +142,7 @@ practice they add beyond a criterion, and the markup they ask for, rest on W3C's
 supporting documents: the **[WAI-ARIA Authoring Practices](https://www.w3.org/WAI/ARIA/apg/)**
 (the modal dialog pattern, the keyboard interface, *Read Me First*, the sortable table),
 the **[WAI Tables Tutorial](https://www.w3.org/WAI/tutorials/tables/)**, *Understanding
-WCAG 2.2* for 1.3.2, 1.3.3, 1.4.13, 2.1.4, 2.4.2 and 2.5.2, techniques ARIA21 and G212,
+WCAG 2.2* for 1.3.2, 1.3.3, 1.4.10, 1.4.13, 2.1.4, 2.4.2 and 2.5.2, techniques ARIA21 and G212,
 failures F54 and F101, and ACT rule b4f0c3; and on MDN's pages on the `dialog` element,
 the `hover` media feature and `aria-disabled`. `forms.md` also follows the **[GOV.UK
 Design System](https://design-system.service.gov.uk/)** (the error summary and the
@@ -150,6 +150,16 @@ validation pattern, recording where it disputes a rule), the **[HTML
 Standard](https://html.spec.whatwg.org/)**'s form submission algorithm, and GDPR
 recital 32 on consent. Each is summarised in this skill's own words and named beside
 its rule.
+
+`perception.md`'s two reading rules rest, for line length and spacing, on WCAG 2.2's
+1.4.8 *Visual Presentation* (level AAA), its *Understanding* page and technique C21;
+and, for the smallest text, on Apple's **[Human Interface
+Guidelines](https://developer.apple.com/design/human-interface-guidelines/typography)**
+(*Typography*), Microsoft's **[Typography in
+Windows](https://learn.microsoft.com/en-us/windows/apps/design/signature-experiences/typography)**,
+and Lighthouse's legible-font-sizes audit, with *What's new in Lighthouse 13* on its
+removal. Each is summarised in this skill's own words; `sources.md` names each beside
+the rule it backs.
 
 `perception.md`, `cognition.md`, `states.md` and `forms.md` restate published findings in their own
 words, each named with its source: Hick (1952) and Hyman (1953); Fitts (1954); the
@@ -159,7 +169,8 @@ revising Miller 1956); the serial position effect; the aesthetic-usability effec
 (Kurosu and Kashimura 1995); the peak-end rule (Kahneman); the goal-gradient effect
 (Kivetz, Urminsky and Zheng 2006); the Zeigarnik and Ovsiankina effects as weighed by
 Ghibellini and Meier (2025); response-time limits as given by Nielsen Norman Group;
-the Core Web Vitals responsiveness threshold and the layout-shift guidance (web.dev);
+the Core Web Vitals responsiveness and loading thresholds, *Largest Contentful Paint*
+and the layout-shift guidance (web.dev);
 Jakob's law, the second, sixth and eighth of the ten usability heuristics, *User Control
 and Freedom*, *Progressive Disclosure* and the paradox of the active user (Nielsen and
 Nielsen Norman Group), with Laubheimer on onboarding tutorials and Budiu on recognition
