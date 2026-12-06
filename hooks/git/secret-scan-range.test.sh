@@ -253,7 +253,11 @@ stub() { printf '#!/bin/sh\n%s\n' "$2" > "$STUB/$1"; chmod +x "$STUB/$1"; }
 # --remerge-diff probe, 7 the count of octopus merges, 8 the added-lines pass, 9 the
 # .env pass; awk 1 in the added-lines pass, 2 in the .env pass; grep 1 in the
 # added-lines pass, 2 on judging the first hit. A miscounted call fails its case: each
-# names the cause it expects.
+# names the cause it expects. When the scan gains or loses a call of a tool, recount:
+# put a stand-in for that tool that logs `$*` to a file and execs the real one (as the
+# rest do), run the scan once over base..HEAD of a repository with two commits, number
+# the logged lines, update the order above, and shift every `nth <tool> <n>` after the
+# change by the same amount (Codex C5).
 nth() {
   local real; real=$(command -v "$1") || die "no $1"
   printf '#!/bin/sh\nc=$(( $(cat %s 2>/dev/null || echo 0) + 1 )); echo "$c" > %s\nif [ "$c" -eq %s ]; then\n%s\nfi\nexec %s "$@"\n' \
