@@ -218,19 +218,32 @@ done < <(git worktree list --porcelain 2>/dev/null)
 # stopped: a shell the owner has open there is no leftover, and the reader of the note
 # cannot tell a check's server from someone's editor.
 #
+# A process is named by its program, never its arguments: the command line is read to
+# decide what belongs to the worktree, but an argument can hold a secret, and the note
+# reaches the screen and the next session (2026-12-06: a status-line script's access
+# token in a curl header was printed). ucomm, not comm: macOS's comm is argv[0], which
+# a process sets to anything; ucomm is the executable's name there, and on Linux the
+# same as comm, the task name.
+#
 # Read once per merge, here in the hook's own shell — a cache filled inside $(…) is
 # thrown away with the subshell, and was (0.27.0 review) — and only when a worktree is
 # listed. A tool that fails is said once, above the worktrees, never read as "nothing
 # running": an empty list is what a clean worktree looks like too.
 #   processes: `ps`; on Linux with no working ps, /proc/<pid>/cmdline.
+#   program names: `ps -o ucomm`, else /proc/<pid>/comm; a process missing from both
+#     (started between the two reads) is listed with its program not known.
 #   working directories: /proc/<pid>/cwd, else `lsof -b` (macOS; -b so a dead network
 #     mount cannot hang the merge), else none and said so.
 #   containers: `docker ps -a`, only when docker is installed, and given 3 seconds —
 #     a daemon that is down or starting can hang it, and macOS has no timeout(1).
-PROCS=""; CWDS=""; RUN_ERR=""; CONTAINERS=""; DOCKER_ERR=""
+PROCS=""; PROGS=""; CWDS=""; RUN_ERR=""; CONTAINERS=""; DOCKER_ERR=""
 load_running() {
   local rc=0 p c
   PROCS=$(ps ax -o pid= -o etime= -o command= 2>/dev/null) || rc=$?
+  PROGS=$(ps ax -o pid= -o ucomm= 2>/dev/null) || PROGS=""
+  if [[ -z "$PROGS" && -r /proc/self/comm ]]; then
+    PROGS=$(for p in /proc/[0-9]*; do IFS= read -r c < "$p/comm" 2>/dev/null && printf '%s %s\n' "${p#/proc/}" "$c"; done)
+  fi
   if [[ $rc -ne 0 || -z "$PROCS" ]]; then
     PROCS=""
     if [[ -r /proc/self/cmdline ]]; then
@@ -279,7 +292,8 @@ load_containers() {
 # process after it fell out of the note (fifth review, 2026-10-24).
 AWK_Q='function q(s,   t, n, i, part, ok) { ok = (s != "" && substr(s, 1, 1) != "=" && substr(s, 1, 1) != "~"); for (i = 1; ok && i <= length(s); i++) if (!index("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._/@+,:-", substr(s, i, 1))) ok = 0; if (ok) return s; n = split(s, part, "\047"); t = "\047" part[1]; for (i = 2; i <= n; i++) t = t "\047\\\047\047" part[i]; return t "\047" }
 '
-# running_from <worktree>: the lines for it. A path in a command line counts only at
+# running_from <worktree>: the lines for it, each a pid, its running time and its
+# program, the base name of PROGS' entry for it. A path in a command line counts only at
 # the start of a word (after a space, =, or a quote), so /mnt/x/wt does not name /x/wt.
 # A command line holding a byte that is not UTF-8 is found by its cwd only: macOS ps
 # escapes the rest of such a line, so a non-ASCII path in it does not read as itself.
@@ -288,7 +302,7 @@ AWK_Q='function q(s,   t, n, i, part, ok) { ok = (s != "" && substr(s, 1, 1) != 
 running_from() {
   local d="$1" p
   d="${d%/}"; p=$(cd "$d" 2>/dev/null && pwd -P) || p="$d"
-  printf '%s\n--\n%s\n' "$CWDS" "$PROCS" | D="$d" P="$p" SELF="$$" NOPS="${PROCS:+0}" awk "$AWK_Q"'
+  printf '%s\n--\n%s\n--\n%s\n' "$CWDS" "$PROGS" "$PROCS" | D="$d" P="$p" SELF="$$" NOPS="${PROCS:+0}" awk "$AWK_Q"'
     function under(s) { return s == ENVIRON["D"] || s == ENVIRON["P"] || index(s, ENVIRON["D"] "/") == 1 || index(s, ENVIRON["P"] "/") == 1 }
     function at(s, x,   i, j, c) {
       j = 0
@@ -299,17 +313,27 @@ running_from() {
       return 0
     }
     function names(s) { s = s " "; return at(s, ENVIRON["D"] "/") || at(s, ENVIRON["D"] " ") || at(s, ENVIRON["P"] "/") || at(s, ENVIRON["P"] " ") }
-    !body && $0 == "--" { body = 1; next }
+    sec < 2 && $0 == "--" { sec++; next }
     # A row whose pid is not digits, or whose time is not ps etime, is not a process:
     # it is the rest of a name that held a newline, and its fields would be printed
     # unquoted (security review, 2026-10-24). Newlines are spaces where /proc is read.
     function only(s, set,   i) { if (s == "") return 0; for (i = 1; i <= length(s); i++) if (!index(set, substr(s, i, 1))) return 0; return 1 }
-    !body { pid = $1; sub(/^[^ ]+ /, ""); if (only(pid, "0123456789") && under($0)) cwd[pid] = 1; next }
+    sec == 0 { pid = $1; sub(/^[^ ]+ /, ""); if (only(pid, "0123456789") && under($0)) cwd[pid] = 1; next }
+    # By index and substr, not a regex: a name cut at 16 bytes can end in half a UTF-8
+    # character, and macOS awk dies on such a byte in a bracket (see AWK_Q).
+    sec == 1 {
+      pid = $1; if (!only(pid, "0123456789") || (pid in prog)) next
+      n = substr($0, index($0, pid) + length(pid))
+      while (substr(n, 1, 1) == " ") n = substr(n, 2)
+      while (n != "" && substr(n, length(n)) == " ") n = substr(n, 1, length(n) - 1)
+      while ((i = index(n, "/")) > 0) n = substr(n, i + 1)
+      prog[pid] = n; next
+    }
     {
       pid = $1; if (!only(pid, "0123456789") || pid == ENVIRON["SELF"]) next
       if ($2 != "?" && !(only($2, "0123456789:-") && index($2, ":"))) next
       cmd = $0; sub(/^[ \t]*[0-9]+[ \t]+[^ \t]+[ \t]+/, "", cmd)
-      if (cwd[pid] || names(cmd)) { printf "    pid %s, up %s: %s\n", pid, $2, q(substr(cmd, 1, 120)); done[pid] = 1 }
+      if (cwd[pid] || names(cmd)) { printf "    pid %s, up %s: %s\n", pid, $2, (prog[pid] != "") ? q(prog[pid]) : "(program not known)"; done[pid] = 1 }
     }
     END { if (ENVIRON["NOPS"] == "") for (pid in cwd) if (!done[pid] && pid != ENVIRON["SELF"]) printf "    pid %s (command not known: ps failed)\n", pid }'
 }
@@ -356,7 +380,7 @@ if ! git check-ignore -q "$NOTE_PATH" 2>/dev/null \
     && printf '/%s\n' "$NOTE_PATH" >> "$_ex" 2>/dev/null || true
 fi
 {
-  # Every name from outside the hook — a branch, a path, an upstream, a command line, a
+  # Every name from outside the hook — a branch, a path, an upstream, a program, a
   # container, docker's own words — goes through shq, on every line, not only the
   # commands: a whole note gets pasted, and a name holding ; or a backtick ran what
   # followed it on whatever line it sat (security review, 2026-10-24). The header lost
@@ -377,7 +401,7 @@ fi
       wt_branch=$(git -C "$wt" branch --show-current 2>/dev/null || echo "?")
       echo "  Branch: $(shq "$wt_branch")  →  $(shq "$rel")"
       _run=$(running_from "$wt"; containers_from "$wt")
-      # Read, never run: a byte that is not UTF-8 in a command line is dropped, so the note
+      # Read, never run: a byte that is not UTF-8 in a name is dropped, so the note
       # stays text (inside '…' quoting, removing a byte cannot change how a line parses).
       # Without iconv, or if it prints nothing, the lines stay as they were.
       _clean=$(printf '%s\n' "$_run" | iconv -f UTF-8 -t UTF-8 -c 2>/dev/null) && [[ -n "$_clean" ]] && _run=$_clean

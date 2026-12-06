@@ -464,7 +464,8 @@ the same checks in that tool's hook protocol; the point of keeping them in
   what to know about it — just merged, or refused until a push — on the line below. Under each stale worktree it names what still runs from it — processes
   working there or with its path in their command line, and Docker Compose containers
   from it, stopped ones included — so what a check started is stopped or removed before
-  the worktree goes. It lists them and stops nothing; a `ps`, `lsof` or `docker` that
+  the worktree goes. A process is named by its ID, running time and program, never its
+  arguments, which can hold a secret. It lists them and stops nothing; a `ps`, `lsof` or `docker` that
   fails is said so, not read as nothing running (#109).
 - **`install.sh`** — one-time per clone: `chmod` the hooks, set
   `core.hooksPath`, and set `merge.ff false` so the merge gate always fires
