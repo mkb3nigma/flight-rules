@@ -198,16 +198,17 @@ stage_err() (
   shopt -s nocasematch; skip=0; q='[`'"'"'"]'; shown=0; more=0
   left="(a line of its message that may quote what was scanned is left out)"
   while IFS= read -r -u 4 l || [ -n "$l" ]; do
-    [ $shown -lt 20 ] || { more=$((more+1)); continue; }
     case $l in
       *'broken pipe'*|*'i/o error'*|*'write error'*|*'write failure'*) skip=1; continue ;;
       [[:space:]]*) [ $skip -eq 1 ] && continue ;;
     esac
+    skip=0
+    [ $shown -lt 20 ] || { more=$((more+1)); continue; }
     case $l in *record*$q*|*'too long'*$q*|*$q*'too long'*) l=$left ;; esac
     for p in "${PATS[@]}"; do
       [[ $l =~ $p ]] && { l=$left; break; }
     done
-    skip=0; printf '%s\n' "$l"; shown=$((shown+1))
+    printf '%s\n' "$l"; shown=$((shown+1))
   done
   [ $more -eq 0 ] || echo "(and $more more line(s) of its message, left out)"
 )

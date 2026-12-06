@@ -1243,7 +1243,7 @@ CMD=$(grep -A1 '^   No .flight-rules/conf, and none written: the hooks were here
 say "$(head -1 <<<"$OUT"):$(has_conf "$E"):$(grep -c -- ' --conf$' <<<"$CMD")" "0:none:1" "a first install that stopped after copying, run again: exit 0, no conf written, and the --conf line printed"
 (cd "$E" && HOME="$E/fakehome" eval "$CMD") >/dev/null 2>&1
 say "$(same "$E/.flight-rules/conf" "$TPL")" "same" "…which writes the template"
-rm "$E/.flight-rules/conf"; git -C "$E" add .flight-rules/hooks && git -C "$E" -c core.hooksPath=/dev/null commit -qm "chore: hooks" || die "could not commit the hooks in $E"
+rm "$E/.flight-rules/conf"; git -C "$E" add .flight-rules/hooks && git -C "$E" -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@t.t commit -qm "chore: hooks" || die "could not commit the hooks in $E"
 OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")
 say "$(head -1 <<<"$OUT"):$(has_conf "$E"):$(grep -c 'No .flight-rules/conf' <<<"$OUT")" "0:none:0" "…and once the hooks are committed, a project with no conf hears nothing of it"
 
