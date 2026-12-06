@@ -927,6 +927,10 @@ D2=$(fresh); own "$D2/.git/hooks/commit-msg"
 OUT=$(cd "$D2" && HOME="$D2/fakehome" GIT_CONFIG_GLOBAL="$D2/gcfg" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM="$S.cfg" PATH="$GS:$PATH" bash .flight-rules/hooks/install.sh 2>&1); RC=$?
 K=$(grep '^   These keep running' <<<"$OUT")
 say "$RC/$(grep -c "from $S:" <<<"$K")/$(grep -c "from $(cd "$D2/.git/hooks" && pwd -P):" <<<"$K")" "0/0/1" "a git without --show-scope, GIT_CONFIG_NOSYSTEM=1 and a system core.hooksPath: exit 0, .git/hooks named, not the system folder"
+# …and under GIT_CONFIG_NOSYSTEM=0x0, which git reads as false, it is named (Codex C2).
+git -C "$D2" config --unset core.hooksPath
+OUT=$(cd "$D2" && HOME="$D2/fakehome" GIT_CONFIG_GLOBAL="$D2/gcfg" GIT_CONFIG_NOSYSTEM=0x0 GIT_CONFIG_SYSTEM="$S.cfg" PATH="$GS:$PATH" bash .flight-rules/hooks/install.sh 2>&1); RC=$?
+say "$RC/$(grep -c "^   These keep running.* from $S:" <<<"$OUT")" "0/1" "…and with GIT_CONFIG_NOSYSTEM=0x0, false to git, the system folder named"
 rm -rf "$D" "$G" "$GS" "$D2" "$S" "$S.cfg"
 # A global core.hooksPath that leads, through a link, to flight-rules' own folder: those
 # are flight-rules' hooks, not the project's to run after them (the chain skips them too).
