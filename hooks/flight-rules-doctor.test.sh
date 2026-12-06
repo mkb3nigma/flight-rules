@@ -1142,7 +1142,7 @@ git -C "$D" config user.email t@t.t; git -C "$D" config user.name t; git -C "$D"
 git -C "$D" rev-parse -q --verify refs/remotes/origin/trunk >/dev/null || die "no origin/trunk in $D"
 mkcache "$D" commit-msg; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"
 OUT=$(run "$D")
-say "$(head -1 <<<"$OUT")$(grep -cF "to update: Once .flight-rules/conf has landed on origin/trunk, where $OLD_DIR/flight-rules.conf is still the only conf: bash " <<<"$OUT")$(grep -c 'runs this in the first session' <<<"$OUT")" "110" "a clone with origin/trunk and no local trunk, the old conf moved with git mv: the update line waits for origin/trunk"
+say "$(head -1 <<<"$OUT")$(grep -cF "to update: Once .flight-rules/conf has landed on origin/trunk, where $OLD_DIR/flight-rules.conf is still the only conf (your local trunk may be behind or diverged from its remote: fetch and pull it): bash " <<<"$OUT")$(grep -c 'runs this in the first session' <<<"$OUT")" "110" "a clone with origin/trunk and no local trunk, the old conf moved with git mv: the update line waits for origin/trunk"
 rm -rf "$A" "$(dirname "$D")"
 # A fully moved project whose local integration branch is behind, still at an old-layout
 # commit, was told to wait for nothing (Fable's review of fix/release-2b, F3): not where
@@ -1160,7 +1160,52 @@ OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")$(grep -c 'to update: Once' <<<"$OUT")$(grep 'to update: bash ' <<<"$OUT" | grep -c 'runs this in the first session')" "101" "moved, the local trunk behind an origin/trunk that has the new conf: the update line does not wait"
 git -C "$D" update-ref -d refs/remotes/origin/trunk || die "could not drop origin/trunk in $D"
 OUT=$(run "$D")
-say "$(grep -cF "to update: Once .flight-rules/conf has landed on trunk, where $OLD_DIR/flight-rules.conf is still the only conf (your trunk may be behind its upstream, which could not be read: pull it, and if it has landed this wait is over): bash " <<<"$OUT")" "1" "…its upstream unreadable: the line waits, saying trunk may be behind and to pull it"
+say "$(grep -cF "to update: Once .flight-rules/conf has landed on trunk, where $OLD_DIR/flight-rules.conf is still the only conf (your local trunk may be behind or diverged from its remote: fetch and pull it): bash " <<<"$OUT")" "1" "…its upstream unreadable: the line waits, saying trunk may be behind and to pull it"
+rm -rf "$A" "$(dirname "$D")"
+# What lifts the wait is narrow, and each condition is held here (Fable's review of
+# fix/doctor-session, F1–F4): the local integration branch behind, not diverged from, an
+# upstream that has the new conf, and that upstream the same branch on the branch's own
+# remote. Where it may be behind or diverged, the line says to fetch and pull it; a
+# never-pushed branch is not told to.
+# wait_clone [git clone options]: an origin whose trunk has only the old conf, and a clone
+# of it on feature/x, the conf moved there with git mv, a hook copy behind.
+wait_clone() {
+  local a d; a=$(mkrepo); git -C "$a" symbolic-ref HEAD refs/heads/trunk; printf 'INTEGRATION_BRANCH=trunk\n' >> "$a/.flight-rules/conf"
+  mkdir -p "$a/$OLD_DIR"; mv "$a/.flight-rules/conf" "$a/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $a"
+  "${GN[@]}" -C "$a" add -A && "${GN[@]}" -C "$a" commit -qm "chore: the old layout's conf" || die "could not commit trunk in $a"
+  d=$(tmpd)/clone; "${GN[@]}" clone -q "$@" "$a" "$d" || die "could not clone $a"
+  git -C "$d" config user.email t@t.t; git -C "$d" config user.name t; git -C "$d" config core.hooksPath .flight-rules/hooks; git -C "$d" config merge.ff false
+  "${GN[@]}" -C "$d" checkout -qb feature/x && "${GN[@]}" -C "$d" mv "$OLD_DIR/flight-rules.conf" .flight-rules/conf && "${GN[@]}" -C "$d" commit -qm "chore: moved here" || die "could not move the conf in $d"
+  mkcache "$d" commit-msg; cp "$d/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/commit-msg" "$d/.flight-rules/hooks/commit-msg"
+  printf '%s\n%s' "$a" "$d"
+}
+# waits <clone>: "<exit><waits><note>".
+waits() {
+  local o; o=$(run "$1")
+  printf '%s%s%s' "$(head -1 <<<"$o")" "$(grep -c 'to update: Once .flight-rules/conf has landed on' <<<"$o")" "$(grep -c 'may be behind or diverged from its remote: fetch and pull it' <<<"$o")"
+}
+P=$(wait_clone); A=${P%%$'\n'*}; D=${P#*$'\n'}
+"${GN[@]}" -C "$A" mv "$OLD_DIR/flight-rules.conf" .flight-rules/conf && "${GN[@]}" -C "$A" commit -qm "chore: moved" || die "could not move the conf in $A"
+"${GN[@]}" -C "$D" fetch -q origin && git -C "$D" update-ref refs/heads/trunk "$(git -C "$D" commit-tree -p trunk -m "chore: local" "trunk^{tree}")" || die "could not diverge trunk in $D"
+say "$(waits "$D")" "111" "the local trunk diverged from an origin/trunk that has the new conf: the line waits, saying to fetch and pull it"
+rm -rf "$A" "$(dirname "$D")"
+P=$(wait_clone); A=${P%%$'\n'*}; D=${P#*$'\n'}
+"${GN[@]}" -C "$A" commit -q --allow-empty -m "chore: more" && "${GN[@]}" -C "$D" fetch -q origin || die "could not move origin's trunk on in $D"
+say "$(waits "$D")" "110" "…behind an origin/trunk that has not got the new conf: the line waits, no word of pulling"
+rm -rf "$A" "$(dirname "$D")"
+P=$(wait_clone); A=${P%%$'\n'*}; D=${P#*$'\n'}
+"${GN[@]}" -C "$A" mv "$OLD_DIR/flight-rules.conf" .flight-rules/conf && "${GN[@]}" -C "$A" commit -qm "chore: moved" && "${GN[@]}" -C "$A" branch main || die "could not move the conf, and branch main, in $A"
+"${GN[@]}" -C "$D" fetch -q origin && git -C "$D" branch -q -u origin/main trunk || die "could not point trunk at origin/main in $D"
+say "$(waits "$D")" "110" "…the local trunk tracking origin/main, though origin/trunk and origin/main both have the new conf: the line waits"
+rm -rf "$A" "$(dirname "$D")"
+P=$(wait_clone -o upstream); A=${P%%$'\n'*}; D=${P#*$'\n'}
+git -C "$D" branch -qD trunk || die "could not drop trunk in $D"
+OUT=$(run "$D")
+say "$(grep -cF "to update: Once .flight-rules/conf has landed on upstream/trunk, where $OLD_DIR/flight-rules.conf is still the only conf (your local trunk may be behind or diverged from its remote: fetch and pull it): bash " <<<"$OUT")" "1" "…the one remote named upstream and no local trunk: the line waits for upstream/trunk"
+rm -rf "$A" "$(dirname "$D")"
+P=$(wait_clone); A=${P%%$'\n'*}; D=${P#*$'\n'}
+git -C "$D" branch -q --unset-upstream trunk && git -C "$D" update-ref -d refs/remotes/origin/trunk || die "could not unpush trunk in $D"
+say "$(waits "$D")" "110" "…a never-pushed trunk: the line waits, no word of pulling"
 rm -rf "$A" "$(dirname "$D")"
 # Moved, a stale copy: the update line says auto runs it, as before.
 D=$(mkrepo); mkcache "$D" commit-msg; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"

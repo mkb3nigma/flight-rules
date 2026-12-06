@@ -320,26 +320,38 @@ fr_rules_in() {
   return 1
 }
 # old_conf_only_on <branch> <old conf> <new conf>: the integration branch's tip has the
-# old conf and not the new one: its ref, short, printed; else nothing, status 1. Status 2:
-# printed too, but the local branch's upstream could not be read, so it may be behind
-# one that has the new conf. A local branch behind an upstream that has it is not held:
-# a fully moved project whose local branch was stale was held, and told nothing of why
-# (Fable's review of fix/release-2b, F3); in doubt, it holds. The local
-# branch, else origin's where there is no local one: a fresh clone often has only
+# old conf and not the new one: its ref, short, printed (status 0); else nothing, status 1.
+# Status 2: held, and the branch may be behind or diverged from its remote — diverged
+# from it, its configured upstream not fetched, or only a remote-tracking ref read. A
+# local branch behind an upstream that has the new conf is not held: a fully moved
+# project whose local branch was stale was (Fable's review of fix/release-2b, F3). Only
+# behind, only with the new conf there, and only an upstream that is the same branch
+# on the branch's own remote (or the one remote): any of them dropped let a branch that
+# had not landed lift the hold (Fable's review of fix/doctor-session, F1–F3). In doubt,
+# it holds. A never-pushed branch, with no upstream and none on the remote, is held with
+# no word of pulling (F4). The local
+# branch, else the remote's where there is no local one: a fresh clone often has only
 # origin/<branch>, and the hold lifted there (0.30.0 release review, U4). The doctor's,
 # verbatim (session-start.test.sh compares), so its wait and this hold read one tip.
 old_conf_only_on() {
-  local r="refs/heads/$1" u rc=0
-  git rev-parse -q --verify "$r^{commit}" >/dev/null 2>&1 || r="refs/remotes/origin/$1"
-  git cat-file -e "$r:$2" 2>/dev/null && ! git cat-file -e "$r:$3" 2>/dev/null || return 1
-  if [ "$r" = "refs/heads/$1" ]; then
-    u=$(git for-each-ref --format='%(upstream)' "$r" 2>/dev/null); u=${u:-refs/remotes/origin/$1}
-    if git rev-parse -q --verify "$u^{commit}" >/dev/null 2>&1; then
-      git merge-base --is-ancestor "$r" "$u" 2>/dev/null && git cat-file -e "$u:$3" 2>/dev/null && return 1
-    elif [ -n "$(git remote 2>/dev/null)" ]; then rc=2; fi
+  local r="refs/heads/$1" rem up u
+  rem=$(git config "branch.$1.remote" 2>/dev/null)
+  [ -n "$rem" ] || [ "$(git remote 2>/dev/null | grep -c .)" != 1 ] || rem=$(git remote 2>/dev/null)
+  if ! git rev-parse -q --verify "$r^{commit}" >/dev/null 2>&1; then
+    for r in $(git for-each-ref --format='%(refname)' "refs/remotes/${rem:-*}/$1" 2>/dev/null); do
+      git cat-file -e "$r:$2" 2>/dev/null && ! git cat-file -e "$r:$3" 2>/dev/null || continue
+      printf '%s' "${r#refs/remotes/}"; return 2
+    done
+    return 1
   fi
-  printf '%s' "${r#refs/*/}"
-  return "$rc"
+  git cat-file -e "$r:$2" 2>/dev/null && ! git cat-file -e "$r:$3" 2>/dev/null || return 1
+  printf '%s' "$1"
+  up=$(git for-each-ref --format='%(upstream)' "$r" 2>/dev/null); u="refs/remotes/$rem/$1"
+  [ -n "$rem" ] && [ "${up:-$u}" = "$u" ] || return 0
+  git rev-parse -q --verify "$u^{commit}" >/dev/null 2>&1 || { [ -z "$up" ] || return 2; return 0; }
+  git merge-base --is-ancestor "$r" "$u" 2>/dev/null || return 2
+  git cat-file -e "$u:$3" 2>/dev/null && return 1
+  return 0
 }
 # old_layout <top> [conf <integration branch>] (with conf, status 2 where the branch may be
 # stale, as old_conf_only_on says): a conf, a skill extension or a rule file
@@ -479,7 +491,7 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
   _oldconf=$(old_layout "$PROJECT_ROOT" conf "$INTEGRATION_BRANCH"); _doubt=$?
   # The integration branch here may be behind one that has the new conf (F3): said, and
   # held all the same.
-  _stale=""; [ "$_doubt" -ne 2 ] || _stale=" $INTEGRATION_BRANCH here may be behind its upstream, which could not be read: pull it, and if the new conf has landed there this wait is over."
+  _stale=""; [ "$_doubt" -ne 2 ] || _stale=" Your local $INTEGRATION_BRANCH may be behind or diverged from its remote: fetch and pull it."
   # Read from the branch, not the checkout: this branch may have moved it with git mv,
   # where step 1 asks for a copy that keeps the old one; said, in a few words, where
   # "once it has landed" alone left that unsaid (Fable's review of fix/release-2b, F6).
