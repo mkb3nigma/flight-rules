@@ -280,6 +280,81 @@ stub git "case \" \$* \" in *' --name-status '*) exit 1 ;; esac; exec '$REALGIT'
 stub awk "case \" \$* \" in *'-F '*) exit 1 ;; esac; exec '$REALAWK' \"\$@\""
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "the .env pass's awk exits 1, with git failing too" "awk failed listing .env files"
 rm -f "$STUB/git" "$STUB/awk"
+# The same, for real: SIGPIPE ignored and a grep that dies unread, behind more than a
+# pipe's worth of added lines. awk and tr then print their own write errors (macOS awk
+# adds indented lines naming the record), which say nothing the cause line does not
+# (Fable's review of the CI fixes, 2026-12-06): none is printed. Not asked to come first:
+# git before 2.36 prints its own notice ahead of it (review 1, F4).
+fresh; SHAPE=last; put AWS clean; c put; SHAPE=mid; ARG=base..HEAD; stub grep 'exit 2'
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash -c "trap '' PIPE; exec bash \"\$0\" \"\$1\"" "$S" "$ARG" 2>&1); RC=$?
+unread "SIGPIPE ignored, a grep that exits 2 unread" "grep failed reading the added lines"
+say "$(printf '%s\n' "$OUT" | grep -c '^🔐 flight-rules secret scan: could not scan')" 1 "…and the scan's own message is there"
+say "$(printf '%s\n' "$OUT" | grep -ciE 'broken pipe|i/o error|write error|write failure|input record number')" 0 "…with no stage's broken-pipe complaint"
+# A stage's own error is the reason, and is printed after the cause line (review 1, F2):
+# a grep out of memory, an awk that cannot read its program.
+stub grep "echo 'grep: stub memory exhausted' >&2; exit 2"
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
+unread "a grep that says why it failed" "grep failed reading the added lines"
+say "$(printf '%s\n' "$OUT" | sed -n '/could not scan — grep failed reading the added lines/{n;p;}')" "grep: stub memory exhausted" "…and its own message follows the cause line"
+rm -f "$STUB/grep"
+stub awk "case \" \$* \" in *'-F '*) echo 'awk: stub syntax error at source line 2' >&2; exit 1 ;; esac; exec '$REALAWK' \"\$@\""
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
+unread "the .env pass's awk says why it failed" "awk failed listing .env files"
+say "$(printf '%s\n' "$OUT" | sed -n '/could not scan — awk failed listing .env files/{n;p;}')" "awk: stub syntax error at source line 2" "…and its own message follows the cause line"
+rm -f "$STUB/awk"
+# A stage's message can quote what it was reading: macOS awk's "input record `…' too
+# long" holds the record's first 30 bytes, and a key at column 0 fits (review 2, H1).
+# The line is left out, never printed: the scan prints no value.
+cat > "$STUB/awk" <<EOS || die "could not write the awk stub"
+#!/bin/sh
+case " \$* " in *'-F '*) exec '$REALAWK' "\$@" ;; esac
+k=\$(printf 'AKIA%s' IOSFODNN7EXAMPLE)
+echo "awk: input record \\\`\$k = 1...' too long" >&2
+exit 2
+EOS
+chmod +x "$STUB/awk"
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
+unread "an awk whose message quotes a key" "awk failed reading the added lines"
+case $OUT in *"$AWS"*) bad "…and the key it quoted is printed" ;; *) ok "…and the key it quoted is not printed" ;; esac
+say "$(printf '%s\n' "$OUT" | grep -c 'left out')" 1 "…and the line that held it is said to be left out"
+rm -f "$STUB/awk"
+# Cut short, a key matches no pattern: 30 bytes of a 40-character ghp_ token. A line
+# that quotes what the tool was reading is left out whole (review 3, of 5798a4a).
+cat > "$STUB/awk" <<EOS || die "could not write the awk stub"
+#!/bin/sh
+case " \$* " in *'-F '*) exec '$REALAWK' "\$@" ;; esac
+k=\$(printf 'ghp_%s' abcdefghijklmnopqrstuvwxyz0123456789 | cut -c1-30)
+echo "awk: input record \\\`\$k...' too long" >&2
+exit 2
+EOS
+chmod +x "$STUB/awk"
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
+unread "an awk whose message quotes a key cut short" "awk failed reading the added lines"
+case $OUT in *ghp_*|*"${GHP:4:8}"*|*"${GHP:22:8}"*) bad "…and part of the key is printed" ;; *) ok "…and no part of the key is printed" ;; esac
+say "$(printf '%s\n' "$OUT" | grep -c 'left out')" 1 "…and the line that held it is said to be left out"
+rm -f "$STUB/awk"
+# The same with the key partway into the record, so the 30 bytes hold only its start
+# (security review of 5798a4a).
+cat > "$STUB/awk" <<EOS || die "could not write the awk stub"
+#!/bin/sh
+case " \$* " in *'-F '*) exec '$REALAWK' "\$@" ;; esac
+k=\$(printf 'aws_access_key_id = AKIA%s' IOSFODNN7EXAMPLE | cut -c1-30)
+echo "awk: input record \\\`\$k...' too long" >&2
+exit 2
+EOS
+chmod +x "$STUB/awk"
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
+unread "an awk whose message quotes the start of a key partway in" "awk failed reading the added lines"
+case $OUT in *AKIA*|*"${AWS:4:6}"*) bad "…and part of the key is printed" ;; *) ok "…and no part of the key is printed" ;; esac
+say "$(printf '%s\n' "$OUT" | grep -c 'left out')" 1 "…and the line that held it is said to be left out"
+rm -f "$STUB/awk"
+# A message that holds a key in no quoted form is left out too, by the patterns.
+stub grep "printf 'grep: %s: stub error\\n' \"\$(printf 'AKIA%s' IOSFODNN7EXAMPLE)\" >&2; exit 2"
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
+unread "a grep whose message holds a key" "grep failed reading the added lines"
+case $OUT in *"$AWS"*) bad "…and the key is printed" ;; *) ok "…and the key is not printed" ;; esac
+say "$(printf '%s\n' "$OUT" | grep -c 'left out')" 1 "…and the line that held it is said to be left out"
+rm -f "$STUB/grep"
 where_plain AWS dirty; REALGREP=$(command -v grep) || die "no grep"
 stub grep "case \" \$* \" in *' -acE '*) exit 2 ;; esac; exec '$REALGREP' \"\$@\""
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "the grep judging a hit exits 2" "grep exited 2 judging a hit"

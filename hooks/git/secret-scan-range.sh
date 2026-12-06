@@ -24,7 +24,8 @@
 # with the cause and the fix; nothing is reported as clean. The way through, the
 # person's call for a reviewed finding: FLIGHT_RULES_GO_AHEAD=1 <the same command>
 # exits 0 and says so. A usage error stays 2. It leaves nothing behind: --remerge-diff
-# makes a temporary object directory under .git/objects and removes it.
+# makes a temporary object directory under .git/objects and removes it, and the file
+# that holds its pipe stages' errors is removed as soon as it is open.
 #
 # The six patterns are also in hooks/agent/pre-commit-check.sh and hooks/git/pre-commit;
 # skills/catalogue.test.sh fails until all three match.
@@ -169,6 +170,42 @@ failed() {
   [ $hit -gt 0 ] && { echo $hit; return; }
   echo $pipe
 }
+# The stages after git write their stderr to fd 3, not the screen: where SIGPIPE is
+# ignored, a stage writing to one that died prints its own write error ahead of the
+# cause (Fable's review of the CI fixes, 2026-12-06). stage_err prints the rest, for
+# the cause line to carry: a stage's own reason, a grep out of memory, an awk that
+# cannot read its program (review 1, F2). It leaves out each write error and the
+# indented lines after one (macOS awk's record and line numbers), and puts a note in
+# place of any line that quotes what the stage was reading, as macOS awk's "input
+# record `...' too long" quotes its first 30 bytes, and of any line a key pattern
+# matches: the scan prints no value (review 2, H1). A quote is left out whole, as one
+# that cuts a key short matches no pattern (review 3): any line that names a record or
+# says "too long" and holds a quote mark, in any awk's wording. It reads in bash alone:
+# the stage that failed may be grep or awk itself.
+# fd 3 appends to a temporary file and fd 4 reads it; the file is removed once both are
+# open, so nothing is left behind however the scan ends. Not an EXIT trap: with one,
+# bash held a TERM or HUP sent to the scan alone until the running pass ended (review
+# 2, H2). stage_clear reads fd 4 to its end, so a pass reads only its own stages' lines.
+ERRF=$(mktemp "${TMPDIR:-/tmp}/flight-rules-scan.XXXXXX") \
+  || cannot "mktemp could not make a temporary file" "Check that ${TMPDIR:-/tmp} is writable, or set TMPDIR to a folder that is."
+exec 3>>"$ERRF" 4<"$ERRF" || { rm -f "$ERRF"; cannot "could not open $ERRF" "Check that ${TMPDIR:-/tmp} is writable, or set TMPDIR to a folder that is."; }
+rm -f "$ERRF"
+stage_clear() { local l; while IFS= read -r -u 4 l; do :; done; }
+stage_err() (
+  shopt -s nocasematch; skip=0; q='[`'"'"'"]'
+  left="(a line of its message that quotes what was scanned is left out)"
+  while IFS= read -r -u 4 l || [ -n "$l" ]; do
+    case $l in
+      *'broken pipe'*|*'i/o error'*|*'write error'*|*'write failure'*) skip=1; continue ;;
+      [[:space:]]*) [ $skip -eq 1 ] && continue ;;
+    esac
+    case $l in *record*$q*|*'too long'*$q*|*$q*'too long'*) l=$left ;; esac
+    for p in "${PATS[@]}"; do
+      [[ $l =~ $p ]] && { l=$left; break; }
+    done
+    skip=0; printf '%s\n' "$l"
+  done
+)
 # short <what> <read> <want> <command…>: git can exit 0 having left commits out (a
 # --remerge-diff with no writable object store drops every merge, /dg of 8c93eb4, V1),
 # so each pass counts the commits it read, and a shortfall is a range it could not read.
@@ -207,19 +244,21 @@ END { printf "#read %d\n", k }
 '
 GREP=(grep -aE -e '^#read '); for p in "${PATS[@]}"; do GREP+=(-e "$p"); done
 # added <what> <want> <command…>: one pass of the added lines; appends its hits to HITS,
-# and stops unless it read <want> commits.
+# and stops unless it read <want> commits. The stages' stderr goes to fd 3, and their
+# statuses in PIPESTATUS are what failed() reads to name the cause.
 HITS=""
 added() {
   local what=$1 want=$2 out st; shift 2
-  out=$("$@" 2>/dev/null | tr '\000' '\002' | awk "$ADDED_AWK" | "${GREP[@]}"
+  stage_clear
+  out=$("$@" 2>/dev/null | tr '\000' '\002' 2>&3 | awk "$ADDED_AWK" 2>&3 | "${GREP[@]}" 2>&3
         printf '\n\003%s' "${PIPESTATUS[*]}")
   st=${out##*$'\003'}; out=${out%$'\n\003'*}
   case $(failed grep $st) in
     0) ;;
     1) cannot "git log stopped part-way through $SHOWN" "Fix the cause git names (a missing object; a partial clone offline), then run it again." "$(last3 "$@")" ;;
-    2) cannot "tr failed reading the commits ($st)" "Check that tr works here." ;;
-    3) cannot "awk failed reading the added lines ($st)" "Check that awk works here." ;;
-    *) cannot "grep failed reading the added lines ($st)" "Check that grep works here." ;;
+    2) cannot "tr failed reading the commits ($st)" "Check that tr works here." "$(stage_err)" ;;
+    3) cannot "awk failed reading the added lines ($st)" "Check that awk works here." "$(stage_err)" ;;
+    *) cannot "grep failed reading the added lines ($st)" "Check that grep works here." "$(stage_err)" ;;
   esac
   local n=${out##*#read }; HITS="$HITS
 ${out%#read *}"; short "$what" "${n%%[!0-9]*}" "$want" "$@"
@@ -245,13 +284,14 @@ ENVS=""
 # envs <what> <want> <command…>: as added, for the .env pass.
 envs() {
   local what=$1 want=$2 out st; shift 2
-  out=$("$@" 2>/dev/null | awk -F '\t' "$ENV_AWK"
+  stage_clear
+  out=$("$@" 2>/dev/null | awk -F '\t' "$ENV_AWK" 2>&3
         printf '\n\003%s' "${PIPESTATUS[*]}")
   st=${out##*$'\003'}; out=${out%$'\n\003'*}
   case $(failed awk $st) in
     0) ;;
     1) cannot "git log --name-status stopped part-way through $SHOWN" "Fix the cause git names, then run it again." "$(last3 "$@")" ;;
-    *) cannot "awk failed listing .env files ($st)" "Check that awk works here." ;;
+    *) cannot "awk failed listing .env files ($st)" "Check that awk works here." "$(stage_err)" ;;
   esac
   local n=${out##*#read }; ENVS="$ENVS
 ${out%#read *}"; short "$what" "${n%%[!0-9]*}" "$want" "$@"

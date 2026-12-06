@@ -5,7 +5,11 @@ set -uo pipefail
 H="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOCTOR="$H/flight-rules-doctor.sh"
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/test-lib.sh" || exit 2
-
+# The machine's own git config is not under test, and no case here sets one: a system
+# or global core.hooksPath made doctor read 36 cases wrong (Fable's review of the CI
+# fixes, 2026-12-06). GIT_CONFIG_SYSTEM as well as NOSYSTEM: doctor asks
+# `git config --system` by name, which reads the file whatever NOSYSTEM says.
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_GLOBAL=/dev/null
 
 # A repo with the hooks copied in and installed the documented way.
 mkrepo() {
