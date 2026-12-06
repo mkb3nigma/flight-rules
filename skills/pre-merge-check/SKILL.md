@@ -67,9 +67,12 @@ locally with no PR, its commit messages.
    behind the plugin's runs with its older behaviour, which the doctor names with a ❌
    and the line that updates it. Exit 0 → ✅ with the command, its status and its summary
    line. Exit 1 → ❌ with its report, which names commit, file and pattern and never the
-   value. Exit 2 → ❌ *could not scan*, with what it printed. None of the four exists → ❌
-   *not run*: never report a scan not run, and never run the patterns by hand in its
-   place. flight-rules' doctor, `hooks/flight-rules-doctor.sh` in the plugin or a
+   value, and the way through it prints. A hit the person calls harmless (a key-shaped
+   example a branch added and removed) stays ❌: going ahead, at the scan or the note
+   gate, is the person's decision and command, never the assistant's. Exit 2 → ❌
+   *could not scan*, with what it printed. None of the four exists → ❌ *not run*: never
+   report a scan not run, and never run the patterns by hand in its place.
+   flight-rules' doctor, `hooks/flight-rules-doctor.sh` in the plugin or a
    flight-rules checkout, says what is missing and prints the command that puts it in.
 
    Then a credential literal, by hand, over the added lines of `git diff
