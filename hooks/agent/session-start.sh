@@ -510,7 +510,12 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     elif [ -z "$_br" ] && [ "$_prot" != off ] && [ "$_prot" != none ]; then
       _where=", on a detached HEAD whose branch could not be read"
     fi
-    if [ -n "$_where" ] && [ -n "$_br" ] && [ "$OP" != bisect ]; then
+    # Compared first where a route or the hold would print: held off a protected branch it
+    # was not, and a project whose copies were all current got the hold every session
+    # until the merge ended (Fable's review of fix/doctor-session, F7).
+    _cmp=""
+    if [ "$OP" != bisect ] && { { [ -n "$_where" ] && [ -n "$_br" ]; } || { [ -z "$_where" ] && [ -n "$_holdwait" ]; }; }; then _cmp=1; fi
+    if [ -n "$_cmp" ]; then
       # Compared first: --check-only writes nothing, so the reason the sync waits mid-op
       # (a write to a tracked file makes --continue refuse) does not hold for it. Printed
       # uncompared, the route sent a project whose copies were all current through a
@@ -535,6 +540,8 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
         echo ""
         exit 0
       fi
+    fi
+    if [ -n "$_where" ] && [ -n "$_br" ] && [ "$OP" != bisect ]; then
       echo "⏸️ flight-rules HOOK_SYNC=auto skipped the git hooks: a $OP is in progress$_where. Behind or missing:"
       echo "$_mo" | grep -E "$BEHIND_RE" | sed 's/^  //'
       echo "Once it is finished:"

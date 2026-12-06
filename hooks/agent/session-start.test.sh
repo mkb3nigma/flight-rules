@@ -403,6 +403,19 @@ J=$( (cd "$D" && LC_ALL=$U8B HOME="$D/fakehome" bash "$U2/hooks/agent/session-st
 say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -c 'a bisect is in progress, on "trunk", a protected branch')$(usr <<<"$J" | grep -cxF "$WAIT")$(usr <<<"$J" | grep -cxF "$PLAIN --this-checkout")" "1111" "…mid-bisect on a protected branch: the one line, with the hold said"
 say "$(usr <<<"$J" | grep -n "^Not before \|^  bash " | head -1 | grep -c 'Not before')" "1" "…the wait before the command"
 rm -rf "$D" "$(dirname "$U2")"
+# …and, every copy current, compared first and nothing said, as outside a merge: it
+# printed the hold every session until the merge ended (Fable's review of
+# fix/doctor-session, F7).
+D=$(mkrepo); printf 'HOOK_SYNC=auto\n' >> "$D/.flight-rules/conf"
+mkdir -p "$D/$OLD_DIR"; cp "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not copy the conf in $D"
+git -C "$D" add -A >/dev/null; git -C "$D" commit -qm "chore: step 1" --no-verify
+git -C "$D" checkout -qb feature/c; echo c > "$D/f.txt"; git -C "$D" commit -qam "chore: c" --no-verify
+git -C "$D" checkout -q trunk; echo t > "$D/f.txt"; git -C "$D" commit -qam "chore: t" --no-verify
+git -C "$D" merge --no-verify feature/c >/dev/null 2>&1
+[ -f "$(git -C "$D" rev-parse --absolute-git-dir)/MERGE_HEAD" ] || die "the merge did not stop on a conflict in $D"
+J=$( (cd "$D" && FLIGHT_RULES_PROTECTED_BRANCHES='^main$' HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(grep -c '^rc=0$' <<<"$J")$(grep -c 'HOOK_SYNC' <<<"$J")$(ctx <<<"$J" | grep -c 'flight-rules doctor')" "101" "auto, the old conf still there, mid-merge off a protected branch, every copy current: exit 0, nothing from the sync, beside the doctor's ❌"
+rm -rf "$D"
 # A fresh clone has origin's integration branch and often no local one: the hold read
 # only refs/heads/, so on a branch that moved the conf with git mv it lifted there, and
 # auto synced (0.30.0 release review, U4). Read from origin's where there is no local one.

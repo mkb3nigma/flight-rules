@@ -1175,6 +1175,7 @@ mut('S316', SS, '      printf \'%s\' "${r#refs/remotes/}"; return 2', '      pri
 mut('D318', DOC, '      printf \'%s\' "${r#refs/remotes/}"; return 2', '      printf \'%s\' "${r#refs/remotes/}"; return 0', 'flight-rules-doctor', what='doctor: a stale remote-only clone told to wait with no word of fetching (F4)')
 mut('D319', DOC, '[[ -z "$f" ]] || cmp -s "$f" ".flight-rules/skills/${f#"$o"/skills/}" || left=', '[[ -z "$f" ]] || true || left=', 'flight-rules-doctor', what='doctor: git rm -r of the whole old skills folder printed beside an extension or skill not copied (F5)')
 mut('D320', DOC, ', then remove the old one (step 3)"; fi', '"; fi', 'flight-rules-doctor', what='doctor: a differing extension\'s ❌ says nothing of removing the old one once every clone is on 0.30.0 (F6)')
+mut('S317', SS, ' || { [ -z "$_where" ] && [ -n "$_holdwait" ]; }; }; then _cmp=1; fi', ' || false; }; then _cmp=1; fi', 'session-start', what='session start: mid-op off a protected branch under the hold, the hold printed with every copy current (F7)')
 mut('D300', DOC, '      bad_if_behind "$_rs"', '      :', 'flight-rules-doctor', what='doctor: the range scan, an older release\'s copy, unsaid (K6)')
 
 # ---- #111: install adds, never displaces — the chain, its install and its doctor rows.
