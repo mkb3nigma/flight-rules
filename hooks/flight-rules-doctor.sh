@@ -726,6 +726,35 @@ if [[ -z "$_wtd" && -n "$_adopted" ]]; then
     warn "could not ask git whether .flight-rules/worktrees/ is ignored (git check-ignore exited $_ig)"
   fi
 fi
+# perl_escapes <pattern>: each backslash-letter escape in it, with its POSIX form, in a
+# list that starts with a space, each once; nothing where it has none. Letters spelled out: a range
+# follows the locale. An escaped backslash is skipped with the character after it.
+perl_escapes() {
+  local s="$1" i=0 c e out=""
+  while [ "$i" -lt "${#s}" ]; do
+    c=${s:$i:1}
+    if [ "$c" = '\' ]; then
+      c=${s:$((i+1)):1}
+      case "$c" in
+        d) e=" \\d (POSIX: [0-9])" ;;
+        D) e=" \\D (POSIX: [^0-9])" ;;
+        w) e=" \\w (POSIX: [[:alnum:]_])" ;;
+        W) e=" \\W (POSIX: [^[:alnum:]_])" ;;
+        s) e=" \\s (POSIX: [[:space:]])" ;;
+        S) e=" \\S (POSIX: [^[:space:]])" ;;
+        b|B) e=" \\$c (a word boundary: POSIX has no form for it; anchor with ^ and \$, or name the characters beside it)" ;;
+        [acefghijklmnopqrtuvxyzACEFGHIJKLMNOPQRTUVXYZ]) e=" \\$c (POSIX has no form for it)" ;;
+        *) e="" ;;
+      esac
+      # Each escape named once, however often it is written.
+      case "$out" in *"$e"*) ;; *) out="$out$e" ;; esac
+      i=$((i+2))
+    else
+      i=$((i+1))
+    fi
+  done
+  printf '%s' "$out"
+}
 KNOWN='PROTECTED_BRANCHES PR_ONLY_BRANCHES NOTE_GATED_BRANCHES INTEGRATION_BRANCH WORKTREE_DIR MERGE_NEEDS_INSTRUCTION HOOK_SYNC OPEN_BRANCH_LIMIT DG_COMIC DG_COMIC_PR DG_WAIT_MINUTES DOCS_DIR OPT_IN_RULES'
 if [[ ! -f "$CONF" && -n "$OLD_CONF_LEFT" ]]; then
   :   # the ❌ above names it: a template written now would leave the old settings unread
@@ -781,8 +810,14 @@ else
           esac
         elif ( [[ "x" =~ $val ]] ) 2>/dev/null; [[ $? -eq 2 ]]; then
           bad "$key='$val' is not a valid regex — every branch is taken as matching it, so each gate it sets is closed on every branch until it is fixed"
-        elif [[ "$val" != ^* ]]; then
-          warn "$key='$val' is unanchored — 'main' also matches 'maintenance'; use ^main\$"
+        elif [[ -n "$(perl_escapes "$val")" || "$val" != ^* ]]; then
+          # A Perl-style escape compiles, but POSIX does not define it, and bash and grep
+          # read it two ways: on macOS bash takes \d for the letter d and grep for a
+          # digit, so the agent guard and the git hooks protect different branches; on
+          # Linux a gate it sets can match none of them, with nothing said (0.30.0 release
+          # review, A2). A ⚠️, not a ❌: a stop here would be new, and the owner's call.
+          [[ -z "$(perl_escapes "$val")" ]] || warn "$key='$val' has a Perl-style escape, which POSIX regular expressions do not define:$(perl_escapes "$val"). bash and grep read it two ways (on macOS, bash takes \\d for the letter d and grep for a digit), so the agent guard and the git hooks can disagree on the branches it names, and on Linux it can match none of them. Write the POSIX form"
+          [[ "$val" == ^* ]] || warn "$key='$val' is unanchored — 'main' also matches 'maintenance'; use ^main\$"
         else ok "$key=$val"; fi ;;
       MERGE_NEEDS_INSTRUCTION)
         [[ "$val" == "off" ]] && warn "$key=off — a merge into a protected branch no longer needs the user's say-so (recorded in each merge commit's Merge-authorisation trailer)" \

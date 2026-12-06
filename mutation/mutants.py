@@ -920,7 +920,7 @@ mut('D117', DOC, 'PR_ONLY_BRANCHES)    warn', 'PR_ONLY_BRANCHES)    bad', 'insta
 mut('D55', DOC, 'NOTE_GATED_BRANCHES) warn', 'NOTE_GATED_BRANCHES) ok', 'install flight-rules-doctor')
 mut('D118', DOC, 'NOTE_GATED_BRANCHES) warn', 'NOTE_GATED_BRANCHES) bad', 'install flight-rules-doctor')
 mut('D56', DOC, 'bad "$key=\'$val\' is not a valid regex', 'warn "$key=\'$val\' is not a valid regex', 'install flight-rules-doctor')
-mut('D57', DOC, 'elif [[ "$val" != ^* ]]; then', 'elif false; then', 'install flight-rules-doctor')
+mut('D57', DOC, '[[ "$val" == ^* ]] || warn "$key=', 'true || warn "$key=', 'install flight-rules-doctor')
 mut('D58', DOC, '[[ "$val" == "off" ]] && warn', '[[ "$val" == "XX" ]] && warn', 'install flight-rules-doctor')
 mut('D59', DOC, '*)      warn', '*)      ok', 'install flight-rules-doctor')
 mut('D60', DOC, 'if [[ "$val" =~ ^0*[1-9][0-9]*$ || "$val" == off ]]; then', 'if true; then', 'install flight-rules-doctor')
@@ -1148,6 +1148,9 @@ mut('S302', SS, '    elif [ -n "$_holdwait" ]; then', '    elif false; then', 's
 mut('S303', SS, '      echo "Once it is finished:"\n      [ -z "$_holdwait" ] || echo "$_holdwait"', '      echo "Once it is finished:"', 'session-start', what='session start: mid-merge on a protected branch under the hold, the route with no word that it waits (B2)')
 mut('S304', SS, '  _oldconf=$(old_layout "$PROJECT_ROOT" conf "$INTEGRATION_BRANCH")\n  _holdwait=', '  _oldconf=""\n  _holdwait=', 'session-start', what='session start: the hold not read before the in-progress paths, nor after (B2)')
 mut('S305', SS, '      [ -z "$_holdwait" ] || echo "$_holdwait"\n      printf', '      printf', 'session-start', what='session start: mid-bisect on a protected branch under the hold, the one line with no word that it waits (B2)')
+mut('D306', DOC, '        elif [[ -n "$(perl_escapes "$val")" || "$val" != ^* ]]; then', '        elif [[ "$val" != ^* ]]; then', 'flight-rules-doctor', what='doctor: a Perl-style escape in an anchored branch pattern unsaid (A2)')
+mut('D307', DOC, '        d) e=" \\\\d (POSIX: [0-9])" ;;', '        d) e="" ;;', 'flight-rules-doctor', what='doctor: \\d in a branch pattern unsaid (A2)')
+mut('D308', DOC, '      i=$((i+2))', '      i=$((i+1))', 'flight-rules-doctor', what='doctor: an escaped backslash before a letter named as a Perl-style escape (A2)')
 mut('S306', SS, '      echo "$_holdwait"\n      printf \'  bash %s --from %s --stale-only --this-checkout\\n\' "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"', '      echo "$_holdwait"\n      printf \'  bash %s --from %s --stale-only --this-checkout\\n\' "$GIT_HOOKS_SRC/install.sh" "$GIT_HOOKS_SRC"', 'session-start', what='session start: the held mid-op command unquoted (B2)')
 mut('D300', DOC, '      bad_if_behind "$_rs"', '      :', 'flight-rules-doctor', what='doctor: the range scan, an older release\'s copy, unsaid (K6)')
 
