@@ -374,6 +374,24 @@ X=$(tmpd); cp -R "$D/.flight-rules/hooks/." "$X/"; git -C "$D" config core.hooks
 J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
 say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -c 'HOOK_SYNC=auto could not check the git hooks:')$(usr <<<"$J" | grep -c 'could not update the git hooks')" "110" "…core.hooksPath outside the repository there: the failed check said as a check"
 rm -rf "$D" "$X"
+# A fresh clone has origin's integration branch and often no local one: the hold read
+# only refs/heads/, so on a branch that moved the conf with git mv it lifted there, and
+# auto synced (0.30.0 release review, U4). Read from origin's where there is no local one.
+say "$(sed -n '/^old_conf_only_on() {/,/^}/p' "$HOOK")" "$(sed -n '/^old_conf_only_on() {/,/^}/p' "$H/../flight-rules-doctor.sh")" "old_conf_only_on is the doctor's, verbatim"
+say "$(sed -n '/^old_conf_only_on() {/,/^}/p' "$HOOK" | grep -c .)" "10" "…and is there to compare (10 lines)"
+A=$(mkrepo); GA=(git -C "$A" -c core.hooksPath=/dev/null)
+mkdir -p "$A/$OLD_DIR"; "${GA[@]}" mv .flight-rules/conf "$OLD_DIR/flight-rules.conf" && "${GA[@]}" commit -qm "chore: the old layout's conf" || die "could not commit the old conf in $A"
+D=$(tmpd)/clone; git -c core.hooksPath=/dev/null clone -q "$A" "$D" || die "could not clone $A"
+GD=(git -C "$D" -c core.hooksPath=/dev/null); git -C "$D" config user.email t@t.t; git -C "$D" config user.name t
+git -C "$D" config core.hooksPath .flight-rules/hooks; git -C "$D" config merge.ff false
+"${GD[@]}" checkout -qb chore/move-conf && "${GD[@]}" mv "$OLD_DIR/flight-rules.conf" .flight-rules/conf || die "could not move the conf in $D"
+printf 'HOOK_SYNC=auto\n' >> "$D/.flight-rules/conf"; stale "$D" commit-msg; "${GD[@]}" add -A && "${GD[@]}" commit -qm "chore: move the conf" && "${GD[@]}" branch -qD trunk || die "could not commit the move in $D"
+[ -z "$(git -C "$D" rev-parse -q --verify refs/heads/trunk)" ] && git -C "$D" rev-parse -q --verify refs/remotes/origin/trunk >/dev/null || die "the clone does not have origin/trunk alone"
+B=$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )
+J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(ctx <<<"$J" | grep -c '^rc=0$')/$( [ "$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )" = "$B" ] && echo same)" "1/same" "auto, a clone with origin/trunk and no local trunk, the old conf moved with git mv: exit 0, and no hook copy changed"
+say "$(ctx <<<"$J" | grep -c "^⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while origin/trunk:$OLD_DIR/flight-rules.conf is still there. On a branch, once .flight-rules/conf has landed: bash .* --stale-only --this-checkout$")$(ctx <<<"$J" | grep -c '🔁')" "10" "…said in the hold's one line, naming origin/trunk's old conf"
+rm -rf "$A" "$(dirname "$D")"
 # T45 (#111): core.hooksPath taken back by the project's own folder (a hook manager's
 # install does this): not flight-rules' to sync, nor its changes to report.
 D=$(mkrepo); stale "$D" commit-msg; printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$D/.flight-rules/conf"

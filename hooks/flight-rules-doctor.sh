@@ -169,6 +169,21 @@ fr_rules_in() {
   done
   return 1
 }
+# old_conf_only_on <branch> <old conf> <new conf>: the integration branch's tip has the
+# old conf and not the new one: its ref, short, printed; else nothing, status 1. The local
+# branch, else origin's where there is no local one: a fresh clone often has only
+# origin/<branch> (0.30.0 release review, U4). session-start.sh holds it verbatim, for
+# its HOOK_SYNC=auto hold (session-start.test.sh compares).
+old_conf_only_on() {
+  local r
+  for r in "refs/heads/$1" "refs/remotes/origin/$1"; do
+    git rev-parse -q --verify "$r^{commit}" >/dev/null 2>&1 || continue
+    git cat-file -e "$r:$2" 2>/dev/null && ! git cat-file -e "$r:$3" 2>/dev/null || return 1
+    printf '%s' "${r#refs/*/}"
+    return 0
+  done
+  return 1
+}
 old_layout_check() {
   [[ -z "$OLD_DONE" ]] || return 0; OLD_DONE=1
   local o=.ai   # old_layout_check: docs-consistency.test.sh lists this line; #202 removes it
@@ -207,11 +222,10 @@ old_layout_check() {
   # A branch that moved the old conf with git mv has none in the checkout, yet it has not
   # landed: the line waits while the integration branch's tip has the old conf and not
   # the new one, as session start's hold does (0.30.0 release review, 2b: G1). No such
-  # local branch: as before. INTEGRATION_BRANCH's default is the hooks' (main).
+  # local branch, nor origin's: as before. INTEGRATION_BRANCH's default is the hooks' (main).
   if [[ -z "$OLD_CONF_LEFT" ]]; then
     int=$(read_conf INTEGRATION_BRANCH "$CONF" || true); int="${int:-main}"
-    git cat-file -e "refs/heads/$int:$o/flight-rules.conf" 2>/dev/null \
-      && ! git cat-file -e "refs/heads/$int:$CONF" 2>/dev/null \
+    int=$(old_conf_only_on "$int" "$o/flight-rules.conf" "$CONF") \
       && OLD_UPD_FIRST="Once $CONF has landed on $int, where $o/flight-rules.conf is still the only conf: "
   fi
   # An extension is copied in step 1 and the old one kept until every clone's plugin is on

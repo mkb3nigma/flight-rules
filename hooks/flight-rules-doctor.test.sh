@@ -1115,6 +1115,20 @@ mkcache "$D" commit-msg; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0
 OUT=$(run "$D")
 say "$(grep -c 'to update: Once' <<<"$OUT")$(grep 'to update: bash ' <<<"$OUT" | grep -c 'runs this in the first session')" "01" "…and once trunk has the new conf beside it, the line no longer waits"
 rm -rf "$D"
+# A fresh clone often has origin's integration branch and no local one: the wait read only
+# refs/heads/ and lifted there (0.30.0 release review, U4). origin's, where there is no
+# local one, named as such.
+A=$(mkrepo); git -C "$A" symbolic-ref HEAD refs/heads/trunk; printf 'INTEGRATION_BRANCH=trunk\n' >> "$A/.flight-rules/conf"
+mkdir -p "$A/$OLD_DIR"; mv "$A/.flight-rules/conf" "$A/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $A"
+"${GN[@]}" -C "$A" add -A && "${GN[@]}" -C "$A" commit -qm "chore: the old layout's conf" || die "could not commit trunk in $A"
+D=$(tmpd)/clone; "${GN[@]}" clone -q "$A" "$D" || die "could not clone $A"
+git -C "$D" config user.email t@t.t; git -C "$D" config user.name t; git -C "$D" config core.hooksPath .flight-rules/hooks; git -C "$D" config merge.ff false
+"${GN[@]}" -C "$D" checkout -qb chore/move-conf && "${GN[@]}" -C "$D" mv "$OLD_DIR/flight-rules.conf" .flight-rules/conf && "${GN[@]}" -C "$D" commit -qm "chore: move the conf" && "${GN[@]}" -C "$D" branch -qD trunk || die "could not move the conf on a branch in $D"
+git -C "$D" rev-parse -q --verify refs/remotes/origin/trunk >/dev/null || die "no origin/trunk in $D"
+mkcache "$D" commit-msg; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -cF "to update: Once .flight-rules/conf has landed on origin/trunk, where $OLD_DIR/flight-rules.conf is still the only conf: bash " <<<"$OUT")$(grep -c 'runs this in the first session' <<<"$OUT")" "110" "a clone with origin/trunk and no local trunk, the old conf moved with git mv: the update line waits for origin/trunk"
+rm -rf "$A" "$(dirname "$D")"
 # Moved, a stale copy: the update line says auto runs it, as before.
 D=$(mkrepo); mkcache "$D" commit-msg; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"
 OUT=$(run "$D")

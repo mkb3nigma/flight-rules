@@ -1129,12 +1129,12 @@ mut('D222', DOC, '  if [[ -n "$OLD_WIRE" ]]; then\n    bad "$OLD_WIRE"', '  if f
 mut('D223', DOC, '  if [[ -z "${HOOKS_PATH:-}" && ! -f .flight-rules/hooks/pre-merge-commit ]] \\', '  if [[ -z "${HOOKS_PATH:-}" ]] \\', 'flight-rules-doctor', what='doctor: the old folder wired though the copy is in .flight-rules/hooks (2b, X1)')
 mut('D224', DOC, '     && grep -q "$(hook_marker pre-merge-commit)" "$o/hooks/pre-merge-commit" 2>/dev/null; then', '     && [[ -f "$o/hooks/pre-merge-commit" ]]; then', 'flight-rules-doctor', what='doctor: an old folder whose gate is not flight-rules\' wired as if it were (2b, X1)')
 # X2 (G1): a branch that moves the old conf with git mv lifted the hold.
-mut('S162', SS, '    elif git cat-file -e "refs/heads/$3:$old/flight-rules.conf" 2>/dev/null \\', '    elif false \\', 'session-start', what='session start: HOOK_SYNC=auto syncs on a branch that moved the old conf with git mv, and the merge lands on defaults (2b, X2)')
-mut('S163', SS, '         && ! git cat-file -e "refs/heads/$3:$CONF_REL" 2>/dev/null; then', '         ; then', 'session-start', what='session start: the hold kept once the new conf has landed beside the old one (2b, X2)')
+mut('S162', SS, '      x=$(old_conf_only_on "$3" "$old/flight-rules.conf" "$CONF_REL") && printf', '      x=$(false) && printf', 'session-start', what='session start: HOOK_SYNC=auto syncs on a branch that moved the old conf with git mv, and the merge lands on defaults (2b, X2)')
+mut('S163', SS, '    git cat-file -e "$r:$2" 2>/dev/null && ! git cat-file -e "$r:$3" 2>/dev/null || return 1', '    git cat-file -e "$r:$2" 2>/dev/null || return 1', 'session-start', what='session start: the hold kept once the new conf has landed beside the old one (2b, X2)')
 mut('S164', SS, 'old_layout "$PROJECT_ROOT" conf "$INTEGRATION_BRANCH")', 'old_layout "$PROJECT_ROOT" conf main)', 'session-start', what='session start: the hold reads main, not the conf\'s integration branch (2b, X2)')
 mut('D225', DOC, '      && OLD_UPD_FIRST="Once $CONF has landed on $int', '      && : "Once $CONF has landed on $int', 'flight-rules-doctor', what='doctor: on a branch that moved the old conf with git mv, the update line does not wait (2b, X2)')
 mut('D226', DOC, '    int=$(read_conf INTEGRATION_BRANCH "$CONF" || true); int="${int:-main}"', '    int=main', 'flight-rules-doctor', what='doctor: the wait reads main, not the conf\'s integration branch (2b, X2)')
-mut('D227', DOC, '      && ! git cat-file -e "refs/heads/$int:$CONF" 2>/dev/null \\', '      && true \\', 'flight-rules-doctor', what='doctor: the update line still waits once the new conf has landed (2b, X2)')
+mut('D227', DOC, '    git cat-file -e "$r:$2" 2>/dev/null && ! git cat-file -e "$r:$3" 2>/dev/null || return 1', '    git cat-file -e "$r:$2" 2>/dev/null || return 1', 'flight-rules-doctor', what='doctor: the update line still waits once the new conf has landed (2b, X2)')
 
 # ---- 0.30.0 release review, minors (owner D3 (b), 2026-12-06): the doctor and session start.
 mut('D301', DOC, '  if fr_rules_in "$o"; then ours=1; map=', '  if [[ -n "$(ls "$o"/rules/*.md "$o"/rules/opt-in/*.md 2>/dev/null)" ]]; then ours=1; map=', 'flight-rules-doctor', what='doctor: any rules/*.md in the old folder, another tool\'s included, draws the daily ❌ (B3/G4)')
@@ -1142,6 +1142,8 @@ mut('D302', DOC, '    if [[ -n "$ours$readers$pm" ]]; then map="$map${map:+; }$o
 mut('D303', DOC, '    elif cmp -s "$e" "$c"; then OLD_KEPT=', '    elif false; then OLD_KEPT=', 'flight-rules-doctor', what='doctor: an extension copied and kept as step 1 says still draws the ❌ to move it (N1)')
 mut('D304', DOC, '    if [[ ! -f "$c" ]]; then map=', '    if [[ -f "$c" ]]; then OLD_KEPT="$OLD_KEPT${OLD_KEPT:+, }$e"; elif true; then map=', 'flight-rules-doctor', what='doctor: an extension with a copy that differs is taken as kept (N1)')
 mut('S300', SS, '  for n in engineering-principles git-worktree-workflow multi-ai-setup dependency-lockfile opt-in/code-design opt-in/communication-style-sbar; do', '  for n in engineering-principles; do', 'session-start', what='session start: a rule file of flight-rules\' other than the principles is not adoption, so the doctor\'s ❌ for it stays off screen (B3/G4)')
+mut('S301', SS, '  for r in "refs/heads/$1" "refs/remotes/origin/$1"; do', '  for r in "refs/heads/$1"; do', 'session-start', what='session start: in a clone with only origin\'s integration branch, a git mv branch lifts the hold (U4/F2)')
+mut('D305', DOC, '  for r in "refs/heads/$1" "refs/remotes/origin/$1"; do', '  for r in "refs/heads/$1"; do', 'flight-rules-doctor', what='doctor: in a clone with only origin\'s integration branch, the update line does not wait (U4/F2)')
 mut('D300', DOC, '      bad_if_behind "$_rs"', '      :', 'flight-rules-doctor', what='doctor: the range scan, an older release\'s copy, unsaid (K6)')
 
 # ---- #111: install adds, never displaces — the chain, its install and its doctor rows.

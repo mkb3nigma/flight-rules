@@ -319,6 +319,21 @@ fr_rules_in() {
   done
   return 1
 }
+# old_conf_only_on <branch> <old conf> <new conf>: the integration branch's tip has the
+# old conf and not the new one: its ref, short, printed; else nothing, status 1. The local
+# branch, else origin's where there is no local one: a fresh clone often has only
+# origin/<branch>, and the hold lifted there (0.30.0 release review, U4). The doctor's,
+# verbatim (session-start.test.sh compares), so its wait and this hold read one tip.
+old_conf_only_on() {
+  local r
+  for r in "refs/heads/$1" "refs/remotes/origin/$1"; do
+    git rev-parse -q --verify "$r^{commit}" >/dev/null 2>&1 || continue
+    git cat-file -e "$r:$2" 2>/dev/null && ! git cat-file -e "$r:$3" 2>/dev/null || return 1
+    printf '%s' "${r#refs/*/}"
+    return 0
+  done
+  return 1
+}
 # old_layout <top> [conf <integration branch>]: a conf, a skill extension or a rule file
 # of flight-rules' still in the folder flight-rules reads no more (#201): adoption, so the
 # doctor's ❌ for them is on screen daily, as it was while the old conf was read (/dg of
@@ -326,19 +341,18 @@ fr_rules_in() {
 # a repo that never adopted flight-rules for one, the 2026-10-13 bug back (run three,
 # D-1). With `conf`, the old conf alone, where HOOK_SYNC=auto holds back (run 5, F1): in
 # the checkout, its path printed; else where the integration branch's tip has it and not
-# .flight-rules/conf, as <branch>:<path>. A branch that moved it with git mv has none in
+# .flight-rules/conf, as <branch>:<path> (origin/<branch> where there is no local one). A branch that moved it with git mv has none in
 # the checkout, so the hold lifted there, auto synced 0.30.0's hooks onto it, and the
 # merge that landed both ran on the target's defaults (0.30.0 release review, 2b: G1).
-# No such local branch: nothing printed, as before. Temporary: #202 removes it with that
+# Temporary: #202 removes it with that
 # ❌. Without its folder line it stops, not passes.
 old_layout() {
   local x old=.ai   # old_layout: docs-consistency.test.sh lists this line; #202 removes it
   : "${old:?old_layout: no folder named}"
   if [ "${2:-}" = conf ]; then
     if [ -f "$1/$old/flight-rules.conf" ]; then printf '%s' "$old/flight-rules.conf"
-    elif git cat-file -e "refs/heads/$3:$old/flight-rules.conf" 2>/dev/null \
-         && ! git cat-file -e "refs/heads/$3:$CONF_REL" 2>/dev/null; then
-      printf '%s' "$3:$old/flight-rules.conf"
+    else
+      x=$(old_conf_only_on "$3" "$old/flight-rules.conf" "$CONF_REL") && printf '%s' "$x:$old/flight-rules.conf"
     fi
     return 0
   fi
