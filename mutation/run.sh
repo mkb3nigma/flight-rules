@@ -216,8 +216,8 @@ fi
 # Baseline: every suite must pass on the unmutated copy. A whole-kit run takes every
 # suite there is (mutants.py suites, held to {TEST_COMMANDS} by docs-consistency.test.sh),
 # and so do its Linux leg and control below: taken from the mutants, they left out
-# prereview/agy.test.sh, which no mutant names, and said nothing (0.30.0 release review,
-# T1). A selection takes the suites its mutants name.
+# prereview/agy.test.sh, which no mutant named then, and said nothing (0.30.0 release
+# review, T1). A selection takes the suites its mutants name.
 phase baseline
 if [ "$SCOPE" = all ]; then
     python3 -I "$W/base/mutation/mutants.py" suites >"$W/suites" || { echo "❌ mutants.py suites failed" >&2; exit 2; }

@@ -902,8 +902,8 @@ grep -qx -- '--pull' <<<"$A" && grep -qx 'always' <<<"$A" && grep -qx -- '--init
   && grep -qF 'cd ~/w && rm -rf .git' <<<"$A" && grep -qF 'timeout --kill-after=10' <<<"$A" && [ "$(sed -n '/^_$/{n;p;q;}' <<<"$A")" = 77 ] && [ "$(tail -1 <<<"$A")" = t.sh ] \
   && ok "…handed --pull always, --init with the group kill, a fresh .git, each suite under the timeout, then the timeout and the suites" || bad "docker was handed something else: $(tr '\n' ' ' <<<"$A" | cut -c1-300)"
 # Every suite, not only those the mutants name: taken from the mutants, the baseline,
-# the leg and the control left out prereview/agy.test.sh, which none names, and said
-# nothing (0.30.0 release review, T1). Here u.sh is a suite no mutant names.
+# the leg and the control left out prereview/agy.test.sh, which none named then, and
+# said nothing (0.30.0 release review, T1). Here u.sh is a suite no mutant names.
 printf '#!/bin/sh\nexit 0\n' >"$MF/u.sh" && "${GF[@]}" add u.sh && "${GF[@]}" commit -qm 'a suite no mutant names' >/dev/null 2>&1 || die "could not commit u.sh"
 OUT=$(FIX_SUITES='t.sh u.sh' krun pass); RC=$?
 [ "$RC" -eq 0 ] && grep -q '^baseline: 2 suite(s) pass unmutated' <<<"$OUT" && grep -qF 'linux: 2 suite(s) pass on ubuntu:latest' <<<"$OUT" \
