@@ -1098,6 +1098,23 @@ say "$(head -1 <<<"$OUT")$(grep -cF "$UPD_WAIT" <<<"$OUT")" "11" "…and with th
 # …and does not say auto will run it: session-start holds auto back meanwhile (run 6, F2).
 say "$(grep -F "$UPD_WAIT" <<<"$OUT" | grep -c 'HOOK_SYNC=auto does not run this while the old conf is still there)$')$(grep -c 'runs this in the first session' <<<"$OUT")" "10" "…saying auto does not run it meanwhile, not that it does"
 rm -rf "$D"
+# A branch that moved the old conf with git mv: no old conf in the checkout, and the
+# integration branch's only conf still the old one. Keyed on the checkout alone, the line
+# no longer waited, and said auto ran it while session start held auto back there
+# (0.30.0 release review, 2b: G1). INTEGRATION_BRANCH from the conf: trunk.
+UPD_TRUNK="to update: Once .flight-rules/conf has landed on trunk, where $OLD_DIR/flight-rules.conf is still the only conf: bash "
+D=$(mkrepo); git -C "$D" symbolic-ref HEAD refs/heads/trunk; printf 'INTEGRATION_BRANCH=trunk\n' >> "$D/.flight-rules/conf"
+mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $D"
+"${GN[@]}" -C "$D" add -A && "${GN[@]}" -C "$D" commit -qm "chore: the old layout's conf" || die "could not commit trunk in $D"
+"${GN[@]}" -C "$D" checkout -qb chore/move-conf && "${GN[@]}" -C "$D" mv "$OLD_DIR/flight-rules.conf" .flight-rules/conf && "${GN[@]}" -C "$D" commit -qm "chore: move the conf" || die "could not move the conf on a branch in $D"
+mkcache "$D" commit-msg; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -F "$UPD_TRUNK" <<<"$OUT" | grep -c 'HOOK_SYNC=auto does not run this while the old conf is still there)$')$(grep -c 'runs this in the first session' <<<"$OUT")" "110" "a branch that moved the old conf with git mv, trunk's only conf still the old one: the update line waits for trunk, and says auto does not run it"
+"${GN[@]}" -C "$D" checkout -q trunk && cp "$D/$OLD_DIR/flight-rules.conf" "$D/.flight-rules/conf" && "${GN[@]}" -C "$D" add -A && "${GN[@]}" -C "$D" commit -qm "chore: add the new conf" && "${GN[@]}" -C "$D" checkout -q chore/move-conf || die "could not land the new conf on trunk in $D"
+mkcache "$D" commit-msg; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"
+OUT=$(run "$D")
+say "$(grep -c 'to update: Once' <<<"$OUT")$(grep 'to update: bash ' <<<"$OUT" | grep -c 'runs this in the first session')" "01" "…and once trunk has the new conf beside it, the line no longer waits"
+rm -rf "$D"
 # Moved, a stale copy: the update line says auto runs it, as before.
 D=$(mkrepo); mkcache "$D" commit-msg; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"
 OUT=$(run "$D")
@@ -1186,6 +1203,32 @@ rm -rf "$D"
 D=$(mkrepo)
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")$(grep -c '✅' <<<"$OUT" | sed 's/^[1-9][0-9]*$/ran/')" "00ran" "neither: exit 0, and no word of the old folder from a doctor that ran"
+rm -rf "$D"
+# A fresh clone of a project whose hooks are committed in the old folder: core.hooksPath
+# unset. The from-scratch install printed here wrote a second set and a template conf
+# that, committed, hid the old conf from the project's 0.29.0 copies, so its branch rules
+# went to the defaults (0.30.0 release review, 2b: A1, B1, E1). 0.29.0's route instead.
+OLD_WIRE="git config core.hooksPath $OLD_DIR/hooks && git config merge.ff false"
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/hooks" "$D/$OLD_DIR/hooks" && mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not lay out the old folder in $D"
+git -C "$D" config --unset core.hooksPath; git -C "$D" config --unset merge.ff
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep '❌ core.hooksPath is not set' <<<"$OUT" | grep -F "$OLD_WIRE" | grep -cF "$STEPS")$(grep -c 'To install them into\|install.sh --from\|install.sh --conf' <<<"$OUT")" "110" "a fresh clone, the hooks and the conf in the old folder: 0.29.0's git config route and the steps, no install"
+(cd "$D" && eval "$OLD_WIRE") || die "the printed route failed in $D"
+OUT=$(run "$D")
+say "$(grep -c 'core.hooksPath is not set' <<<"$OUT")$(grep -c 'merge.ff=false' <<<"$OUT")$(grep -cF "core.hooksPath=$OLD_DIR/hooks → " <<<"$OUT")" "011" "…run as printed, the clone runs them, and the move from there is named"
+rm -rf "$D"
+# Not where the old folder's pre-merge-commit is not flight-rules', nor where the copy is
+# already in .flight-rules/hooks/: those keep the lines they had.
+D=$(mkrepo); git -C "$D" config --unset core.hooksPath; mkdir -p "$D/$OLD_DIR/hooks"; printf '#!/bin/sh\nexit 0\n' > "$D/$OLD_DIR/hooks/pre-merge-commit"
+OUT=$(run "$D")
+say "$(grep -cF "$OLD_WIRE" <<<"$OUT")$(grep -c 'not running the hooks committed in .flight-rules/hooks/' <<<"$OUT")" "01" "the old folder's gate not flight-rules', the copy in .flight-rules/hooks/: wired from there, as before"
+rm -rf "$D/.flight-rules/hooks"
+OUT=$(run "$D")
+say "$(grep -cF "$OLD_WIRE" <<<"$OUT")$(grep -c 'To install them into .flight-rules/hooks/' <<<"$OUT")" "01" "…and with no copy there, the install, as before"
+rm -rf "$D"
+D=$(mkrepo); git -C "$D" config --unset core.hooksPath; mkdir -p "$D/$OLD_DIR"; cp -R "$D/.flight-rules/hooks" "$D/$OLD_DIR/hooks" || die "could not copy the hooks in $D"
+OUT=$(run "$D")
+say "$(grep -cF "$OLD_WIRE" <<<"$OUT")$(grep -c 'not running the hooks committed in .flight-rules/hooks/' <<<"$OUT")" "01" "flight-rules' hooks in both folders: wired from .flight-rules/hooks/, as before"
 rm -rf "$D"
 
 echo "The default worktree folder, when .gitignore does not cover it:"

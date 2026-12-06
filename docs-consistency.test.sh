@@ -963,7 +963,9 @@ printf 'see .a%s/skills\n' i | grep -qE "$OLD_RE" && ! printf 'example.a%s\n' i 
 OLD_ALLOW="hooks/agent/session-start.sh:  local x old=$OLD_LIT   # old_layout: docs-consistency.test.sh lists this line; #202 removes it
 hooks/agent/session-start.test.sh:OLD_DIR=$OLD_LIT
 hooks/flight-rules-doctor.sh:  local o=$OLD_LIT   # old_layout_check: docs-consistency.test.sh lists this line; #202 removes it
-hooks/flight-rules-doctor.test.sh:OLD_DIR=$OLD_LIT"
+hooks/flight-rules-doctor.test.sh:OLD_DIR=$OLD_LIT
+hooks/git/install.sh:    local o=$OLD_LIT   # old_conf_held: docs-consistency.test.sh lists this line; #202 removes it
+hooks/git/install.test.sh:OLD_DIR=$OLD_LIT"
 # old_dir_check <hits, file:text a line> <list>: a line for each hit not on the list, and
 # for each listed line that no longer occurs. A second copy of a listed line is a hit.
 old_dir_check() {

@@ -148,12 +148,23 @@ hook_marker() {
 # Worked out once, where first asked — the stale-copy update line in section 1 needs the
 # old-conf state — and said as a ❌ in section 3. It also sets OLD_RULES_NOTE for the
 # hand-wired rules ⚠️ in section 4, so the folder is named in one place here.
+# It also sets OLD_WIRE, section 1's ❌ for a fresh clone whose hooks are committed in the
+# old folder: core.hooksPath unset, flight-rules' gate there and none in .flight-rules/hooks.
+# The install printed for an unset core.hooksPath wrote a second set beside them and a
+# template conf that, committed, hid the old conf from the project's 0.29.0 copies: their
+# fallback holds only while HEAD has no .flight-rules/conf, so the project's own branch
+# rules went to the defaults with nothing said (0.30.0 release review, 2b: A1, B1, E1).
+# 0.29.0 wired them where they are; so does the line it prints, then the steps.
 # Temporary: #202 removes it, and the folder's name with it (owner, 2026-11-30).
-OLD_DONE=""; OLD_MSG=""; OLD_CONF_LEFT=""; OLD_UPD_FIRST=""; OLD_RULES_NOTE=""
+OLD_DONE=""; OLD_MSG=""; OLD_CONF_LEFT=""; OLD_UPD_FIRST=""; OLD_RULES_NOTE=""; OLD_WIRE=""
 old_layout_check() {
   [[ -z "$OLD_DONE" ]] || return 0; OLD_DONE=1
   local o=.ai   # old_layout_check: docs-consistency.test.sh lists this line; #202 removes it
-  local map="" e n r dd hp h f readers="" pm="" inold="" why="" upd="" dot='/./' gone
+  local map="" e n r dd hp h f readers="" pm="" inold="" why="" upd="" dot='/./' gone int
+  if [[ -z "${HOOKS_PATH:-}" && ! -f .flight-rules/hooks/pre-merge-commit ]] \
+     && grep -q "$(hook_marker pre-merge-commit)" "$o/hooks/pre-merge-commit" 2>/dev/null; then
+    OLD_WIRE="core.hooksPath is not set — this clone is not running the hooks committed in $o/hooks/. To wire them up where they are: git config core.hooksPath $o/hooks && git config merge.ff false   (git config is per clone. Not install.sh: it would put a second set in .flight-rules/hooks/. Those hooks then run on your git commands — in a repo you do not trust, read them first.) Then move them to .flight-rules/. The steps are in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading"
+  fi
   if [[ -n "${HOOKS_DIR:-}" ]]; then
     for h in pre-merge-commit commit-msg pre-rebase reference-transaction; do
       f="${HOOKS_DIR%/}/$h"
@@ -180,6 +191,16 @@ old_layout_check() {
       map="$o/flight-rules.conf → copy it to $CONF and keep it; remove it only $gone"
       why=" flight-rules' agent guard and skills (and any hook copy from 0.30.0) read only $CONF, so until it exists they are on the built-in defaults. In steps: first add $CONF, keep the old one, and land that; then update the hook copies; remove the old conf only $gone."
     fi
+  fi
+  # A branch that moved the old conf with git mv has none in the checkout, yet it has not
+  # landed: the line waits while the integration branch's tip has the old conf and not
+  # the new one, as session start's hold does (0.30.0 release review, 2b: G1). No such
+  # local branch: as before. INTEGRATION_BRANCH's default is the hooks' (main).
+  if [[ -z "$OLD_CONF_LEFT" ]]; then
+    int=$(read_conf INTEGRATION_BRANCH "$CONF" || true); int="${int:-main}"
+    git cat-file -e "refs/heads/$int:$o/flight-rules.conf" 2>/dev/null \
+      && ! git cat-file -e "refs/heads/$int:$CONF" 2>/dev/null \
+      && OLD_UPD_FIRST="Once $CONF has landed on $int, where $o/flight-rules.conf is still the only conf: "
   fi
   for e in "$o"/skills/*/EXTENSIONS.md; do
     [[ -f "$e" ]] || continue
@@ -286,7 +307,10 @@ if [[ -z "$HOOKS_PATH" ]]; then
   # flight-rules' voice (security review, 2026-10-13). core.hooksPath and merge.ff are
   # per-clone config.
   _hd=.flight-rules/hooks
-  if [[ -f "$ROOT/$_hd/pre-merge-commit" && -f "$GIT_HOOKS_SRC/install.sh" ]]; then
+  old_layout_check   # sets OLD_WIRE: hooks committed in the old folder (temporary, #202)
+  if [[ -n "$OLD_WIRE" ]]; then
+    bad "$OLD_WIRE"
+  elif [[ -f "$ROOT/$_hd/pre-merge-commit" && -f "$GIT_HOOKS_SRC/install.sh" ]]; then
     # install.sh refuses a set missing any of the seven (a 0.22.0 one has no pre-commit),
     # so name the copy first rather than print a command that fails (fix review).
     _cp=""

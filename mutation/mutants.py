@@ -1121,6 +1121,21 @@ mut('S151', SS, '{ [ -z "$HP" ] || { [ -n "$(local_hp)"', '{ { [ -n "$(local_hp)
 mut('D172', DOC, '        if [[ "$key" == NOTE_GATED_BRANCHES && -z "$val" ]]; then', '        if false; then', 'flight-rules-doctor', what='doctor: an empty NOTE_GATED_BRANCHES a false ❌')
 
 
+# ---- 0.30.0 release review, 2b. Temporary, as the old-layout code is: #202 removes these
+# with it. X1 (A1, B1, E1): a fresh clone of a project still on the old folder.
+mut('I162', INS, '    old_conf_held && exit 0\n', '    false && exit 0\n', 'install', what='install --conf: a template written where the conf is still in the old folder, hiding it from the 0.29.0 copies (2b, X1)')
+mut('I163', INS, '    if CONF_HELD=$(old_conf_held); then', '    if false; then', 'install', what='install: a first install writes a template where the conf is still in the old folder (2b, X1)')
+mut('D222', DOC, '  if [[ -n "$OLD_WIRE" ]]; then\n    bad "$OLD_WIRE"', '  if false; then\n    bad "$OLD_WIRE"', 'flight-rules-doctor session-start', what='doctor: a fresh clone with its hooks in the old folder told to install from scratch (2b, X1)')
+mut('D223', DOC, '  if [[ -z "${HOOKS_PATH:-}" && ! -f .flight-rules/hooks/pre-merge-commit ]] \\', '  if [[ -z "${HOOKS_PATH:-}" ]] \\', 'flight-rules-doctor', what='doctor: the old folder wired though the copy is in .flight-rules/hooks (2b, X1)')
+mut('D224', DOC, '     && grep -q "$(hook_marker pre-merge-commit)" "$o/hooks/pre-merge-commit" 2>/dev/null; then', '     && [[ -f "$o/hooks/pre-merge-commit" ]]; then', 'flight-rules-doctor', what='doctor: an old folder whose gate is not flight-rules\' wired as if it were (2b, X1)')
+# X2 (G1): a branch that moves the old conf with git mv lifted the hold.
+mut('S162', SS, '    elif git cat-file -e "refs/heads/$3:$old/flight-rules.conf" 2>/dev/null \\', '    elif false \\', 'session-start', what='session start: HOOK_SYNC=auto syncs on a branch that moved the old conf with git mv, and the merge lands on defaults (2b, X2)')
+mut('S163', SS, '         && ! git cat-file -e "refs/heads/$3:$CONF_REL" 2>/dev/null; then', '         ; then', 'session-start', what='session start: the hold kept once the new conf has landed beside the old one (2b, X2)')
+mut('S164', SS, 'old_layout "$PROJECT_ROOT" conf "$INTEGRATION_BRANCH")', 'old_layout "$PROJECT_ROOT" conf main)', 'session-start', what='session start: the hold reads main, not the conf\'s integration branch (2b, X2)')
+mut('D225', DOC, '      && OLD_UPD_FIRST="Once $CONF has landed on $int', '      && : "Once $CONF has landed on $int', 'flight-rules-doctor', what='doctor: on a branch that moved the old conf with git mv, the update line does not wait (2b, X2)')
+mut('D226', DOC, '    int=$(read_conf INTEGRATION_BRANCH "$CONF" || true); int="${int:-main}"', '    int=main', 'flight-rules-doctor', what='doctor: the wait reads main, not the conf\'s integration branch (2b, X2)')
+mut('D227', DOC, '      && ! git cat-file -e "refs/heads/$int:$CONF" 2>/dev/null \\', '      && true \\', 'flight-rules-doctor', what='doctor: the update line still waits once the new conf has landed (2b, X2)')
+
 # ---- #111: install adds, never displaces — the chain, its install and its doctor rows.
 mut('CH01', CHN, '  th="$t/$name"', '  return 0; th="$t/$name"', 'chain', what='chain: the project\'s hook never runs')
 mut('CH02', CHN, '[ "$name" = post-merge ] || [ "$rc" -eq 0 ] || exit "$rc"', ':', 'chain', what='chain: the project\'s hook runs after flight-rules\' check refused')

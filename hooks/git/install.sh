@@ -132,6 +132,19 @@ conf_effect() {
     echo "   A conf turns on the open-branch warning: the day's first session warns at"
     echo "   OPEN_BRANCH_LIMIT open branches (the conf says how many, and how to turn it off)."
 }
+# old_conf_held: the project's conf is still in the folder flight-rules read until 0.30.0
+# (#201) and there is no .flight-rules/conf: says so, with the step, and returns 0. Then
+# neither writer puts a template in: committed, it is what each 0.29.0 hook copy reads in
+# place of the old conf (their fallback holds only while HEAD has no .flight-rules/conf),
+# and a fresh clone's install sent the project's own branch rules to the defaults with
+# nothing said (0.30.0 release review, 2b: A1, B1, E1). The step is the CHANGELOG's 0.30.0
+# Upgrading step 1. Temporary: #202 removes it.
+old_conf_held() {
+    local o=.ai   # old_conf_held: docs-consistency.test.sh lists this line; #202 removes it
+    [ -f "$REPO_ROOT/$o/flight-rules.conf" ] && [ ! -e "$REPO_ROOT/.flight-rules/conf" ] || return 1
+    echo "⚠️  .flight-rules/conf not written: this project's conf is still at $o/flight-rules.conf, and a default written now would hide it."
+    echo "   Copy it instead, from the repository's top on a branch, then commit and land it, keeping the old one: mkdir -p .flight-rules && cp $o/flight-rules.conf .flight-rules/conf   (flight-rules' CHANGELOG.md, 0.30.0, Upgrading, step 1)"
+}
 
 # --conf: the template as the conf, for a project a first install did not give one: it
 # installed before first installs wrote one, or deleted it. Only a first install writes
@@ -144,6 +157,7 @@ if [ "$CONF_ONLY" -eq 1 ]; then
         [ -f "$TPL" ] && echo "   Every key and opt-in rule, each at its default with what it does: $(shq "$TPL")"
         exit 0
     fi
+    old_conf_held && exit 0
     if [ ! -f "$TPL" ]; then
         if [ -n "$FROM" ]; then
             echo "❌ no conf template at $(shq "$TPL"): --from names the plugin's hooks/git, beside its hooks/conf.example"
@@ -735,9 +749,11 @@ git config merge.ff false
 # limit, so writing one on a clone, an update or a re-run changed a project that had
 # chosen none (review, 2026-11-17). Never from the daily sync (--stale-only), which can
 # copy in a missing hook; never over a conf.
-CONF_WRITTEN=0
+CONF_WRITTEN=0; CONF_HELD=""
 if [ "$STALE_ONLY" -eq 0 ] && [ "$FIRST_INSTALL" -eq 1 ] && [ ! -e "$REPO_ROOT/.flight-rules/conf" ]; then
-    if [ -f "$TPL" ]; then
+    if CONF_HELD=$(old_conf_held); then
+        :   # said below, after the hooks
+    elif [ -f "$TPL" ]; then
         mkdir -p "$REPO_ROOT/.flight-rules" && cp "$TPL" "$REPO_ROOT/.flight-rules/conf" \
             || { echo "❌ could not write $REPO_ROOT/.flight-rules/conf from $TPL"; exit 1; }
         CONF_WRITTEN=1
@@ -751,6 +767,7 @@ if [ "$CONF_WRITTEN" -eq 1 ]; then
     echo "   does and the opt-in rules you can name. Change what you want, then commit it."
     conf_effect
 fi
+[ -z "$CONF_HELD" ] || printf '%s\n' "$CONF_HELD"
 echo ""
 echo "   $ACTIVE:"
 for f in "$HOOKS_DIR"/*; do
