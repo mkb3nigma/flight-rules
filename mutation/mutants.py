@@ -1204,6 +1204,7 @@ mut('SR10', SRS, 'f ~ /(^|\\/)\\.env(\\.|$)/', 'f ~ /^\\.env(\\.|$)/', 'secret-s
 mut('SR11', SRS, ' && f !~ /\\.env\\.(example|sample|template|dist|md)$/', '', 'secret-scan-range', expect='killed', what='range scan: .env.example and the other templates reported')
 mut('SR12', SRS, '  local last=$1 i=0 n st pipe=0 hit=0; shift; n=$#', '  echo 0; return; local last', 'secret-scan-range', expect='killed', what='range scan: a failed git, tr, awk or grep reads as nothing found')
 mut('SR48', SRS, '    hit=$i\n', '    [ $hit -eq 0 ] && hit=$i\n', 'secret-scan-range', expect='killed', what='range scan: where SIGPIPE is ignored, the stage before the one that failed is named (CI run 47614292011)')
+mut('SR49', SRS, 'awk "$ADDED_AWK" 2>/dev/null |', 'awk "$ADDED_AWK" |', 'secret-scan-range', expect='killed', what="range scan: where SIGPIPE is ignored, awk's write error printed ahead of the cause (Fable's review of the CI fixes, 2026-12-06)")
 mut('SR13', SRS, '  true) cannot "this is a shallow clone', '  true) : "this is a shallow clone', 'secret-scan-range', expect='killed', what='range scan: a shallow clone is scanned as if whole')
 mut('SR14', SRS, '  *...*) usage', '  *...*NOPE) usage', 'secret-scan-range', expect='killed', what="range scan: A...B scans the destination's own history")
 mut('SR15', SRS, ' -c diff.relative=false', '', 'secret-scan-range', expect='killed', what='range scan: diff.relative from a subfolder reads only that folder')

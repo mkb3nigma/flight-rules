@@ -207,11 +207,14 @@ END { printf "#read %d\n", k }
 '
 GREP=(grep -aE -e '^#read '); for p in "${PATS[@]}"; do GREP+=(-e "$p"); done
 # added <what> <want> <command…>: one pass of the added lines; appends its hits to HITS,
-# and stops unless it read <want> commits.
+# and stops unless it read <want> commits. Every stage's stderr is dropped: where
+# SIGPIPE is ignored, a stage writing to one that died prints its own write error ahead
+# of the cause (Fable's review of the CI fixes, 2026-12-06), and its status in
+# PIPESTATUS is what failed() reads to name that cause.
 HITS=""
 added() {
   local what=$1 want=$2 out st; shift 2
-  out=$("$@" 2>/dev/null | tr '\000' '\002' | awk "$ADDED_AWK" | "${GREP[@]}"
+  out=$("$@" 2>/dev/null | tr '\000' '\002' 2>/dev/null | awk "$ADDED_AWK" 2>/dev/null | "${GREP[@]}" 2>/dev/null
         printf '\n\003%s' "${PIPESTATUS[*]}")
   st=${out##*$'\003'}; out=${out%$'\n\003'*}
   case $(failed grep $st) in
@@ -245,7 +248,7 @@ ENVS=""
 # envs <what> <want> <command…>: as added, for the .env pass.
 envs() {
   local what=$1 want=$2 out st; shift 2
-  out=$("$@" 2>/dev/null | awk -F '\t' "$ENV_AWK"
+  out=$("$@" 2>/dev/null | awk -F '\t' "$ENV_AWK" 2>/dev/null
         printf '\n\003%s' "${PIPESTATUS[*]}")
   st=${out##*$'\003'}; out=${out%$'\n\003'*}
   case $(failed awk $st) in
