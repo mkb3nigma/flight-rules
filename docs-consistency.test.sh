@@ -557,7 +557,7 @@ else
   # key doctor knows (DG_COMIC_PR to DG_COMIC); a rename inside a {PLACEHOLDER}, or in a
   # ${KEY} shell read, skipped like one; a reader written in the table without
   # backticks, which takes it out of scope.
-  NOT_KEYS='PENDING_REVIEW'   # skills/ux/principles.md: an enum name, as an example
+  NOT_KEYS='PENDING_REVIEW'   # skills/ux/cognition.md: an enum name, as an example
   READER_DIRS=$(grep -E '^\|[^|]*\| `[A-Z0-9_]+` \|' hooks/README.md | cut -d'|' -f5 \
     | grep -oE '`/?[a-z][a-z-]*`' | tr -d '`/' | sort -u)
   # Every reader the table names is a skill or a hook script; a typo is neither, and

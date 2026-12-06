@@ -32,7 +32,7 @@ walk, page-wide ones included (the header, the skip link, the page language); a 
 is, if any of its instances is. `Where` says so: "main task: checkout / card form".
 
 An inconsistency is filed against an existing record as "record". Where there was no
-record before the audit, it is filed under UX-P07 instead, and the design record area is
+record before the audit, it is filed under UX-C09 instead, and the design record area is
 **not scored**: there was nothing yet to compare against.
 
 One defect is filed once, under the most specific rule that covers it — for a field or
@@ -69,8 +69,8 @@ even where accessibility scores 5.
 
 One score per area, from that area's findings in the register: **accessibility** (the
 `UX-A` rules), **states** (`UX-S`), **forms** (`UX-F`; a criterion its findings carry or
-keep counts here), **principles** (`UX-P`) and the **design record** (the "record"
-findings).
+keep counts here), **perception** (`UX-V`), **cognition** (`UX-C`) and the **design
+record** (the "record" findings).
 Take the worst Rating among the area's findings, and whether a finding at that Rating
 is on the main task:
 
@@ -106,7 +106,11 @@ counted elsewhere.
 
 ## The report
 
-`SKILL.md`'s Report, in this order:
+It opens with the version of its rules: `version` from `.claude-plugin/plugin.json` two
+folders above this file, or "version unknown". Where that folder is a checkout's top
+(`git rev-parse --show-prefix` there exits 0, printing an empty line), its commit too
+(`git describe --always --dirty` there), as the number changes only at a release. An ID
+means its text at that version. Then `SKILL.md`'s Report, in this order:
 
 1. **The walk** — the main task, and every screen and flow walked, the main task's
    marked.
@@ -123,8 +127,9 @@ counted elsewhere.
    they count where the defect is filed.
 5. **Not checked**, and why — the rules not checked and the rules that do not apply, by
    area; each rule evidenced on only some of the walked screens where it applied, with
-   the screens missed (the scores do not change); the passes that could not run — and,
-   for each rule the eye cannot judge, the evidence, as `SKILL.md`'s Report asks.
+   the screens missed; each rule checked only in part, with the part not checked (both
+   count as checked; the scores do not change); the passes that could not run — and, for
+   each rule the eye cannot judge, the evidence, as `SKILL.md`'s Report asks.
 6. **Any rule traded** for another, and why.
 7. **The fixes, in order**: Major first; within each Rating, the smallest fix first.
 8. **The design record**: the draft, or the changes the existing one needs.
@@ -134,4 +139,12 @@ counted elsewhere.
 
 A later audit compares its scores with an earlier one only over the same screens and
 flows, walked the same way. A different walk is a new baseline, not a comparison: say
-which screens changed between the two.
+which screens changed between the two. Two audits on different flight-rules versions
+compare only with the `/ux` rules changed between them named, from the entries in
+between in flight-rules' `CHANGELOG.md`, beside `.claude-plugin/` (its *Upgrading* maps
+a renamed ID), and a score that moved with a changed rule says so. On one version but
+different clean commits: the rules changed between them, from `git diff <a> <b> --
+skills/ux/` where the checkout holds both. An area split or merged between the versions
+is recomputed from the earlier register under the new areas, or not compared. Either
+audit's version unknown or `-dirty` (its edits are in no commit), or what names the
+changes missing: the rules may differ, and the comparison says that.

@@ -18,9 +18,9 @@ accessibility target stricter than the default, the components to reuse, and
 
 The assistant designs and builds the interface; the person checks the result by eye.
 This guide is the standard the work is held to, so that the design is sound and the
-experience stays in good shape as the product grows. Visual taste — typography, colour,
-a look that is not generic — is the project's, or a design skill's; this guide covers
-whether the interface works.
+experience stays in good shape as the product grows. Visual taste — typefaces, colour,
+a look that is not generic — is the project's, or a design skill's, above the readable
+floor this guide sets (UX-V07, UX-V08); this guide covers whether the interface works.
 
 ## The topics
 
@@ -34,10 +34,10 @@ where it has one, its source.
 | `accessibility.md` beside this file | puts anything on a screen. Always, for interface work. |
 | `states.md` beside this file | loads, saves, submits or waits on anything; shows a list or data that can be empty. |
 | `forms.md` beside this file | takes input: a form, a field, a search box, a settings page, a destructive action. |
-| `principles.md` beside this file | lays out a screen, a menu or a flow; moves between views; adds choices; decides what is primary. |
+| `perception.md` beside this file | lays out a screen; places or sizes what a person reads, taps or clicks; puts running text, a chart or small print on screen, or sets text's size, line length, spacing or alignment. |
+| `cognition.md` beside this file | lays out a screen, a menu or a flow; moves between views; adds choices; decides what is primary. |
 
-`sources.md` beside this file lists every source and the rules that rest on it. It is
-for maintaining this guide, not for building: do not load it for a task.
+`sources.md` beside this file maps sources to rules, to maintain the guide: never load it for a task.
 
 ## Build mode
 
