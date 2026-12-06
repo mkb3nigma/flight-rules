@@ -361,6 +361,9 @@ old_layout() {
   done
   fr_rules_in "$1/$old"
 }
+# install.sh's line for a copy behind this release, stale or missing: one pattern for the
+# three reads of it below, which were typed out each time (code-design review, K16).
+BEHIND_RE='^   [a-z.-]+: (missing|.* — stale)$'
 SYNC_MSG=$(
 if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
    && [ -n "$(git config --local core.hooksPath 2>/dev/null)" ]; then
@@ -422,6 +425,18 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     # failure that costs work (fix review, F5).
     [ "$_m" -eq 2 ] && { _check=--check-only; _bad=1; }
   fi
+  # While the old conf is still in the checkout, or the integration branch has it and not
+  # the new one (a git mv, G1), nothing is written. It is step 1 of the move:
+  # .flight-rules/conf added beside it and landed first, then the copies updated.
+  # Its copy carries HOOK_SYNC=auto, and the next session rewrote the copies on that
+  # branch, so conf and hooks landed together and the merge that carried them ran
+  # unchecked — a PR-only branch moved without review (run 5, F1). Read before the
+  # in-progress paths, which said the plain command "once it is finished" with no word of
+  # it on step 1's own branch mid-merge (0.30.0 release review, B2). _holdwait is the one
+  # line each route says it in, before the commands it applies to (run 8). Temporary:
+  # #202 removes it.
+  _oldconf=$(old_layout "$PROJECT_ROOT" conf "$INTEGRATION_BRANCH")
+  _holdwait=""; [ -z "$_oldconf" ] || _holdwait="Not before $CONF_REL has landed beside $_oldconf: HOOK_SYNC=auto does not update the copies while that file is still there."
   # Decided before this exit: mid-merge on a protected branch, the plain command for
   # afterwards wrote there once the merge was done, the #99 state (full release
   # review, S5). A branch that could not be read gets the worktree form too: it is
@@ -461,12 +476,19 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
         exit 0
       fi
       echo "⏸️ flight-rules HOOK_SYNC=auto skipped the git hooks: a $OP is in progress$_where. Behind or missing:"
-      echo "$_mo" | grep -E '^   [a-z.-]+: (missing|.* — stale)$' | sed 's/^  //'
+      echo "$_mo" | grep -E "$BEHIND_RE" | sed 's/^  //'
       echo "Once it is finished:"
+      [ -z "$_holdwait" ] || echo "$_holdwait"
       sync_route "$_br" "$_ohp"
     elif [ -n "$_where" ]; then
       # No branch to cut the route from, or mid-bisect (above): the one line, as before.
       echo "⏸️ flight-rules HOOK_SYNC=auto skipped the git hooks: a $OP is in progress$_where. Once it is finished, run this in a worktree on a branch, then commit and merge it:"
+      [ -z "$_holdwait" ] || echo "$_holdwait"
+      printf '  bash %s --from %s --stale-only --this-checkout\n' "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"   # shq: it is pasted
+    elif [ -n "$_holdwait" ]; then
+      # Held: the copies are updated on a branch, never on step 1's, so the worktree form.
+      echo "⏸️ flight-rules HOOK_SYNC=auto skipped the git hooks: a $OP is in progress. Once it is finished, run this on a branch, then commit and merge it:"
+      echo "$_holdwait"
       printf '  bash %s --from %s --stale-only --this-checkout\n' "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"   # shq: it is pasted
     else
       echo "⏸️ flight-rules HOOK_SYNC=auto skipped the git hooks: a $OP is in progress. Once it is finished:"
@@ -476,23 +498,16 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     echo ""
     exit 0
   fi
-  # While the old conf is still in the checkout, or the integration branch has it and not
-  # the new one (a git mv, G1), nothing is written. It is step 1 of the move:
-  # .flight-rules/conf added beside it and landed first, then the copies updated.
-  # Its copy carries HOOK_SYNC=auto, and the next session rewrote the copies on that
-  # branch, so conf and hooks landed together and the merge that carried them ran
-  # unchecked — a PR-only branch moved without review (run 5, F1). Compared only, as on a
-  # protected branch, so a copy it could not read, a check that failed and uncommitted
-  # changes are still said (run 6, F1); behind, in one line of its own. Temporary: #202
-  # removes it.
-  _oldconf=$(old_layout "$PROJECT_ROOT" conf "$INTEGRATION_BRANCH")
+  # Held (_oldconf, above): compared only, as on a protected branch, so a copy it could
+  # not read, a check that failed and uncommitted changes are still said (run 6, F1);
+  # behind, in one line of its own.
   _onprot="$_check"   # a protected branch's own report, with the hold said in it (run 7)
   [ -z "$_oldconf" ] || _check=--check-only
   SYNC_OUT=$(bash "$GIT_HOOKS_SRC/install.sh" --from "$GIT_HOOKS_SRC" --stale-only $_check 2>&1); SYNC_RC=$?
   # Behind is stale or missing; the rest — adapted, differing, unreadable — the command
   # leaves alone, and listing them as behind beside it misled (fix review, F3).
-  _behind=$(echo "$SYNC_OUT" | grep -E '^   [a-z.-]+: (missing|.* — stale)$' | sed 's/^  //')
-  _left=$(echo "$SYNC_OUT" | grep -E '^   [a-z.-]+: ' | grep -vE '^   [a-z.-]+: (missing|.* — stale)$' | sed 's/^  //')
+  _behind=$(echo "$SYNC_OUT" | grep -E "$BEHIND_RE" | sed 's/^  //')
+  _left=$(echo "$SYNC_OUT" | grep -E '^   [a-z.-]+: ' | grep -vE "$BEHIND_RE" | sed 's/^  //')
   # A hook the sync could not read, with nothing else to say: silent, the check that
   # could not run read as "current" (group A fix review, F4). Its own if, before the chain: an
   # elif in it, it kept the uncommitted-changes check below from ever running while
@@ -521,7 +536,7 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     fi
     echo "$_behind"
     # The wait before the commands it applies to, not after them (run 8).
-    [ -z "$_oldconf" ] || echo "Not before $CONF_REL has landed beside $_oldconf: HOOK_SYNC=auto does not update the copies while that file is still there."
+    [ -z "$_holdwait" ] || echo "$_holdwait"
     # --this-checkout: from a worktree whose git runs the hooks from this checkout, the
     # plain form refused and sent the user back here (#99 review, 2026-10-21).
     sync_route "$_br" "$_ohp"

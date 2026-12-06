@@ -374,6 +374,35 @@ X=$(tmpd); cp -R "$D/.flight-rules/hooks/." "$X/"; git -C "$D" config core.hooks
 J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
 say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -c 'HOOK_SYNC=auto could not check the git hooks:')$(usr <<<"$J" | grep -c 'could not update the git hooks')" "110" "…core.hooksPath outside the repository there: the failed check said as a check"
 rm -rf "$D" "$X"
+# Mid-merge, the hold holds and is said, in each route: on step 1's own branch, not
+# protected, the plain command "once it is finished" came with no word of it, and run
+# there it landed the copies with the conf in one unchecked merge (0.30.0 release review,
+# B2). The wait comes before the command it applies to, as outside a merge (run 8). From
+# a plugin path with ß and a space, so each command is matched as shq quotes it.
+U8B=$(utf8_locale); U2=$(tmpd)/"Stra ße"; mkdir -p "$U2" && cp -R "$T/." "$U2/" || die "could not lay out the ß plugin"
+WAIT="Not before .flight-rules/conf has landed beside $OLD_DIR/flight-rules.conf: HOOK_SYNC=auto does not update the copies while that file is still there."
+D=$(mkrepo); stale "$D" commit-msg; printf 'HOOK_SYNC=auto\n' >> "$D/.flight-rules/conf"
+mkdir -p "$D/$OLD_DIR"; cp "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not copy the conf in $D"
+git -C "$D" add -A >/dev/null; git -C "$D" commit -qm "chore: step 1" --no-verify
+git -C "$D" checkout -qb feature/c; echo c > "$D/f.txt"; git -C "$D" commit -qam "chore: c" --no-verify
+git -C "$D" checkout -q trunk; echo t > "$D/f.txt"; git -C "$D" commit -qam "chore: t" --no-verify
+git -C "$D" merge --no-verify feature/c >/dev/null 2>&1
+[ -f "$(git -C "$D" rev-parse --absolute-git-dir)/MERGE_HEAD" ] || die "the merge did not stop on a conflict in $D"
+PLAIN="  bash $(shq "$U2/hooks/git/install.sh") --from $(shq "$U2/hooks/git") --stale-only"
+J=$( (cd "$D" && FLIGHT_RULES_PROTECTED_BRANCHES='^main$' LC_ALL=$U8B HOME="$D/fakehome" bash "$U2/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -c 'skipped the git hooks: a merge is in progress. Once it is finished, run this on a branch')$(usr <<<"$J" | grep -cxF "$WAIT")$(usr <<<"$J" | grep -cxF "$PLAIN --this-checkout")$(usr <<<"$J" | grep -cxF "$PLAIN")" "11110" "auto, the old conf still there, mid-merge on a branch not protected: the hold said, the worktree form, not the plain one"
+say "$(usr <<<"$J" | grep -n "^Not before \|^  bash " | head -1 | grep -c 'Not before')" "1" "…the wait before the command"
+rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
+J=$( (cd "$D" && LC_ALL=$U8B HOME="$D/fakehome" bash "$U2/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -c 'a merge is in progress, on "trunk", a protected branch')$(usr <<<"$J" | grep -cxF "$WAIT")$(usr <<<"$J" | grep -c 'git worktree add')" "1111" "…mid-merge on a protected branch: the route, with the hold said"
+say "$(usr <<<"$J" | grep -n "^Not before \|git worktree add" | head -1 | grep -c 'Not before')" "1" "…the wait before the route's commands"
+git -C "$D" merge --abort >/dev/null 2>&1 || die "could not abort the merge in $D"
+git -C "$D" bisect start trunk trunk~2 >/dev/null 2>&1 || die "could not start a bisect in $D"
+rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
+J=$( (cd "$D" && LC_ALL=$U8B HOME="$D/fakehome" bash "$U2/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -c 'a bisect is in progress, on "trunk", a protected branch')$(usr <<<"$J" | grep -cxF "$WAIT")$(usr <<<"$J" | grep -cxF "$PLAIN --this-checkout")" "1111" "…mid-bisect on a protected branch: the one line, with the hold said"
+say "$(usr <<<"$J" | grep -n "^Not before \|^  bash " | head -1 | grep -c 'Not before')" "1" "…the wait before the command"
+rm -rf "$D" "$(dirname "$U2")"
 # A fresh clone has origin's integration branch and often no local one: the hold read
 # only refs/heads/, so on a branch that moved the conf with git mv it lifted there, and
 # auto synced (0.30.0 release review, U4). Read from origin's where there is no local one.
