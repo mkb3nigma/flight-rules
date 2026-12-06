@@ -149,19 +149,22 @@ OCTO=(-c log.diffMerges=separate log -m --min-parents=3)
 
 # failed <last> <status…>: which stage of a pipeline failed, 1 for the first, 0 for
 # none. Every status is read: grep's 1, no match, is the one clean result besides 0, and
-# only where grep is last. A stage killed by SIGPIPE (141) died because one after it
-# did, so the cause is the first that failed otherwise: an awk that exited 1 left tr
-# reporting 141 first.
+# only where grep is last. A stage whose reader died fails too: killed by SIGPIPE (141),
+# or, where SIGPIPE is ignored as a CI runner can leave it, exiting 1 or 2 on its failed
+# write (GitHub's macOS runner, 2026-12-06: tr "Broken pipe", awk "i/o error"). A reader
+# never fails because its writer did (it reads an end, not an error), so the cause is
+# the last stage that failed otherwise; with only 141s, the first of them.
 failed() {
-  local last=$1 i=0 n st pipe=0; shift; n=$#
+  local last=$1 i=0 n st pipe=0 hit=0; shift; n=$#
   for st in "$@"; do
     i=$((i+1))
     [ "$st" = 0 ] && continue
     [ $i -eq $n ] && [ "$last" = grep ] && [ "$st" = 1 ] && continue
     [ "$st" = 141 ] && { [ $pipe -eq 0 ] && pipe=$i; continue; }
-    echo $i; return
+    hit=$i
   done
   [ $n -gt 0 ] || { echo 1; return; }
+  [ $hit -gt 0 ] && { echo $hit; return; }
   echo $pipe
 }
 # short <what> <read> <want> <command…>: git can exit 0 having left commits out (a
