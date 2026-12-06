@@ -144,13 +144,15 @@ The reply shape takes its name and its four headings, in order, from **SBAR**
 Suzanne Graham developed the technique at Kaiser Permanente of Colorado, as the
 **[Institute for Healthcare Improvement's SBAR
 tool](https://www.ihi.org/resources/tools/sbar-tool-situation-background-assessment-recommendation)**
-states. Their paper, Leonard, Graham and Bonacum, *The human factor: the critical
-importance of effective teamwork and communication in providing safe care*, Quality and
-Safety in Health Care 13 (Suppl 1), 2004, i85–i90 (doi:10.1136/qshc.2004.010033),
-describes standardised communication tools in that work, by its abstract; its full text
-was not read. An earlier origin in US Navy submarine practice is often reported; it was
-not confirmed from a primary source (2026-12-06), so it is not claimed here. The rule's
-wording is original: what each heading holds, plain language, decisions last.
+states. The three also wrote Leonard, Graham and Bonacum, *The human factor: the
+critical importance of effective teamwork and communication in providing safe care*,
+Quality and Safety in Health Care 13 (Suppl 1), 2004, i85–i90
+(doi:10.1136/qshc.2004.010033), whose abstract calls for standardised communication
+tools and describes a patient-safety implementation at Kaiser Permanente; the abstract
+does not name SBAR, and the full text was not read. An earlier origin in US Navy
+submarine practice is often reported; it was not confirmed from a primary source
+(2026-12-06), so it is not claimed here. The rule's wording is original: what each
+heading holds, plain language, decisions last.
 
 SBAR is a fixed technique, so there is nothing to track for updates and it has no
 [UPSTREAMS.md](UPSTREAMS.md) row.
@@ -207,7 +209,8 @@ standard, a finding or a rule of thumb, with its limit; Miller's seven replaced 
 Cowan's three to five; the 0.4 s response figure replaced by the 0.1 / 1 / 10 s limits
 and the web's 200 ms threshold; the Zeigarnik effect kept only as resumption;
 Parkinson's law left out as not an interface finding. This credit also named Occam's
-razor as left out; the page as read on 2026-12-06 lists 20 rules and names none.
+razor as left out; the page as read on 2026-12-06 lists 20 rules, none of them Occam's
+razor.
 
 The structure of `audit.md`, the scored audit of an existing interface, is adapted from
 **[Impeccable](https://github.com/pbakaus/impeccable)** (`pbakaus/impeccable`, Apache 2.0),
