@@ -318,6 +318,43 @@ unread "an awk whose message quotes a key" "awk failed reading the added lines"
 case $OUT in *"$AWS"*) bad "…and the key it quoted is printed" ;; *) ok "…and the key it quoted is not printed" ;; esac
 say "$(printf '%s\n' "$OUT" | grep -c 'left out')" 1 "…and the line that held it is said to be left out"
 rm -f "$STUB/awk"
+# Cut short, a key matches no pattern: 30 bytes of a 40-character ghp_ token. A line
+# that quotes what the tool was reading is left out whole (review 3, of 5798a4a).
+cat > "$STUB/awk" <<EOS || die "could not write the awk stub"
+#!/bin/sh
+case " \$* " in *'-F '*) exec '$REALAWK' "\$@" ;; esac
+k=\$(printf 'ghp_%s' abcdefghijklmnopqrstuvwxyz0123456789 | cut -c1-30)
+echo "awk: input record \\\`\$k...' too long" >&2
+exit 2
+EOS
+chmod +x "$STUB/awk"
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
+unread "an awk whose message quotes a key cut short" "awk failed reading the added lines"
+case $OUT in *ghp_*|*"${GHP:4:8}"*|*"${GHP:22:8}"*) bad "…and part of the key is printed" ;; *) ok "…and no part of the key is printed" ;; esac
+say "$(printf '%s\n' "$OUT" | grep -c 'left out')" 1 "…and the line that held it is said to be left out"
+rm -f "$STUB/awk"
+# The same with the key partway into the record, so the 30 bytes hold only its start
+# (security review of 5798a4a).
+cat > "$STUB/awk" <<EOS || die "could not write the awk stub"
+#!/bin/sh
+case " \$* " in *'-F '*) exec '$REALAWK' "\$@" ;; esac
+k=\$(printf 'aws_access_key_id = AKIA%s' IOSFODNN7EXAMPLE | cut -c1-30)
+echo "awk: input record \\\`\$k...' too long" >&2
+exit 2
+EOS
+chmod +x "$STUB/awk"
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
+unread "an awk whose message quotes the start of a key partway in" "awk failed reading the added lines"
+case $OUT in *AKIA*|*"${AWS:4:6}"*) bad "…and part of the key is printed" ;; *) ok "…and no part of the key is printed" ;; esac
+say "$(printf '%s\n' "$OUT" | grep -c 'left out')" 1 "…and the line that held it is said to be left out"
+rm -f "$STUB/awk"
+# A message that holds a key in no quoted form is left out too, by the patterns.
+stub grep "printf 'grep: %s: stub error\\n' \"\$(printf 'AKIA%s' IOSFODNN7EXAMPLE)\" >&2; exit 2"
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
+unread "a grep whose message holds a key" "grep failed reading the added lines"
+case $OUT in *"$AWS"*) bad "…and the key is printed" ;; *) ok "…and the key is not printed" ;; esac
+say "$(printf '%s\n' "$OUT" | grep -c 'left out')" 1 "…and the line that held it is said to be left out"
+rm -f "$STUB/grep"
 where_plain AWS dirty; REALGREP=$(command -v grep) || die "no grep"
 stub grep "case \" \$* \" in *' -acE '*) exit 2 ;; esac; exec '$REALGREP' \"\$@\""
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "the grep judging a hit exits 2" "grep exited 2 judging a hit"

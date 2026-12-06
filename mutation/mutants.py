@@ -1211,6 +1211,7 @@ mut('SR52', SRS, '"${GREP[@]}" 2>&3', '"${GREP[@]}"', 'secret-scan-range', expec
 mut('SR53', SRS, 'awk -F \'\\t\' "$ENV_AWK" 2>&3', 'awk -F \'\\t\' "$ENV_AWK"', 'secret-scan-range', expect='killed', what="range scan: the .env pass's awk error printed ahead of the cause line, not after it (review 1, F3)")
 mut('SR54', SRS, "tr '\\000' '\\002' 2>&3", "tr '\\000' '\\002'", 'secret-scan-range', expect='killed', what="range scan: where SIGPIPE is ignored, tr's Broken pipe printed ahead of the cause (review 1, F3)")
 mut('SR55', SRS, '      [[ $l =~ $p ]] && { l=', '      false && { l=', 'secret-scan-range', expect='killed', what="range scan: a stage's message that quotes a key, as macOS awk's \"input record too long\" does, prints the key (review 2 of 1c8f948, H1)")
+mut('SR56', SRS, "    case $l in *record*$q*|*'too long'*$q*|*$q*'too long'*) l=$left ;; esac\n", '', 'secret-scan-range', expect='killed', what="range scan: a stage's message that quotes a key cut short, which matches no pattern, prints part of it (review 3 of 5798a4a)")
 mut('SR13', SRS, '  true) cannot "this is a shallow clone', '  true) : "this is a shallow clone', 'secret-scan-range', expect='killed', what='range scan: a shallow clone is scanned as if whole')
 mut('SR14', SRS, '  *...*) usage', '  *...*NOPE) usage', 'secret-scan-range', expect='killed', what="range scan: A...B scans the destination's own history")
 mut('SR15', SRS, ' -c diff.relative=false', '', 'secret-scan-range', expect='killed', what='range scan: diff.relative from a subfolder reads only that folder')

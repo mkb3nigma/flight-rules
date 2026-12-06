@@ -176,10 +176,12 @@ failed() {
 # the cause line to carry: a stage's own reason, a grep out of memory, an awk that
 # cannot read its program (review 1, F2). It leaves out each write error and the
 # indented lines after one (macOS awk's record and line numbers), and puts a note in
-# place of any line a key pattern matches: a stage can quote what it was reading, as
-# macOS awk's "input record `...' too long" quotes 30 bytes of it, and the scan prints
-# no value (review 2, H1). It reads in bash alone: the stage that failed may be grep or
-# awk itself.
+# place of any line that quotes what the stage was reading, as macOS awk's "input
+# record `...' too long" quotes its first 30 bytes, and of any line a key pattern
+# matches: the scan prints no value (review 2, H1). A quote is left out whole, as one
+# that cuts a key short matches no pattern (review 3): any line that names a record or
+# says "too long" and holds a quote mark, in any awk's wording. It reads in bash alone:
+# the stage that failed may be grep or awk itself.
 # fd 3 appends to a temporary file and fd 4 reads it; the file is removed once both are
 # open, so nothing is left behind however the scan ends. Not an EXIT trap: with one,
 # bash held a TERM or HUP sent to the scan alone until the running pass ended (review
@@ -190,14 +192,16 @@ exec 3>>"$ERRF" 4<"$ERRF" || { rm -f "$ERRF"; cannot "could not open $ERRF" "Che
 rm -f "$ERRF"
 stage_clear() { local l; while IFS= read -r -u 4 l; do :; done; }
 stage_err() (
-  shopt -s nocasematch; skip=0
+  shopt -s nocasematch; skip=0; q='[`'"'"'"]'
+  left="(a line of its message that quotes what was scanned is left out)"
   while IFS= read -r -u 4 l || [ -n "$l" ]; do
     case $l in
       *'broken pipe'*|*'i/o error'*|*'write error'*|*'write failure'*) skip=1; continue ;;
       [[:space:]]*) [ $skip -eq 1 ] && continue ;;
     esac
+    case $l in *record*$q*|*'too long'*$q*|*$q*'too long'*) l=$left ;; esac
     for p in "${PATS[@]}"; do
-      [[ $l =~ $p ]] && { l="(a line of its message that quotes what was scanned is left out)"; break; }
+      [[ $l =~ $p ]] && { l=$left; break; }
     done
     skip=0; printf '%s\n' "$l"
   done
