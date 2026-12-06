@@ -154,12 +154,13 @@ rm -rf "$X"
 # A repository git refuses as of dubious ownership (a mounted one's usual state): git's
 # own words and its safe.directory line, as a warning, exit 0 — install is no check, and
 # doctor, run there, fails with a ❌ (owner, 2026-11-26, X3). Read as "no repository" it said so
-# falsely (fix review run 2, W1). No system config either: GitHub's Ubuntu runner trusts
-# every folder there (safe.directory=*), and git refused nothing (CI, 2026-12-06).
+# falsely (fix review run 2, W1). No system or global config either: GitHub's Ubuntu
+# runner trusts every folder in its system one (safe.directory=*), its macOS runner in
+# its global one, and git refused nothing (CI, 2026-12-06).
 D=$(mkrepo); git -C "$D" config --unset core.hooksPath
-OUT=$(cd "$D" && HOME="$D/fakehome" GIT_CONFIG_NOSYSTEM=1 GIT_TEST_ASSUME_DIFFERENT_OWNER=1 bash .flight-rules/hooks/install.sh 2>&1); RC=$?
+OUT=$(cd "$D" && HOME="$D/fakehome" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TEST_ASSUME_DIFFERENT_OWNER=1 bash .flight-rules/hooks/install.sh 2>&1); RC=$?
 say "$RC/$(grep -c "^⚠️ git refuses this repository, so no git hooks were installed" <<<"$OUT")/$(grep -c 'dubious ownership' <<<"$OUT")/$(grep -c 'safe.directory' <<<"$OUT")" "0/1/1/1" "a repository git refuses as dubious: exit 0, a ⚠️ with git's own message and its safe.directory line"
-say "$(git -C "$D" config core.hooksPath)" "" "…and nothing installed"
+say "$(git -C "$D" config --local core.hooksPath)" "" "…and nothing installed"
 rm -rf "$D"
 # Without git there is nothing to install for, as in a Docker image with none: one line,
 # exit 0, as run 1 made it (fix review run 3, X2).
