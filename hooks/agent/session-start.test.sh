@@ -578,7 +578,7 @@ say "$PULL" "cd $(shq "$D") && git pull --ff-only" "…and the pull, for one mer
 OLD=$(git -C "$D" rev-parse trunk); UP=$(tmpd)
 git clone -q --bare "$D" "$UP/up.git" || die "could not make the upstream"
 git -C "$D" remote add origin "$UP/up.git" && git -C "$D" fetch -q origin && git -C "$D" branch -q -u origin/trunk trunk || die "could not track the upstream"
-MU=$(git -C "$UP/up.git" commit-tree -p trunk -p chore/flight-rules-hooks-9.9.9 -m "Merge pull request #3" 'chore/flight-rules-hooks-9.9.9^{tree}') || die "could not make the upstream merge"
+MU=$(git -C "$UP/up.git" -c user.email=t@t.t -c user.name=t commit-tree -p trunk -p chore/flight-rules-hooks-9.9.9 -m "Merge pull request #3" 'chore/flight-rules-hooks-9.9.9^{tree}') || die "could not make the upstream merge"
 git -C "$UP/up.git" update-ref refs/heads/trunk "$MU"
 (cd / && HOME="$D/fakehome" bash -c "$PULL") >/dev/null 2>&1; RC=$?
 say "$RC$(git -C "$D" rev-parse trunk)$(cksum < "$D/.flight-rules/hooks/commit-msg")" "0$MU$(cksum < "$T/hooks/git/commit-msg")" "…pasted from outside it, trunk takes the upstream merge, and the copy is current"
