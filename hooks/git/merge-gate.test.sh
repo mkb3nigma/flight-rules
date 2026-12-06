@@ -678,15 +678,24 @@ echo "%s trailer=${t:-0} note=${n:-0}" >> %s
 ' "$h" "$PLOG" > "$D/.git/hooks/$h" \
     && chmod +x "$D/.git/hooks/$h" || die "could not write the project's $h in $D"
 done
-OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-edit feature/x 2>&1); RC=$?
+# flight-rules' own check runs, under the chain, as `bash <hook>` with
+# FLIGHT_RULES_OWN_CHECK=<name>: a bash first on PATH logs that to the same file, so the
+# log shows each own check and each project hook in the order they ran. pre-merge-commit
+# leaves nothing for the project's hook to read, so this is what shows its order
+# (Codex's review of fix/tests-ci, C3).
+RB=$(command -v bash) || die "no bash on PATH"
+mkdir -p "$D/.git/shim" && printf '#!%s\n[ -z "${FLIGHT_RULES_OWN_CHECK:-}" ] || echo "own $FLIGHT_RULES_OWN_CHECK" >> %s\nexec %s "$@"\n' "$RB" "$PLOG" "$RB" > "$D/.git/shim/bash" \
+  && chmod +x "$D/.git/shim/bash" || die "could not write the bash shim in $D"
+OUT=$(cd "$D" && PATH="$D/.git/shim:$PATH" FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-edit feature/x 2>&1); RC=$?
 say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")" "01" "an authorised, stamped merge with the chain on: it lands, verified"
 say "$(git -C "$D" rev-parse dev^2 2>/dev/null)" "$(git -C "$D" rev-parse feature/x)" "…as a merge of feature/x"
 say "$(git -C "$D" log -1 --format='%(trailers:key=Merge-authorisation,valueonly)')" "explicit (FLIGHT_RULES_MERGE_AUTHORISED)" "…with its Merge-authorisation trailer"
 say "$(grep -cx '## Post-merge to dev: feature/x' "$D/.claude/post-merge-note.md" 2>/dev/null)" "1" "…the post-merge note written"
 say "$(lacks "$OUT" '1 commit')$(makes "$OUT")" "10" "…and the warning that it lacks dev's one commit (#182)"
-# After flight-rules' own: the project's commit-msg reads the trailer flight-rules wrote,
-# and its post-merge the note flight-rules wrote; its pre-merge-commit runs once.
-say "$(tr '\n' ',' < "$PLOG" 2>/dev/null)" "pre-merge-commit trailer=0 note=0,commit-msg trailer=1 note=0,post-merge trailer=0 note=1," "…and the project's three hooks ran once each, after flight-rules' own"
+# After flight-rules' own: each own check is logged before the project's hook of its
+# name; the project's commit-msg reads the trailer flight-rules wrote, and its
+# post-merge the note flight-rules wrote.
+say "$(tr '\n' ',' < "$PLOG" 2>/dev/null)" "own pre-merge-commit,pre-merge-commit trailer=0 note=0,own commit-msg,commit-msg trailer=1 note=0,own post-merge,post-merge trailer=0 note=1," "…and the project's three hooks ran once each, each after flight-rules' own check"
 rm -rf "$D"
 
 D=$(mkauth)
