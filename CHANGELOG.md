@@ -41,7 +41,9 @@ updates the hooks and moves the conf lands through a merge nothing checks.
 
 1. **On a branch, add the new conf and keep the old one:** copy `.ai/flight-rules.conf`
    to `.flight-rules/conf`, commit, and merge it by your usual route. Old hooks keep
-   reading the old file; 0.29.0 and later read the new one.
+   reading the old file; 0.29.0 and later read the new one. Copy, not `git mv`: a move
+   lifts the hold below in a clone without the integration branch, and, once merged,
+   leaves hook copies from before 0.29.0 with no conf to read.
 2. **Then, on another branch:** update the hook copies with the line the doctor prints
    (`install.sh --from … --stale-only --this-checkout`), commit and merge.
 3. **Then remove `.ai/flight-rules.conf`**, on a branch, once no hook copy reads it and
@@ -51,10 +53,10 @@ updates the hooks and moves the conf lands through a merge nothing checks.
    guard would run on the defaults.
 
 With `HOOK_SYNC=auto`, session start does not update the hook copies while
-`.ai/flight-rules.conf` is still there: it only compares them, and prints the step-2
-line when one is behind. Without that pause, step 1's branch would carry the updated
-hooks too, and land in one unchecked merge. Automatic updates resume once the old conf
-is gone.
+`.ai/flight-rules.conf` is still there, or while the integration branch still has it and
+not `.flight-rules/conf`: it only compares them, and prints the step-2 line when one is
+behind. Without that pause, step 1's branch would carry the updated hooks too, and land
+in one unchecked merge. Automatic updates resume once the old conf is gone.
 
 `--stale-only` replaces only copies identical to a release in the plugin cache. A copy
 it leaves alone, either adapted or matching no cached release (an old project whose

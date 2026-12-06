@@ -309,18 +309,29 @@ sync_route() {
   printf '  git add %s && git commit -m %s\n' "$(shq "${rel:--A}")" "$(shq "$msg")"
   echo "Then merge $br into \"$1\" the way this project merges into it."
 }
-# old_layout <top> [conf]: a conf, a skill extension or the principles' copy still in the
-# folder flight-rules reads no more (#201): adoption, so the doctor's ❌ for them is on
-# screen daily, as it was while the old conf was read (/dg of #201, runs one and two).
-# Only flight-rules' own names: any rules/*.md or design.md took a repo that never
-# adopted flight-rules for one, the 2026-10-13 bug back (run three, D-1). With `conf`,
-# the old conf alone, its path printed: HOOK_SYNC=auto holds back while it is there (run
-# 5, F1). Temporary: #202 removes it with that ❌. Without its folder line it stops, not
-# passes.
+# old_layout <top> [conf <integration branch>]: a conf, a skill extension or the
+# principles' copy still in the folder flight-rules reads no more (#201): adoption, so the
+# doctor's ❌ for them is on screen daily, as it was while the old conf was read (/dg of
+# #201, runs one and two). Only flight-rules' own names: any rules/*.md or design.md took
+# a repo that never adopted flight-rules for one, the 2026-10-13 bug back (run three,
+# D-1). With `conf`, the old conf alone, where HOOK_SYNC=auto holds back (run 5, F1): in
+# the checkout, its path printed; else where the integration branch's tip has it and not
+# .flight-rules/conf, as <branch>:<path>. A branch that moved it with git mv has none in
+# the checkout, so the hold lifted there, auto synced 0.30.0's hooks onto it, and the
+# merge that landed both ran on the target's defaults (0.30.0 release review, 2b: G1).
+# No such local branch: nothing printed, as before. Temporary: #202 removes it with that
+# ❌. Without its folder line it stops, not passes.
 old_layout() {
   local x old=.ai   # old_layout: docs-consistency.test.sh lists this line; #202 removes it
   : "${old:?old_layout: no folder named}"
-  if [ "${2:-}" = conf ]; then [ -f "$1/$old/flight-rules.conf" ] && printf '%s' "$old/flight-rules.conf"; return; fi
+  if [ "${2:-}" = conf ]; then
+    if [ -f "$1/$old/flight-rules.conf" ]; then printf '%s' "$old/flight-rules.conf"
+    elif git cat-file -e "refs/heads/$3:$old/flight-rules.conf" 2>/dev/null \
+         && ! git cat-file -e "refs/heads/$3:$CONF_REL" 2>/dev/null; then
+      printf '%s' "$3:$old/flight-rules.conf"
+    fi
+    return 0
+  fi
   for x in "$1/$old/flight-rules.conf" "$1/$old/rules/engineering-principles.md" "$1/$old"/skills/*/EXTENSIONS.md; do
     [ -f "$x" ] && return 0
   done
@@ -441,15 +452,16 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     echo ""
     exit 0
   fi
-  # While the old conf is still in the checkout, nothing is written. It is step 1 of the
-  # move: .flight-rules/conf added beside it and landed first, then the copies updated.
+  # While the old conf is still in the checkout, or the integration branch has it and not
+  # the new one (a git mv, G1), nothing is written. It is step 1 of the move:
+  # .flight-rules/conf added beside it and landed first, then the copies updated.
   # Its copy carries HOOK_SYNC=auto, and the next session rewrote the copies on that
   # branch, so conf and hooks landed together and the merge that carried them ran
   # unchecked — a PR-only branch moved without review (run 5, F1). Compared only, as on a
   # protected branch, so a copy it could not read, a check that failed and uncommitted
   # changes are still said (run 6, F1); behind, in one line of its own. Temporary: #202
   # removes it.
-  _oldconf=$(old_layout "$PROJECT_ROOT" conf)
+  _oldconf=$(old_layout "$PROJECT_ROOT" conf "$INTEGRATION_BRANCH")
   _onprot="$_check"   # a protected branch's own report, with the hold said in it (run 7)
   [ -z "$_oldconf" ] || _check=--check-only
   SYNC_OUT=$(bash "$GIT_HOOKS_SRC/install.sh" --from "$GIT_HOOKS_SRC" --stale-only $_check 2>&1); SYNC_RC=$?

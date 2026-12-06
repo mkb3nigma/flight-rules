@@ -1098,6 +1098,23 @@ say "$(head -1 <<<"$OUT")$(grep -cF "$UPD_WAIT" <<<"$OUT")" "11" "…and with th
 # …and does not say auto will run it: session-start holds auto back meanwhile (run 6, F2).
 say "$(grep -F "$UPD_WAIT" <<<"$OUT" | grep -c 'HOOK_SYNC=auto does not run this while the old conf is still there)$')$(grep -c 'runs this in the first session' <<<"$OUT")" "10" "…saying auto does not run it meanwhile, not that it does"
 rm -rf "$D"
+# A branch that moved the old conf with git mv: no old conf in the checkout, and the
+# integration branch's only conf still the old one. Keyed on the checkout alone, the line
+# no longer waited, and said auto ran it while session start held auto back there
+# (0.30.0 release review, 2b: G1). INTEGRATION_BRANCH from the conf: trunk.
+UPD_TRUNK="to update: Once .flight-rules/conf has landed on trunk, where $OLD_DIR/flight-rules.conf is still the only conf: bash "
+D=$(mkrepo); git -C "$D" symbolic-ref HEAD refs/heads/trunk; printf 'INTEGRATION_BRANCH=trunk\n' >> "$D/.flight-rules/conf"
+mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $D"
+"${GN[@]}" -C "$D" add -A && "${GN[@]}" -C "$D" commit -qm "chore: the old layout's conf" || die "could not commit trunk in $D"
+"${GN[@]}" -C "$D" checkout -qb chore/move-conf && "${GN[@]}" -C "$D" mv "$OLD_DIR/flight-rules.conf" .flight-rules/conf && "${GN[@]}" -C "$D" commit -qm "chore: move the conf" || die "could not move the conf on a branch in $D"
+mkcache "$D" commit-msg; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -F "$UPD_TRUNK" <<<"$OUT" | grep -c 'HOOK_SYNC=auto does not run this while the old conf is still there)$')$(grep -c 'runs this in the first session' <<<"$OUT")" "110" "a branch that moved the old conf with git mv, trunk's only conf still the old one: the update line waits for trunk, and says auto does not run it"
+"${GN[@]}" -C "$D" checkout -q trunk && cp "$D/$OLD_DIR/flight-rules.conf" "$D/.flight-rules/conf" && "${GN[@]}" -C "$D" add -A && "${GN[@]}" -C "$D" commit -qm "chore: add the new conf" && "${GN[@]}" -C "$D" checkout -q chore/move-conf || die "could not land the new conf on trunk in $D"
+mkcache "$D" commit-msg; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"
+OUT=$(run "$D")
+say "$(grep -c 'to update: Once' <<<"$OUT")$(grep 'to update: bash ' <<<"$OUT" | grep -c 'runs this in the first session')" "01" "…and once trunk has the new conf beside it, the line no longer waits"
+rm -rf "$D"
 # Moved, a stale copy: the update line says auto runs it, as before.
 D=$(mkrepo); mkcache "$D" commit-msg; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"
 OUT=$(run "$D")
