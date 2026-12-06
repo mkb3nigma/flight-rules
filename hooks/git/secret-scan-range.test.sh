@@ -431,7 +431,11 @@ clean "a submodule bumped to a commit holding a key, diff.submodule=diff"
 
 echo "A git with no --remerge-diff reads each parent, says so, and still finds a resolution:"
 where_resolution AWS dirty
-nth git 6 "echo 'fatal: unrecognized argument: --remerge-diff' >&2; exit 128"
+# The one stand-in keyed on a flag, as its point is the flag: an old git refuses
+# --remerge-diff on every call that carries it, not only on the probe. Refusing the probe
+# alone, a scan that dropped the fallback and passed --remerge-diff on anyway passed this
+# case (review of K14, F3).
+stub git "case \" \$* \" in *' --remerge-diff '*) echo 'fatal: unrecognized argument: --remerge-diff' >&2; exit 128 ;; esac; exec '$REALGIT' \"\$@\""
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
 say "$RC" 1 "no --remerge-diff — exit 1"
 case $OUT in *"no --remerge-diff"*) ok "no --remerge-diff — said" ;; *) bad "no --remerge-diff — said" ;; esac
