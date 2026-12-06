@@ -662,6 +662,32 @@ OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-edit feature/x 2
 say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")$(grep -c 'lacks' <<<"$OUT")" "010" "dev moved by a commit that changed no file: lands, nothing warned"
 rm -rf "$D"
 
+echo "The passing path with the project's own hooks chained after flight-rules' (#111):"
+# Every case above runs with the chain off, so a chain that ate an exit status, the
+# trailer or the note on a merge that passes went unseen (0.30.0 release review, T4).
+# An authorised, stamped merge into dev, behind dev, with flight-rules.projectHooks=default
+# and the project's hooks in .git/hooks: each logs what flight-rules had done before it.
+D=$(mkauth); dev_moves "$D" 1
+git -C "$D" config flight-rules.projectHooks default
+PLOG="$D/.git/project-hooks.log"
+for h in pre-merge-commit commit-msg post-merge; do
+  printf '#!/bin/sh
+t=$(grep -c "^Merge-authorisation:" "${1:-/dev/null}" 2>/dev/null)
+n=$(grep -cx "## Post-merge to dev: feature/x" .claude/post-merge-note.md 2>/dev/null)
+echo "%s trailer=${t:-0} note=${n:-0}" >> %s
+' "$h" "$PLOG" > "$D/.git/hooks/$h" \
+    && chmod +x "$D/.git/hooks/$h" || die "could not write the project's $h in $D"
+done
+OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-edit feature/x 2>&1); RC=$?
+say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")" "01" "an authorised, stamped merge with the chain on: it lands, verified"
+say "$(git -C "$D" rev-parse dev^2 2>/dev/null)" "$(git -C "$D" rev-parse feature/x)" "…as a merge of feature/x"
+say "$(git -C "$D" log -1 --format='%(trailers:key=Merge-authorisation,valueonly)')" "explicit (FLIGHT_RULES_MERGE_AUTHORISED)" "…with its Merge-authorisation trailer"
+say "$(grep -cx '## Post-merge to dev: feature/x' "$D/.claude/post-merge-note.md" 2>/dev/null)" "1" "…the post-merge note written"
+say "$(lacks "$OUT" '1 commit')$(makes "$OUT")" "10" "…and the warning that it lacks dev's one commit (#182)"
+# After flight-rules' own: the project's commit-msg reads the trailer flight-rules wrote,
+# and its post-merge the note flight-rules wrote; its pre-merge-commit runs once.
+say "$(tr '\n' ',' < "$PLOG" 2>/dev/null)" "pre-merge-commit trailer=0 note=0,commit-msg trailer=1 note=0,post-merge trailer=0 note=1," "…and the project's three hooks ran once each, after flight-rules' own"
+rm -rf "$D"
 
 D=$(mkauth)
 FLIGHT_RULES_MERGE_AUTHORISED=1 git -C "$D" merge --no-edit feature/x >/dev/null 2>&1

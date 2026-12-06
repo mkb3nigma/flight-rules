@@ -1283,6 +1283,7 @@ mut('MR502', 'mutation/mutants.py', "    'agy': 'prereview/agy.test.sh',\n", '',
 mut('AG501', AGY, '    if not isinstance(e, dict):\n', '    if False:\n', 'agy', what='agy pre-review: a stream-json line that is JSON but not an object ends in a Python traceback, not the script\'s message (K13)')
 mut('AG502', AGY, ' and not isinstance(e.get(ev), dict):', ' and False:', 'agy', what='agy pre-review: an init event with no init object ends in a Python traceback, not the script\'s message (K13)')
 mut('AG503', 'prereview/agy.test.sh', '. "$HERE/../hooks/test-lib.sh" || exit 2\n', 'PASS=0; FAIL=0; say() { if [ "$1" = "$2" ]; then PASS=$((PASS+1)); echo "  ✅ $3"; else FAIL=$((FAIL+1)); echo "  ❌ $3 (got \'$1\', want \'$2\')"; fi; }; tmpd() { mktemp -d; }; die() { echo "$1"; exit 2; }; finish() { echo; echo "$PASS passed, $FAIL failed"; [ "$FAIL" -eq 0 ]; }\n', 'docs-consistency', what='the agy suite keeps a harness of its own beside hooks/test-lib.sh (K12)')
+mut('CH501', CHN, '_frc_feed env FLIGHT_RULES_OWN_CHECK="$name" bash "$hook" "$@" || rc=$?', '_frc_feed env FLIGHT_RULES_OWN_CHECK="$name" bash "$hook" "$@" >/dev/null || rc=$?', 'merge-gate', what="chain: with the project's hooks chained, flight-rules' own check runs with its output thrown away, and a passing merge says nothing of the note it verified (T4)")
 
 def _check_data():
     seen = set()
