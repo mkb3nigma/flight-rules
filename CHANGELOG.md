@@ -329,8 +329,9 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   instead the notice says to merge it, gives the pull if it was merged upstream and the
   delete if it was abandoned, or the commit if the update is still uncommitted in its
   worktree. It and the doctor's hint say the printed plugin paths are this version's.
-  Mid-merge, -rebase or -bisect on a protected branch it compares first and prints the
-  route only when a copy is behind. `hooks/README.md`'s `HOOK_SYNC` row, `conf.example`,
+  Mid-merge or -rebase on a protected branch it compares first and prints the route
+  only when a copy is behind; mid-bisect, whose working tree is an old commit, it prints
+  the one update line uncompared. `hooks/README.md`'s `HOOK_SYNC` row, `conf.example`,
   the README and `/rules-sync` say the same.
 - **`/dg`: a wired pre-review could pass on the brief alone.** Both examples in
   `skills/dg/pre-review-cli.md` piped `cat <brief> <subject> | <cli>`; when `cat` failed
