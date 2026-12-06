@@ -208,7 +208,7 @@ PROT="${PROT:-^(main|master|dev|develop|development|staging|stage|qa|uat|prod|pr
 # made the next `bisect good` refuse to check out (final release /dg, 2026-10-17).
 #
 # A headless session syncs too: the synced hook protects the clone at once, which a
-# headless-only setup would otherwise never get. Its "commit the diff" reaches no
+# headless-only setup would otherwise never get. Its "commit them all" reaches no
 # screen, though, so an attended session that finds the hook directory changed and
 # uncommitted says so (final release /dg, 2026-10-17).
 HOOK_SYNC="$(conf_get HOOK_SYNC)"
@@ -498,8 +498,11 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     echo "$SYNC_OUT" | sed 's/^/  /'
     echo ""
   elif echo "$SYNC_OUT" | grep -q '^   synced '; then
-    echo "🔁 flight-rules HOOK_SYNC=auto updated git hooks in this project — review the diff and commit it:"
-    echo "$SYNC_OUT" | grep -E '^   (synced |[a-z.-]+: )' | sed 's/^  //'
+    # Install's own closing lines go through: a file the sync adds is not in `git diff`,
+    # and told to review the diff, an adopter committed the hooks without the chain file,
+    # so every new clone's install stopped on it (0.30.0 release review, 2026-12-06).
+    echo "🔁 flight-rules HOOK_SYNC=auto updated git hooks in this project — commit them all:"
+    echo "$SYNC_OUT" | grep -E '^   (synced |[a-z.-]+: |[0-9]+ file\(s\) updated |git add )' | sed 's/^  //'
     echo ""
   elif [ "${CLAUDE_CODE_SESSION_ATTENDED-}" != "0" ]; then
     # Asked from the directory that holds the hooks, not this checkout's top: from a
