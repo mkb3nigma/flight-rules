@@ -142,7 +142,7 @@ practice they add beyond a criterion, and the markup they ask for, rest on W3C's
 supporting documents: the **[WAI-ARIA Authoring Practices](https://www.w3.org/WAI/ARIA/apg/)**
 (the modal dialog pattern, the keyboard interface, *Read Me First*, the sortable table),
 the **[WAI Tables Tutorial](https://www.w3.org/WAI/tutorials/tables/)**, *Understanding
-WCAG 2.2* for 1.3.2, 1.3.3, 1.4.13, 2.1.4, 2.4.2 and 2.5.2, techniques ARIA21 and G212,
+WCAG 2.2* for 1.3.2, 1.3.3, 1.4.10, 1.4.13, 2.1.4, 2.4.2 and 2.5.2, techniques ARIA21 and G212,
 failures F54 and F101, and ACT rule b4f0c3; and on MDN's pages on the `dialog` element,
 the `hover` media feature and `aria-disabled`. `forms.md` also follows the **[GOV.UK
 Design System](https://design-system.service.gov.uk/)** (the error summary and the
