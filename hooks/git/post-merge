@@ -230,8 +230,9 @@ done < <(git worktree list --porcelain 2>/dev/null)
 # listed. A tool that fails is said once, above the worktrees, never read as "nothing
 # running": an empty list is what a clean worktree looks like too.
 #   processes: `ps`; on Linux with no working ps, /proc/<pid>/cmdline.
-#   program names: `ps -o ucomm`, else /proc/<pid>/comm; a process missing from both
-#     (started between the two reads) is listed with its program not known.
+#   program names: `ps -o ucomm`, else /proc/<pid>/comm, read after the command lines:
+#     a process that exited between the two reads is listed with its program not
+#     known, and one that started between them is not listed.
 #   working directories: /proc/<pid>/cwd, else `lsof -b` (macOS; -b so a dead network
 #     mount cannot hang the merge), else none and said so.
 #   containers: `docker ps -a`, only when docker is installed, and given 3 seconds —

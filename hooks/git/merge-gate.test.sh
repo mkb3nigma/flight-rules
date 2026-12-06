@@ -405,9 +405,21 @@ mkdir -p "$HB/shim"; { printf '#!/bin/sh\n'
 # A command line holding a newline reaches the parser as two rows, the second one's
 # "pid" and "time" fields the name's (where /proc is read raw, or a ps that does not
 # escape it): such a row is no process, and is dropped, not printed (security review).
+# Each forged row fails one check only — the pid, or the time — so each check is tested.
+# The stand-in ps adds rows of its own to each read, from files so no name passes
+# through a shell: the command-line read gets forged command lines, the program-name
+# read (ucomm) forged names. Pids past any pid_max, so no real process holds one.
+# 9990001 is well formed, named by a path the note cuts to its base name. 9990002
+# exited between the two reads, its command line holding a made-up secret: no name,
+# and its arguments are still not printed. 9990003's program name is hostile, and is
+# printed quoted (review 1 of 5fa1fcf, F1 F2 F5).
+HMARK="not-a-secret-$$-$RANDOM"
+HPROG="x;touch\${IFS}PWNED8"
+printf '%s\n' "  9990001 00:01 srv $UWT/a" ";touch\${IFS}PWNED6 00:01 $UWT/b" "4243 ;touch\${IFS}PWNED7 $UWT/c" \
+  "  9990002 00:02 gone $HMARK $UWT/d" "  9990003 00:03 odd $UWT/e" > "$HB/ps-commands"
+printf '%s\n' "  9990001 /usr/local/bin/srvd" "  9990003 $HPROG" > "$HB/ps-names"
 { printf '#!/bin/sh\n%s "$@"\n' "$(command -v ps)"
-  # Each forged row fails one check only — the pid, or the time — so each check is tested.
-  printf 'printf "%%s\\n" "  4242 00:01 srv %s" ";touch\\${IFS}PWNED6 00:01 %s" "4243 ;touch\\${IFS}PWNED7 %s"\n' "$UWT/a" "$UWT/b" "$UWT/c"; } > "$HB/shim/ps"; chmod +x "$HB/shim/ps"
+  printf 'case " $* " in *ucomm*) cat "%s" ;; *) cat "%s" ;; esac\n' "$HB/ps-names" "$HB/ps-commands"; } > "$HB/shim/ps"; chmod +x "$HB/shim/ps"
 # A UTF-8 locale the machine has: named en_US.UTF-8 where none is installed, ps fell back
 # to C and printed ß as ??, and the two processes named by path went unlisted (Ubuntu
 # 26.04 container, 0.29.0).
@@ -454,13 +466,17 @@ while IFS= read -r l; do
   (cd "$SB" && bash -c 'git() { :; }; docker() { :; }; eval "$1"' _ "$l") >/dev/null 2>&1
   command -v zsh >/dev/null 2>&1 && (cd "$SB" && zsh -fc 'git() { :; }; docker() { :; }; eval "$1"' _ "$l") >/dev/null 2>&1
 done < <(printf '%s\n' "$OUT"; cat "$HNOTE")
-say "$(grep -c '^    pid 4242, up 00:01: ' "$HNOTE")" "1" "…a well-formed row from ps is listed"
+say "$(grep -cx '    pid 9990001, up 00:01: srvd' "$HNOTE")" "1" "…a well-formed row from ps is listed, by its program's base name"
+say "$(grep -cx '    pid 9990002, up 00:02: (program not known)' "$HNOTE")" "1" "…one gone from the program-name read is listed with its program not known"
+say "$(cat "$HNOTE" - <<<"$OUT" | grep -cF "$HMARK")" "0" "…and its arguments are not printed or written"
+say "$(grep -cxF "    pid 9990003, up 00:03: '$HPROG'" "$HNOTE")" "1" "…a program name holding ; is printed quoted"
 say "$(grep -c "^    pid $HS2, " "$HNOTE")" "1" "…a process whose command line holds a byte that is not UTF-8 is listed"
 say "$(grep -c "^    pid $HS3, up [0-9:-]*: sleep$" "$HNOTE")" "1" "…and so is the one after it"
 say "$(cat "$HNOTE" - <<<"$OUT" | grep -c 'PWNED6')" "0" "…a row whose pid is not digits is not: it is the rest of a name"
 say "$(cat "$HNOTE" - <<<"$OUT" | grep -c 'PWNED7')" "0" "…nor one whose time is not ps etime"
 say "$([ "$_n" -gt 20 ] && echo many)" "many" "…every line of the note pasted ($_n lines)"
 say "$(ls "$SB" "$HR" "$UWT" 2>/dev/null | grep -c PWNED)" "0" "…runs no name's payload, in bash or zsh"
+say "$([ -e "$SB/PWNED8" ] && echo ran || echo clean)" "clean" "…the hostile program name's included"
 # Run every printed line for real, in order, as someone pasting the note would.
 while IFS= read -r c; do (cd "$HR" && eval "$c") >/dev/null 2>&1; done <<<"$CMDS"
 say "$(git -C "$HR" branch --list just merged | wc -l | tr -d ' ')" "2" "…and pasting all of them leaves the branches named just and merged"
