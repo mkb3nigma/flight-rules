@@ -158,7 +158,8 @@ Guidelines](https://developer.apple.com/design/human-interface-guidelines/typogr
 (*Typography*), Microsoft's **[Typography in
 Windows](https://learn.microsoft.com/en-us/windows/apps/design/signature-experiences/typography)**,
 and Lighthouse's legible-font-sizes audit, with *What's new in Lighthouse 13* on its
-removal. Each is summarised in this skill's own words and named beside its rule.
+removal. Each is summarised in this skill's own words; `sources.md` names each beside
+the rule it backs.
 
 `perception.md`, `cognition.md`, `states.md` and `forms.md` restate published findings in their own
 words, each named with its source: Hick (1952) and Hyman (1953); Fitts (1954); the
