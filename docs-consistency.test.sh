@@ -129,8 +129,8 @@ else
   # The secret-scan job (#114) reads a range of history: without fetch-depth: 0 the
   # checkout is shallow, the scan exits 2 on every run, and the fix that suggests itself
   # is to scan less. Its block runs from `  secret-scan:` to the next job or the end.
-  # It is advisory, so it has a workflow of its own: in tests.yml its red was `hook
-  # tests`', whose conclusion pr-create step 2a reads, and a reviewed false positive
+  # It is advisory, so it has a workflow of its own: in tests.yml its red was that of
+  # `hook tests`, whose conclusion pr-create step 2a reads, and a reviewed false positive
   # turned the release's tests red (0.30.0 release review, T3).
   scanjob() { awk '/^  secret-scan:$/{f=1; print; next} f && /^  [A-Za-z0-9_-]+:$/{f=0} f' "$1" 2>/dev/null; }
   [ -z "$(scanjob "$CI")" ] && ok "$CI, whose conclusion pr-create step 2a reads, holds no secret-scan job" \
