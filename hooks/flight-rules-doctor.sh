@@ -288,14 +288,17 @@ ours_folder() {
 # --worktree first, as git ranks it; without the extension it exits 128 in a repo with
 # worktrees, and the clone's own is read. install.sh reads and writes --local only (#207).
 local_hp() { git config --worktree --get core.hooksPath 2>/dev/null || git config --local --get core.hooksPath 2>/dev/null; }
-displaced() {
-  [[ -n "$(local_hp)" ]] || return 1
-  _frd=""; [[ -f "$ROOT/.flight-rules/hooks/pre-merge-commit" ]] && _frd=.flight-rules/hooks
-  ! ours_folder "$HOOKS_DIR"
-}
+# A pure test: the two values it reads are set below, each on its own line, not inside
+# it or inside an elif's condition, where a reader took them for tests (code-design
+# review, K10).
+displaced() { [[ -n "$(local_hp)" ]] && ! ours_folder "$HOOKS_DIR"; }
 # --path: git expands a leading ~ in this value. Read raw, ~/x was joined to the repo
 # root and a working gate reported as "does not exist".
 HOOKS_PATH=$(git config --path core.hooksPath 2>/dev/null || true)
+HOOKS_DIR=""
+[[ -z "$HOOKS_PATH" ]] || { HOOKS_DIR="$HOOKS_PATH"; [[ "$HOOKS_DIR" = /* ]] || HOOKS_DIR="$ROOT/$HOOKS_DIR"; }
+# Where flight-rules' own folder is committed, for the displaced ❌ lines below.
+_frd=""; [[ -f "$ROOT/.flight-rules/hooks/pre-merge-commit" ]] && _frd=.flight-rules/hooks
 if [[ -z "$HOOKS_PATH" ]]; then
   # A fresh plugin install lands here, and the bare "hooks/git/install.sh" this used to
   # print named a path inside the plugin that the user had no way to find (2026-10-13).
@@ -324,7 +327,7 @@ if [[ -z "$HOOKS_PATH" ]]; then
   else
     bad "core.hooksPath is not set — the merge gate is not installed (flight-rules' hooks/git/install.sh, or: git config core.hooksPath <dir>)"
   fi
-elif HOOKS_DIR="$HOOKS_PATH"; [[ "$HOOKS_DIR" = /* ]] || HOOKS_DIR="$ROOT/$HOOKS_DIR"; displaced && [[ -z "$_frd" ]]; then
+elif displaced && [[ -z "$_frd" ]]; then
   # Not committed yet: install.sh needs --from to put them in .flight-rules/hooks.
   if [[ -f "$GIT_HOOKS_SRC/install.sh" ]]; then
     bad "$(printf 'core.hooksPath=%s holds hooks that are not flight-rules'"'"', so none of flight-rules'"'"' run here — not the merge gate, not the secret scan. To put flight-rules'"'"' in front of them, in .flight-rules/hooks, and run those after its own checks: bash %s --from %s   (then commit .flight-rules/hooks)' "$HOOKS_PATH" "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")")"
@@ -419,6 +422,18 @@ else
         ok "$h installed and executable"
       fi
     done
+    # bad_if_behind <name>: a ❌, and the update line below, when the copy of <name> here
+    # is an older release's — byte-identical to one in the plugin cache that is neither
+    # this release nor a later one. Said nothing, status 1, otherwise. One test and one
+    # text for the chain file, the pass-throughs and the range scan, which had each its
+    # own (code-design review, K6).
+    bad_if_behind() {
+      local f="$HOOKS_DIR/$1" v
+      [[ -r "$f" && -f "$GIT_HOOKS_SRC/$1" ]] && ! cmp -s "$f" "$GIT_HOOKS_SRC/$1" \
+        && v=$(release_of "$f") && [[ "$v" != "$SRC_VERSION" ]] && ! newer_than "$v" "$SRC_VERSION" || return 1
+      bad "$1 is the flight-rules $v copy — this flight-rules is ${SRC_VERSION:-newer}, so the copy here is behind the one you installed"
+      NEEDS_SYNC=1
+    }
     # The chain file and the pass-throughs (#111). A hook that sources the chain file
     # fails without it, so every command it gates fails: a ❌, with the cp. A missing
     # pass-through leaves a project's hook of its name unrun: a ⚠️. Behind a release, each
@@ -442,10 +457,8 @@ else
         [[ -f "$GIT_HOOKS_SRC/$h" ]] && _miss="$_miss $h"
       elif [[ "$h" != "$CHAIN" && ! -x "$HOOKS_DIR/$h" ]]; then
         warn "$h is not executable — git ignores it, so a project's own $h does not run (chmod +x, and commit the mode)"
-      elif [[ -r "$HOOKS_DIR/$h" && -f "$GIT_HOOKS_SRC/$h" ]] && ! cmp -s "$HOOKS_DIR/$h" "$GIT_HOOKS_SRC/$h" \
-           && _ver=$(release_of "$HOOKS_DIR/$h") && [[ "$_ver" != "$SRC_VERSION" ]] && ! newer_than "$_ver" "$SRC_VERSION"; then
-        bad "$h is the flight-rules $_ver copy — this flight-rules is ${SRC_VERSION:-newer}, so the copy here is behind the one you installed"
-        NEEDS_SYNC=1
+      else
+        bad_if_behind "$h"
       fi
     done
     # The range scan (#114): not a hook, and no gate needs it, so missing is a ⚠️, as a
@@ -461,11 +474,7 @@ else
       # only the ⚠️, and the ❌ with its update line waited for a second run (/dg of
       # 8c93eb4, V13).
       [[ -x "$HOOKS_DIR/$_rs" ]] || warn "$_rs is not executable (chmod +x, and commit the mode)"
-      if [[ -r "$HOOKS_DIR/$_rs" && -f "$GIT_HOOKS_SRC/$_rs" ]] && ! cmp -s "$HOOKS_DIR/$_rs" "$GIT_HOOKS_SRC/$_rs" \
-         && _ver=$(release_of "$HOOKS_DIR/$_rs") && [[ "$_ver" != "$SRC_VERSION" ]] && ! newer_than "$_ver" "$SRC_VERSION"; then
-        bad "$_rs is the flight-rules $_ver copy — this flight-rules is ${SRC_VERSION:-newer}, so the copy here is behind the one you installed"
-        NEEDS_SYNC=1
-      fi
+      bad_if_behind "$_rs"
     fi
     # One line for all of them: a 0.29.0 folder lacks all eight.
     if [[ -n "$_miss" ]]; then

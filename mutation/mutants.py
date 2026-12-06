@@ -1136,6 +1136,9 @@ mut('D225', DOC, '      && OLD_UPD_FIRST="Once $CONF has landed on $int', '     
 mut('D226', DOC, '    int=$(read_conf INTEGRATION_BRANCH "$CONF" || true); int="${int:-main}"', '    int=main', 'flight-rules-doctor', what='doctor: the wait reads main, not the conf\'s integration branch (2b, X2)')
 mut('D227', DOC, '      && ! git cat-file -e "refs/heads/$int:$CONF" 2>/dev/null \\', '      && true \\', 'flight-rules-doctor', what='doctor: the update line still waits once the new conf has landed (2b, X2)')
 
+# ---- 0.30.0 release review, minors (owner D3 (b), 2026-12-06): the doctor and session start.
+mut('D300', DOC, '      bad_if_behind "$_rs"', '      :', 'flight-rules-doctor', what='doctor: the range scan, an older release\'s copy, unsaid (K6)')
+
 # ---- #111: install adds, never displaces — the chain, its install and its doctor rows.
 mut('CH01', CHN, '  th="$t/$name"', '  return 0; th="$t/$name"', 'chain', what='chain: the project\'s hook never runs')
 mut('CH02', CHN, '[ "$name" = post-merge ] || [ "$rc" -eq 0 ] || exit "$rc"', ':', 'chain', what='chain: the project\'s hook runs after flight-rules\' check refused')
@@ -1199,14 +1202,14 @@ mut('I150', INS, 'FILES="$CHAIN $HOOKS $PASSTHRU install.sh $RANGE_SCAN"', 'FILE
 mut('D185', DOC, '          if [[ -n "$_run" ]]; then _on="To run$_run after flight-rules\' own checks: git config flight-rules.projectHooks default   "', '          if [[ -n "$_run" ]]; then _on=""', 'flight-rules-doctor', what='doctor: the chain-off ⚠️ gives no line that turns the chain on (#111 review, V17)')
 mut('S142', SS, '      [ -f "$_f" ] && [ -x "$_f" ] && [ "${_f%.sample}" = "$_f" ] || continue\n      exit 0', '      :', 'session-start', what='session start: the project\'s own hooks folder reported as flight-rules\' changes')
 mut('S161', SS, "|[0-9]+ file\\(s\\) updated |git add )'", ")'", 'session-start', what="HOOK_SYNC=auto: the notice drops install's new-file line and git add, so a new hook file is left out of the commit (0.30.0 release review)")
-mut('D181', DOC, '  ! ours_folder "$HOOKS_DIR"\n}', '  false\n}', 'flight-rules-doctor', what='doctor: a manager\'s folder draws a ❌ per hook and a cp into it')
+mut('D181', DOC, 'displaced() { [[ -n "$(local_hp)" ]] && ! ours_folder "$HOOKS_DIR"; }', 'displaced() { [[ -n "$(local_hp)" ]] && false; }', 'flight-rules-doctor', what='doctor: a manager\'s folder draws a ❌ per hook and a cp into it')
 mut('D174', DOC, '        if [[ -n "$_run$_unw$_own$_none$_rt" ]]; then\n          _tw=""', '        if false; then\n          _tw=""', 'flight-rules-doctor', what='doctor: hooks unrun since the install, unnamed')
 mut('D175', DOC, '          if [[ "$_key" == /* || -z "$_mc"', '          if true || [[ "$_key" == /* || -z "$_mc"', 'flight-rules-doctor', what='doctor: a worktree without husky\'s folder warned daily')
 mut('D176', DOC, '    if [[ -n "$_src" && ! -f "$HOOKS_DIR/$CHAIN" ]]; then', '    if false; then', 'flight-rules-doctor', what='doctor: a missing chain file, which fails every hook, unsaid')
 mut('D177', DOC, '[[ -x "$HOOKS_DIR/$h.local" ]] && _twice="$_twice $h"', ':', 'flight-rules-doctor', what='doctor: a hook run twice, unsaid')
 mut('D178', DOC, '    if [[ -n "$_miss" ]]; then', '    if false; then', 'flight-rules-doctor', what='doctor: missing pass-throughs unsaid')
 mut('D179', DOC, '|| _nochain="; it has no', '|| :; : _nochain="; it has no', 'flight-rules-doctor', what='doctor: an adapted hook without the chain line is not said to run no project hook')
-mut('D180', DOC, '        bad "$h is the flight-rules $_ver copy — this flight-rules is ${SRC_VERSION:-newer}, so the copy here is behind the one you installed"', '        :', 'flight-rules-doctor', what='doctor: a behind pass-through unsaid')
+mut('D180', DOC, '      bad "$1 is the flight-rules $v copy — this flight-rules is ${SRC_VERSION:-newer}, so the copy here is behind the one you installed"', '      :', 'flight-rules-doctor', what='doctor: a behind pass-through unsaid')
 
 # ---- hooks/git/secret-scan-range.sh (#114)
 mut('SR01', SRS, ' --root -M --text', ' -M --text', 'secret-scan-range', expect='killed', what='range scan: a root commit unread where log.showRoot=false')
