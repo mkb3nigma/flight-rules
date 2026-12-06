@@ -62,7 +62,9 @@ release the cache no longer holds), is updated by hand: compare it with flight-r
 `hooks/git/` copy, then carry your changes over. Until it is updated, the doctor names
 it. Codex and Antigravity installs have no plugin cache for `--stale-only` to compare
 with: run the full `install.sh --from <plugin>/hooks/git`, as README → *Consuming*
-says, and commit what its last lines name.
+says, and review the diff before you commit what its last lines name: this form also
+replaces a copy marked `# flight-rules: adapted`, and moves a hook that is not
+flight-rules' aside to `<hook>.orig`.
 
 **Hook copies still in `.ai/hooks/`:** in step 2, update the copies where they are
 first. Then follow 0.29.0's three steps, which keep a hook folder in place throughout.
@@ -125,8 +127,7 @@ on line 2, after the `#!`; eight pass-through hooks, `applypatch-msg`, `pre-appl
 and `pre-auto-gc`; and `secret-scan-range.sh`, which git never runs. Sync them as for
 0.29.0 (`HOOK_SYNC=auto`, or `install.sh --stale-only`), and **commit every file the
 update adds**: new files do not show in `git diff`, so the install's last lines, and
-`HOOK_SYNC=auto`'s notice, name them and print the `git add` that takes them all
-(`git add .flight-rules/hooks` does the same). Without the chain file each hook says
+`HOOK_SYNC=auto`'s notice, name them and print the `git add` that takes them all. Without the chain file each hook says
 so in one line, runs its own check, and runs no project hook. The agent guard, the
 session-start hooks and the doctor arrive with the plugin; a hand-wired copy of
 `session-start-rules.sh` in `.flight-rules/hooks/` takes this release's too.
