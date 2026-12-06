@@ -140,7 +140,7 @@ hook_marker() {
 # HEAD, so hooks updated and the conf moved in one commit leave the merge that lands them
 # unchecked. First $CONF is added beside the old conf and landed: 0.29.0 copies prefer it,
 # 0.28.0's go on reading the old one. Then the copies are updated, and the old conf goes
-# once no copy reads it. Checked throughout only because session-start's HOOK_SYNC=auto
+# once no copy reads it and every clone's plugin is on 0.29.0 or later. Checked throughout only because session-start's HOOK_SYNC=auto
 # holds back while the old conf is there: step 1's conf carries HOOK_SYNC=auto, and the
 # next session rewrote the copies on that branch, landing both unchecked (run 5, F1).
 # The update is the --stale-only line, never the bare form, which overwrote an adapted
