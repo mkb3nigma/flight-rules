@@ -320,21 +320,29 @@ fr_rules_in() {
   return 1
 }
 # old_conf_only_on <branch> <old conf> <new conf>: the integration branch's tip has the
-# old conf and not the new one: its ref, short, printed; else nothing, status 1. The local
+# old conf and not the new one: its ref, short, printed; else nothing, status 1. Status 2:
+# printed too, but the local branch's upstream could not be read, so it may be behind
+# one that has the new conf. A local branch behind an upstream that has it is not held:
+# a fully moved project whose local branch was stale was held, and told nothing of why
+# (Fable's review of fix/release-2b, F3); in doubt, it holds. The local
 # branch, else origin's where there is no local one: a fresh clone often has only
 # origin/<branch>, and the hold lifted there (0.30.0 release review, U4). The doctor's,
 # verbatim (session-start.test.sh compares), so its wait and this hold read one tip.
 old_conf_only_on() {
-  local r
-  for r in "refs/heads/$1" "refs/remotes/origin/$1"; do
-    git rev-parse -q --verify "$r^{commit}" >/dev/null 2>&1 || continue
-    git cat-file -e "$r:$2" 2>/dev/null && ! git cat-file -e "$r:$3" 2>/dev/null || return 1
-    printf '%s' "${r#refs/*/}"
-    return 0
-  done
-  return 1
+  local r="refs/heads/$1" u rc=0
+  git rev-parse -q --verify "$r^{commit}" >/dev/null 2>&1 || r="refs/remotes/origin/$1"
+  git cat-file -e "$r:$2" 2>/dev/null && ! git cat-file -e "$r:$3" 2>/dev/null || return 1
+  if [ "$r" = "refs/heads/$1" ]; then
+    u=$(git for-each-ref --format='%(upstream)' "$r" 2>/dev/null); u=${u:-refs/remotes/origin/$1}
+    if git rev-parse -q --verify "$u^{commit}" >/dev/null 2>&1; then
+      git merge-base --is-ancestor "$r" "$u" 2>/dev/null && git cat-file -e "$u:$3" 2>/dev/null && return 1
+    elif [ -n "$(git remote 2>/dev/null)" ]; then rc=2; fi
+  fi
+  printf '%s' "${r#refs/*/}"
+  return "$rc"
 }
-# old_layout <top> [conf <integration branch>]: a conf, a skill extension or a rule file
+# old_layout <top> [conf <integration branch>] (with conf, status 2 where the branch may be
+# stale, as old_conf_only_on says): a conf, a skill extension or a rule file
 # of flight-rules' still in the folder flight-rules reads no more (#201): adoption, so the
 # doctor's ❌ for them is on screen daily, as it was while the old conf was read (/dg of
 # #201, runs one and two). Only flight-rules' own names: any rules/*.md or design.md took
@@ -347,12 +355,15 @@ old_conf_only_on() {
 # Temporary: #202 removes it with that
 # ❌. Without its folder line it stops, not passes.
 old_layout() {
+  local s
   local x old=.ai   # old_layout: docs-consistency.test.sh lists this line; #202 removes it
   : "${old:?old_layout: no folder named}"
   if [ "${2:-}" = conf ]; then
     if [ -f "$1/$old/flight-rules.conf" ]; then printf '%s' "$old/flight-rules.conf"
     else
-      x=$(old_conf_only_on "$3" "$old/flight-rules.conf" "$CONF_REL") && printf '%s' "$x:$old/flight-rules.conf"
+      x=$(old_conf_only_on "$3" "$old/flight-rules.conf" "$CONF_REL"); s=$?
+      [ "$s" -eq 1 ] && return 0
+      printf '%s' "$x:$old/flight-rules.conf"; return "$s"
     fi
     return 0
   fi
@@ -435,8 +446,11 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
   # it on step 1's own branch mid-merge (0.30.0 release review, B2). _holdwait is the one
   # line each route says it in, before the commands it applies to (run 8). Temporary:
   # #202 removes it.
-  _oldconf=$(old_layout "$PROJECT_ROOT" conf "$INTEGRATION_BRANCH")
-  _holdwait=""; [ -z "$_oldconf" ] || _holdwait="Not before $CONF_REL has landed beside $_oldconf: HOOK_SYNC=auto does not update the copies while that file is still there."
+  _oldconf=$(old_layout "$PROJECT_ROOT" conf "$INTEGRATION_BRANCH"); _doubt=$?
+  # The integration branch here may be behind one that has the new conf (F3): said, and
+  # held all the same.
+  _stale=""; [ "$_doubt" -ne 2 ] || _stale=" $INTEGRATION_BRANCH here may be behind its upstream, which could not be read: pull it, and if the new conf has landed there this wait is over."
+  _holdwait=""; [ -z "$_oldconf" ] || _holdwait="Not before $CONF_REL has landed beside $_oldconf: HOOK_SYNC=auto does not update the copies while that file is still there.$_stale"
   # Decided before this exit: mid-merge on a protected branch, the plain command for
   # afterwards wrote there once the merge was done, the #99 state (full release
   # review, S5). A branch that could not be read gets the worktree form too: it is
@@ -522,8 +536,8 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
   # hold, one line alone dropped an unreadable or adapted copy (run 7, F1).
   left_alone() { [ -z "$_left" ] || { echo "Left alone (the command does not touch these):"; echo "$_left"; }; }
   if [ -n "$_check" ] && [ "$SYNC_RC" -eq 3 ] && [ -z "$_onprot" ]; then
-    printf '⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while %s is still there. On a branch, once %s has landed: bash %s --from %s --stale-only --this-checkout\n' \
-      "$_oldconf" "$CONF_REL" "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"   # shq: it is pasted
+    printf '⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while %s is still there.%s On a branch, once %s has landed: bash %s --from %s --stale-only --this-checkout\n' \
+      "$_oldconf" "$_stale" "$CONF_REL" "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"   # shq: it is pasted
     left_alone
     echo ""
   elif [ -n "$_check" ] && [ "$SYNC_RC" -eq 3 ]; then

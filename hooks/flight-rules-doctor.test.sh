@@ -1144,6 +1144,24 @@ mkcache "$D" commit-msg; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")$(grep -cF "to update: Once .flight-rules/conf has landed on origin/trunk, where $OLD_DIR/flight-rules.conf is still the only conf: bash " <<<"$OUT")$(grep -c 'runs this in the first session' <<<"$OUT")" "110" "a clone with origin/trunk and no local trunk, the old conf moved with git mv: the update line waits for origin/trunk"
 rm -rf "$A" "$(dirname "$D")"
+# A fully moved project whose local integration branch is behind, still at an old-layout
+# commit, was told to wait for nothing (Fable's review of fix/release-2b, F3): not where
+# the upstream it is behind has the new conf; where that cannot be read, the wait, saying
+# the branch may be behind.
+A=$(mkrepo); git -C "$A" symbolic-ref HEAD refs/heads/trunk; printf 'INTEGRATION_BRANCH=trunk\n' >> "$A/.flight-rules/conf"
+mkdir -p "$A/$OLD_DIR"; mv "$A/.flight-rules/conf" "$A/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $A"
+"${GN[@]}" -C "$A" add -A && "${GN[@]}" -C "$A" commit -qm "chore: the old layout's conf" || die "could not commit trunk in $A"
+D=$(tmpd)/clone; "${GN[@]}" clone -q "$A" "$D" || die "could not clone $A"
+"${GN[@]}" -C "$A" mv "$OLD_DIR/flight-rules.conf" .flight-rules/conf && "${GN[@]}" -C "$A" commit -qm "chore: moved" || die "could not move the conf in $A"
+git -C "$D" config user.email t@t.t; git -C "$D" config user.name t; git -C "$D" config core.hooksPath .flight-rules/hooks; git -C "$D" config merge.ff false
+"${GN[@]}" -C "$D" fetch -q origin && "${GN[@]}" -C "$D" checkout -qb feature/x origin/trunk || die "could not branch from origin/trunk in $D"
+mkcache "$D" commit-msg; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep -c 'to update: Once' <<<"$OUT")$(grep 'to update: bash ' <<<"$OUT" | grep -c 'runs this in the first session')" "101" "moved, the local trunk behind an origin/trunk that has the new conf: the update line does not wait"
+git -C "$D" update-ref -d refs/remotes/origin/trunk || die "could not drop origin/trunk in $D"
+OUT=$(run "$D")
+say "$(grep -cF "to update: Once .flight-rules/conf has landed on trunk, where $OLD_DIR/flight-rules.conf is still the only conf (your trunk may be behind its upstream, which could not be read: pull it, and if it has landed this wait is over): bash " <<<"$OUT")" "1" "…its upstream unreadable: the line waits, saying trunk may be behind and to pull it"
+rm -rf "$A" "$(dirname "$D")"
 # Moved, a stale copy: the update line says auto runs it, as before.
 D=$(mkrepo); mkcache "$D" commit-msg; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"
 OUT=$(run "$D")

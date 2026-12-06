@@ -170,24 +170,31 @@ fr_rules_in() {
   return 1
 }
 # old_conf_only_on <branch> <old conf> <new conf>: the integration branch's tip has the
-# old conf and not the new one: its ref, short, printed; else nothing, status 1. The local
+# old conf and not the new one: its ref, short, printed; else nothing, status 1. Status 2:
+# printed too, but the local branch's upstream could not be read, so it may be behind
+# one that has the new conf. A local branch behind an upstream that has it is not held:
+# a fully moved project whose local branch was stale was held, and told nothing of why
+# (Fable's review of fix/release-2b, F3); in doubt, it holds. The local
 # branch, else origin's where there is no local one: a fresh clone often has only
 # origin/<branch> (0.30.0 release review, U4). session-start.sh holds it verbatim, for
 # its HOOK_SYNC=auto hold (session-start.test.sh compares).
 old_conf_only_on() {
-  local r
-  for r in "refs/heads/$1" "refs/remotes/origin/$1"; do
-    git rev-parse -q --verify "$r^{commit}" >/dev/null 2>&1 || continue
-    git cat-file -e "$r:$2" 2>/dev/null && ! git cat-file -e "$r:$3" 2>/dev/null || return 1
-    printf '%s' "${r#refs/*/}"
-    return 0
-  done
-  return 1
+  local r="refs/heads/$1" u rc=0
+  git rev-parse -q --verify "$r^{commit}" >/dev/null 2>&1 || r="refs/remotes/origin/$1"
+  git cat-file -e "$r:$2" 2>/dev/null && ! git cat-file -e "$r:$3" 2>/dev/null || return 1
+  if [ "$r" = "refs/heads/$1" ]; then
+    u=$(git for-each-ref --format='%(upstream)' "$r" 2>/dev/null); u=${u:-refs/remotes/origin/$1}
+    if git rev-parse -q --verify "$u^{commit}" >/dev/null 2>&1; then
+      git merge-base --is-ancestor "$r" "$u" 2>/dev/null && git cat-file -e "$u:$3" 2>/dev/null && return 1
+    elif [ -n "$(git remote 2>/dev/null)" ]; then rc=2; fi
+  fi
+  printf '%s' "${r#refs/*/}"
+  return "$rc"
 }
 old_layout_check() {
   [[ -z "$OLD_DONE" ]] || return 0; OLD_DONE=1
   local o=.ai   # old_layout_check: docs-consistency.test.sh lists this line; #202 removes it
-  local map="" e n c dd hp h f readers="" pm="" inold="" why="" upd="" dot='/./' gone int ours=""
+  local map="" e n c dd hp h f readers="" pm="" inold="" why="" upd="" dot='/./' gone int on s stale="" ours=""
   if [[ -z "${HOOKS_PATH:-}" && ! -f .flight-rules/hooks/pre-merge-commit ]] \
      && grep -q "$(hook_marker pre-merge-commit)" "$o/hooks/pre-merge-commit" 2>/dev/null; then
     OLD_WIRE="core.hooksPath is not set — this clone is not running the hooks committed in $o/hooks/. To wire them up where they are: git config core.hooksPath $o/hooks && git config merge.ff false   (git config is per clone. Not install.sh: it would put a second set in .flight-rules/hooks/. Those hooks then run on your git commands — in a repo you do not trust, read them first.) Then move them to .flight-rules/. The steps are in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading"
@@ -225,8 +232,9 @@ old_layout_check() {
   # local branch, nor origin's: as before. INTEGRATION_BRANCH's default is the hooks' (main).
   if [[ -z "$OLD_CONF_LEFT" ]]; then
     int=$(read_conf INTEGRATION_BRANCH "$CONF" || true); int="${int:-main}"
-    int=$(old_conf_only_on "$int" "$o/flight-rules.conf" "$CONF") \
-      && OLD_UPD_FIRST="Once $CONF has landed on $int, where $o/flight-rules.conf is still the only conf: "
+    on=$(old_conf_only_on "$int" "$o/flight-rules.conf" "$CONF"); s=$?
+    [[ $s -eq 2 ]] && stale=" (your $on may be behind its upstream, which could not be read: pull it, and if it has landed this wait is over)"
+    [[ $s -eq 1 ]] || OLD_UPD_FIRST="Once $CONF has landed on $on, where $o/flight-rules.conf is still the only conf$stale: "
   fi
   # An extension is copied in step 1 and the old one kept until every clone's plugin is on
   # 0.30.0: 0.29.0's skills read only it. A copy that is the same is that state, not a
