@@ -203,18 +203,25 @@ echo "T16 — git without --show-scope (before 2.26): the same answers by asking
 # Run by path: git puts its own exec-path first on a hook's PATH, past a stub.
 mkdir -p "$T/stub"; REALGIT=$(command -v git)
 printf '#!/bin/sh\nfor a; do [ "$a" = --show-scope ] && { echo "error: unknown option" >&2; exit 129; }; done\nexec %s "$@"\n' "$REALGIT" > "$T/stub/git"; chmod +x "$T/stub/git"
-for L in L1 L2 off; do
-  D=$(mk "t16$L"); arm "$D" commit-msg
+# A system core.hooksPath is followed, but not under GIT_CONFIG_NOSYSTEM, which git heeds
+# and `git config --system` asked by name does not (0.30.0 release review, F6).
+printf '[core]\n\thooksPath = %s\n' "$T/s16" > "$T/sys16.cfg"
+for L in L1 L2 off sys nosys; do
+  D=$(mk "t16$L"); arm "$D" commit-msg; nosys=1
   case $L in
     L1) proj_hook "$D/.git/hooks/commit-msg" p; git -C "$D" config flight-rules.projectHooks default; want=1 ;;
     L2) proj_hook "$T/g16/commit-msg" p; proj_hook "$D/.git/hooks/commit-msg" wrong; git config --global core.hooksPath "$T/g16"; git -C "$D" config flight-rules.projectHooks default; want=1 ;;
     off) proj_hook "$D/.git/hooks/commit-msg" p; proj_hook "$D/off/commit-msg" p; git -C "$D" config flight-rules.projectHooks off; want=0 ;;
+    sys) proj_hook "$T/s16/commit-msg" p; proj_hook "$D/.git/hooks/commit-msg" wrong; git -C "$D" config flight-rules.projectHooks default; nosys=0; want=1 ;;
+    nosys) proj_hook "$T/s16/commit-msg" wrong; proj_hook "$D/.git/hooks/commit-msg" p; git -C "$D" config flight-rules.projectHooks default; want=1 ;;
   esac
-  : > "$LOG"; (cd "$D" && PATH="$T/stub:$PATH" .flight-rules/hooks/commit-msg .git/COMMIT_EDITMSG </dev/null); RC=$?
+  : > "$LOG"; (cd "$D" && [ "$nosys" -eq 1 ] || unset GIT_CONFIG_NOSYSTEM; GIT_CONFIG_SYSTEM="$T/sys16.cfg" PATH="$T/stub:$PATH" .flight-rules/hooks/commit-msg .git/COMMIT_EDITMSG </dev/null); RC=$?
   say "$RC/$(nown commit-msg)/$(nran p commit-msg)/$(grep -c '^RAN wrong' "$LOG")" "0/1/$want/0" "$L: exit 0, flight-rules' ran, the project's ran $want time(s), from the right place"
   git config --global --unset core.hooksPath 2>/dev/null
 done
 say "$(PATH="$T/stub:$PATH" git config --show-scope --get-regexp x >/dev/null 2>&1; echo $?)" "129" "…the stub does refuse --show-scope"
+say "$(sed -n 's/.*case "\${GIT_CONFIG_NOSYSTEM:-}" in \([^)]*\)).*/\1/p' "$H/flight-rules-chain.sh")" "$(sed -n 's/.*case "\${GIT_CONFIG_NOSYSTEM:-}" in \([^)]*\)).*/\1/p' "$H/install.sh")" "…and GIT_CONFIG_NOSYSTEM is read as install.sh reads it, verbatim"
+say "$(sed -n 's/.*case "\${GIT_CONFIG_NOSYSTEM:-}" in \([^)]*\)).*/\1/p' "$H/flight-rules-chain.sh" | grep -c .)" "1" "…and is there to compare"
 
 # ── flight-rules' own hooks, as shipped ──────────────────────────────────────────────
 SIX='pre-merge-commit post-merge commit-msg pre-rebase pre-commit pre-push'

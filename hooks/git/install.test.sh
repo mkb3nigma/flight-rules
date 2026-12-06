@@ -920,7 +920,14 @@ K=$(grep '^   These keep running' <<<"$OUT")
 say "$RC" "0" "a git without --show-scope, a global core.hooksPath: exit 0"
 say "$(grep -c "from $G:" <<<"$K")" "1" "…still names the global folder"
 say "$(grep -c ' commit-msg' <<<"$K")$(grep -c 'pre-push' <<<"$K")" "10" "…its commit-msg, not .git/hooks' pre-push"
-rm -rf "$D" "$G" "$GS"
+# Under GIT_CONFIG_NOSYSTEM git reads no system core.hooksPath, but `git config --system`
+# asked by name reads it all the same, and the line named it (0.30.0 release review, F6).
+S=$(tmpd); own "$S/commit-msg"; printf '[core]\n\thooksPath = %s\n' "$S" > "$S.cfg"
+D2=$(fresh); own "$D2/.git/hooks/commit-msg"
+OUT=$(cd "$D2" && HOME="$D2/fakehome" GIT_CONFIG_GLOBAL="$D2/gcfg" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM="$S.cfg" PATH="$GS:$PATH" bash .flight-rules/hooks/install.sh 2>&1); RC=$?
+K=$(grep '^   These keep running' <<<"$OUT")
+say "$RC/$(grep -c "from $S:" <<<"$K")/$(grep -c "from $(cd "$D2/.git/hooks" && pwd -P):" <<<"$K")" "0/0/1" "a git without --show-scope, GIT_CONFIG_NOSYSTEM=1 and a system core.hooksPath: exit 0, .git/hooks named, not the system folder"
+rm -rf "$D" "$G" "$GS" "$D2" "$S" "$S.cfg"
 # A global core.hooksPath that leads, through a link, to flight-rules' own folder: those
 # are flight-rules' hooks, not the project's to run after them (the chain skips them too).
 D=$(fresh); G=$(tmpd); ln -s "$D/.flight-rules/hooks" "$G/hk" || die "could not link"; printf '[core]\n\thooksPath = %s\n' "$G/hk" >> "$D/gcfg"

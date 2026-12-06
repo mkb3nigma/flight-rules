@@ -74,10 +74,14 @@ _frc() {
   else
     # git before 2.26 has no --show-scope (it exits 129): each scope is asked by name, the
     # global value before the system one, as git itself prefers them (install.sh does the same).
+    # Asked by name, the system file is read even under GIT_CONFIG_NOSYSTEM, so that is
+    # read here as git reads it, a boolean (0.30.0 release review, F6).
     want=$(git config --path flight-rules.projectHooks 2>/dev/null) || want=""
     case "$want" in ''|off) return 0 ;; esac
     eff=$(git config --path core.hooksPath 2>/dev/null) || eff=""
-    outer=$(git config --global --path core.hooksPath 2>/dev/null || git config --system --path core.hooksPath 2>/dev/null) || outer=""
+    outer=$(git config --global --path core.hooksPath 2>/dev/null) || outer=""
+    case "${GIT_CONFIG_NOSYSTEM:-}" in ''|0|[Ff][Aa][Ll][Ss][Ee]|[Nn][Oo]|[Oo][Ff][Ff])
+      [ -n "$outer" ] || outer=$(git config --system --path core.hooksPath 2>/dev/null) || outer="" ;; esac
   fi
   case "$want" in ''|off) return 0 ;; esac
   me=$(cd -P "$dir" 2>/dev/null && pwd -P) || return 0

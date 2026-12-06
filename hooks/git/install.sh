@@ -681,7 +681,9 @@ if [ "$PATH_IS_SET" -eq 0 ]; then
     # Where the key leads: `default` as the chain reads it — --show-scope is git 2.26+; an
     # older git refuses the option (129), and reading that as "no global value" named
     # .git/hooks, which git was not running (fix review, D7). There, the global value,
-    # else the system one, as git itself prefers them. `off` names what is not run.
+    # else the system one, as git itself prefers them; the system one not under
+    # GIT_CONFIG_NOSYSTEM, which a scope asked by name does not heed (0.30.0 release
+    # review, F6). `off` names what is not run.
     case "$_key" in
         default|off)
             _sc=0; _scope=$(git config --show-scope --path --get-all core.hooksPath 2>/dev/null) || _sc=$?
@@ -689,7 +691,9 @@ if [ "$PATH_IS_SET" -eq 0 ]; then
                 _old=$(printf '%s\n' "$_scope" \
                     | awk -F'\t' '$1!="local" && $1!="worktree" && NF>1 {v=substr($0, length($1)+2)} END {print v}' || true)
             else
-                _old=$(git config --global --path core.hooksPath 2>/dev/null || git config --system --path core.hooksPath 2>/dev/null || true)
+                _old=$(git config --global --path core.hooksPath 2>/dev/null || true)
+                case "${GIT_CONFIG_NOSYSTEM:-}" in ''|0|[Ff][Aa][Ll][Ss][Ee]|[Nn][Oo]|[Oo][Ff][Ff])
+                    [ -n "$_old" ] || _old=$(git config --system --path core.hooksPath 2>/dev/null || true) ;; esac
             fi
             if [ -z "$_old" ]; then _old=$(cd -P "$(git rev-parse --git-common-dir)" && pwd -P) && _old="$_old/hooks" || _old=""; fi ;;
         *)  _old=$(git config --local --path flight-rules.projectHooks 2>/dev/null || true) ;;
