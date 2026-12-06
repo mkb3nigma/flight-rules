@@ -1550,8 +1550,11 @@ echo "/feature-start step 4: main's PR merge commits are not a divergence (0.27.
 S4=$(awk '/^     ```bash$/{b=1; s=""; next} b && /^     ```$/{b=0; if (s ~ /NOTHING TO RECONCILE/) {printf "%s", s; exit} next} b{sub(/^     /, ""); s=s $0 "\n"}' "$FS_SKILL")
 [ -n "$S4" ] || die "no reconcile check in step 4 of $FS_SKILL"
 fs_reconcile() { (cd "$1" && in_shells "${S4//'{INTEGRATION_BRANCH}'/trunk}"); }
-if git merge-tree --write-tree HEAD HEAD >/dev/null 2>&1; then
-  D=$(mkrepo); open "$D" hot/x
+# The probe runs in a fixture: run in the caller's folder, one with no commit skipped
+# these cases on any git (Fable's review of the CI fixes, 2026-12-06).
+D=$(mkrepo)
+if git -C "$D" merge-tree --write-tree HEAD HEAD >/dev/null 2>&1; then
+  open "$D" hot/x
   git -C "$D" update-ref refs/remotes/origin/trunk trunk || die "could not set origin/trunk"
   OLD=$(git -C "$D" commit-tree -p trunk -m "main before the release" 'trunk^{tree}') || die "could not make main"
   M=$(git -C "$D" commit-tree -p "$OLD" -p trunk -m "Merge pull request #2" 'trunk^{tree}') || die "could not make the release merge"
@@ -1565,7 +1568,7 @@ if git merge-tree --write-tree HEAD HEAD >/dev/null 2>&1; then
   say "$(fs_reconcile "$D")" "" "a hotfix on main: no line, so the reverse range is checked"
   rm -rf "$D"
 else
-  echo "  (skipped: git merge-tree --write-tree needs git 2.38)"
+  rm -rf "$D"; echo "  (skipped: git merge-tree --write-tree needs git 2.38)"
 fi
 
 finish
