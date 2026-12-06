@@ -1,4 +1,4 @@
-# The two hook suites, on both platforms the hooks run on. macOS matters: it ships
+# The test suites, on both platforms the hooks run on. macOS matters: it ships
 # BSD grep/sed and bash 3.2, and a `grep -P` that worked on Linux was silently
 # broken there for weeks.
 name: hook tests
