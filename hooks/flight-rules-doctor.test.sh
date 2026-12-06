@@ -1187,6 +1187,32 @@ D=$(mkrepo)
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")$(grep -c 'no longer reads' <<<"$OUT")$(grep -c '✅' <<<"$OUT" | sed 's/^[1-9][0-9]*$/ran/')" "00ran" "neither: exit 0, and no word of the old folder from a doctor that ran"
 rm -rf "$D"
+# A fresh clone of a project whose hooks are committed in the old folder: core.hooksPath
+# unset. The from-scratch install printed here wrote a second set and a template conf
+# that, committed, hid the old conf from the project's 0.29.0 copies, so its branch rules
+# went to the defaults (0.30.0 release review, 2b: A1, B1, E1). 0.29.0's route instead.
+OLD_WIRE="git config core.hooksPath $OLD_DIR/hooks && git config merge.ff false"
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/hooks" "$D/$OLD_DIR/hooks" && mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not lay out the old folder in $D"
+git -C "$D" config --unset core.hooksPath; git -C "$D" config --unset merge.ff
+OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")$(grep '❌ core.hooksPath is not set' <<<"$OUT" | grep -F "$OLD_WIRE" | grep -cF "$STEPS")$(grep -c 'To install them into\|install.sh --from\|install.sh --conf' <<<"$OUT")" "110" "a fresh clone, the hooks and the conf in the old folder: 0.29.0's git config route and the steps, no install"
+(cd "$D" && eval "$OLD_WIRE") || die "the printed route failed in $D"
+OUT=$(run "$D")
+say "$(grep -c 'core.hooksPath is not set' <<<"$OUT")$(grep -c 'merge.ff=false' <<<"$OUT")$(grep -cF "core.hooksPath=$OLD_DIR/hooks → " <<<"$OUT")" "011" "…run as printed, the clone runs them, and the move from there is named"
+rm -rf "$D"
+# Not where the old folder's pre-merge-commit is not flight-rules', nor where the copy is
+# already in .flight-rules/hooks/: those keep the lines they had.
+D=$(mkrepo); git -C "$D" config --unset core.hooksPath; mkdir -p "$D/$OLD_DIR/hooks"; printf '#!/bin/sh\nexit 0\n' > "$D/$OLD_DIR/hooks/pre-merge-commit"
+OUT=$(run "$D")
+say "$(grep -cF "$OLD_WIRE" <<<"$OUT")$(grep -c 'not running the hooks committed in .flight-rules/hooks/' <<<"$OUT")" "01" "the old folder's gate not flight-rules', the copy in .flight-rules/hooks/: wired from there, as before"
+rm -rf "$D/.flight-rules/hooks"
+OUT=$(run "$D")
+say "$(grep -cF "$OLD_WIRE" <<<"$OUT")$(grep -c 'To install them into .flight-rules/hooks/' <<<"$OUT")" "01" "…and with no copy there, the install, as before"
+rm -rf "$D"
+D=$(mkrepo); git -C "$D" config --unset core.hooksPath; mkdir -p "$D/$OLD_DIR"; cp -R "$D/.flight-rules/hooks" "$D/$OLD_DIR/hooks" || die "could not copy the hooks in $D"
+OUT=$(run "$D")
+say "$(grep -cF "$OLD_WIRE" <<<"$OUT")$(grep -c 'not running the hooks committed in .flight-rules/hooks/' <<<"$OUT")" "01" "flight-rules' hooks in both folders: wired from .flight-rules/hooks/, as before"
+rm -rf "$D"
 
 echo "The default worktree folder, when .gitignore does not cover it:"
 D=$(mkrepo)

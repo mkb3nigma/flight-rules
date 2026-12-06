@@ -1121,6 +1121,14 @@ mut('S151', SS, '{ [ -z "$HP" ] || { [ -n "$(local_hp)"', '{ { [ -n "$(local_hp)
 mut('D172', DOC, '        if [[ "$key" == NOTE_GATED_BRANCHES && -z "$val" ]]; then', '        if false; then', 'flight-rules-doctor', what='doctor: an empty NOTE_GATED_BRANCHES a false ❌')
 
 
+# ---- 0.30.0 release review, 2b. Temporary, as the old-layout code is: #202 removes these
+# with it. X1 (A1, B1, E1): a fresh clone of a project still on the old folder.
+mut('I162', INS, '    old_conf_held && exit 0\n', '    false && exit 0\n', 'install', what='install --conf: a template written where the conf is still in the old folder, hiding it from the 0.29.0 copies (2b, X1)')
+mut('I163', INS, '    if CONF_HELD=$(old_conf_held); then', '    if false; then', 'install', what='install: a first install writes a template where the conf is still in the old folder (2b, X1)')
+mut('D222', DOC, '  if [[ -n "$OLD_WIRE" ]]; then\n    bad "$OLD_WIRE"', '  if false; then\n    bad "$OLD_WIRE"', 'flight-rules-doctor session-start', what='doctor: a fresh clone with its hooks in the old folder told to install from scratch (2b, X1)')
+mut('D223', DOC, '  if [[ -z "${HOOKS_PATH:-}" && ! -f .flight-rules/hooks/pre-merge-commit ]] \\', '  if [[ -z "${HOOKS_PATH:-}" ]] \\', 'flight-rules-doctor', what='doctor: the old folder wired though the copy is in .flight-rules/hooks (2b, X1)')
+mut('D224', DOC, '     && grep -q "$(hook_marker pre-merge-commit)" "$o/hooks/pre-merge-commit" 2>/dev/null; then', '     && [[ -f "$o/hooks/pre-merge-commit" ]]; then', 'flight-rules-doctor', what='doctor: an old folder whose gate is not flight-rules\' wired as if it were (2b, X1)')
+
 # ---- #111: install adds, never displaces — the chain, its install and its doctor rows.
 mut('CH01', CHN, '  th="$t/$name"', '  return 0; th="$t/$name"', 'chain', what='chain: the project\'s hook never runs')
 mut('CH02', CHN, '[ "$name" = post-merge ] || [ "$rc" -eq 0 ] || exit "$rc"', ':', 'chain', what='chain: the project\'s hook runs after flight-rules\' check refused')

@@ -70,7 +70,9 @@ key commented out at its default, with what it does and the opt-in rules there a
 the settings are in view where they are set. Uncomment a key to change it. A key left
 commented keeps tracking flight-rules' default. A project installed before that, or
 with no conf, writes it with `bash <plugin>/hooks/git/install.sh --conf`, which does
-nothing else. The daily sync never writes it, and nothing overwrites a conf;
+nothing else. Neither writes one while the conf is still only where it was before
+0.29.0: committed, it would hide that one from the hook copies that read it, so each
+prints the copy that moves it instead. The daily sync never writes it, and nothing overwrites a conf;
 `docs-consistency.test.sh` keeps the template listing every key doctor knows and every
 opt-in rule.
 
@@ -718,7 +720,9 @@ Guards that fire on the assistant's own events, before git ever runs:
   record left in the folder flight-rules read before 0.30.0, or `core.hooksPath` left on
   its hooks folder (❌: not read, each with its new home and a pointer at the CHANGELOG's
   steps; a hook copy that reads only the old conf named, with the update line, even once
-  everything else has moved), a worktree
+  everything else has moved; a clone with no `core.hooksPath` and flight-rules' hooks
+  committed only in that folder is given the `git config` line that runs them there, not
+  an install), a worktree
   folder `.gitignore` does not cover, a
   hand-wired `session-start-rules.sh` with no rules to inject, and
   `FLIGHT_RULES_GO_AHEAD` left set in the environment (❌: it passes every stop). `session-start.sh` runs it daily and prints only problems.

@@ -107,7 +107,11 @@ Then edit whatever that last line finds: the pointer files (`CLAUDE.md`, `AGENTS
   its `EXTENSIONS.md` sets `{LOCAL_RULES_DIRS}`.
 - **`/ux`** no longer finds a design record at `.ai/design.md`.
 - **A fresh clone** of a project whose hooks are still in `.ai/hooks` is no longer
-  wired there by `install.sh`.
+  wired there by `install.sh`. Wire it where they are, as 0.29.0 did, and as the doctor
+  prints: `git config core.hooksPath .ai/hooks && git config merge.ff false`. Then take
+  the three steps above. `install.sh` would put a second set in `.flight-rules/hooks/`;
+  while the conf is only at `.ai/flight-rules.conf`, neither it nor `--conf` writes a
+  default conf, which, committed, would hide the old one from hook copies from 0.29.0.
 - Merged worktrees left in `.ai/worktrees/` no longer appear in the cleanup reminder,
   unless the conf sets `WORKTREE_DIR=.ai/worktrees`, as 0.29.0 offered: that keeps
   working. To move: finish or `git worktree move` those worktrees, add
@@ -205,7 +209,9 @@ the hook does not reach keeps the pointer route the rule's file gives.
 **A first install writes `.flight-rules/conf`**, commented, setting nothing. An
 existing project never gets one unasked. **`install.sh --conf`** writes that commented
 default conf into a project already installed, never over an existing one, and does
-nothing else. A conf turns on the open-branch warning in the day's first session.
+nothing else. Neither writes one while the conf is only at `.ai/flight-rules.conf`: each
+gives step 1's copy instead. A conf turns on the open-branch warning in the day's first
+session.
 
 **`/ux` rule IDs renamed.** `principles.md` is split into `perception.md` (UX-V) and
 `cognition.md` (UX-C), and every UX-P ID is retired. A report or design record that

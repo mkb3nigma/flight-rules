@@ -1022,6 +1022,17 @@ say "$(raw "$D" | usr | grep -cF "$OLD_RE")" "1" "the old conf, no core.hooksPat
 rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; any hint flag is kept
 say "$(raw "$D" | usr | grep -cF "$OLD_RE")" "1" "…and again the next day"
 rm -rf "$D"
+# A fresh clone with the hooks committed in the old folder as well: the doctor's route that
+# wires them there, 0.29.0's, is on screen beside it, daily, as that ❌ is (0.30.0 release
+# review, 2b: A1, B1, E1).
+D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" && mv "$D/.flight-rules/hooks" "$D/$OLD_DIR/hooks" || die "could not lay out the old folder in $D"
+git -C "$D" config --unset core.hooksPath
+OLD_WIRE="git config core.hooksPath $OLD_DIR/hooks && git config merge.ff false"
+J=$(raw "$D")
+say "$(usr <<<"$J" | grep -cF "$OLD_WIRE")$(usr <<<"$J" | grep -cF "$OLD_RE")$(usr <<<"$J" | grep -c 'To install them into')" "110" "a fresh clone, the hooks and the conf in the old folder: the git config route on screen, beside the old-layout ❌, and no install"
+rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; any hint flag is kept
+say "$(raw "$D" | usr | grep -cF "$OLD_WIRE")" "1" "…and again the next day"
+rm -rf "$D"
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $D"
 mkdir -p "$D/.husky"; printf '#!/bin/sh\nnpx lint-staged\n' > "$D/.husky/pre-commit"; chmod +x "$D/.husky/pre-commit"; git -C "$D" config core.hooksPath .husky; rm "$D/.flight-rules/hooks/pre-merge-commit"   # not adopted by the committed gate
 say "$(raw "$D" | usr | grep -cF "$OLD_RE")" "1" "the old conf, core.hooksPath on a hook manager's folder: the ❌ is on screen"
