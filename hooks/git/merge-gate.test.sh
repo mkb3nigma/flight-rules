@@ -405,9 +405,21 @@ mkdir -p "$HB/shim"; { printf '#!/bin/sh\n'
 # A command line holding a newline reaches the parser as two rows, the second one's
 # "pid" and "time" fields the name's (where /proc is read raw, or a ps that does not
 # escape it): such a row is no process, and is dropped, not printed (security review).
+# Each forged row fails one check only — the pid, or the time — so each check is tested.
+# The stand-in ps adds rows of its own to each read, from files so no name passes
+# through a shell: the command-line read gets forged command lines, the program-name
+# read (ucomm) forged names. Pids past any pid_max, so no real process holds one.
+# 9990001 is well formed, named by a path the note cuts to its base name. 9990002
+# exited between the two reads, its command line holding a made-up secret: no name,
+# and its arguments are still not printed. 9990003's program name is hostile, and is
+# printed quoted (review 1 of 5fa1fcf, F1 F2 F5).
+HMARK="not-a-secret-$$-$RANDOM"
+HPROG="x;touch\${IFS}PWNED8"
+printf '%s\n' "  9990001 00:01 srv $UWT/a" ";touch\${IFS}PWNED6 00:01 $UWT/b" "4243 ;touch\${IFS}PWNED7 $UWT/c" \
+  "  9990002 00:02 gone $HMARK $UWT/d" "  9990003 00:03 odd $UWT/e" > "$HB/ps-commands"
+printf '%s\n' "  9990001 /usr/local/bin/srvd" "  9990003 $HPROG" > "$HB/ps-names"
 { printf '#!/bin/sh\n%s "$@"\n' "$(command -v ps)"
-  # Each forged row fails one check only — the pid, or the time — so each check is tested.
-  printf 'printf "%%s\\n" "  4242 00:01 srv %s" ";touch\\${IFS}PWNED6 00:01 %s" "4243 ;touch\\${IFS}PWNED7 %s"\n' "$UWT/a" "$UWT/b" "$UWT/c"; } > "$HB/shim/ps"; chmod +x "$HB/shim/ps"
+  printf 'case " $* " in *ucomm*) cat "%s" ;; *) cat "%s" ;; esac\n' "$HB/ps-names" "$HB/ps-commands"; } > "$HB/shim/ps"; chmod +x "$HB/shim/ps"
 # A UTF-8 locale the machine has: named en_US.UTF-8 where none is installed, ps fell back
 # to C and printed ß as ??, and the two processes named by path went unlisted (Ubuntu
 # 26.04 container, 0.29.0).
@@ -443,9 +455,8 @@ printf '%s\n' "$OUT" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1; say "$?" "0" "�
 say "$(grep -cE "^  (Branch: 'fix/ü-ß'  →  |git worktree remove )'\.flight-rules/worktrees/straße'$" "$HNOTE")" "2" "…which names the ß worktree as it is (its line and its command)"
 say "$(after "$HNOTE" "  git branch -d fix/q")" "    ↑ just merged" "…and says 'just merged' on the line below the command"
 say "$(after "$HNOTE" "  git branch -d fix/up")" "    ↑ refused until 'origin/$EUP' has it — push that first" "…and names an upstream it is refused until, quoted"
-# $HR, not $UWT: the note prints a command line's first 120 characters, and under a long
-# temp directory the worktree's path runs past them.
-say "$(grep -cF ": 'srv;touch\${IFS}PWNED3 $HR/" "$HNOTE")" "1" "…names the process run from the worktree, its command line quoted"
+say "$(grep -cx "    pid $HS, up [0-9:-]*: sleep" "$HNOTE")" "1" "…names the process run from the worktree, by its program"
+say "$(grep -c 'PWNED3' "$HNOTE")" "0" "…and not its command line, the name it ran under"
 say "$(grep -cF "container c9 ('web;touch\${IFS}PWNED4')" "$HNOTE")" "1" "…and the container, its name quoted"
 # Every line of the note, printed and written, pasted into bash and into zsh — with git
 # and docker stubbed, since pasting the commands is meant to run them.
@@ -455,13 +466,17 @@ while IFS= read -r l; do
   (cd "$SB" && bash -c 'git() { :; }; docker() { :; }; eval "$1"' _ "$l") >/dev/null 2>&1
   command -v zsh >/dev/null 2>&1 && (cd "$SB" && zsh -fc 'git() { :; }; docker() { :; }; eval "$1"' _ "$l") >/dev/null 2>&1
 done < <(printf '%s\n' "$OUT"; cat "$HNOTE")
-say "$(grep -c '^    pid 4242, up 00:01: ' "$HNOTE")" "1" "…a well-formed row from ps is listed"
+say "$(grep -cx '    pid 9990001, up 00:01: srvd' "$HNOTE")" "1" "…a well-formed row from ps is listed, by its program's base name"
+say "$(grep -cx '    pid 9990002, up 00:02: (program not known)' "$HNOTE")" "1" "…one gone from the program-name read is listed with its program not known"
+say "$(cat "$HNOTE" - <<<"$OUT" | grep -cF "$HMARK")" "0" "…and its arguments are not printed or written"
+say "$(grep -cxF "    pid 9990003, up 00:03: '$HPROG'" "$HNOTE")" "1" "…a program name holding ; is printed quoted"
 say "$(grep -c "^    pid $HS2, " "$HNOTE")" "1" "…a process whose command line holds a byte that is not UTF-8 is listed"
-say "$(grep -c "^    pid $HS3, .*after-it" "$HNOTE")" "1" "…and so is the one after it"
+say "$(grep -c "^    pid $HS3, up [0-9:-]*: sleep$" "$HNOTE")" "1" "…and so is the one after it"
 say "$(cat "$HNOTE" - <<<"$OUT" | grep -c 'PWNED6')" "0" "…a row whose pid is not digits is not: it is the rest of a name"
 say "$(cat "$HNOTE" - <<<"$OUT" | grep -c 'PWNED7')" "0" "…nor one whose time is not ps etime"
 say "$([ "$_n" -gt 20 ] && echo many)" "many" "…every line of the note pasted ($_n lines)"
 say "$(ls "$SB" "$HR" "$UWT" 2>/dev/null | grep -c PWNED)" "0" "…runs no name's payload, in bash or zsh"
+say "$([ -e "$SB/PWNED8" ] && echo ran || echo clean)" "clean" "…the hostile program name's included"
 # Run every printed line for real, in order, as someone pasting the note would.
 while IFS= read -r c; do (cd "$HR" && eval "$c") >/dev/null 2>&1; done <<<"$CMDS"
 say "$(git -C "$HR" branch --list just merged | wc -l | tr -d ' ')" "2" "…and pasting all of them leaves the branches named just and merged"
@@ -1135,8 +1150,11 @@ echo "post-merge names what still runs from a worktree it lists for removal (#10
 # names another, one in a worktree whose name extends the first's (not a match), one
 # whose command line names a path that only ends with a worktree's (not a match), and
 # one naming a worktree after `=`. The EXIT trap stops them if the run is cut short.
-S1=""; S2=""; S3=""; S4=""; S5=""
-trap 'kill ${S1:-} ${S2:-} ${S3:-} ${S4:-} ${S5:-} 2>/dev/null' EXIT
+# S6 and S7 hold a made-up secret in their command line, as an argument and as the
+# program's own argv[0]: the note names each by its program, never its arguments (a
+# status-line script's access token in a curl header was printed, 2026-12-06).
+S1=""; S2=""; S3=""; S4=""; S5=""; S6=""; S7=""
+trap 'kill ${S1:-} ${S2:-} ${S3:-} ${S4:-} ${S5:-} ${S6:-} ${S7:-} 2>/dev/null' EXIT
 PB=$(tmpd); PR="$PB/repo"
 git init -q -b trunk "$PR" || die "git init failed in $PR"
 git -C "$PR" config user.email t@t.t; git -C "$PR" config user.name t; git -C "$PR" config merge.ff false
@@ -1154,6 +1172,11 @@ chmod +x "$PR"/.flight-rules/hooks/*; git -C "$PR" config core.hooksPath "$PR/.f
 (cd "$PB/wt-srvx" && exec sleep 3003) & S3=$!
 (cd / && exec -a "tool /mnt$PB/wt-quiet/data" sleep 3004) & S4=$!
 (cd / && exec -a "pg --data=$PB/wt-last/pg" sleep 3005) & S5=$!
+MARK="not-a-secret-$$-$RANDOM"
+# A read from a FIFO opened read-write blocks with no child to outlive the test.
+mkfifo "$PB/never" || die "could not make a FIFO"
+(cd "$PB/wt-last" && exec sh -c 'read x' sh "$MARK" <>"$PB/never") & S6=$!
+(cd "$PB/wt-last" && exec -a "$MARK" sleep 3007) & S7=$!
 sleep 1
 # A docker that answers with nothing, so the machine's own Docker — down, or holding
 # containers — cannot change the result.
@@ -1171,8 +1194,12 @@ say "$(section fix/srv | grep -c "pid $S1, up ")" "1" "a process working in the 
 say "$(section fix/srv | grep -c 'Still running from it')" "1" "…with what to do about it"
 say "$(section fix/srv | grep -c 'ask before stopping anything you did not start')" "1" "…and to ask before stopping what you did not start"
 say "$(section fix/srv | grep -c "pid $S3,")" "0" "…and not one in wt-srvx, whose name only extends it"
-say "$(section fix/db | grep -c "pid $S2, up .*: 'dbserver -D $PB/wt-db/data ")" "1" "a process whose command line names the worktree is named under it"
-say "$(section fix/last | grep -c "pid $S5, up .*: 'pg --data=$PB/wt-last/pg ")" "1" "…so is one naming it after ="
+say "$(section fix/db | grep -cx "    pid $S2, up [0-9:-]*: sleep")" "1" "a process whose command line names the worktree is named under it, by its program"
+say "$(section fix/last | grep -cx "    pid $S5, up [0-9:-]*: sleep")" "1" "…so is one naming it after ="
+say "$(section fix/last | grep -cxE "    pid $S6, up [0-9:-]+: (sh|bash|dash)")" "1" "a process whose arguments hold a secret is named by its program"
+say "$(section fix/last | grep -cx "    pid $S7, up [0-9:-]*: sleep")" "1" "…so is one whose argv[0] holds it, by the program it runs"
+say "$(cat "$PNOTE" - <<<"$OUT" | grep -cF "$MARK")" "0" "…and neither's arguments are printed or written"
+say "$(grep -c 'dbserver\|pg --data' "$PNOTE")" "0" "…nor any other command line"
 say "$(section fix/quiet | grep -c 'Branch: fix/quiet ')" "1" "a worktree with nothing running is listed"
 say "$(section fix/quiet | grep -c 'Still running')" "0" "…with nothing said about processes"
 say "$(grep -c "pid $S4" "$PNOTE")" "0" "…nor about one naming /mnt<its path>, a different directory"
@@ -1214,7 +1241,7 @@ say "$(section fix/srv | grep -c 'container c3')" "0" "…not one from wt-srvx, 
 say "$(section fix/srvx | grep -c 'container c3 (srvx-1)')" "1" "…which is named under wt-srvx, its own"
 say "$(grep -c 'container c4' "$PNOTE")" "0" "…nor one from /mnt<its path>"
 say "$(section fix/quiet | grep -c 'container')" "0" "…and none under a worktree with none"
-say "$(wc -l < "$PB/a/ps.log" | tr -d ' ')" "1" "ps runs once per merge, not once per worktree"
+say "$(wc -l < "$PB/a/ps.log" | tr -d ' ')" "2" "ps runs twice per merge (command lines, program names), not once per worktree"
 say "$(wc -l < "$PB/a/docker.log" | tr -d ' ')" "1" "…docker too"
 if [ ! -r /proc/self/cwd ] && [ -n "$LSB" ]; then
   say "$(wc -l < "$PB/a/lsof.log" | tr -d ' ')" "1" "…lsof too"
@@ -1225,7 +1252,7 @@ say "$RC" "0" "with ps failing: the hook still exits 0"
 if [ -r /proc/self/cmdline ]; then
   # Quoted, as every command line in the note is since 6b1200b: this case runs only on
   # Linux, and expected the unquoted form until Ubuntu CI first ran it (2026-10-26).
-  say "$(section fix/srv | grep -cF "pid $S1, up ?: 'sleep 3001")" "1" "…and the processes come from /proc instead"
+  say "$(section fix/srv | grep -cxF "    pid $S1, up ?: sleep")" "1" "…and the processes come from /proc instead, named by program"
   say "$(grep -c 'could not list processes' "$PNOTE")" "0" "…with nothing to report about ps"
 else
   say "$(top | grep -c 'could not list processes (ps exited 127)')" "1" "…and the note says so, not 'nothing running'"
@@ -1255,7 +1282,7 @@ OUT=$(cd "$PR" && PATH="$NB" "$PR/.flight-rules/hooks/post-merge" 0 2>&1); RC=$?
 say "$RC" "0" "with no docker installed: the hook exits 0"
 say "$(grep -c -e '^    container ' -e 'docker exited' "$PNOTE")" "0" "…and says nothing about containers"
 say "$(section fix/srv | grep -c "pid $S1, up ")" "1" "…while still listing the processes"
-kill "$S1" "$S2" "$S3" "$S4" "$S5" 2>/dev/null; wait "$S1" "$S2" "$S3" "$S4" "$S5" 2>/dev/null
+kill "$S1" "$S2" "$S3" "$S4" "$S5" "$S6" "$S7" 2>/dev/null; wait "$S1" "$S2" "$S3" "$S4" "$S5" "$S6" "$S7" 2>/dev/null
 trap - EXIT
 rm -rf "$PB"
 

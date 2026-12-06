@@ -146,7 +146,8 @@ Worked examples:
   skills or 0.30.0's git hooks; hook copies from before 0.29.0 read only it until they
   are updated. The doctor names it ❌, with its new home and the order that keeps every
   merge checked: first add `.flight-rules/conf` beside it and land that, then update the
-  hook copies and remove the old conf once no copy reads it. While the old conf is there,
+  hook copies, and remove the old conf only once no copy reads it and every clone's
+  plugin is on 0.29.0 or later. While the old conf is there,
   `HOOK_SYNC=auto` reports instead of updating the copies, which would otherwise land
   with the conf, unchecked. Each copy that still reads
   it is named, with the update line where the hooks are flight-rules'. The steps are in
@@ -464,7 +465,9 @@ the same checks in that tool's hook protocol; the point of keeping them in
   what to know about it — just merged, or refused until a push — on the line below. Under each stale worktree it names what still runs from it — processes
   working there or with its path in their command line, and Docker Compose containers
   from it, stopped ones included — so what a check started is stopped or removed before
-  the worktree goes. It lists them and stops nothing; a `ps`, `lsof` or `docker` that
+  the worktree goes. A process is named by its ID, running time and program: on Linux
+  the task name, which a process can set itself. Its arguments and argv[0] are never
+  printed, as they can hold a secret. It lists them and stops nothing; a `ps`, `lsof` or `docker` that
   fails is said so, not read as nothing running (#109).
 - **`install.sh`** — one-time per clone: `chmod` the hooks, set
   `core.hooksPath`, and set `merge.ff false` so the merge gate always fires

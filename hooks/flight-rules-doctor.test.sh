@@ -1034,7 +1034,7 @@ echo "A project still on the folder flight-rules left in 0.30.0 is told (#201):"
 # case reads the ❌'s mapping and its pointer at the CHANGELOG's steps, with the exit.
 OLD_HEAD="flight-rules no longer reads $OLD_DIR/, and this project still has what it read there — each goes to its new home: "
 STEPS="The steps are in flight-rules' CHANGELOG.md, section 0.30.0, under Upgrading"
-ALONE_WHY="flight-rules' agent guard and skills (and any hook copy from 0.30.0) read only .flight-rules/conf, so until it exists they are on the built-in defaults. In two steps: first add .flight-rules/conf, keep the old one, and land that; then update the hook copies and remove the old conf."
+ALONE_WHY="flight-rules' agent guard and skills (and any hook copy from 0.30.0) read only .flight-rules/conf, so until it exists they are on the built-in defaults. In steps: first add .flight-rules/conf, keep the old one, and land that; then update the hook copies; remove the old conf only once no hook copy reads it and every clone's plugin is on 0.29.0 or later."
 UPD_RE="On a branch, once \.flight-rules/conf has landed: bash .* --from .* --stale-only --this-checkout; a copy it leaves alone \(adapted, or matching no release in the plugin cache\) is changed by hand\."
 # old_says <output> <mapping>: exit 1, the mapping in the ❌, and its pointer at the steps.
 old_says() { echo "$(head -1 <<<"$1")$(grep -F "$OLD_HEAD" <<<"$1" | grep -F -- "$2" | grep -cF "$STEPS")"; }
@@ -1045,7 +1045,7 @@ reader() { printf '%s reads only %s/flight-rules.conf (a copy from before 0.29.0
 old_copy() { sed "s|^CONF_PATH='.flight-rules/conf'|CONF_PATH='$OLD_DIR/flight-rules.conf'|" "$1" > "$2" && grep -q "^CONF_PATH='$OLD_DIR/flight-rules.conf'" "$2" || die "could not write an old copy at $2"; }
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not move the conf to the old folder in $D"
 OUT=$(run "$D")
-say "$(old_says "$OUT" "$OLD_DIR/flight-rules.conf → copy it to .flight-rules/conf, and keep it until no hook copy reads it.")$(grep -cF "$ALONE_WHY" <<<"$OUT")" "111" "the old conf alone: a problem, its new home, why it matters and the two steps"
+say "$(old_says "$OUT" "$OLD_DIR/flight-rules.conf → copy it to .flight-rules/conf and keep it; remove it only once no hook copy reads it and every clone's plugin is on 0.29.0 or later.")$(grep -cF "$ALONE_WHY" <<<"$OUT")" "111" "the old conf alone: a problem, its new home, why it matters and the steps"
 say "$(grep -c 'git mv\|git rm\|install.sh.* --conf\|present\|On a branch, once\|reads only' <<<"$OUT")" "0" "…and no command that moves a file, no template conf, no reader and no update line: the copies read the new conf"
 mv "$D/$OLD_DIR/flight-rules.conf" "$D/.flight-rules/conf" || die "could not move the conf in $D"
 OUT=$(run "$D")
@@ -1056,7 +1056,7 @@ rm -rf "$D"
 # exists: a template written beside it would otherwise silence it (0.29.0 release review, D4).
 D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; printf 'PROTECTED_BRANCHES=^trunk$\n' > "$D/$OLD_DIR/flight-rules.conf"
 OUT=$(run "$D")
-say "$(old_says "$OUT" "$OLD_DIR/flight-rules.conf → carry its values into .flight-rules/conf; remove it once no hook copy reads it.")$(grep -c 'built-in defaults' <<<"$OUT")" "110" "both confs: the old one's values carried over, removed once no copy reads it, and no word of defaults"
+say "$(old_says "$OUT" "$OLD_DIR/flight-rules.conf → carry its values into .flight-rules/conf; remove it only once no hook copy reads it and every clone's plugin is on 0.29.0 or later.")$(grep -c 'built-in defaults' <<<"$OUT")" "110" "both confs: the old one's values carried over, removed only once no copy reads it and every plugin is 0.29.0 or later, and no word of defaults"
 rm -rf "$D"
 # What the scan reads: the hooks git runs, a CONF_PATH at column 0 (run 4, G-1).
 D=$(mkrepo); old_copy "$H/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"
@@ -1131,7 +1131,7 @@ D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/fli
 old_copy "$H/git/commit-msg" "$D/$OLD_DIR/hooks/commit-msg"; printf '# a local tweak\n' >> "$D/$OLD_DIR/hooks/commit-msg"
 git -C "$D" config core.hooksPath "$OLD_DIR/hooks"; cp "$D/$OLD_DIR/hooks/commit-msg" "$D/commit-msg.before"
 OUT=$(run "$D")
-say "$(old_says "$OUT" "$OLD_DIR/flight-rules.conf → copy it to .flight-rules/conf, and keep it until no hook copy reads it; $OLD_DIR/hooks/ → copy it to .flight-rules/hooks/ and land that, keeping $OLD_DIR/hooks/, then core.hooksPath=$OLD_DIR/hooks → .flight-rules/hooks in every clone, then remove $OLD_DIR/hooks/ (a merge that removes the folder git runs the hooks from runs no merge gate).")$(grep -F "$(reader "$OLD_DIR/hooks/commit-msg")." <<<"$OUT" | grep -cE "$UPD_RE")" "111" "the 0.28.0 layout: the conf and the hooks folder each with its new home, the reader named, and the update line"
+say "$(old_says "$OUT" "$OLD_DIR/flight-rules.conf → copy it to .flight-rules/conf and keep it; remove it only once no hook copy reads it and every clone's plugin is on 0.29.0 or later; $OLD_DIR/hooks/ → copy it to .flight-rules/hooks/ and land that, keeping $OLD_DIR/hooks/, then core.hooksPath=$OLD_DIR/hooks → .flight-rules/hooks in every clone, then remove $OLD_DIR/hooks/ (a merge that removes the folder git runs the hooks from runs no merge gate).")$(grep -F "$(reader "$OLD_DIR/hooks/commit-msg")." <<<"$OUT" | grep -cE "$UPD_RE")" "111" "the 0.28.0 layout: the conf and the hooks folder each with its new home, the reader named, and the update line"
 say "$(grep -F "$(reader "$OLD_DIR/hooks/commit-msg")." <<<"$OUT" | grep -cF "is changed by hand. Update the copies in $OLD_DIR/hooks/ first, then copy the folder.")$(grep -c 'git mv\|move the folder' <<<"$OUT")" "10" "…saying the copies are updated where they are before the folder is copied, and never to move it (run 5; after run 7)"
 CMD=$(printf '%s\n' "$OUT" | sed -n 's/.*On a branch, once \.flight-rules\/conf has landed: \(bash .* --stale-only --this-checkout\); a copy it leaves alone.*/\1/p')
 [ -n "$CMD" ] && (cd "$D" && HOME="$D/fakehome" eval "$CMD" >/dev/null 2>&1); RC=$?
