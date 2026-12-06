@@ -41,6 +41,8 @@ if mode == "perm": init["init"]["permission_mode"] = "always-allow"
 if mode == "nomarker": res["response"] = "| G1 | something |"
 if mode == "markermid": res["response"] = "PRE-REVIEW COMPLETE: 1 findings\n| G1 | said after it |"
 if mode == "nullresp": res["response"] = None
+if mode == "respint": res["response"] = 5
+if mode == "resplist": res["response"] = ["PRE-REVIEW COMPLETE: 1 findings"]
 if mode == "error": res["status"], res["error"] = "ERROR", "stub error"
 if mode == "nostatus": del res["status"], res["error"]
 out = [json.dumps(e) for e in run]
@@ -133,7 +135,9 @@ for c in "nomarker:does not end with the completion line" "tool:reached for a to
          "markermid:does not end with the completion line" "nullresp:does not end with the completion line" \
          "noinit:permission mode is None" "nostatus:status is None" \
          "notobject:line 2 of agy's stream-json is not an object, so the run cannot be read: [\"not\", \"an\", \"object\"]" \
-         "initnokey:line 1 of agy's stream-json has event init but no init object, so the run cannot be read: {\"event\": \"init\"}"; do
+         "initnokey:line 1 of agy's stream-json has event init but no init object, so the run cannot be read: {\"event\": \"init\"}" \
+         "respint:line 2 of agy's stream-json has a result whose response is not text, so the run cannot be read: {\"event\": \"result\"" \
+         "resplist:line 2 of agy's stream-json has a result whose response is not text, so the run cannot be read: {\"event\": \"result\""; do
   s=${c%%:*}; why=${c#*:}
   RC=$(STUB=$s run "$T/files/brief.md" "$T/files/subject.diff")
   # A Python traceback is no reason: the script's own message, and nothing else (K13).

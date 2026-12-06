@@ -87,6 +87,9 @@ for n, line in enumerate(open(sys.argv[1], encoding="utf-8"), 1):
         tools += 1
     elif ev == "result":
         result = e["result"]
+        # null is read as no reply, below; any other non-text reply cannot be read.
+        if result.get("response") is not None and not isinstance(result["response"], str):
+            shape(n, line, "has a result whose response is not text")
 if result is None:
     fail("agy printed no result")
 if perm != "request-review":
