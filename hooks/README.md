@@ -150,9 +150,9 @@ Worked examples:
   merge checked: first add `.flight-rules/conf` beside it and land that, then update the
   hook copies, and remove the old conf only once no copy reads it and every clone's
   plugin is on 0.29.0 or later. While the old conf is there, or the integration branch
-  has it and not the new one — the local branch, else origin's; a local one behind an
-  upstream that has the new conf does not count, and one whose upstream cannot be read
-  is said to be perhaps behind — `HOOK_SYNC=auto` reports instead of updating the
+  has it and not the new one — the local branch, else its remote's; a local one behind
+  the same branch on its own remote, which has the new conf, does not count, and one
+  that may be behind or diverged is told to fetch and pull it — `HOOK_SYNC=auto` reports instead of updating the
   copies, mid-merge or mid-rebase too, which would otherwise land with the conf,
   unchecked; read from the branch, it says a `git mv` there is to be made a copy. Each copy that still reads
   it is named, with the update line where the hooks are flight-rules'. The steps are in
