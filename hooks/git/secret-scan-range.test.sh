@@ -302,6 +302,22 @@ OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
 unread "the .env pass's awk says why it failed" "awk failed listing .env files"
 say "$(printf '%s\n' "$OUT" | sed -n '/could not scan — awk failed listing .env files/{n;p;}')" "awk: stub syntax error at source line 2" "…and its own message follows the cause line"
 rm -f "$STUB/awk"
+# A stage's message can quote what it was reading: macOS awk's "input record `…' too
+# long" holds the record's first 30 bytes, and a key at column 0 fits (review 2, H1).
+# The line is left out, never printed: the scan prints no value.
+cat > "$STUB/awk" <<EOS || die "could not write the awk stub"
+#!/bin/sh
+case " \$* " in *'-F '*) exec '$REALAWK' "\$@" ;; esac
+k=\$(printf 'AKIA%s' IOSFODNN7EXAMPLE)
+echo "awk: input record \\\`\$k = 1...' too long" >&2
+exit 2
+EOS
+chmod +x "$STUB/awk"
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
+unread "an awk whose message quotes a key" "awk failed reading the added lines"
+case $OUT in *"$AWS"*) bad "…and the key it quoted is printed" ;; *) ok "…and the key it quoted is not printed" ;; esac
+say "$(printf '%s\n' "$OUT" | grep -c 'left out')" 1 "…and the line that held it is said to be left out"
+rm -f "$STUB/awk"
 where_plain AWS dirty; REALGREP=$(command -v grep) || die "no grep"
 stub grep "case \" \$* \" in *' -acE '*) exit 2 ;; esac; exec '$REALGREP' \"\$@\""
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "the grep judging a hit exits 2" "grep exited 2 judging a hit"
