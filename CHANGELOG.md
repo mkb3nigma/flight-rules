@@ -48,8 +48,9 @@ updates the hooks and moves the conf lands through a merge nothing checks.
    .ai/skills/. .flight-rules/skills/`. Each step's branch is stamped by
    `/pre-merge-check`, which in 0.30.0 reads only `.flight-rules/skills/`: without the
    copy, those checks run without your `{TEST_COMMANDS}` and extra items. `-n` keeps a
-   file already there; `diff -r .ai/skills .flight-rules/skills` shows one that differs,
-   to carry over by hand.
+   file already there, and then `cp` exits 1 on macOS: expected, so chain nothing after
+   it with `&&`. `diff -r .ai/skills .flight-rules/skills` shows a file that differs, to
+   carry over by hand.
 2. **Then, on another branch:** update the hook copies with the line the doctor prints
    (`install.sh --from … --stale-only --this-checkout`), commit and merge.
 3. **Then remove `.ai/flight-rules.conf`**, on a branch, once no hook copy reads it and
@@ -94,7 +95,8 @@ step 3. The rules are copied, then removed, never moved as a folder: where
 `.flight-rules/rules/` already exists (an opt-in rule's copy step makes it), `git mv
 .ai/rules .flight-rules/rules` nests it as `.flight-rules/rules/rules/`, and `git mv
 .ai/rules/*` stops on a subfolder already there and skips dotfiles. `cp -R …/.` copies
-dotfiles too; `-n` keeps a file already there.
+dotfiles too; `-n` keeps a file already there, and then `cp` exits 1 on macOS, which
+is expected: run the lines one by one, not chained with `&&`.
 
 ```bash
 mkdir -p .flight-rules/rules && cp -Rn .ai/rules/. .flight-rules/rules/   # your rule files, and copies of opt-in rules
