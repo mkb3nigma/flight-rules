@@ -182,9 +182,11 @@ failed_stage() {
 # that cuts a key short matches no pattern (review 3): any line that names a record or
 # says "too long" and holds a quote mark, in any awk's wording. Such a line may quote
 # nothing scanned (`awk: record separator is "x"`), so the note says "may" (0.30.0
-# release review). It prints the first 20 lines and counts the rest: a stage that failed
-# after writing 200,000 lines put them all on screen (the same review). It reads in bash
-# alone: the stage that failed may be grep or awk itself.
+# release review). It prints the first 17 lines and the last 3, with the count of those
+# between: a stage that failed after writing 200,000 lines put them all on screen (the
+# same review), and a tool's fatal line is usually its last, which the first 20 alone
+# lost (review of that fix, F4). Every line printed passes through shown_line. It reads
+# in bash alone: the stage that failed may be grep or awk itself.
 # fd 3 appends to a temporary file and fd 4 reads it; the file is removed once both are
 # open, so nothing is left behind however the scan ends. Not an EXIT trap: with one,
 # bash held a TERM or HUP sent to the scan alone until the running pass ended (review
@@ -195,22 +197,30 @@ exec 3>>"$ERRF" 4<"$ERRF" || { rm -f "$ERRF"; cannot "could not open $ERRF" "Che
 rm -f "$ERRF"
 stage_clear() { local l; while IFS= read -r -u 4 l; do :; done; }
 stage_err() (
-  shopt -s nocasematch; skip=0; q='[`'"'"'"]'; shown=0; more=0
+  shopt -s nocasematch; skip=0; q='[`'"'"'"]'; shown=0; late=0; t1=""; t2=""; t3=""
   left="(a line of its message that may quote what was scanned is left out)"
+  # shown_line <line>: the line, or the note in its place.
+  shown_line() {
+    local l=$1 p
+    case $l in *record*$q*|*'too long'*$q*|*$q*'too long'*) l=$left ;; esac
+    for p in "${PATS[@]}"; do
+      [[ $l =~ $p ]] && { l=$left; break; }
+    done
+    printf '%s\n' "$l"
+  }
   while IFS= read -r -u 4 l || [ -n "$l" ]; do
     case $l in
       *'broken pipe'*|*'i/o error'*|*'write error'*|*'write failure'*) skip=1; continue ;;
       [[:space:]]*) [ $skip -eq 1 ] && continue ;;
     esac
     skip=0
-    [ $shown -lt 20 ] || { more=$((more+1)); continue; }
-    case $l in *record*$q*|*'too long'*$q*|*$q*'too long'*) l=$left ;; esac
-    for p in "${PATS[@]}"; do
-      [[ $l =~ $p ]] && { l=$left; break; }
-    done
-    printf '%s\n' "$l"; shown=$((shown+1))
+    if [ $shown -lt 17 ]; then shown_line "$l"; shown=$((shown+1)); continue; fi
+    t1=$t2; t2=$t3; t3=$l; late=$((late+1))
   done
-  [ $more -eq 0 ] || echo "(and $more more line(s) of its message, left out)"
+  [ $late -le 3 ] || echo "($((late - 3)) more line(s) of its message, left out)"
+  [ $late -lt 3 ] || shown_line "$t1"
+  [ $late -lt 2 ] || shown_line "$t2"
+  [ $late -lt 1 ] || shown_line "$t3"
 )
 # shortfall <what> <read> <want> <command…>: git can exit 0 having left commits out (a
 # --remerge-diff with no writable object store drops every merge, /dg of 8c93eb4, V1),

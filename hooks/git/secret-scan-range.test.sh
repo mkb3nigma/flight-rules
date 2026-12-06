@@ -368,7 +368,16 @@ rm -f "$STUB/awk"
 nth awk 1 "i=0; while [ \$i -lt 200000 ]; do echo \"awk: stub line \$i\"; i=\$((i+1)); done >&2; exit 2"
 OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
 unread "an awk that writes 200,000 lines and fails" "awk failed reading the added lines"
-say "$(printf '%s\n' "$OUT" | grep -c '^awk: stub line ')/$(printf '%s\n' "$OUT" | grep -c '^(and 199980 more line(s) of its message, left out)$')" "20/1" "…and 20 of them are shown, with the count of the rest"
+say "$(printf '%s\n' "$OUT" | grep -c '^awk: stub line ')/$(printf '%s\n' "$OUT" | grep -c '^(199980 more line(s) of its message, left out)$')" "20/1" "…and 20 of them are shown, with the count of the rest"
+rm -f "$STUB/awk"
+# A tool's fatal line is usually its last: 25 warnings, then the reason, which the first
+# 20 alone lost (review of that fix, F4). The first 17 and the last 3 are shown; a key in
+# one of the last is left out as anywhere else.
+nth awk 1 "i=0; while [ \$i -lt 25 ]; do echo \"awk: warning \$i\"; i=\$((i+1)); done >&2; echo \"awk: \$(printf 'AKIA%s' IOSFODNN7EXAMPLE) in record\" >&2; echo 'awk: fatal: out of memory' >&2; exit 2"
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?
+unread "an awk that writes 25 warnings, then its fatal line" "awk failed reading the added lines"
+say "$(printf '%s\n' "$OUT" | grep -A1 '^awk: fatal: out of memory$' | tr '\n' '|')/$(printf '%s\n' "$OUT" | grep -c '^awk: warning ')/$(printf '%s\n' "$OUT" | grep -c '^(7 more line(s) of its message, left out)$')" "awk: fatal: out of memory|Check that awk works here.|/18/1" "…and its fatal line is shown, last, after 17 warnings, the count of 7 left out, and the last warning"
+case $OUT in *"$AWS"*) bad "…and the key in a last line is printed" ;; *) ok "…and the key in a last line is not printed" ;; esac
 rm -f "$STUB/awk"
 # A message that holds a key in no quoted form is left out too, by the patterns.
 stub grep "printf 'grep: %s: stub error\\n' \"\$(printf 'AKIA%s' IOSFODNN7EXAMPLE)\" >&2; exit 2"
