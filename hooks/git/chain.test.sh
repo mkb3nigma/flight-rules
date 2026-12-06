@@ -18,7 +18,7 @@ trap 'rm -rf "$T"' EXIT
 # the chain asks `git config --system` by name where git has no --show-scope, which
 # reads the file whatever NOSYSTEM says (Fable's review of the CI fixes, 2026-12-06).
 export HOME="$T/home" GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null
-unset FLIGHT_RULES_CHAIN_DEPTH FLIGHT_RULES_OWN_CHECK FLIGHT_RULES_GO_AHEAD LC_ALL
+unset FLIGHT_RULES_CHAIN_DEPTH FLIGHT_RULES_CHAIN_SEEN FLIGHT_RULES_OWN_CHECK FLIGHT_RULES_GO_AHEAD LC_ALL
 mkdir -p "$HOME"; : > "$GIT_CONFIG_GLOBAL"
 git config --global user.email t@t.t; git config --global user.name t; git config --global init.defaultBranch main
 LOG="$T/log"; export LOG
@@ -137,8 +137,32 @@ say "$RC/$(nown commit-msg)/${ERR:-quiet}" "0/1/quiet" ".git/hooks/commit-msg is
 D=$(mk t11c); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks default
 printf '#!/bin/sh\necho "WRAP $FLIGHT_RULES_CHAIN_DEPTH" >> "$LOG"\nexec .flight-rules/hooks/commit-msg "$@"\n' > "$D/.git/hooks/commit-msg"; chmod +x "$D/.git/hooks/commit-msg"
 commit_in "$D"
-say "$RC/$(grep -c '^WRAP' "$LOG")/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/5/1" "a project hook that calls flight-rules' back: five rounds, one line on stderr, exit 0"
+say "$RC/$(grep -c '^WRAP' "$LOG")/$(nown commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/2/1" "a project hook that calls flight-rules' back: stopped the first time, one line on stderr, exit 0 (0.30.0 release review, A3)"
 say "$(grep -c "git config flight-rules.projectHooks off" <<<"$ERR")" "1" "…and the line says how to stop it"
+# A global hook that runs the repository's own by `git rev-parse --git-path hooks`, which
+# names core.hooksPath: it ran 5 times a commit, and flight-rules' check 6 (A3).
+D=$(mk t11d); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks default
+mkdir -p "$T/g11d" && cat > "$T/g11d/commit-msg" <<'EOS' || die "could not write the global dispatcher"
+#!/bin/sh
+echo "GLOBAL" >> "$LOG"
+h="$(git rev-parse --git-path hooks)/commit-msg"
+if [ -x "$h" ] && ! [ "$h" -ef "$0" ]; then exec "$h" "$@"; fi
+EOS
+chmod +x "$T/g11d/commit-msg"; git config --global core.hooksPath "$T/g11d"; commit_in "$D"
+say "$RC/$(grep -c '^GLOBAL' "$LOG")/$(nown commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/2/1" "a global dispatcher by --git-path hooks: it ran once, flight-rules' check twice, one line, exit 0"
+git config --global --unset core.hooksPath
+# A nested git command in another clone with flight-rules still chains there: what is
+# stopped is this hook coming back to itself, not every hook of its name.
+D=$(mk t11e); D2=$(mk t11f); arm "$D" commit-msg; arm "$D2" commit-msg
+git -C "$D" config flight-rules.projectHooks default; git -C "$D2" config flight-rules.projectHooks default
+proj_hook "$D2/.git/hooks/commit-msg" inner
+printf '#!/bin/sh\necho "RAN outer commit-msg" >> "$LOG"\nunset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX\necho n >> %s/a && git -C %s commit -qam "feat: nested" >/dev/null\n' "$D2" "$D2" > "$D/.git/hooks/commit-msg"
+chmod +x "$D/.git/hooks/commit-msg"; commit_in "$D"
+say "$RC/$(grep -c '^RAN outer' "$LOG")/$(nran inner commit-msg)/$(nown commit-msg)/${ERR:-quiet}" "0/1/1/2/quiet" "a project hook committing in another clone: both clones' checks and project hooks ran once, nothing said"
+# The depth stops a chain all the same, at five hops.
+D=$(mk t11g); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks default; proj_hook "$D/.git/hooks/commit-msg" p
+: > "$LOG"; echo "x$RANDOM" >> "$D/a"; ERR=$(cd "$D" && FLIGHT_RULES_CHAIN_DEPTH=5 git commit -qam "feat: c" 2>&1 >/dev/null); RC=$?
+say "$RC/$(nown commit-msg)/$(nran p commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/0/1" "a chain already five hops deep: flight-rules' check ran, the project's did not, one line"
 
 echo "T12 — run by a manager in front (its hook calls flight-rules' by path): own check only, no chain back:"
 D=$(mk t12); arm "$D" commit-msg; mkdir -p "$D/mgr"
