@@ -153,7 +153,9 @@ OCTO=(-c log.diffMerges=separate log -m --min-parents=3)
 # or, where SIGPIPE is ignored as a CI runner can leave it, exiting 1 or 2 on its failed
 # write (GitHub's macOS runner, 2026-12-06: tr "Broken pipe", awk "i/o error"). A reader
 # never fails because its writer did (it reads an end, not an error), so the cause is
-# the last stage that failed otherwise; with only 141s, the first of them.
+# the last stage that failed otherwise; with only 141s, the first of them. Two stages
+# that fail on their own are named by the later one; the status list in the message
+# shows both.
 failed() {
   local last=$1 i=0 n st pipe=0 hit=0; shift; n=$#
   for st in "$@"; do

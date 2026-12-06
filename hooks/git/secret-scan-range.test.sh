@@ -267,16 +267,18 @@ OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "a tr 
 rm -f "$STUB/tr"
 # Where SIGPIPE is ignored, as a CI runner can leave it (GitHub's macOS runner, 2026-12-06,
 # run 47614292011), a stage whose reader died does not die of SIGPIPE (141): its write
-# fails and it exits 1 or 2 itself. Here every earlier stage fails as well as the one
-# named, so the cause is the last stage that failed, not the first.
+# fails and it exits 1 or 2 itself (tr 1, awk 2; git still dies of SIGPIPE). These
+# stubs stand in for that: the stage before the one named exits non-zero too, so the
+# cause is the last stage that failed, not the first. The .env case has git fail
+# alongside awk: it tests the rule, not something a runner does.
 stub tr 'exit 1'; stub awk 'exit 1'
-OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "an awk that exits 1, with tr's write failing after it" "awk failed reading the added lines"
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "an awk that exits 1, with tr exiting 1 too" "awk failed reading the added lines"
 rm -f "$STUB/tr"; stub awk 'exit 2'; stub grep 'exit 2'
-OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "a grep that exits 2, with awk's write failing after it" "grep failed reading the added lines"
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "a grep that exits 2, with awk exiting 2 too" "grep failed reading the added lines"
 rm -f "$STUB/awk" "$STUB/grep"
 stub git "case \" \$* \" in *' --name-status '*) exit 1 ;; esac; exec '$REALGIT' \"\$@\""
 stub awk "case \" \$* \" in *'-F '*) exit 1 ;; esac; exec '$REALAWK' \"\$@\""
-OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "the .env pass's awk exits 1, with git's write failing after it" "awk failed listing .env files"
+OUT=$(cd "$R" && PATH="$STUB:$PATH" bash "$S" "$ARG" 2>&1); RC=$?; unread "the .env pass's awk exits 1, with git failing too" "awk failed listing .env files"
 rm -f "$STUB/git" "$STUB/awk"
 where_plain AWS dirty; REALGREP=$(command -v grep) || die "no grep"
 stub grep "case \" \$* \" in *' -acE '*) exit 2 ;; esac; exec '$REALGREP' \"\$@\""
