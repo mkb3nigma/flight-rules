@@ -1247,9 +1247,15 @@ CMD=$(grep -A1 '^   No .flight-rules/conf, and none written: the hooks were here
 say "$(head -1 <<<"$OUT"):$(has_conf "$E"):$(grep -c -- ' --conf$' <<<"$CMD")" "0:none:1" "a first install that stopped after copying, run again: exit 0, no conf written, and the --conf line printed"
 (cd "$E" && HOME="$E/fakehome" eval "$CMD") >/dev/null 2>&1
 say "$(same "$E/.flight-rules/conf" "$TPL")" "same" "…which writes the template"
-rm "$E/.flight-rules/conf"; git -C "$E" add .flight-rules/hooks && git -C "$E" -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@t.t commit -qm "chore: hooks" || die "could not commit the hooks in $E"
+rm "$E/.flight-rules/conf"
+# A project that keeps its hooks uncommitted and chose no conf: a run that finds them in
+# place, wired, copies nothing and says nothing of it (review of K8, F5).
 OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")
-say "$(head -1 <<<"$OUT"):$(has_conf "$E"):$(grep -c 'No .flight-rules/conf' <<<"$OUT")" "0:none:0" "…and once the hooks are committed, a project with no conf hears nothing of it"
+say "$(head -1 <<<"$OUT"):$(has_conf "$E"):$(grep -c 'No .flight-rules/conf' <<<"$OUT")" "0:none:0" "…and a run that finds the uncommitted hooks in place and wired: no conf, nothing said"
+git -C "$E" add .flight-rules/hooks && git -C "$E" -c core.hooksPath=/dev/null -c user.name=t -c user.email=t@t.t commit -qm "chore: hooks" || die "could not commit the hooks in $E"
+rm "$E/.flight-rules/hooks/post-commit"   # so the update copies one in
+OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+say "$(head -1 <<<"$OUT"):$(has_conf "$E"):$(grep -c 'No .flight-rules/conf' <<<"$OUT"):$(grep -c 'new: post-commit' <<<"$OUT")" "0:none:0:1" "…and once the hooks are committed, a project with no conf hears nothing of it, on an update that copies a hook in too"
 
 echo "--conf writes the template as the conf where there is none, and nothing else (owner, 2026-11-18):"
 D=$(mkrepo); P=$(withtpl); git -C "$D" config --unset core.hooksPath; HS=$(sums "$D/.flight-rules/hooks")

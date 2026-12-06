@@ -805,9 +805,12 @@ fi
 # K8). Where this run ends with no conf, none in the old folder, and the hooks here not
 # yet in git's index (no clone's, and no install already committed), the line that
 # writes one is printed; nothing is written unasked. Not where they are committed: a
-# project that chose no conf would hear it on every install.
+# project that chose no conf would hear it on every install. And only on a run that
+# copied hooks in or set core.hooksPath itself: a project that keeps its hooks
+# uncommitted (a git-ignored .flight-rules) heard it on every run (review of K8, F5).
 CONF_HINT=0
 if [ "$STALE_ONLY" -eq 0 ] && [ "$CONF_TO_WRITE" -eq 0 ] && [ -z "$CONF_HELD" ] \
+    && { [ "$SYNCED" -gt 0 ] || [ "$PATH_IS_SET" -eq 0 ]; } \
     && [ ! -e "$REPO_ROOT/.flight-rules/conf" ] && ! old_conf_held >/dev/null && inside_repo "$HOOKS_DIR" \
     && ! git -C "$REPO_ROOT" ls-files --error-unmatch -- ":(top)${HOOKS_DIR#"$REPO_ROOT"/}/pre-merge-commit" >/dev/null 2>&1; then
     CONF_HINT=1
