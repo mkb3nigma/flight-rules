@@ -162,6 +162,25 @@ EOF
   fi
 fi
 
+echo "CI syntax-checks every shell script git tracks:"
+# The step names folders by glob, so a folder added later was left out, unread by
+# bash -n, until someone noticed: prereview/ and the root's docs-consistency.test.sh
+# were (0.30.0 release review, T6). Its globs are expanded here, as the step's shell
+# would, and held to git's list: every *.sh, and every file whose first line runs sh or bash.
+GLOBS=$(awk '/name: Syntax check every script/ { f = 1 } f && /^ *for f in .*; do$/ { sub(/^ *for f in /, ""); sub(/; do$/, ""); print; exit }' "$CI")
+if [ -z "$GLOBS" ]; then
+  bad "the syntax-check step's loop was not found in $CI — this test is reading the wrong thing"
+else
+  CHECKED=$(for g in $GLOBS; do for f in $g; do [ -f "$f" ] && printf '%s\n' "$f"; done; done | sort -u)
+  # bash 3.2 cannot parse a case inside $( ), so this is a function.
+  shell_script() { case "$1" in *.sh) return 0 ;; esac; [ -f "$1" ] && head -1 "$1" | grep -qE '^#!.*[/ ](ba)?sh$'; }
+  SHELLS=$(git ls-files | while IFS= read -r f; do shell_script "$f" && printf '%s\n' "$f"; done | sort -u)
+  [ -n "$SHELLS" ] || bad "git ls-files found no shell script — nothing was checked"
+  MISSED=$(comm -23 <(printf '%s\n' "$SHELLS") <(printf '%s\n' "$CHECKED") | grep .)
+  [ -z "$MISSED" ] && ok "all $(grep -c . <<<"$SHELLS") tracked shell scripts are in its loop ($GLOBS)" \
+    || bad "CI's syntax check leaves out: $(tr '\n' ' ' <<<"$MISSED")— add their folder to its loop"
+fi
+
 echo "The skill that opens PRs can open the one this project needs:"
 # pr-create forbids a PR whose head is protected. On a two-branch project the integration
 # branch is usually protected too — so without an explicit exception the skill forbids the

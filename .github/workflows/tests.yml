@@ -21,10 +21,11 @@ jobs:
       - name: Syntax check every script
         # Every file is checked and the step fails if any did: with `bash -n f && echo`,
         # set -e skipped each failure and the step took the last file's status (mission
-        # review CI-1, 2026-10-29).
+        # review CI-1, 2026-10-29). docs-consistency.test.sh holds these globs to every
+        # shell script git tracks: prereview/ and the root were left out (0.30.0, T6).
         run: |
           fail=0
-          for f in hooks/*.sh hooks/agent/*.sh hooks/git/* skills/*.sh mutation/*.sh; do
+          for f in *.sh hooks/*.sh hooks/agent/*.sh hooks/git/* skills/*.sh mutation/*.sh prereview/*.sh; do
             case "$f" in *.md) continue ;; esac
             if bash -n "$f"; then echo "ok  $f"; else echo "::error file=$f::bash -n failed"; fail=1; fi
           done

@@ -1269,6 +1269,9 @@ mut('SR46', SRS, '\n     -c diff.suppressBlankEmpty=false\n', '\n', 'secret-scan
 mut('SR47', CIW, '          elif [ "$REF" = "$DEFAULT" ]; then', '          elif false; then', 'docs-consistency', what='CI: a force push to the default branch reads origin/<default>..<sha>, empty, and clean (/dg of 6871cb2, W2)')
 
 
+# ---- 0.30.0 release review, the minor findings on tests and CI (T1-T6, K12-K15).
+mut('CI501', CIW, ' mutation/*.sh prereview/*.sh; do', ' mutation/*.sh; do', 'docs-consistency', what="CI: the syntax check leaves prereview/ out, and bash -n never reads agy.sh (T6)")
+
 def _check_data():
     seen = set()
     for m in M:
