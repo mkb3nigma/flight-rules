@@ -9,6 +9,7 @@ never by line number: a hook edit that moves an anchor updates the mutant in the
 change, and one whose `old` no longer occurs once is an error, not a skip.
 
     python3 -I mutation/mutants.py list [id ...]   # id, file, suite paths, expect (TSV)
+    python3 -I mutation/mutants.py suites          # every suite, one path a line
     python3 -I mutation/mutants.py apply <id> <tree>
     python3 -I mutation/mutants.py check <tree>     # every anchor occurs exactly once
     python3 -I mutation/mutants.py verify <sha> <stamp-file>   # the release check's test
@@ -38,6 +39,7 @@ SUITES = {
     'wiring': 'hooks/wiring.test.sh',
     'catalogue': 'skills/catalogue.test.sh',
     'docs-consistency': 'docs-consistency.test.sh',
+    'agy': 'prereview/agy.test.sh',
 }
 
 PCC = 'hooks/agent/pre-commit-check.sh'
@@ -59,6 +61,8 @@ PRW = 'hooks/git/post-rewrite'
 RR = '.github/workflows/release-review.yml'
 SRS = 'hooks/git/secret-scan-range.sh'
 CIW = '.github/workflows/tests.yml'
+SSW = '.github/workflows/secret-scan.yml'
+AGY = 'prereview/agy.sh'
 
 M = []
 def mut(id, file, old, new, suites, expect="killed", what=""):
@@ -1270,7 +1274,7 @@ mut('SR26', SRS, '    || cannot "\\`$1\\` does not name a commit', '    || : "',
 mut('SR27', SRS, '[ "$last" = grep ] && [ "$st" = 1 ] && continue', '[ "$last" = grep ] && continue', 'secret-scan-range', expect='killed', what='range scan: grep failing reads as no match')
 mut('I161', INS, 'FILES="$CHAIN $HOOKS $PASSTHRU install.sh $RANGE_SCAN"', 'FILES="$CHAIN $HOOKS $PASSTHRU install.sh"', 'install', what='install: the range scan never arrives (#114)')
 mut('D221', DOC, '    if [[ ! -f "$HOOKS_DIR/$_rs" ]]; then\n      if [[ -f "$GIT_HOOKS_SRC/$_rs" ]]; then', '    if false; then\n      if [[ -f "$GIT_HOOKS_SRC/$_rs" ]]; then', 'flight-rules-doctor', what='doctor: a missing range scan unsaid (#114)')
-mut('SR28', CIW, '          fetch-depth: 0\n', '', 'docs-consistency', what='CI: the secret-scan job checks out a shallow clone, and the scan exits 2 on every run (#114)')
+mut('SR28', SSW, '          fetch-depth: 0\n', '', 'docs-consistency', what='CI: the secret-scan job checks out a shallow clone, and the scan exits 2 on every run (#114)')
 mut('SR29', SRS, '  [ "$got" = "$want" ] || cannot', '  true || cannot', 'secret-scan-range', expect='killed', what='range scan: a pass that read fewer commits than it was given reads clean (a read-only object store, V1)')
 mut('SR30', SRS, 'if [ "$N3" -gt 0 ]; then\n  echo', 'if false; then\n  echo', 'secret-scan-range', expect='killed', what='range scan: a merge of three or more parents goes unread (V3)')
 mut('SR31', SRS, 'if [ "$N3" -gt 0 ]; then\n  scan_env_files', 'if false; then\n  scan_env_files', 'secret-scan-range', expect='killed', what='range scan: a .env added in a merge of three or more parents goes unread (V3)')
@@ -1289,8 +1293,22 @@ mut('SR43', SRS, ' --submodule=short)', ')', 'secret-scan-range', expect='killed
 mut('SR44', SRS, 'out=$("$@" 2>/dev/null | tr', 'out=$("$@" | tr', 'secret-scan-range', what="range scan: git's warnings past diff.renameLimit printed on a clean run (/dg of 6871cb2, W3)")
 mut('SR45', SRS, '-- 2>/dev/null) || cannot "git rev-list could not count the merges', '-- 2>/dev/null) || : cannot "git rev-list could not count the merges', 'secret-scan-range', what='range scan: a failed count of octopus merges goes unsaid (/dg of 6871cb2, W6)')
 mut('SR46', SRS, '\n     -c diff.suppressBlankEmpty=false\n', '\n', 'secret-scan-range', what='range scan: diff.suppressBlankEmpty makes a line number short (/dg of 6871cb2, W4)')
-mut('SR47', CIW, '          elif [ "$REF" = "$DEFAULT" ]; then', '          elif false; then', 'docs-consistency', what='CI: a force push to the default branch reads origin/<default>..<sha>, empty, and clean (/dg of 6871cb2, W2)')
+mut('SR47', SSW, '          elif [ "$REF" = "$DEFAULT" ]; then', '          elif false; then', 'docs-consistency', what='CI: a force push to the default branch reads origin/<default>..<sha>, empty, and clean (/dg of 6871cb2, W2)')
 
+
+# ---- 0.30.0 release review, the minor findings on tests and CI (T1-T6, K12-K15).
+mut('CI501', CIW, ' mutation/*.sh prereview/*.sh; do', ' mutation/*.sh; do', 'docs-consistency', what="CI: the syntax check leaves prereview/ out, and bash -n never reads agy.sh (T6)")
+mut('CI502', CIW, '        run: bash prereview/agy.test.sh\n', '        run: true  # bash prereview/agy.test.sh\n', 'docs-consistency', what="CI: a suite's step runs nothing, and a comment naming the suite reads as running it (T2)")
+mut('CI503', CIW, 'jobs:\n  test:\n', 'jobs:\n  secret-scan:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: bash hooks/git/secret-scan-range.sh HEAD\n  test:\n', 'docs-consistency', what="CI: the advisory secret scan back in `hook tests`, whose conclusion pr-create 2a reads: a reviewed false positive turns the release's tests red (T3)")
+mut('CI504', SSW, '    branches: [main, dev]\n', '    branches: [main]\n', 'docs-consistency', what='CI: the secret scan no longer runs on a push to dev, which moves by local merge (T3)')
+mut('MR501', 'mutation/run.sh', 'if [ "$SCOPE" = all ]; then\n    python3 -I "$W/base/mutation/mutants.py" suites', 'if false; then\n    python3 -I "$W/base/mutation/mutants.py" suites', 'docs-consistency', what="mutation run: a whole-kit run's baseline, Linux leg and control run only the suites mutants name, and prereview/agy.test.sh goes unrun (T1)")
+mut('MR502', 'mutation/mutants.py', "    'agy': 'prereview/agy.test.sh',\n}", "    'agy': 'prereview/agy.test.sh',\n    'ghost': 'hooks/ghost.test.sh',\n}", 'docs-consistency', what='mutation kit: its SUITES and {TEST_COMMANDS} differ, a suite in one and not the other, unsaid (T1; aimed at the comparison itself, review F4)')
+mut('AG501', AGY, '    if not isinstance(e, dict):\n', '    if False:\n', 'agy', what='agy pre-review: a stream-json line that is JSON but not an object ends in a Python traceback, not the script\'s message (K13)')
+mut('AG502', AGY, ' and not isinstance(e.get(ev), dict):', ' and False:', 'agy', what='agy pre-review: an init event with no init object ends in a Python traceback, not the script\'s message (K13)')
+mut('AG504', AGY, '        if result.get("response") is not None and not isinstance(result["response"], str):\n', '        if False:\n', 'agy', what="agy pre-review: a result whose response is a number or a list ends in a Python traceback, not the script's message (K13, review F3)")
+mut('AG503', 'prereview/agy.test.sh', '. "$HERE/../hooks/test-lib.sh" || exit 2\n', 'PASS=0; FAIL=0; say() { if [ "$1" = "$2" ]; then PASS=$((PASS+1)); echo "  ✅ $3"; else FAIL=$((FAIL+1)); echo "  ❌ $3 (got \'$1\', want \'$2\')"; fi; }; tmpd() { mktemp -d; }; die() { echo "$1"; exit 2; }; finish() { echo; echo "$PASS passed, $FAIL failed"; [ "$FAIL" -eq 0 ]; }\n', 'docs-consistency', what='the agy suite keeps a harness of its own beside hooks/test-lib.sh (K12)')
+mut('CH501', CHN, '_frc_feed env FLIGHT_RULES_OWN_CHECK="$name" bash "$hook" "$@" || rc=$?', '_frc_feed env FLIGHT_RULES_OWN_CHECK="$name" bash "$hook" "$@" >/dev/null || rc=$?', 'merge-gate', what="chain: with the project's hooks chained, flight-rules' own check runs with its output thrown away, and a passing merge says nothing of the note it verified (T4)")
+mut('CH502', CHN, '  _frc_feed env FLIGHT_RULES_OWN_CHECK="$name" bash "$hook" "$@" || rc=$?\n', '  [ "$name" != pre-merge-commit ] || "$th" "$@"\n  _frc_feed env FLIGHT_RULES_OWN_CHECK="$name" bash "$hook" "$@" || rc=$?\n  [ "$name" != pre-merge-commit ] || exit "$rc"\n', 'merge-gate', what="chain: the project's pre-merge-commit runs before flight-rules' own check, so it runs on a merge the gate then refuses (review of fix/tests-ci, Codex C3)")
 
 def _check_data():
     seen = set()
@@ -1376,6 +1394,12 @@ def main(argv):
         for i in sel:
             m = by_id[i]
             print('\t'.join([i, m['file'], ' '.join(SUITES[s] for s in m['suites']), m['expect']]))
+        return 0
+    if cmd == 'suites' and len(argv) == 2:
+        # What a whole-kit run's baseline, Linux leg and control run: every suite, not
+        # only those a mutant names, which left prereview/agy.test.sh out (0.30.0 release
+        # review, T1). docs-consistency.test.sh holds this list to {TEST_COMMANDS}.
+        for s in sorted(SUITES.values()): print(s)
         return 0
     if cmd == 'apply' and len(argv) == 4:
         m = by_id.get(argv[2])
