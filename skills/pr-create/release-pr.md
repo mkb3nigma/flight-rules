@@ -40,7 +40,9 @@ is the one review with every piece in view at once.
    and an empty list has nothing red in it; the final 0.25.0 review). It lists workflow
    runs, not platforms: a matrix of OSes is one run, its conclusion covering every job
    (`gh run view <id>` names each). Open the PR only when each workflow CI runs on a
-   push is listed for that sha, completed and green — none listed means not yet. 0.25.0's 2a passed on macOS (bash 3.2) while Ubuntu CI
+   push is listed for that sha, completed and green — none listed means not yet. A
+   workflow the project marks advisory (it stops no merge, as flight-rules' `secret
+   scan` does) is the exception: if it is red, say so in the PR body with its reason. 0.25.0's 2a passed on macOS (bash 3.2) while Ubuntu CI
    (bash 5) had been red on `{INTEGRATION_BRANCH}` for two pushes (flight-rules
    4fe21fe, 2026-10-17).
 2b. **Release PR only** — run `/dg origin/main...<sha>` on the commit 2a tested,

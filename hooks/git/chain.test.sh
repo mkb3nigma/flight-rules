@@ -18,7 +18,7 @@ trap 'rm -rf "$T"' EXIT
 # the chain asks `git config --system` by name where git has no --show-scope, which
 # reads the file whatever NOSYSTEM says (Fable's review of the CI fixes, 2026-12-06).
 export HOME="$T/home" GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null
-unset FLIGHT_RULES_CHAIN_DEPTH FLIGHT_RULES_OWN_CHECK FLIGHT_RULES_GO_AHEAD LC_ALL
+unset FLIGHT_RULES_CHAIN_DEPTH FLIGHT_RULES_CHAIN_SEEN FLIGHT_RULES_OWN_CHECK FLIGHT_RULES_GO_AHEAD LC_ALL
 mkdir -p "$HOME"; : > "$GIT_CONFIG_GLOBAL"
 git config --global user.email t@t.t; git config --global user.name t; git config --global init.defaultBranch main
 # No automatic maintenance: each commit here starts `git maintenance run --auto --detach`,
@@ -143,8 +143,32 @@ say "$RC/$(nown commit-msg)/${ERR:-quiet}" "0/1/quiet" ".git/hooks/commit-msg is
 D=$(mk t11c); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks default
 printf '#!/bin/sh\necho "WRAP $FLIGHT_RULES_CHAIN_DEPTH" >> "$LOG"\nexec .flight-rules/hooks/commit-msg "$@"\n' > "$D/.git/hooks/commit-msg"; chmod +x "$D/.git/hooks/commit-msg"
 commit_in "$D"
-say "$RC/$(grep -c '^WRAP' "$LOG")/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/5/1" "a project hook that calls flight-rules' back: five rounds, one line on stderr, exit 0"
+say "$RC/$(grep -c '^WRAP' "$LOG")/$(nown commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/2/1" "a project hook that calls flight-rules' back: stopped the first time, one line on stderr, exit 0 (0.30.0 release review, A3)"
 say "$(grep -c "git config flight-rules.projectHooks off" <<<"$ERR")" "1" "…and the line says how to stop it"
+# A global hook that runs the repository's own by `git rev-parse --git-path hooks`, which
+# names core.hooksPath: it ran 5 times a commit, and flight-rules' check 6 (A3).
+D=$(mk t11d); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks default
+mkdir -p "$T/g11d" && cat > "$T/g11d/commit-msg" <<'EOS' || die "could not write the global dispatcher"
+#!/bin/sh
+echo "GLOBAL" >> "$LOG"
+h="$(git rev-parse --git-path hooks)/commit-msg"
+if [ -x "$h" ] && ! [ "$h" -ef "$0" ]; then exec "$h" "$@"; fi
+EOS
+chmod +x "$T/g11d/commit-msg"; git config --global core.hooksPath "$T/g11d"; commit_in "$D"
+say "$RC/$(grep -c '^GLOBAL' "$LOG")/$(nown commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/2/1" "a global dispatcher by --git-path hooks: it ran once, flight-rules' check twice, one line, exit 0"
+git config --global --unset core.hooksPath
+# A nested git command in another clone with flight-rules still chains there: what is
+# stopped is this hook coming back to itself, not every hook of its name.
+D=$(mk t11e); D2=$(mk t11f); arm "$D" commit-msg; arm "$D2" commit-msg
+git -C "$D" config flight-rules.projectHooks default; git -C "$D2" config flight-rules.projectHooks default
+proj_hook "$D2/.git/hooks/commit-msg" inner
+printf '#!/bin/sh\necho "RAN outer commit-msg" >> "$LOG"\nunset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX\necho n >> %s/a && git -C %s commit -qam "feat: nested" >/dev/null\n' "$D2" "$D2" > "$D/.git/hooks/commit-msg"
+chmod +x "$D/.git/hooks/commit-msg"; commit_in "$D"
+say "$RC/$(grep -c '^RAN outer' "$LOG")/$(nran inner commit-msg)/$(nown commit-msg)/${ERR:-quiet}" "0/1/1/2/quiet" "a project hook committing in another clone: both clones' checks and project hooks ran once, nothing said"
+# The depth stops a chain all the same, at five hops.
+D=$(mk t11g); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks default; proj_hook "$D/.git/hooks/commit-msg" p
+: > "$LOG"; echo "x$RANDOM" >> "$D/a"; ERR=$(cd "$D" && FLIGHT_RULES_CHAIN_DEPTH=5 git commit -qam "feat: c" 2>&1 >/dev/null); RC=$?
+say "$RC/$(nown commit-msg)/$(nran p commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/0/1" "a chain already five hops deep: flight-rules' check ran, the project's did not, one line"
 
 echo "T12 — run by a manager in front (its hook calls flight-rules' by path): own check only, no chain back:"
 D=$(mk t12); arm "$D" commit-msg; mkdir -p "$D/mgr"
@@ -185,18 +209,29 @@ echo "T16 — git without --show-scope (before 2.26): the same answers by asking
 # Run by path: git puts its own exec-path first on a hook's PATH, past a stub.
 mkdir -p "$T/stub"; REALGIT=$(command -v git)
 printf '#!/bin/sh\nfor a; do [ "$a" = --show-scope ] && { echo "error: unknown option" >&2; exit 129; }; done\nexec %s "$@"\n' "$REALGIT" > "$T/stub/git"; chmod +x "$T/stub/git"
-for L in L1 L2 off; do
-  D=$(mk "t16$L"); arm "$D" commit-msg
+# A system core.hooksPath is followed, but not under GIT_CONFIG_NOSYSTEM, which git heeds
+# and `git config --system` asked by name does not (0.30.0 release review, F6).
+printf '[core]\n\thooksPath = %s\n' "$T/s16" > "$T/sys16.cfg"
+for L in L1 L2 off sys nosys sys00; do
+  D=$(mk "t16$L"); arm "$D" commit-msg; nosys=1
   case $L in
     L1) proj_hook "$D/.git/hooks/commit-msg" p; git -C "$D" config flight-rules.projectHooks default; want=1 ;;
     L2) proj_hook "$T/g16/commit-msg" p; proj_hook "$D/.git/hooks/commit-msg" wrong; git config --global core.hooksPath "$T/g16"; git -C "$D" config flight-rules.projectHooks default; want=1 ;;
     off) proj_hook "$D/.git/hooks/commit-msg" p; proj_hook "$D/off/commit-msg" p; git -C "$D" config flight-rules.projectHooks off; want=0 ;;
+    sys) proj_hook "$T/s16/commit-msg" p; proj_hook "$D/.git/hooks/commit-msg" wrong; git -C "$D" config flight-rules.projectHooks default; nosys=0; want=1 ;;
+    nosys) proj_hook "$T/s16/commit-msg" wrong; proj_hook "$D/.git/hooks/commit-msg" p; git -C "$D" config flight-rules.projectHooks default; want=1 ;;
+    # git reads 00 as false, as it reads 0 (Codex C2).
+    sys00) proj_hook "$T/s16/commit-msg" p; proj_hook "$D/.git/hooks/commit-msg" wrong; git -C "$D" config flight-rules.projectHooks default; nosys=00; want=1 ;;
   esac
-  : > "$LOG"; (cd "$D" && PATH="$T/stub:$PATH" .flight-rules/hooks/commit-msg .git/COMMIT_EDITMSG </dev/null); RC=$?
+  : > "$LOG"; (cd "$D" && case $nosys in 1) ;; 0) unset GIT_CONFIG_NOSYSTEM ;; *) export GIT_CONFIG_NOSYSTEM=$nosys ;; esac
+    GIT_CONFIG_SYSTEM="$T/sys16.cfg" PATH="$T/stub:$PATH" .flight-rules/hooks/commit-msg .git/COMMIT_EDITMSG </dev/null); RC=$?
   say "$RC/$(nown commit-msg)/$(nran p commit-msg)/$(grep -c '^RAN wrong' "$LOG")" "0/1/$want/0" "$L: exit 0, flight-rules' ran, the project's ran $want time(s), from the right place"
   git config --global --unset core.hooksPath 2>/dev/null
 done
 say "$(PATH="$T/stub:$PATH" git config --show-scope --get-regexp x >/dev/null 2>&1; echo $?)" "129" "…the stub does refuse --show-scope"
+nosys_line() { grep -F 'flight-rules.nosystem="${GIT_CONFIG_NOSYSTEM:-}"' "$1" | sed 's/^[[:space:]]*//'; }
+say "$(nosys_line "$H/flight-rules-chain.sh")" "$(nosys_line "$H/install.sh")" "…and GIT_CONFIG_NOSYSTEM is read as install.sh reads it, verbatim"
+say "$(nosys_line "$H/flight-rules-chain.sh" | grep -c .)" "1" "…and is there to compare"
 
 # ── flight-rules' own hooks, as shipped ──────────────────────────────────────────────
 SIX='pre-merge-commit post-merge commit-msg pre-rebase pre-commit pre-push'
@@ -359,6 +394,24 @@ drive() {
 # reduced to their shape (two runs make different commits), sorted.
 what() { grep "^RAN p $2 " "$1" | sed -E 's/[0-9a-f]{40}/SHA/g; s/stdin=[0-9]+:/stdin=/' | sort; }
 
+echo "F1 — a nested git command in the same checkout still runs the project's hook (review of A3):"
+# Keyed on the hook's path alone, the loop guard took each of these for a loop and
+# skipped the project's hook for the nested command, with a false "loop" line. Each
+# project hook guards itself with a variable of its own, as a real one must.
+D=$(mkreal f1a); cp "$H/post-checkout" "$D/.flight-rules/hooks/" || die "no post-checkout in $D"
+git init -q --bare "$T/f1a-mirror.git" && git -C "$T/f1a-mirror.git" config core.hooksPath /dev/null && git -C "$D" remote add mirror "$T/f1a-mirror.git" || die "no mirror for $D"
+printf '#!/bin/sh\necho "RAN p pre-push remote=$1" >> "$LOG"\n[ -n "$F1_IN" ] && exit 0\nF1_IN=1 git push -q mirror feat/x\n' > "$D/.git/hooks/pre-push"; chmod +x "$D/.git/hooks/pre-push"
+quiet_commit "$D" f1; run_in "$D" git push -q origin feat/x
+say "$RC/$(nran p pre-push)/$(grep -c 'leads back' <<<"$ERR")/$(git -C "$T/f1a-mirror.git" rev-parse -q --verify feat/x >/dev/null && echo mirrored)" "0/2/0/mirrored" "a pre-push that pushes to a second remote: the project's pre-push ran for both pushes, no loop line"
+D=$(mkreal f1b); cp "$H/post-checkout" "$D/.flight-rules/hooks/" || die "no post-checkout in $D"
+printf '#!/bin/sh\necho "RAN p post-checkout flag=$3" >> "$LOG"\n[ -n "$F1_IN" ] && exit 0\nF1_IN=1 git checkout -q -- a\n' > "$D/.git/hooks/post-checkout"; chmod +x "$D/.git/hooks/post-checkout"
+run_in "$D" git checkout -q -b f1b
+say "$RC/$(nran p post-checkout)/$(grep -c 'leads back' <<<"$ERR")" "0/2/0" "a post-checkout that runs git checkout -- a: the project's post-checkout ran for both, no loop line"
+D=$(mkreal f1c); cp "$H/post-checkout" "$D/.flight-rules/hooks/" || die "no post-checkout in $D"
+printf '#!/bin/sh\necho "RAN p post-checkout flag=$3" >> "$LOG"\n[ -n "$F1_IN" ] && exit 0\nunset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX\nF1_IN=1 git worktree add -q "%s" -b f1w\n' "$T/f1c-wt" > "$D/.git/hooks/post-checkout"; chmod +x "$D/.git/hooks/post-checkout"
+run_in "$D" git checkout -q -b f1c
+say "$RC/$(nran p post-checkout)/$(grep -c 'leads back' <<<"$ERR")/$([ -d "$T/f1c-wt" ] && echo added)" "0/2/0/added" "a post-checkout that runs git worktree add: the project's post-checkout ran for both, no loop line"
+
 echo "T1-T3 — every name git runs, in every place a project's hook lives (L × H):"
 # L1 .git/hooks; L2 a global core.hooksPath; L3 a recorded folder, relative; L4 the same,
 # absolute; L5 L3 from a linked worktree; L6 key unset; L7 key off.
@@ -413,6 +466,66 @@ say "$([ "$RC" -ne 0 ] && echo refused)/$(grep -c '^RAN p husky-commit-msg' "$LO
 git -C "$D" reset -q --hard
 printf -- '-----BEGIN RSA %s KEY-----\nabc\n' PRIVATE > "$D/k.pem"; git -C "$D" add k.pem; run_in "$D" git commit -qm "feat: k"
 say "$([ "$RC" -ne 0 ] && echo refused)/$(grep -c '^RAN p husky-' "$LOG")/$(grep -c 'commit refused' <<<"$ERR")" "refused/0/1" "a staged key is refused by flight-rules before any husky script runs"
+
+echo "K3 — where flight-rules.projectHooks=default leads: install names, doctor names, and the chain runs, one folder:"
+# Worked out three times by two methods (the chain, install, doctor); nothing held them
+# to one answer (0.30.0 code-design check, K3). A global, a system, and no outer
+# core.hooksPath: install's "keep running" line, doctor's "project hooks:" line and the
+# folder of the hook a commit ran must name the same place.
+for where in global system none; do
+  D=$(mk "k3$where"); P="$T/k3$where.hooks"; sys=/dev/null
+  case $where in
+    global) git config --global core.hooksPath "$P" ;;
+    system) printf '[core]\n\thooksPath = %s\n' "$P" > "$T/k3.sys"; sys="$T/k3.sys" ;;
+    none) P="$D/.git/hooks" ;;
+  esac
+  mkdir -p "$P" && printf '#!/bin/sh\necho "FROM $(cd -P "$(dirname "$0")" && pwd -P)" >> "$LOG"\n' > "$P/commit-msg" && chmod +x "$P/commit-msg" \
+    || die "could not write $P/commit-msg"
+  git -C "$D" -c core.hooksPath=/dev/null checkout -qb feat/k3 || die "no feat/k3 in $D"
+  k3env() { (cd "$D" && if [ "$sys" != /dev/null ]; then unset GIT_CONFIG_NOSYSTEM; fi; GIT_CONFIG_SYSTEM="$sys" "$@"); }
+  OUT=$(k3env bash "$H/install.sh" --from "$H" 2>&1) || die "install failed in $D: $OUT"
+  inst=$(sed -n 's/^   These keep running, after flight-rules. own checks, from \(.*\): commit-msg$/\1/p' <<<"$OUT")
+  doc=$(k3env bash "$H/../flight-rules-doctor.sh" 2>&1 | sed -n 's/^  ✅ project hooks: \(.*\) — run after flight-rules. own checks: commit-msg$/\1/p')
+  : > "$LOG"; echo "x$RANDOM" >> "$D/a"; k3env git commit -qam "feat: k3" >/dev/null 2>&1
+  ran=$(sed -n 's/^FROM //p' "$LOG")
+  want=$(cd -P "$P" && pwd -P)
+  say "$(cd -P "$inst" 2>/dev/null && pwd -P)|$(cd -P "$doc" 2>/dev/null && pwd -P)|$ran" "$want|$want|$want" "$where: install names, doctor names and the chain runs the same folder"
+  git config --global --unset core.hooksPath 2>/dev/null
+done
+
+echo "K4 — the eight pass-throughs and the six hooks that chain: each file's list is the shipped one:"
+# Typed in eight places (install.sh, the chain, doctor), with no test comparing them
+# (0.30.0 code-design check, K4). The truth is the shipped files: the pass-throughs are
+# the files that say so, the six are the hooks whose line 2 sources the chain. Every
+# line of a script that lists either set is read and held to it; a line that lists only
+# some of them (the folder test's own short list) is no copy of either.
+names_of() { tr " |)(\"'=" '\n\n\n\n\n\n\n' <<<"$1" | grep -E '^[a-z]+(-[a-z]+)+$' | sort -u | tr '\n' ' '; }
+SHIP_PT=$(cd "$H" && grep -l 'flight-rules pass-through' * | grep -v '\.' | sort | tr '\n' ' ')
+chained() {
+  local h
+  for h in "$H"/*; do
+    case ${h##*/} in *.*) continue ;; esac
+    sed -n 2p "$h" | grep -q 'flight-rules-chain.sh' && echo "${h##*/}"
+  done
+}
+SHIP_SIX=$(chained | sort | tr '\n' ' ')
+say "$(wc -w <<<"$SHIP_PT" | tr -d ' ')/$(wc -w <<<"$SHIP_SIX" | tr -d ' ')" "8/6" "the shipped files: eight pass-throughs, six chained hooks"
+for f in "$H/install.sh" "$H/flight-rules-chain.sh" "$H/../flight-rules-doctor.sh"; do
+  npt=0; nsix=0
+  while IFS= read -r l; do
+    case ${l#"${l%%[![:space:]]*}"} in '#'*) continue ;; esac
+    got=$(names_of "$l")
+    case " $got " in *" applypatch-msg "*) npt=$((npt+1)); say "$got" "$SHIP_PT" "${f##*/}: the pass-throughs in: $(sed 's/^ *//' <<<"$l" | cut -c1-60)…" ;; esac
+    case " $got " in *" reference-transaction "*|*" applypatch-msg "*) continue ;; esac
+    case " $got " in *" pre-merge-commit "*) case " $got " in *" pre-push "*)
+      nsix=$((nsix+1)); say "$got" "$SHIP_SIX" "${f##*/}: the six in: $(sed 's/^ *//' <<<"$l" | cut -c1-60)…" ;; esac ;; esac
+  done < "$f"
+  case ${f##*/} in
+    install.sh) say "$npt/$nsix" "2/0" "install.sh: both pass-through lists read, and no six" ;;
+    flight-rules-chain.sh) say "$npt/$nsix" "0/1" "the chain: its list of the six read" ;;
+    *) [ "$npt" -ge 1 ] && [ "$nsix" -ge 1 ] && ok "doctor: $npt pass-through list(s) and $nsix of the six read" || bad "doctor: no list read ($npt/$nsix)" ;;
+  esac
+done
 
 echo "T17 — the prologue is the same line in each chained hook; the pass-throughs are one file; reference-transaction chains nothing:"
 for h in $SIX; do say "$(sed -n 2p "$H/$h")" "$(prologue "$h")" "$h: line 2 is the prologue, naming $h"; done

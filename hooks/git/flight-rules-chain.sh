@@ -48,10 +48,21 @@
 # No loops: nothing is chained when the folder is flight-rules' own, when the project's
 # hook is flight-rules' (a link), or when this hook is not the one git ran (a hook
 # manager in front, calling flight-rules' by path). A project hook that calls back into
-# flight-rules' is stopped at depth 5 by FLIGHT_RULES_CHAIN_DEPTH, the one variable a
-# project's hook sees that git did not set, with one line on stderr.
+# flight-rules' is stopped the first time it does, with one line on stderr. Stopped at
+# depth 5 instead, a global hook that runs the repository's hooks by `git rev-parse
+# --git-path hooks` ran 5 times a commit and flight-rules' check 6 (0.30.0 release
+# review, A3). Each hop adds this hook's path and its process id to
+# FLIGHT_RULES_CHAIN_SEEN. A hook that finds its own path there is a loop only when that
+# process is its own or an ancestor with no git process between: called back by path,
+# the project's hook is all that stands between them. A nested git command (a pre-push
+# that pushes to a mirror, a post-checkout that runs `git checkout -- f` or `git worktree
+# add`) has git between, and chains as it did before; keyed on the path alone, each of
+# those was taken for a loop and its project hook skipped (review of A3, F1). Where the
+# processes cannot be read (no ps), it chains: FLIGHT_RULES_CHAIN_DEPTH stops any chain
+# at 5 hops all the same. The two are the variables a project's hook sees that git did
+# not set.
 _frc() {
-  local hook="$0" name="${0##*/}" dir="${0%/*}" own=0 want="" eff="" outer="" sc=0 out scope kv key val t rel top th me n rc=0 rc2=0 IN="" fed=0
+  local hook="$0" name="${0##*/}" dir="${0%/*}" own=0 want="" eff="" outer="" sc=0 out scope kv key val t rel top th me n seen loop nl=$'\n' pids e p i pp cm rc=0 rc2=0 IN="" fed=0
   [ "$dir" != "$0" ] || dir=.
   case " pre-merge-commit post-merge commit-msg pre-rebase pre-commit pre-push " in *" $name "*) own=1 ;; esac
   # One git call: every scope's core.hooksPath, and flight-rules.projectHooks. --path, as
@@ -69,10 +80,15 @@ _frc() {
   else
     # git before 2.26 has no --show-scope (it exits 129): each scope is asked by name, the
     # global value before the system one, as git itself prefers them (install.sh does the same).
+    # Asked by name, the system file is read even under GIT_CONFIG_NOSYSTEM, so that is
+    # read here, by git, as git reads it: a boolean, 00 and 0x0 false (0.30.0 release
+    # review, F6; Codex C2). The same line as install.sh's (chain.test.sh compares).
     want=$(git config --path flight-rules.projectHooks 2>/dev/null) || want=""
     case "$want" in ''|off) return 0 ;; esac
     eff=$(git config --path core.hooksPath 2>/dev/null) || eff=""
-    outer=$(git config --global --path core.hooksPath 2>/dev/null || git config --system --path core.hooksPath 2>/dev/null) || outer=""
+    outer=$(git config --global --path core.hooksPath 2>/dev/null) || outer=""
+    case "$(git -c flight-rules.nosystem="${GIT_CONFIG_NOSYSTEM:-}" config --bool flight-rules.nosystem 2>/dev/null)" in true) ;; *)
+      [ -n "$outer" ] || outer=$(git config --system --path core.hooksPath 2>/dev/null) || outer="" ;; esac
   fi
   case "$want" in ''|off) return 0 ;; esac
   me=$(cd -P "$dir" 2>/dev/null && pwd -P) || return 0
@@ -104,16 +120,32 @@ _frc() {
   # The folder is flight-rules' own, or the hook is a link to this one: the same file.
   ! [ "$th" -ef "$hook" ] || return 0
   n=${FLIGHT_RULES_CHAIN_DEPTH:-0}; case "$n" in ''|*[!0-9]*) n=0 ;; esac
-  if [ "$n" -ge 5 ]; then
+  seen=${FLIGHT_RULES_CHAIN_SEEN:-}; loop=0; pids=" "
+  while IFS= read -r e; do [ "${e% *}" != "$me/$name" ] || pids="$pids${e##* } "; done <<<"$seen"
+  if [ "$pids" != " " ]; then
+    # Up from this process, at most 32 steps, to a recorded one (a loop) or to git (a
+    # nested command, chained).
+    p=$$; i=0
+    while [ "$i" -lt 32 ]; do
+      case "$pids" in *" $p "*) loop=1; break ;; esac
+      read -r pp cm <<<"$(ps -o ppid=,ucomm= -p "$p" 2>/dev/null)"
+      case "$cm" in git|git-*) break ;; esac
+      case "$pp" in ''|*[!0-9]*|0|1) break ;; esac
+      p=$pp; i=$((i + 1))
+    done
+  fi
+  [ "$n" -lt 5 ] || loop=1
+  if [ "$loop" -eq 1 ]; then
     echo "flight-rules: $th not run — it leads back to flight-rules' own $name (a loop). \`git config flight-rules.projectHooks off\` stops chaining in this clone." >&2
     return 0
   fi
-  if [ "$own" -eq 0 ]; then export FLIGHT_RULES_CHAIN_DEPTH=$((n + 1)); exec "$th" "$@"; fi
+  seen="${seen:+$seen$nl}$me/$name $$"
+  if [ "$own" -eq 0 ]; then export FLIGHT_RULES_CHAIN_DEPTH=$((n + 1)) FLIGHT_RULES_CHAIN_SEEN="$seen"; exec "$th" "$@"; fi
   [ "$name" != pre-push ] || { IN=$(cat); fed=1; }
   _frc_feed() { if [ "$fed" -eq 0 ]; then "$@"; elif [ -n "$IN" ]; then "$@" <<<"$IN"; else "$@" </dev/null; fi; }
   _frc_feed env FLIGHT_RULES_OWN_CHECK="$name" bash "$hook" "$@" || rc=$?
   [ "$name" = post-merge ] || [ "$rc" -eq 0 ] || exit "$rc"
-  export FLIGHT_RULES_CHAIN_DEPTH=$((n + 1))
+  export FLIGHT_RULES_CHAIN_DEPTH=$((n + 1)) FLIGHT_RULES_CHAIN_SEEN="$seen"
   _frc_feed "$th" "$@" || rc2=$?
   [ "$rc" -eq 0 ] || exit "$rc"
   exit "$rc2"
