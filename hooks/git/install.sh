@@ -620,11 +620,31 @@ for required in $HOOKS; do
     fi
     chmod +x "$HOOKS_DIR/$required"
 done
-# Only where a hook here sources it: a folder of hooks from before 0.30.0 runs without it.
+# The chain file missing where a hook here sources it (a folder of hooks from before
+# 0.30.0 runs without it): wired all the same, and said after, with the commands that
+# restore it. The hooks go on without it, each saying so in one line, their own checks
+# run; refused, the clone was left with no gate at all, and the message named no source
+# (0.30.0 release review, A5).
+CHAIN_GONE=""
 if [ ! -f "$HOOKS_DIR/$CHAIN" ] && (cd "$HOOKS_DIR" && grep -qF "$CHAIN" $HOOKS); then
-    echo "❌ $HOOKS_DIR/$CHAIN is missing — copy it in before installing."
-    echo "   Every hook here sources it as its first line: without it, no project hook runs after flight-rules' own."
-    exit 1
+    CHAIN_GONE="⚠️  $HOOKS_DIR/$CHAIN is missing, and the hooks here source it as their first line: each says so and runs its own check, but no project hook runs after flight-rules' own. Restore it, then commit it with the hooks."
+    if inside_repo "$HOOKS_DIR"; then
+        _cf="${HOOKS_DIR#"$REPO_ROOT"/}/$CHAIN"
+        _cs=$(git log -1 --format=%H --diff-filter=AM -- ":(top)$_cf" 2>/dev/null || true)
+        [ -z "$_cs" ] || CHAIN_GONE="$CHAIN_GONE
+   From this project's history, where it was last committed:
+   git checkout $_cs -- $(shq ":(top)$_cf")"
+    fi
+    # The plugin's hooks/git where this run knows it: --from, or this script's own folder
+    # when it is not the project's copy; else a placeholder, left unquoted.
+    _src=""; _self=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+    if [ -n "$FROM" ]; then _src=$FROM
+    elif [ -f "$_self/$CHAIN" ] && [ "$_self" != "$(resolved "$HOOKS_DIR")" ]; then _src=$_self; fi
+    if [ -n "$_src" ]; then _cmd="bash $(shq "$_src/install.sh") --from $(shq "$_src")"
+    else _cmd="bash <flight-rules>/hooks/git/install.sh --from <flight-rules>/hooks/git"; fi
+    CHAIN_GONE="$CHAIN_GONE
+   From the plugin, with the hooks it ships:
+   $_cmd"
 fi
 # Only flight-rules' own: a project's hook under one of these names is left as it was,
 # mode included — made executable, one turned off on purpose ran again (fix review
@@ -772,6 +792,7 @@ if [ "$CONF_WRITTEN" -eq 1 ]; then
     conf_effect
 fi
 [ -z "$CONF_HELD" ] || printf '%s\n' "$CONF_HELD"
+[ -z "$CHAIN_GONE" ] || printf '%s\n' "$CHAIN_GONE"
 echo ""
 echo "   $ACTIVE:"
 for f in "$HOOKS_DIR"/*; do

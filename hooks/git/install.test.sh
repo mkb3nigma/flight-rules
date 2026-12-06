@@ -1064,10 +1064,27 @@ rm "$D/.flight-rules/hooks/pre-push"
 OUT=$(run "$D" .flight-rules/hooks/install.sh)
 say "$(head -1 <<<"$OUT")$(grep -c 'pre-push is missing' <<<"$OUT")$(grep -c 'Without it nothing says when a push puts commits no merge brought in on a protected branch.' <<<"$OUT")" "111" "install.sh refuses when pre-push is missing, and says what it loses"
 cp "$H/pre-push" "$D/.flight-rules/hooks/" || die "could not copy pre-push"
+# The chain file missing: the hooks run without it (one line each, their own check
+# run), so the clone is wired all the same, and told how to restore it. Refused, it was
+# left with no gate at all, and the message named no source (0.30.0 release review, A5).
 rm "$D/.flight-rules/hooks/flight-rules-chain.sh"
 OUT=$(run "$D" .flight-rules/hooks/install.sh)
-say "$(head -1 <<<"$OUT")$(grep -c 'flight-rules-chain.sh is missing' <<<"$OUT")$(grep -c 'without it, no project hook runs after flight-rules'"'"' own' <<<"$OUT")" "111" "install.sh refuses when the chain file the hooks source is missing, and says why"
-cp "$H/flight-rules-chain.sh" "$D/.flight-rules/hooks/" || die "could not copy the chain file"
+say "$(head -1 <<<"$OUT")/$(git -C "$D" config --local core.hooksPath)/$(grep -c '^⚠️  .*flight-rules-chain.sh is missing, and the hooks here source it' <<<"$OUT")" "0/.flight-rules/hooks/1" "the chain file missing: exit 0, wired all the same, and said"
+say "$(grep -cxF '   bash <flight-rules>/hooks/git/install.sh --from <flight-rules>/hooks/git' <<<"$OUT")/$(grep -c 'git checkout' <<<"$OUT")" "1/0" "…with the plugin's command, and no history line where it was never committed"
+P=$(mkplugin); git -C "$D" config --unset core.hooksPath
+OUT=$(run "$D" "$P/hooks/git/install.sh")
+say "$(grep -cxF "   bash $P/hooks/git/install.sh --from $P/hooks/git" <<<"$OUT")" "1" "…run as the plugin's own install.sh, the command names its folder"
+CMD=$(grep -A1 'From the plugin' <<<"$OUT" | tail -1)
+(cd "$D" && HOME="$D/fakehome" eval "$CMD") >/dev/null 2>&1
+say "$(same "$D/.flight-rules/hooks/flight-rules-chain.sh" "$H/flight-rules-chain.sh")" "same" "…and that command puts it back"
+git -C "$D" add .flight-rules/hooks && git -C "$D" -c core.hooksPath=/dev/null commit -qm "chore: hooks" || die "could not commit the hooks in $D"
+rm "$D/.flight-rules/hooks/flight-rules-chain.sh"; mkdir -p "$D/sub"
+OUT=$(cd "$D/sub" && HOME="$D/fakehome" bash ../.flight-rules/hooks/install.sh 2>&1)
+CMD=$(grep -A1 "From this project's history" <<<"$OUT" | tail -1)
+say "$(grep -c '^   git checkout [0-9a-f]* -- ' <<<"$CMD")" "1" "…committed once: the line that restores it from the history"
+(cd "$D/sub" && eval "$CMD") >/dev/null 2>&1
+say "$(same "$D/.flight-rules/hooks/flight-rules-chain.sh" "$H/flight-rules-chain.sh")" "same" "…which, run from a subfolder, puts it back"
+rm -rf "$P"
 mkdir -p "$D/.flight-rules/hooks/agent"; touch "$D/.flight-rules/hooks/README.md"
 OUT=$(run "$D" .flight-rules/hooks/install.sh)
 say "$(head -1 <<<"$OUT")" "0" "install.sh exits 0 with an agent/ subdirectory and a README beside the hooks"
