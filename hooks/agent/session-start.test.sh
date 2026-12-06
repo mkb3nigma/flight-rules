@@ -312,7 +312,7 @@ mkdir -p "$D/$OLD_DIR"; cp "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.con
 B=$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )
 J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
 say "$(ctx <<<"$J" | grep -c '^rc=0$')/$( [ "$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )" = "$B" ] && echo same)" "1/same" "auto, the old conf still there, a stale copy: exit 0, and no hook copy changed"
-say "$(ctx <<<"$J" | grep -c "^⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while $OLD_DIR/flight-rules.conf is still there. On a branch, once .flight-rules/conf has landed: bash .* --stale-only --this-checkout$")$(ctx <<<"$J" | grep -c '🔁\|cannot update the git hooks here')" "10" "…said in one line, with the command for once the conf has landed, and not as a protected branch"
+say "$(ctx <<<"$J" | grep -c "^⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while $OLD_DIR/flight-rules.conf is still there. On a branch, once .flight-rules/conf has landed: bash .* --stale-only --this-checkout$")$(ctx <<<"$J" | grep -c '🔁\|cannot update the git hooks here\|git mv')" "10" "…said in one line, with the command for once the conf has landed, and not as a protected branch"
 # Every copy current: the hold says nothing (run 6).
 cp "$T/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
 J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
@@ -353,7 +353,7 @@ printf 'HOOK_SYNC=auto\n' >> "$D/.flight-rules/conf"; stale "$D" commit-msg; "${
 B=$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )
 J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
 say "$(ctx <<<"$J" | grep -c '^rc=0$')/$( [ "$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )" = "$B" ] && echo same)" "1/same" "auto, a branch that moved the old conf with git mv, trunk's only conf still the old one: exit 0, and no hook copy changed"
-say "$(ctx <<<"$J" | grep -c "^⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while trunk:$OLD_DIR/flight-rules.conf is still there. On a branch, once .flight-rules/conf has landed: bash .* --stale-only --this-checkout$")$(ctx <<<"$J" | grep -c '🔁')" "10" "…said in the hold's one line, naming trunk's old conf"
+say "$(ctx <<<"$J" | grep -c "^⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while trunk:$OLD_DIR/flight-rules.conf is still there. If this branch moved it with git mv, make that a copy: put the old conf back beside the new one, and keep both. On a branch, once .flight-rules/conf has landed: bash .* --stale-only --this-checkout$")$(ctx <<<"$J" | grep -c '🔁')" "10" "…said in the hold's one line, naming trunk's old conf, and that a git mv is made a copy (F6)"
 # Once trunk has the new conf beside the old one (step 1 landed), the hold lifts.
 # -f: where the hold failed, the sync's rewrite would otherwise stop the checkout.
 "${GD[@]}" checkout -qf trunk && cp "$D/$OLD_DIR/flight-rules.conf" "$D/.flight-rules/conf" && "${GD[@]}" add -A && "${GD[@]}" commit -qm "chore: add the new conf" && "${GD[@]}" checkout -q chore/move-conf || die "could not land the new conf on trunk in $D"
@@ -419,7 +419,7 @@ printf 'HOOK_SYNC=auto\n' >> "$D/.flight-rules/conf"; stale "$D" commit-msg; "${
 B=$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )
 J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
 say "$(ctx <<<"$J" | grep -c '^rc=0$')/$( [ "$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )" = "$B" ] && echo same)" "1/same" "auto, a clone with origin/trunk and no local trunk, the old conf moved with git mv: exit 0, and no hook copy changed"
-say "$(ctx <<<"$J" | grep -c "^⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while origin/trunk:$OLD_DIR/flight-rules.conf is still there. On a branch, once .flight-rules/conf has landed: bash .* --stale-only --this-checkout$")$(ctx <<<"$J" | grep -c '🔁')" "10" "…said in the hold's one line, naming origin/trunk's old conf"
+say "$(ctx <<<"$J" | grep -c "^⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while origin/trunk:$OLD_DIR/flight-rules.conf is still there. If this branch moved it with git mv, make that a copy: put the old conf back beside the new one, and keep both. On a branch, once .flight-rules/conf has landed: bash .* --stale-only --this-checkout$")$(ctx <<<"$J" | grep -c '🔁')" "10" "…said in the hold's one line, naming origin/trunk's old conf"
 rm -rf "$A" "$(dirname "$D")"
 # A fully moved project whose local integration branch is behind, still at an old-layout
 # commit: held, and told nothing of why (Fable's review of fix/release-2b, F3). Not held
@@ -441,7 +441,7 @@ stale "$D" commit-msg; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
 B=$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )
 J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
 say "$(ctx <<<"$J" | grep -c '^rc=0$')/$( [ "$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )" = "$B" ] && echo same)" "1/same" "…its upstream unreadable: exit 0, held, no hook copy changed"
-say "$(ctx <<<"$J" | grep -c "^⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while trunk:$OLD_DIR/flight-rules.conf is still there. trunk here may be behind its upstream, which could not be read: pull it, and if the new conf has landed there this wait is over.")" "1" "…and said to be perhaps behind, to pull it"
+say "$(ctx <<<"$J" | grep -c "^⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while trunk:$OLD_DIR/flight-rules.conf is still there. trunk here may be behind its upstream, which could not be read: pull it, and if the new conf has landed there this wait is over. If this branch moved it with git mv, make that a copy: put the old conf back beside the new one, and keep both.")" "1" "…and said to be perhaps behind, to pull it"
 rm -rf "$A" "$(dirname "$D")"
 # T45 (#111): core.hooksPath taken back by the project's own folder (a hook manager's
 # install does this): not flight-rules' to sync, nor its changes to report.

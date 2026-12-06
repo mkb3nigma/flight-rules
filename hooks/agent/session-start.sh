@@ -450,7 +450,11 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
   # The integration branch here may be behind one that has the new conf (F3): said, and
   # held all the same.
   _stale=""; [ "$_doubt" -ne 2 ] || _stale=" $INTEGRATION_BRANCH here may be behind its upstream, which could not be read: pull it, and if the new conf has landed there this wait is over."
-  _holdwait=""; [ -z "$_oldconf" ] || _holdwait="Not before $CONF_REL has landed beside $_oldconf: HOOK_SYNC=auto does not update the copies while that file is still there.$_stale"
+  # Read from the branch, not the checkout: this branch may have moved it with git mv,
+  # where step 1 asks for a copy that keeps the old one; said, in a few words, where
+  # "once it has landed" alone left that unsaid (Fable's review of fix/release-2b, F6).
+  _mv=""; [ "${_oldconf#*:}" = "$_oldconf" ] || _mv=" If this branch moved it with git mv, make that a copy: put the old conf back beside the new one, and keep both."
+  _holdwait=""; [ -z "$_oldconf" ] || _holdwait="Not before $CONF_REL has landed beside $_oldconf: HOOK_SYNC=auto does not update the copies while that file is still there.$_stale$_mv"
   # Decided before this exit: mid-merge on a protected branch, the plain command for
   # afterwards wrote there once the merge was done, the #99 state (full release
   # review, S5). A branch that could not be read gets the worktree form too: it is
@@ -537,7 +541,7 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
   left_alone() { [ -z "$_left" ] || { echo "Left alone (the command does not touch these):"; echo "$_left"; }; }
   if [ -n "$_check" ] && [ "$SYNC_RC" -eq 3 ] && [ -z "$_onprot" ]; then
     printf '⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while %s is still there.%s On a branch, once %s has landed: bash %s --from %s --stale-only --this-checkout\n' \
-      "$_oldconf" "$_stale" "$CONF_REL" "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"   # shq: it is pasted
+      "$_oldconf" "$_stale$_mv" "$CONF_REL" "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"   # shq: it is pasted
     left_alone
     echo ""
   elif [ -n "$_check" ] && [ "$SYNC_RC" -eq 3 ]; then

@@ -1156,6 +1156,7 @@ mut('S307', SS, '      git merge-base --is-ancestor "$r" "$u" 2>/dev/null && git
 mut('D309', DOC, '      git merge-base --is-ancestor "$r" "$u" 2>/dev/null && git cat-file -e "$u:$3" 2>/dev/null && return 1', '      :', 'flight-rules-doctor', what='doctor: a moved project whose local integration branch is behind an upstream with the new conf is told to wait (F3)')
 mut('S308', SS, '    elif [ -n "$(git remote 2>/dev/null)" ]; then rc=2; fi', '    fi', 'session-start', what='session start: held on a local integration branch whose upstream cannot be read, with no word that it may be behind (F3)')
 mut('D310', DOC, '    elif [ -n "$(git remote 2>/dev/null)" ]; then rc=2; fi', '    fi', 'flight-rules-doctor', what='doctor: the wait on a local integration branch whose upstream cannot be read, with no word that it may be behind (F3)')
+mut('S309', SS, '|| _mv=" If this branch moved it with git mv', '|| _nomv=" If this branch moved it with git mv', 'session-start', what='session start: the hold read from the integration branch, with no word that a git mv branch should carry a copy and keep the old conf (F6)')
 mut('D300', DOC, '      bad_if_behind "$_rs"', '      :', 'flight-rules-doctor', what='doctor: the range scan, an older release\'s copy, unsaid (K6)')
 
 # ---- #111: install adds, never displaces — the chain, its install and its doctor rows.
