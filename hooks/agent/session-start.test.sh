@@ -272,6 +272,15 @@ say "$(grep -c 'git hooks have uncommitted changes' <<<"$OUT")" "0" "…and the 
 say "$(grep -c 'post-merge differs from this' <<<"$OUT")" "1" "…and doctor names it on the same run"
 say "$(grep -c 'commit-msg is the flight-rules' <<<"$OUT")" "0" "doctor no longer reports the synced hook stale"
 rm -rf "$D"
+# A file the sync adds is not in `git diff`: told to review the diff, an adopter left the
+# chain file out of the commit, and every new clone's install stopped on it (0.30.0
+# release review, 2026-12-06). The notice passes on install's line naming the new files
+# and its `git add`.
+D=$(mkrepo); stale "$D" commit-msg; rm -f "$D/.flight-rules/hooks/secret-scan-range.sh"
+printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$D/.flight-rules/conf"
+J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(usr <<<"$J" | grep -c 'new: secret-scan-range.sh')$(usr <<<"$J" | grep -c '^ *git add -- ')$(usr <<<"$J" | grep -c 'review the diff')" "110" "a sync that adds a file: the notice names it and prints the git add, not \"review the diff\""
+rm -rf "$D"
 # Quoted, as doctor accepts it: doctor said ✅ auto and the hook only reported (0.27.0
 # release review).
 T2=$(mkplugin); D2=$(mkrepo); stale "$D2" commit-msg
@@ -569,7 +578,7 @@ say "$PULL" "cd $(shq "$D") && git pull --ff-only" "…and the pull, for one mer
 OLD=$(git -C "$D" rev-parse trunk); UP=$(tmpd)
 git clone -q --bare "$D" "$UP/up.git" || die "could not make the upstream"
 git -C "$D" remote add origin "$UP/up.git" && git -C "$D" fetch -q origin && git -C "$D" branch -q -u origin/trunk trunk || die "could not track the upstream"
-MU=$(git -C "$UP/up.git" commit-tree -p trunk -p chore/flight-rules-hooks-9.9.9 -m "Merge pull request #3" 'chore/flight-rules-hooks-9.9.9^{tree}') || die "could not make the upstream merge"
+MU=$(git -C "$UP/up.git" -c user.email=t@t.t -c user.name=t commit-tree -p trunk -p chore/flight-rules-hooks-9.9.9 -m "Merge pull request #3" 'chore/flight-rules-hooks-9.9.9^{tree}') || die "could not make the upstream merge"
 git -C "$UP/up.git" update-ref refs/heads/trunk "$MU"
 (cd / && HOME="$D/fakehome" bash -c "$PULL") >/dev/null 2>&1; RC=$?
 say "$RC$(git -C "$D" rev-parse trunk)$(cksum < "$D/.flight-rules/hooks/commit-msg")" "0$MU$(cksum < "$T/hooks/git/commit-msg")" "…pasted from outside it, trunk takes the upstream merge, and the copy is current"
