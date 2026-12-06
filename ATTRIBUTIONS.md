@@ -81,6 +81,10 @@ Not adopted, deliberately: upstream dropped the post-mortem question ("what woul
 prevented this bug?") into a separate `retro` skill; this playbook has none, so step 8
 keeps it.
 
+A fourth check (2026-12-06, `4ae2317d` to `f72828b1`, 39 commits) found no commit
+touching `skills/engineering/diagnosing-bugs/` or `skills/engineering/codebase-design/`:
+nothing to fold.
+
 **This credit was missing until 2026-08-15.** It was recorded correctly in the source
 project when the skill was first written (AppliHawk commit `c307e69c`, 2026-06-11 —
 *"Borrowed from mattpocock/skills 'diagnose' concept"*) and was lost when the skill was
@@ -93,12 +97,13 @@ completeness sweep added to `/upstream-check` for the mechanism that would have 
 CD13 (*Pass in the outside*) takes two ideas from the `codebase-design` skill in
 **[mattpocock/skills](https://github.com/mattpocock/skills)** by
 **[@mattpocock](https://github.com/mattpocock)**, licensed under
-**[MIT](https://github.com/mattpocock/skills/blob/main/LICENSE)**, read at `4ae2317d`,
-the ref `UPSTREAMS.md` pins: *"Accept dependencies, don't create them"*, and the limit
-on it, *"One adapter means a hypothetical seam. Two adapters means a real one."* Wording
-original. Upstream counts an in-memory fake as an adapter; CD13 does not, since a test
-is not a user (owner, 2026-11-30). Not adopted: the skill's vocabulary (deep modules,
-seams, adapters) and its refactoring process, which are a design method, not a rule.
+**[MIT](https://github.com/mattpocock/skills/blob/main/LICENSE)**, read at `4ae2317d`
+(unchanged at `f72828b1`, the ref `UPSTREAMS.md` now pins, 2026-12-06): *"Accept
+dependencies, don't create them"*, and the limit on it, *"One adapter means a
+hypothetical seam. Two adapters means a real one."* Wording original. Upstream counts an
+in-memory fake as an adapter; CD13 does not, since a test is not a user (owner,
+2026-11-30). Not adopted: the skill's vocabulary (deep modules, seams, adapters) and its
+refactoring process, which are a design method, not a rule.
 
 ## skills/diagnose/ — step 4a — concept credit
 
@@ -131,6 +136,26 @@ contradiction/staleness checks by the LLM that maintains them is his.
 The skill-file conventions echo Anthropic's Claude Code skill/plugin format so the
 files double as plugin skills; the workflows themselves are original or attributed
 above.
+
+## rules/opt-in/communication-style-sbar.md — concept credit
+
+The reply shape takes its name and its four headings, in order, from **SBAR**
+(Situation, Background, Assessment, Recommendation). Michael Leonard, Doug Bonacum and
+Suzanne Graham developed the technique at Kaiser Permanente of Colorado, as the
+**[Institute for Healthcare Improvement's SBAR
+tool](https://www.ihi.org/resources/tools/sbar-tool-situation-background-assessment-recommendation)**
+states. The three also wrote Leonard, Graham and Bonacum, *The human factor: the
+critical importance of effective teamwork and communication in providing safe care*,
+Quality and Safety in Health Care 13 (Suppl 1), 2004, i85–i90
+(doi:10.1136/qshc.2004.010033), whose abstract calls for standardised communication
+tools and describes a patient-safety implementation at Kaiser Permanente; the abstract
+does not name SBAR, and the full text was not read. An earlier origin in US Navy
+submarine practice is often reported; it was not confirmed from a primary source
+(2026-12-06), so it is not claimed here. The rule's wording is original: what each
+heading holds, plain language, decisions last.
+
+SBAR is a fixed technique, so there is nothing to track for updates and it has no
+[UPSTREAMS.md](UPSTREAMS.md) row.
 
 ## skills/ux/ — interface guidance
 
@@ -183,7 +208,9 @@ changed in the taking: accessibility, states and forms added; each rule labelled
 standard, a finding or a rule of thumb, with its limit; Miller's seven replaced by
 Cowan's three to five; the 0.4 s response figure replaced by the 0.1 / 1 / 10 s limits
 and the web's 200 ms threshold; the Zeigarnik effect kept only as resumption;
-Parkinson's law and Occam's razor left out as not interface findings.
+Parkinson's law left out as not an interface finding. This credit also named Occam's
+razor as left out; the page as read on 2026-12-06 lists 20 rules, none of them Occam's
+razor.
 
 The structure of `audit.md`, the scored audit of an existing interface, is adapted from
 **[Impeccable](https://github.com/pbakaus/impeccable)** (`pbakaus/impeccable`, Apache 2.0),
@@ -199,15 +226,16 @@ severities (this guide rates Major, Medium and Minor by effect), the open-critiq
 parts (gut reaction, personas, questions to consider, praise), its performance, theming
 and integrity areas, which have no rules here yet, and its saved-report scripts.
 
-UX-S01's worst-case content is adapted from **[`break-ui`](https://github.com/emilkowalski/skills)**
-by Emil Kowalski (`emilkowalski/skills`, MIT), `skills/break-ui/SKILL.md` read at
-`64eb3deb`; the idea and a few short phrases ("1 members", "a count of exactly 1").
-Taken: worst-case values enter where the real data does (the fixture, the mock, the API
-stub), never edited into the page; each is plausible or at the real limit from the
-schema, column or API, never nonsense; the short and odd cases beside the long ones (a
-one-letter name, a count of exactly 1, a missing optional value that leaves a stray
-dash, translated text), and that a missing value's space may be kept on purpose. Not
-taken: everything else, among it its "no limit found" finding, its demo-data toggle,
+UX-S01's worst-case content is adapted from
+**[`break-ui`](https://github.com/emilkowalski/skills)** by Emil Kowalski
+(`emilkowalski/skills`, MIT), `skills/break-ui/SKILL.md` read at `64eb3deb` (unchanged
+at `f2a50de0`, 2026-12-06); the idea and a few short phrases ("1 members", "a count of
+exactly 1"). Taken: worst-case values enter where the real data does (the fixture, the
+mock, the API stub), never edited into the page; each is plausible or at the real limit
+from the schema, column or API, never nonsense; the short and odd cases beside the long
+ones (a one-letter name, a count of exactly 1, a missing optional value that leaves a
+stray dash, translated text), and that a missing value's space may be kept on purpose.
+Not taken: everything else, among it its "no limit found" finding, its demo-data toggle,
 its catalog, its failure-signature table, its truncation guide and its report format.
 Its warrant is the author's practice, so the rule stays a rule of thumb.
 

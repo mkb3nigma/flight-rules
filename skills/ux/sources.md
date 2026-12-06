@@ -39,7 +39,7 @@ that file's letter and a new number, and the CHANGELOG's *Upgrading* maps old to
 | Chrome for Developers, *What's new in Lighthouse 13* (the removed audits, and why) — https://developer.chrome.com/blog/lighthouse-13-0 | living | UX-V08 |
 | Microsoft, *Typography in Windows* (minimum values, in effective pixels) — https://learn.microsoft.com/en-us/windows/apps/design/signature-experiences/typography | living | UX-V08 |
 | Understanding WCAG 2.2, 1.4.13 Content on Hover or Focus (hover content also on focus) — https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html | living | UX-A01 |
-| MDN, the `hover` media feature (a primary input that cannot hover) — https://developer.mozilla.org/en-US/docs/Web/CSS/@media/hover | living | UX-A01 |
+| MDN, the `hover` media feature (a primary input that cannot hover) — https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/hover | living | UX-A01 |
 | Understanding WCAG 2.2, 1.3.3 Sensory Characteristics — https://www.w3.org/WAI/WCAG22/Understanding/sensory-characteristics.html | living | UX-A10 |
 | MDN, `aria-disabled` — https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-disabled | living | UX-S13 |
 | Understanding WCAG 2.2, 1.4.10 Reflow (a table in its own scrollable container) — https://www.w3.org/WAI/WCAG22/Understanding/reflow.html | living | UX-A12 |
@@ -56,7 +56,7 @@ that file's letter and a new number, and the CHANGELOG's *Upgrading* maps old to
 | Nielsen Norman Group, Laubheimer, *Onboarding Tutorials vs. Contextual Help* (2023) — https://www.nngroup.com/articles/onboarding-tutorials/ | living | UX-C11 |
 | Nielsen Norman Group, Budiu, *Memory Recognition and Recall in User Interfaces* (2024) — https://www.nngroup.com/articles/recognition-and-recall/ | living | UX-C06 UX-C13 |
 | Nielsen Norman Group, *User Control and Freedom (Usability Heuristic #3)* — https://www.nngroup.com/articles/user-control-and-freedom/ | living | UX-C08 |
-| Baymard Institute, *4 Design Patterns That Violate "Back" Button UX Expectations* (2020) — https://baymard.com/blog/back-button-expectations | living | UX-C08 |
+| Baymard Institute, *4 Design Patterns That Violate "Back" Button UX Expectations* (2020) — https://baymard.com/research-articles/back-button-expectations | living | UX-C08 |
 | Core Web Vitals thresholds (Interaction to Next Paint; Largest Contentful Paint) — https://web.dev/articles/defining-core-web-vitals-thresholds | living | UX-S10 UX-S20 |
 | web.dev, *Largest Contentful Paint (LCP)* — https://web.dev/articles/lcp | living | UX-S20 |
 | Nielsen Norman Group, *Response Times: The 3 Important Limits* — https://www.nngroup.com/articles/response-times-3-important-limits/ | living | UX-S08 UX-S09 |
