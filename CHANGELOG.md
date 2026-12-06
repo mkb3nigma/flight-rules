@@ -276,6 +276,13 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
 
 ### Fixed
 
+- **`post-merge` printed the full command line of each process still running from a
+  worktree it offered to remove**, arguments included, on screen and into
+  `.claude/post-merge-note.md`, which the next session reads. A secret passed as an
+  argument was printed with it: on 2026-12-06, part of an access token in a status-line
+  script's `curl` header. It now prints the process ID, running time and program name
+  only. It still reads the arguments to tell whether a process belongs to the worktree,
+  and never prints them.
 - **A branch pattern that does not compile protected nothing on Linux, and named nothing
   in `post-merge`** (#176). GNU grep read a glob typed for a regex (`*-prod`) or an
   unclosed `{` literally, so the ref gate let a reset, cherry-pick or fetch move a
