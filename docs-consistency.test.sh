@@ -90,10 +90,15 @@ CI=.github/workflows/tests.yml
 if [ ! -r "$CI" ]; then
   bad "$CI is not readable"
 else
+  # Each by a step of its own, `run: bash <suite>`: read as the path anywhere in the
+  # file, a comment naming it passed for a suite no step ran, and the ok printed
+  # whatever was missing (0.30.0 release review, T2).
+  RUNS=$(sed -n 's/^ *run: bash \([^ ]*\) *$/\1/p' "$CI")
+  nr=0
   for f in $LISTED; do
-    grep -qF -- "$f" "$CI" || bad "$f is in {TEST_COMMANDS} but CI never runs it"
+    if grep -qxF -- "$f" <<<"$RUNS"; then nr=$((nr+1)); else bad "$f is in {TEST_COMMANDS} but no step of $CI runs it (run: bash $f)"; fi
   done
-  ok "all $(printf '%s\n' "$LISTED" | grep -c .) listed suites appear in $CI"
+  [ "$nr" -gt 0 ] && [ "$nr" -eq "$(printf '%s\n' "$LISTED" | grep -c .)" ] && ok "all $nr listed suites are run by a step of $CI (run: bash <suite>)"
 
   # A branch that moves by LOCAL merge is never covered by a pull_request event. dev was
   # pushed untested for two days under a CLAUDE.md that claimed CI on both branches.

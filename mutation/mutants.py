@@ -1271,6 +1271,7 @@ mut('SR47', CIW, '          elif [ "$REF" = "$DEFAULT" ]; then', '          elif
 
 # ---- 0.30.0 release review, the minor findings on tests and CI (T1-T6, K12-K15).
 mut('CI501', CIW, ' mutation/*.sh prereview/*.sh; do', ' mutation/*.sh; do', 'docs-consistency', what="CI: the syntax check leaves prereview/ out, and bash -n never reads agy.sh (T6)")
+mut('CI502', CIW, '        run: bash prereview/agy.test.sh\n', '        run: true  # bash prereview/agy.test.sh\n', 'docs-consistency', what="CI: a suite's step runs nothing, and a comment naming the suite reads as running it (T2)")
 
 def _check_data():
     seen = set()
