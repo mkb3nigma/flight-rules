@@ -106,11 +106,11 @@ and `pre-auto-gc`; and `secret-scan-range.sh`, which git never runs. Sync them a
 0.29.0 (`HOOK_SYNC=auto`, or `install.sh --stale-only`; a project re-installed by the
 steps above has done it), and **commit every file the
 update adds**: new files do not show in `git diff`, so the install's last lines, and
-`HOOK_SYNC=auto`'s notice, name them and print the `git add` that takes them all. Without the chain file each of flight-rules' hooks
-says so in one line and runs no project hook after it, and those with a check still run
-it (a project's own file in that folder, under a pass-through's name, still runs); `install.sh` still wires
-the hooks, and prints how to restore the file: from the plugin, and from the project's
-history where the file was ever committed there. The agent guard, the
+`HOOK_SYNC=auto`'s notice, name them and print the `git add` that takes them all. Without the chain file
+the hooks that load it say so in one line, flight-rules' own checks still run, and the
+project hooks it runs (from `.git/hooks`, a global folder or a hook manager's) do not;
+`install.sh` still wires the hooks, and prints how to restore the file: from the plugin,
+and from the current branch's history where the file was committed on it. The agent guard, the
 session-start hooks and the doctor arrive with the plugin; a hand-wired copy of
 `session-start-rules.sh` in `.flight-rules/hooks/` takes this release's too.
 
@@ -194,7 +194,7 @@ the hook does not reach keeps the pointer route the rule's file gives.
 **A first install writes `.flight-rules/conf`**, commented, setting nothing. An
 existing project never gets one unasked; a first install that stopped after copying
 the hooks in, before it set `core.hooksPath`, prints the line that writes one when run
-again while the hooks are not yet committed. **`install.sh --conf`** writes that commented
+again while the hooks are not yet added to git. **`install.sh --conf`** writes that commented
 default conf into a project already installed, never over an existing one, and does
 nothing else. A conf turns on the open-branch warning in the day's first
 session.
@@ -300,7 +300,7 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
 - **`HOOK_SYNC=auto`'s notice said "review the diff and commit it"**, and passed on only
   the synced lines. A file the sync adds never shows in `git diff`, so an adopter who
   committed what it showed left the new files out; without `flight-rules-chain.sh`,
-  a new clone runs no project hook after flight-rules' own. The notice now says "commit them all", names
+  a new clone runs none of the project hooks the chain runs. The notice now says "commit them all", names
   the new files and prints the `git add`, and the doctor's line for `auto` says the
   same.
 - **`HOOK_SYNC=auto` left hook copies releases behind in the worktree layout** (#179).
@@ -499,8 +499,9 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
 - CI runs the new suites (`chain`, `secret-scan-range`, `agy`), and a secret scan over
   each push and PR in a workflow of its own, advisory, never a required check, so a
   reviewed false positive leaves `hook tests` green. CI's syntax check reads
-  `prereview/` and the root's scripts too. The suites that ran the machine's own global
-  hooks or read its `flight-rules.projectHooks` no longer do, and a whole-kit mutation
+  `prereview/` and the root's scripts too. `pre-commit-check`'s and `ref-gate`'s
+  suites no longer run the machine's own global hooks, `install`'s and `merge-gate`'s no
+  longer read its `flight-rules.projectHooks`, and a whole-kit mutation
   run's baseline, Linux leg and control run every suite. `docs-consistency.test.sh`
   fails when a tracked file other than this one names the old folder again, checks conf keys against the code that reads them, in files git
   tracks only, and runs the CI scan's choice of range; `catalogue.test.sh` checks the
