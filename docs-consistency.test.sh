@@ -95,14 +95,16 @@ OWN=$(for f in $LISTED; do grep -qE '^\. .*/test-lib\.sh' "$f" 2>/dev/null || pr
 # it and failed the comparison as "differs" (CI, f990ae7). Its stderr is shown on failure.
 MERRF=$(mktemp "${TMPDIR:-/tmp}/msuites.XXXXXX") || die "could not make a file for mutants.py's stderr"
 MSUITES=$(python3 -I mutation/mutants.py suites 2>"$MERRF"); MRC=$?
+# The last line that is not blank, read as text whatever bytes it holds (-a).
+mlast() { grep -av '^[[:space:]]*$' "$@" | tail -1; }
+MERRL=$(mlast "$MERRF")
 if [ "$MRC" -ne 0 ]; then
-  MWHY=$(grep -v '^[[:space:]]*$' "$MERRF" | tail -1)
-  [ -n "$MWHY" ] || MWHY=$(grep -v '^[[:space:]]*$' <<<"$MSUITES" | tail -1)
+  MWHY=$MERRL; [ -n "$MWHY" ] || MWHY=$(mlast <<<"$MSUITES")
   bad "mutation/mutants.py suites failed (exit $MRC): ${MWHY:-and printed nothing}"
 else
   MSUITES=$(sort <<<"$MSUITES")
   [ "$MSUITES" = "$LISTED" ] && ok "…and mutation/mutants.py's SUITES are the same $(grep -c . <<<"$MSUITES")" \
-    || bad "mutation/mutants.py suites differs from {TEST_COMMANDS}: $(diff <(printf '%s\n' "$LISTED") <(printf '%s\n' "$MSUITES") | grep '^[<>]' | tr '\n' ' ')$([ -s "$MERRF" ] && printf '(its stderr: %s)' "$(grep -v '^[[:space:]]*$' "$MERRF" | tail -1)")"
+    || bad "mutation/mutants.py suites differs from {TEST_COMMANDS}: $(diff <(printf '%s\n' "$LISTED") <(printf '%s\n' "$MSUITES") | grep '^[<>]' | tr '\n' ' ')${MERRL:+(its stderr: $MERRL)}"
 fi
 rm -f "$MERRF"
 
