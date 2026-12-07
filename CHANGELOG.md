@@ -359,9 +359,9 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   the project's setup script. Measured on macOS: about 35–40 ms more per commit with
   nothing to chain, the key on or off; each project hook chained adds its own start
   (`hooks/README.md` measures it). Where a project hook calls flight-rules' hook back
-  (a global dispatcher running the repository's hooks), flight-rules' check runs again
-  on that call but chains nothing more, and one line names the loop; a git command a
-  hook runs still chains. lefthook, the pre-commit framework
+  (a global dispatcher running the repository's hooks), that call chains nothing more
+  and prints one line naming the loop, after running flight-rules' check again where
+  the hook has one; a git command a hook runs still chains. lefthook, the pre-commit framework
   and git-lfs were not tried with it, nor Windows; `hooks/README.md` → *Your project's own hooks* has the
   rest.
 - **`secret-scan-range.sh`, the secret scan over a range of commits** (#114). The
@@ -441,8 +441,9 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   changed rule says so.
 - **The doctor warns of a Perl-style escape in a branch pattern** (`\d`, `\w`, `\s`,
   `\b`). It compiles, but bash and grep read it two ways (on macOS bash takes `\d` for
-  the letter d, grep for a digit), so the agent guard and the git hooks protect
-  different branches. The ⚠️ names each escape, with its POSIX form where there is one (`[0-9]`, …).
+  the letter d, grep for a digit), so the agent guard and the git hooks can disagree on
+  the branches it names; on Linux both take `\d` for the letter, so a pattern using it
+  matches none of the branches it was written for. The ⚠️ names each escape, with its POSIX form where there is one (`[0-9]`, …).
 - **The doctor warns where a hand-wired `session-start-rules.sh` has no
   `.flight-rules/rules/engineering-principles.md`** to inject, and prints the copy.
 
