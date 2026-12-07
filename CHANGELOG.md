@@ -41,12 +41,12 @@ project that used flight-rules before re-installs it, once, in this order:
    a worktree. Run the lines for what your project has: a project that adopted at
    0.29.0 may have `.flight-rules/conf` already, and then carries any value set only in
    the old conf over by hand and removes it with `git rm`. Where `.flight-rules/hooks`
-   already holds the hooks, carry any hook of your own from `.ai/hooks` across, then
-   `git rm -r .ai/hooks` in place of its `git mv`; the install brings the rest up to
-   date. Where `.flight-rules/rules` or `skills` already exists, `git mv` would put the
-   old folder inside it: move each file or skill folder across instead (`git mv
-   .ai/rules/* .flight-rules/rules/`; `*` leaves dotfiles, moved by name). One already
-   there stops the move with `destination exists`: compare the two and keep one.
+   already holds the hooks, carry across from `.ai/hooks` any hook of your own and any
+   copy you adapted, then `git rm -r .ai/hooks` in place of its `git mv`; the install
+   brings the rest up to date. Where `.flight-rules/rules` or `skills` already exists,
+   `git mv` would put the old folder inside it: move each file or skill folder across
+   by name instead, and where a name is in both, compare them and keep or merge what
+   you need.
 
    ```bash
    git config core.hooksPath .flight-rules/hooks     # a branch the move has not reached runs no hooks now (below)
