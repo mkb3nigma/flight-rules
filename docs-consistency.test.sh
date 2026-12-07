@@ -95,11 +95,12 @@ OWN=$(for f in $LISTED; do grep -qE '^\. .*/test-lib\.sh' "$f" 2>/dev/null || pr
 # it and failed the comparison as "differs" (CI, f990ae7). Its stderr is shown on failure.
 MERRF=$(mktemp "${TMPDIR:-/tmp}/msuites.XXXXXX") || die "could not make a file for mutants.py's stderr"
 if ! MSUITES=$(python3 -I mutation/mutants.py suites 2>"$MERRF"); then
-  bad "mutation/mutants.py suites failed: $(tail -1 "$MERRF")"
+  MWHY=$(tail -1 "$MERRF"); [ -n "$MWHY" ] || MWHY=$(tail -1 <<<"$MSUITES")
+  bad "mutation/mutants.py suites failed: ${MWHY:-and printed nothing}"
 else
   MSUITES=$(sort <<<"$MSUITES")
   [ "$MSUITES" = "$LISTED" ] && ok "…and mutation/mutants.py's SUITES are the same $(grep -c . <<<"$MSUITES")" \
-    || bad "mutation/mutants.py suites differs from {TEST_COMMANDS}: $(diff <(printf '%s\n' "$LISTED") <(printf '%s\n' "$MSUITES") | grep '^[<>]' | tr '\n' ' ')"
+    || bad "mutation/mutants.py suites differs from {TEST_COMMANDS}: $(diff <(printf '%s\n' "$LISTED") <(printf '%s\n' "$MSUITES") | grep '^[<>]' | tr '\n' ' ')$([ -s "$MERRF" ] && printf '(its stderr: %s)' "$(tail -1 "$MERRF")")"
 fi
 rm -f "$MERRF"
 
