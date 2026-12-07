@@ -134,20 +134,6 @@ conf_effect() {
     echo "   A conf turns on the open-branch warning: the day's first session warns at"
     echo "   OPEN_BRANCH_LIMIT open branches (the conf says how many, and how to turn it off)."
 }
-# old_conf_held: the project's conf is still in the folder flight-rules read until 0.30.0
-# (#201) and there is no .flight-rules/conf: says so, with the step, and returns 0. Then
-# neither writer puts a template in: committed, it is what each 0.29.0 hook copy reads in
-# place of the old conf (their fallback holds only while HEAD has no .flight-rules/conf),
-# and a fresh clone's install sent the project's own branch rules to the defaults with
-# nothing said (0.30.0 release review, 2b: A1, B1, E1). The step is the CHANGELOG's 0.30.0
-# Upgrading step 1. Temporary: #202 removes it.
-old_conf_held() {
-    local o=.ai   # old_conf_held: docs-consistency.test.sh lists this line; #202 removes it
-    [ -f "$REPO_ROOT/$o/flight-rules.conf" ] && [ ! -e "$REPO_ROOT/.flight-rules/conf" ] || return 1
-    echo "⚠️  .flight-rules/conf not written: this project's conf is still at $o/flight-rules.conf, and a default written now would hide it."
-    echo "   Copy it instead, from the repository's top on a branch, then commit and land it, keeping the old one: mkdir -p .flight-rules && cp $o/flight-rules.conf .flight-rules/conf   (flight-rules' CHANGELOG.md, 0.30.0, Upgrading, step 1)"
-}
-
 # write_conf <lead>: the template as .flight-rules/conf, said after <lead> (✅, or the
 # indent under the install's own ✅), with what a conf changes. A failed write stops the
 # run. Both writers' one copy (0.30.0 code-design check, K6).
@@ -172,7 +158,6 @@ run_conf_only() {
         [ -f "$TPL" ] && echo "   Every key and opt-in rule, each at its default with what it does: $(shq "$TPL")"
         exit 0
     fi
-    old_conf_held && exit 0
     if [ ! -f "$TPL" ]; then
         if [ -n "$FROM" ]; then
             echo "❌ no conf template at $(shq "$TPL"): --from names the plugin's hooks/git, beside its hooks/conf.example"
@@ -791,27 +776,23 @@ git config merge.ff false
 # limit, so writing one on a clone, an update or a re-run changed a project that had
 # chosen none (review, 2026-11-17). Never from the daily sync (--stale-only), which can
 # copy in a missing hook; never over a conf.
-CONF_TO_WRITE=0; CONF_HELD=""
-if [ "$STALE_ONLY" -eq 0 ] && [ "$FIRST_INSTALL" -eq 1 ] && [ ! -e "$REPO_ROOT/.flight-rules/conf" ]; then
-    if CONF_HELD=$(old_conf_held); then
-        :   # said below, after the hooks
-    elif [ -f "$TPL" ]; then
-        CONF_TO_WRITE=1
-    fi
+CONF_TO_WRITE=0
+if [ "$STALE_ONLY" -eq 0 ] && [ "$FIRST_INSTALL" -eq 1 ] && [ ! -e "$REPO_ROOT/.flight-rules/conf" ] && [ -f "$TPL" ]; then
+    CONF_TO_WRITE=1
 fi
 
 # A first install that stopped after copying the hooks, run again, finds them there and
 # is no first install by the test above, so it wrote no conf (0.30.0 code-design check,
-# K8). Where this run ends with no conf, none in the old folder, and the hooks here not
+# K8). Where this run ends with no conf, and the hooks here not
 # yet in git's index (no clone's, and no install already committed), the line that
 # writes one is printed; nothing is written unasked. Not where they are committed: a
 # project that chose no conf would hear it on every install. And only on a run that
 # copied hooks in or set core.hooksPath itself: a project that keeps its hooks
 # uncommitted (a git-ignored .flight-rules) heard it on every run (review of K8, F5).
 CONF_HINT=0
-if [ "$STALE_ONLY" -eq 0 ] && [ "$CONF_TO_WRITE" -eq 0 ] && [ -z "$CONF_HELD" ] \
+if [ "$STALE_ONLY" -eq 0 ] && [ "$CONF_TO_WRITE" -eq 0 ] \
     && { [ "$SYNCED" -gt 0 ] || [ "$PATH_IS_SET" -eq 0 ]; } \
-    && [ ! -e "$REPO_ROOT/.flight-rules/conf" ] && ! old_conf_held >/dev/null && inside_repo "$HOOKS_DIR" \
+    && [ ! -e "$REPO_ROOT/.flight-rules/conf" ] && inside_repo "$HOOKS_DIR" \
     && ! git -C "$REPO_ROOT" ls-files --error-unmatch -- ":(top)${HOOKS_DIR#"$REPO_ROOT"/}/pre-merge-commit" >/dev/null 2>&1; then
     CONF_HINT=1
 fi
@@ -819,7 +800,6 @@ fi
 echo "✅ git hooks installed"
 echo "   core.hooksPath = $(git config --local core.hooksPath)"
 [ "$CONF_TO_WRITE" -eq 0 ] || write_conf "  "
-[ -z "$CONF_HELD" ] || printf '%s\n' "$CONF_HELD"
 [ -z "$CHAIN_GONE" ] || printf '%s\n' "$CHAIN_GONE"
 if [ "$CONF_HINT" -eq 1 ] && [ -f "$TPL" ]; then
     echo "   No .flight-rules/conf, and none written: the hooks were here before this run (a first install that stopped part-way?). To write one, every setting at its default:"

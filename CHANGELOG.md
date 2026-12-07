@@ -6,11 +6,12 @@ this one does; every verdict below was run against both, not reasoned about.
 
 ## 0.30.0 — 2026-12-06
 
-flight-rules no longer reads `.ai/`: a project that still keeps its conf there runs on
-the built-in defaults until it moves, so read *Upgrading* first. A project's own git
-hooks — in `.git/hooks`, a global folder, or a hook manager's such as husky's — run
-again after flight-rules' checks, once a clone turns that on; 0.29.0's install named
-them once, and then they stopped running with nothing said again. A new script reads
+**Breaking change:** flight-rules' folder in a project is now `.flight-rules/`, and
+`.ai/` is no longer read: a project that used flight-rules before re-installs it, as
+*Upgrading* says. A project's own git hooks — in `.git/hooks`, a global folder, or a
+hook manager's such as husky's — run again after flight-rules' checks, once a clone
+turns that on; 0.29.0's install named them once, and then they stopped running with
+nothing said again. A new script reads
 every commit in a range for keys, so `/pre-merge-check` now finds a key a branch added
 and removed again, and a project's CI can run the same scan. Opt-in rules arrive: a
 project names one in its conf and the session-start hook adds it to every session. Two
@@ -25,47 +26,66 @@ skills and rule IDs can change in any release.
 
 ### Upgrading
 
-**`.ai/` is no longer read** (#201). Everything a project keeps for flight-rules lives
-in `.flight-rules/`, and the fallbacks 0.29.0 kept are gone: no hook or skill looks in
-`.ai/` on its own. Until a project has moved, the doctor shows a ❌ on screen in the
-first session each day. The ❌ names what flight-rules read there (the conf, each
-`EXTENSIONS.md`, `rules/`, `design.md` and the hooks folder) and where each goes; it
-does not name `master-rules.md` or skills of your own, so look in the folder too. It
-is temporary: #202 removes it.
+**Breaking change: `.ai/` is now `.flight-rules/`** (#201). Everything flight-rules
+reads in a project is in a folder of its own, named for it. Nothing reads `.ai/` any
+more, and nothing warns about it: until a project has moved, its conf, skill extensions
+and rules are not read, and the agent guard and skills run on the built-in defaults. A
+project that used flight-rules before re-installs it, once, in this order:
 
-**The conf moves in steps, so that no branch is ever unprotected.** Hook copies
-from before 0.29.0 read only `.ai/flight-rules.conf`. 0.30.0's copies, and its agent
-guard and skills, read only `.flight-rules/conf`. git runs the *incoming* branch's
-hooks during a merge, against the target branch's conf. So a single commit that
-updates the hooks and moves the conf lands through a merge nothing checks.
+1. **Merge or close open branches first.** Each still carries the old paths.
+2. **Update the plugin** in every assistant that uses it, and go straight on to step 3.
+   Until it is done, do not act on what the doctor or session start suggests — the
+   update line, `--conf`, `WORKTREE_DIR`: it assumes the new folder, and the update
+   line would put hooks that ignore your old conf into `.ai/hooks`.
+3. **In one clone, point git at the new folder, then move everything on a branch**, in
+   a worktree. Run the lines for what your project has: a project that adopted at
+   0.29.0 may have `.flight-rules/conf` already, and then carries any value set only in
+   the old conf over by hand and removes it with `git rm`. Where `.flight-rules/hooks`
+   already holds the hooks, carry across from `.ai/hooks` any hook of your own and any
+   copy you adapted, then `git rm -r .ai/hooks` in place of its `git mv`; the install
+   brings the rest up to date. Where `.flight-rules/rules` or `skills` already exists,
+   `git mv` would put the old folder inside it: move each file or skill folder across
+   by name instead, and where a name is in both, compare them and keep or merge what
+   you need.
 
-1. **On a branch, add the new conf and keep the old one:** copy `.ai/flight-rules.conf`
-   to `.flight-rules/conf`, commit, and merge it by your usual route. Old hooks keep
-   reading the old file; 0.29.0 and later read the new one. Copy, not `git mv`: a move
-   lifts the hold below in a clone without the integration branch, and, once merged,
-   leaves hook copies from before 0.29.0 with no conf to read. Copy the skill extensions
-   on the same branch, keeping the old ones too: `mkdir -p .flight-rules/skills && cp -Rn
-   .ai/skills/. .flight-rules/skills/`. Each step's branch is stamped by
-   `/pre-merge-check`, which in 0.30.0 reads only `.flight-rules/skills/`: without the
-   copy, those checks run without your `{TEST_COMMANDS}` and extra items. `-n` keeps a
-   file already there, and then `cp` exits 1 on macOS: expected, so chain nothing after
-   it with `&&`. `diff -r .ai/skills .flight-rules/skills` shows a file that differs, to
-   carry over by hand.
-2. **Then, on another branch:** update the hook copies with the line the doctor prints
-   (`install.sh --from … --stale-only --this-checkout`), commit and merge.
-3. **Then remove `.ai/flight-rules.conf`**, on a branch, once no hook copy reads it and
-   every clone's plugin is on 0.29.0 or later. The sync leaves some copies alone (see
-   `--stale-only` below): update those by hand first; the doctor names any copy that
-   still reads the old file. A plugin before 0.29.0 reads only that file, so its agent
-   guard would run on the defaults. Remove `.ai/skills/` (`git rm -r .ai/skills`) once
-   every clone's plugin is on 0.30.0: 0.29.0's skills read only that folder. Until then
-   the doctor's ❌ names each old extension.
+   ```bash
+   git config core.hooksPath .flight-rules/hooks     # a branch the move has not reached runs no hooks now (below)
+   # then, from the top of the branch's worktree:
+   mkdir -p .flight-rules
+   git mv .ai/flight-rules.conf .flight-rules/conf
+   git mv .ai/skills .flight-rules/skills
+   git mv .ai/rules .flight-rules/rules
+   git mv .ai/master-rules.md .flight-rules/master-rules.md
+   mkdir -p .flight-rules/docs && git mv .ai/design.md .flight-rules/docs/design-record.md   # /ux's record; to DOCS_DIR's folder if the conf sets one
+   git mv .ai/hooks .flight-rules/hooks
+   bash <plugin>/hooks/git/install.sh --from <plugin>/hooks/git --this-checkout
+   git grep -n '\.ai/'                                # what still points at the old folder
+   ```
 
-With `HOOK_SYNC=auto`, session start does not update the hook copies while
-`.ai/flight-rules.conf` is still there, or while the integration branch still has it and
-not `.flight-rules/conf`: it only compares them, and prints the step-2 line when one is
-behind. Without that pause, step 1's branch would carry the updated hooks too, and land
-in one unchecked merge. Automatic updates resume once the old conf is gone.
+   Edit what `git grep` finds: the pointer files (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`,
+   `.github/copilot-instructions.md`), any `.claude/skills/*/SKILL.md` or
+   `.claude/commands/*.md` that says `.ai/skills/…`, `.gitignore`, and paths inside your
+   own rules. Add `.flight-rules/worktrees/` to `.gitignore`.
+
+   From the `git config` line on, git runs no hooks in a checkout of a branch the move
+   has not reached: the main checkout until step 4's merge, and a release branch such
+   as `main` until the move is promoted to it. Commit nothing there until then, and
+   promote the move next. A conf that sets
+   `WORKTREE_DIR=.ai/worktrees` keeps that folder; drop the line to use the new one.
+4. **Review the diff, commit it all, run `/pre-merge-check` and merge the branch** the
+   usual way. The install replaces every hook copy that differs from this release's,
+   and moves a hook that is not flight-rules' aside to `<hook>.orig`, with how to run it
+   from a folder of its own; carry over by hand what you had adapted. The merge gate
+   arrives with the merge and checks it on the built-in defaults, since the target
+   has no `.flight-rules/conf` until this merge lands one. Where your conf gates that
+   branch more tightly than the defaults (`PR_ONLY_BRANCHES` naming it, a note gate on
+   a branch the defaults do not protect), merge it as your conf asks, not as the
+   defaults allow.
+5. **In every other clone**, after pulling: `git config core.hooksPath
+   .flight-rules/hooks && git config merge.ff false` (the second is set already in a
+   clone that had flight-rules; a fresh clone needs it, or a fast-forward merge runs
+   no merge gate). The doctor, at the day's first session, names what is left to
+   fix, such as a conf key this release does not know.
 
 `--stale-only` replaces only copies identical to a release in the plugin cache. A copy
 it leaves alone, either adapted or matching no cached release (an old project whose
@@ -77,83 +97,14 @@ says, and review the diff before you commit what its last lines name: this form 
 replaces a copy marked `# flight-rules: adapted`, and moves a hook that is not
 flight-rules' aside to `<hook>.orig`.
 
-**Hook copies still in `.ai/hooks/`:** in step 2, update the copies where they are,
-then copy the folder on the same branch, keeping `.ai/hooks/`: `mkdir -p
-.flight-rules/hooks && cp -R .ai/hooks/. .flight-rules/hooks/`. Commit both and land
-them. Without the copy, a new clone's `bash .ai/hooks/install.sh` (or a hook manager's
-setup line that runs it) stops on `.flight-rules/hooks/pre-merge-commit is missing` and
-wires nothing: 0.30.0's installer no longer wires `.ai/hooks`. The merge is safe: it
-removes nothing, and each clone runs the updated `.ai/hooks` copies it brings. Then run
-`git config core.hooksPath .flight-rules/hooks` in every clone. Only then remove the old
-folder with `git rm -r .ai/hooks`. Don't move the folder in one commit: git looks for
-the merge gate in the folder `core.hooksPath` names after the merge has removed it,
-finds none, and the merge lands unchecked. A clone whose `core.hooksPath` still names
-the old folder after it has gone runs no hooks, and the doctor says so.
-
-**Then, on a branch, move the rest.** `.ai/skills/` was copied in step 1 and goes in
-step 3. The rules are copied, then removed, never moved as a folder: where
-`.flight-rules/rules/` already exists (an opt-in rule's copy step makes it), `git mv
-.ai/rules .flight-rules/rules` nests it as `.flight-rules/rules/rules/`, and `git mv
-.ai/rules/*` stops on a subfolder already there and skips dotfiles. `cp -R …/.` copies
-dotfiles too; `-n` keeps a file already there, and then `cp` exits 1 on macOS, which
-is expected: run the lines one by one, not chained with `&&`.
-
-```bash
-mkdir -p .flight-rules/rules && cp -Rn .ai/rules/. .flight-rules/rules/   # your rule files, and copies of opt-in rules
-diff -r .ai/rules .flight-rules/rules                  # a file in both that differs was kept as it was
-git mv .ai/master-rules.md .flight-rules/master-rules.md
-mkdir -p .flight-rules/docs && git mv .ai/design.md .flight-rules/docs/design-record.md   # /ux's record, if you have one
-git grep -n '\.ai/'                                    # what still points at the old folder
-```
-
-Carry over by hand what a differing rule file of yours adds, then `git add
-.flight-rules/rules && git rm -r .ai/rules`.
-
-Then edit whatever `git grep` found: the pointer files (`CLAUDE.md`, `AGENTS.md`,
-`GEMINI.md`, `.github/copilot-instructions.md`), any `.claude/skills/*/SKILL.md` or
-`.claude/commands/*.md` that says `.ai/skills/…`, and paths inside your own rules.
-
-**What stops working if you do not move:**
-
-- **The conf.** While the conf is only at `.ai/flight-rules.conf`, the agent guard, the
-  skills and 0.30.0's hooks run on the built-in defaults. That resets a branch name of
-  your own, the note gate, a wider `PR_ONLY_BRANCHES`, `INTEGRATION_BRANCH`,
-  `OPT_IN_RULES` and the limits to their defaults, and undoes `PROTECTED_BRANCHES=off`.
-  Once the old conf is gone, the same is true for hook copies from before 0.29.0. The
-  doctor names both cases.
-- **Skill extensions.** `.ai/skills/<name>/EXTENSIONS.md` is not read, so your extra
-  `pre-merge-check` items and your `{TEST_COMMANDS}` are skipped. The same ❌ names the
-  file.
-- **A hand-wired `session-start-rules.sh`** reads `.flight-rules/rules/`, not
-  `.ai/rules/`. With nothing there, it injects nothing, and the doctor warns.
-- **`/rules-sync`** looks in `.flight-rules/rules/` and `.flight-rules/skills/` unless
-  its `EXTENSIONS.md` sets `{LOCAL_RULES_DIRS}`.
-- **`/ux`** no longer finds a design record at `.ai/design.md`.
-- **A fresh clone** of a project whose hooks are still in `.ai/hooks` is no longer
-  wired there by `install.sh`. Until step 2 has landed their copy in
-  `.flight-rules/hooks/`, wire it where they are, as 0.29.0 did, and as the doctor
-  prints: `git config core.hooksPath .ai/hooks && git config merge.ff false`. Then take
-  the three steps above. `install.sh` would put a second set in `.flight-rules/hooks/`;
-  while the conf is only at `.ai/flight-rules.conf`, neither it nor `--conf` writes a
-  default conf, which, committed, would hide the old one from hook copies from 0.29.0.
-- Merged worktrees left in `.ai/worktrees/` no longer appear in the cleanup reminder,
-  unless the conf sets `WORKTREE_DIR=.ai/worktrees`, as 0.29.0 offered: that keeps
-  working. To move: finish or `git worktree move` those worktrees, add
-  `.flight-rules/worktrees/` to `.gitignore`, then drop the setting.
-
-**Git hooks:** this release changes all seven and `install.sh`, and adds ten files
-(the next paragraph names them). Update them in step 2 above.
-
-Nothing about `.ai/` is needed in a project that adopted flight-rules at 0.29.0 or
-later and never had an `.ai/` folder.
-
 **Git hooks changed** — `commit-msg`, `pre-commit`, `pre-merge-commit`, `pre-push`,
 `pre-rebase`, `post-merge`, `reference-transaction` and `install.sh` — **and ten new
 files arrive beside them:** `flight-rules-chain.sh`, which six of the hooks now load
 on line 2, after the `#!`; eight pass-through hooks, `applypatch-msg`, `pre-applypatch`,
 `post-applypatch`, `prepare-commit-msg`, `post-commit`, `post-checkout`, `post-rewrite`
 and `pre-auto-gc`; and `secret-scan-range.sh`, which git never runs. Sync them as for
-0.29.0 (`HOOK_SYNC=auto`, or `install.sh --stale-only`), and **commit every file the
+0.29.0 (`HOOK_SYNC=auto`, or `install.sh --stale-only`; a project re-installed by the
+steps above has done it), and **commit every file the
 update adds**: new files do not show in `git diff`, so the install's last lines, and
 `HOOK_SYNC=auto`'s notice, name them and print the `git add` that takes them all. Without the chain file each hook says
 so in one line, runs its own check, and runs no project hook. The agent guard, the
@@ -240,8 +191,7 @@ the hook does not reach keeps the pointer route the rule's file gives.
 **A first install writes `.flight-rules/conf`**, commented, setting nothing. An
 existing project never gets one unasked. **`install.sh --conf`** writes that commented
 default conf into a project already installed, never over an existing one, and does
-nothing else. Neither writes one while the conf is only at `.ai/flight-rules.conf`: each
-gives step 1's copy instead. A conf turns on the open-branch warning in the day's first
+nothing else. A conf turns on the open-branch warning in the day's first
 session.
 
 **`/ux` rule IDs renamed.** `principles.md` is split into `perception.md` (UX-V) and
@@ -265,7 +215,7 @@ scores perception and cognition as two areas, where 0.29.0 had one, "principles"
 audit compared with a 0.29.0 one recomputes that area from the earlier findings under
 the new two, or does not compare it. The design record is now `design-record.md` in
 the folder a new conf setting, `DOCS_DIR`, names (default `.flight-rules/docs`); the
-move from `.ai/design.md` is in the `.ai/` steps above.
+move from `.ai/design.md` is in the re-install steps above.
 
 **`/dg`'s stopping rule**, step 5, *What holds up a merge*: nothing needed; the next
 `/dg` reads it. A critical or important finding, and a regression a fix brings in, is
@@ -488,8 +438,8 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
 
 - **What a project keeps for flight-rules lives in `.flight-rules/` only** (#201): its
   rules, skill extensions and `master-rules.md` join the conf, the hook copies and the
-  worktrees there, and nothing reads `.ai/`. The doctor's ❌ names what is left in the
-  old folder; *Upgrading* has the steps.
+  worktrees there, and nothing reads `.ai/`: a project that used flight-rules before
+  re-installs it (*Upgrading*).
 - **`/dg`**: step 5 says what holds up a merge, as under *Upgrading*; step 2 sends the
   `code-design` rules to each reviewer where the project opts in; a wired pre-review
   writes its prompt from checked files (*Fixed*). `/pr-create`'s release step 2b defers
@@ -535,8 +485,7 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   pre-review through a checked script, `prereview/agy.sh`, with its own suite.
 - CI runs the new suites (`chain`, `secret-scan-range`, `agy`) and a secret-scan job
   over each push and PR, advisory, never a required check. `docs-consistency.test.sh`
-  fails when a tracked file names the old folder again (this file and the doctor's
-  temporary ❌ aside), checks conf keys against the code that reads them, in files git
+  fails when a tracked file other than this one names the old folder again, checks conf keys against the code that reads them, in files git
   tracks only, and runs the CI scan's choice of range; `catalogue.test.sh` checks the
   `code-design` IDs, the `/mission-ready` items' sources and the three copies of the key
   patterns. The suites share one UTF-8 locale picker.

@@ -70,9 +70,7 @@ key commented out at its default, with what it does and the opt-in rules there a
 the settings are in view where they are set. Uncomment a key to change it. A key left
 commented keeps tracking flight-rules' default. A project installed before that, or
 with no conf, writes it with `bash <plugin>/hooks/git/install.sh --conf`, which does
-nothing else. Neither writes one while the conf is still only where it was before
-0.29.0: committed, it would hide that one from the hook copies that read it, so each
-prints the copy that moves it instead. The daily sync never writes it, and nothing overwrites a conf;
+nothing else. The daily sync never writes it, and nothing overwrites a conf;
 `docs-consistency.test.sh` keeps the template listing every key doctor knows and every
 opt-in rule.
 
@@ -144,19 +142,8 @@ Worked examples:
 
 - **`.flight-rules/conf`** (recommended) — tool-agnostic and committed with the
   project, so every assistant and every contributor gets the same policy. This is the
-  one to use. A conf left where it was before 0.29.0 is not read by the agent guard, the
-  skills or 0.30.0's git hooks; hook copies from before 0.29.0 read only it until they
-  are updated. The doctor names it ❌, with its new home and the order that keeps every
-  merge checked: first add `.flight-rules/conf` beside it and land that, then update the
-  hook copies, and remove the old conf only once no copy reads it and every clone's
-  plugin is on 0.29.0 or later. While the old conf is there, or the integration branch
-  has it and not the new one — the local branch, else its remote's; a local one behind
-  the same branch on its own remote, which has the new conf, does not count, and one
-  that may be behind or diverged is told to fetch and pull it — `HOOK_SYNC=auto` reports instead of updating the
-  copies, mid-merge or mid-rebase too, which would otherwise land with the conf,
-  unchecked; read from the branch, it says a `git mv` there is to be made a copy. Each copy that still reads
-  it is named, with the update line where the hooks are flight-rules'. The steps are in
-  the CHANGELOG, section 0.30.0, under Upgrading.
+  one to use. A project that kept it in the folder flight-rules used before 0.30.0 moves it, with the rest of
+  that folder: the CHANGELOG, section 0.30.0, under Upgrading.
 - **`.claude/settings.json` `"env"`** — a Claude-Code-only override, for when a policy
   should apply to Claude sessions but not to the git hooks.
 - **The shell environment** — `export FLIGHT_RULES_PROTECTED_BRANCHES='^main$'`. Useful
@@ -724,16 +711,7 @@ Guards that fire on the assistant's own events, before git ever runs:
   skill of the user's or project's own, named like a plugin skill, runs in its place
   (⚠️; a file with a line starting ``Read and follow `…skills/<name>/SKILL.md` `` or
   ``Use the `flight-rules:<name>` skill`` is a pointer, not a shadow) — every one a state that has
-  failed silently before. It also checks a conf, skill extensions, flight-rules' own
-  rule files (by the names its `rules/` has held) or a design record left in the folder
-  flight-rules read before 0.30.0, or `core.hooksPath` left on its hooks folder (❌: not
-  read, each with its new home and a pointer at the CHANGELOG's steps; a design record
-  alone may be another tool's, and is a ⚠️; an extension already copied to
-  `.flight-rules/skills/`, the same, is kept for clones on 0.29.0 and is a ✅, one that
-  differs a ❌; a hook copy that reads only the old conf named, with the update line, even once
-  everything else has moved; a clone with no `core.hooksPath` and flight-rules' hooks
-  committed only in that folder is given the `git config` line that runs them there, not
-  an install), a worktree
+  failed silently before. It also checks a worktree
   folder `.gitignore` does not cover, a
   hand-wired `session-start-rules.sh` with no rules to inject, and
   `FLIGHT_RULES_GO_AHEAD` left set in the environment (❌: it passes every stop). `session-start.sh` runs it daily and prints only problems.
@@ -751,8 +729,7 @@ Guards that fire on the assistant's own events, before git ever runs:
   that uses flight-rules (a conf at the root, `.flight-rules/conf`, flight-rules' hooks
   installed, or its gate committed in `.flight-rules/hooks/` where this clone runs no
   hooks — `core.hooksPath` unset at every scope, or a local one naming a folder that is
-  gone — until #202, also a conf, a skill extension or one of flight-rules' rule files
-  left in the folder flight-rules read before 0.30.0). A repo with no `core.hooksPath` is shown the install hint
+  gone). A repo with no `core.hooksPath` is shown the install hint
   once; one running another tool's hooks (husky), or a directory outside a repo, nothing.
   ⚠️ warnings never go on screen, since some are true by choice and would repeat daily.
   Everything goes to the assistant as `additionalContext` (with neither `jq` nor `python3`, plain stdout, which only the
