@@ -74,9 +74,11 @@ echo "{TEST_COMMANDS} lists every suite that exists, and only those:"
 # hooks/README.md by hand. A suite nobody runs is a suite that rots. Not a worktree's
 # copies: from a main checkout holding a worktree every suite in it read as unlisted
 # (found at the release's full run, 2026-11-11).
-ON_DISK=$(find . -name '*.test.sh' -not -path './.flight-rules/*' | sed 's|^\./||' | sort)
+# Sorted as bytes (LC_ALL=C), here and for mutants.py's list below, so the three compare
+# alike in any locale and a byte that is not valid UTF-8 cannot stop sort.
+ON_DISK=$(find . -name '*.test.sh' -not -path './.flight-rules/*' | sed 's|^\./||' | LC_ALL=C sort)
 LISTED=$(sed -n -E 's/^\| `\{TEST_COMMANDS\}` \| (.*)$/\1/p' AGENTS.md \
-         | grep -oE '[A-Za-z0-9_./-]+\.test\.sh' | sort -u)
+         | grep -oE '[A-Za-z0-9_./-]+\.test\.sh' | LC_ALL=C sort -u)
 for f in $ON_DISK; do
   grep -qxF "$f" <<<"$LISTED" || bad "$f exists but {TEST_COMMANDS} does not list it — nothing runs it"
 done
@@ -94,17 +96,21 @@ OWN=$(for f in $LISTED; do grep -qE '^\. .*/test-lib\.sh' "$f" 2>/dev/null || pr
 # Its stdout alone is the list: with 2>&1 a newer Python's compile-time warning joined
 # it and failed the comparison as "differs" (CI, f990ae7). Its stderr is shown on failure.
 MERRF=$(mktemp "${TMPDIR:-/tmp}/msuites.XXXXXX") || die "could not make a file for mutants.py's stderr"
-MSUITES=$(python3 -I mutation/mutants.py suites 2>"$MERRF"); MRC=$?
-# The last line that is not blank, read as text whatever bytes it holds (-a).
-mlast() { grep -av '^[[:space:]]*$' "$@" | tail -1; }
+# NULs dropped before bash reads the output (bash 4.4+ warns of each); pipefail keeps
+# python3's status.
+MSUITES=$(python3 -I mutation/mutants.py suites 2>"$MERRF" | LC_ALL=C tr -d '\000'); MRC=$?
+# The last line with something to read in it, read as bytes whatever they are: NULs and
+# terminal colour codes dropped, a no-break space taken as a space.
+mlast() { cat "$@" | LC_ALL=C tr -d '\000' | LC_ALL=C sed $'s/\033\\[[0-9;]*[A-Za-z]//g; s/\302\240/ /g' \
+  | LC_ALL=C grep -av '^[[:space:]]*$' | tail -1; }
 MERRL=$(mlast "$MERRF")
 if [ "$MRC" -ne 0 ]; then
   MWHY=$MERRL; [ -n "$MWHY" ] || MWHY=$(mlast <<<"$MSUITES")
   bad "mutation/mutants.py suites failed (exit $MRC): ${MWHY:-and printed nothing}"
 else
-  MSUITES=$(sort <<<"$MSUITES")
+  MSUITES=$(LC_ALL=C sort <<<"$MSUITES")
   [ "$MSUITES" = "$LISTED" ] && ok "…and mutation/mutants.py's SUITES are the same $(grep -c . <<<"$MSUITES")" \
-    || bad "mutation/mutants.py suites differs from {TEST_COMMANDS}: $(diff <(printf '%s\n' "$LISTED") <(printf '%s\n' "$MSUITES") | grep '^[<>]' | tr '\n' ' ')${MERRL:+(its stderr: $MERRL)}"
+    || bad "mutation/mutants.py suites differs from {TEST_COMMANDS}: $(diff <(printf '%s\n' "$LISTED") <(printf '%s\n' "$MSUITES") | LC_ALL=C grep -a '^[<>]' | LC_ALL=C tr '\n' ' ')${MERRL:+(its stderr: $MERRL)}"
 fi
 rm -f "$MERRF"
 
@@ -425,8 +431,10 @@ NOPE	killed	suite"                                                              
   # Killed only by an abort or a timeout is no proof a suite noticed it: it passes, named
   # apart, to be run alone first — never offered as a gap closed (/dg of 6fe5aeb, F1).
   SURV2=$(python3 -I "$MK" list | awk -F '\t' '$4 != "killed" { n++ } n == 2 { print $1; exit }')
-  stamp "$(clean "$H")" "s/^$SURV	survived/$SURV	killed-abort/;s/^$SURV2	survived/$SURV2	killed-timeout/" >"$SD/s"; OUT=$(python3 -I "$MK" verify "$H" "$SD/s" 2>&1); RC=$?
-  [ "$RC" -eq 0 ] && grep -q "2 expected survivor(s) killed only by an abort or a timeout (.*): run each alone" <<<"$OUT" && grep -q "$SURV killed-abort" <<<"$OUT" && grep -q "$SURV2 killed-timeout" <<<"$OUT" && ! grep -q 'now killed' <<<"$OUT" && ok "…passes one killed only by an abort or a timeout, named apart, not as a gap closed" || bad "mutants.py verify refuses, misnames or calls closed an abort or timeout kill (exit $RC: $OUT)"
+  # verify writes its verdict to stdout; the "not now killed" test reads that alone, as a
+  # newer Python's warning on stderr quotes source lines, three of which say "now killed".
+  stamp "$(clean "$H")" "s/^$SURV	survived/$SURV	killed-abort/;s/^$SURV2	survived/$SURV2	killed-timeout/" >"$SD/s"; OUT=$(python3 -I "$MK" verify "$H" "$SD/s" 2>"$SD/err"); RC=$?
+  [ "$RC" -eq 0 ] && grep -q "2 expected survivor(s) killed only by an abort or a timeout (.*): run each alone" <<<"$OUT" && grep -q "$SURV killed-abort" <<<"$OUT" && grep -q "$SURV2 killed-timeout" <<<"$OUT" && ! grep -q 'now killed' <<<"$OUT" && ok "…passes one killed only by an abort or a timeout, named apart, not as a gap closed" || bad "mutants.py verify refuses, misnames or calls closed an abort or timeout kill (exit $RC: $OUT$(cat "$SD/err"))"
   vfails "another commit's run"              "$(clean "${H%7}8")" ""                "not of $H"
   vfails "a dirty tree's run"                "$(clean "$H + uncommitted changes")" "" "not of $H"
   vfails "a selection"                       "mutation: 5 of $NM run from $H — 5 killed (0 aborts, 0 timeouts), 0 survived (0 expected), 0 failed to apply; 0 unexpected survivor(s)" "" "not of the whole kit"
