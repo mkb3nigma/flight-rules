@@ -94,10 +94,6 @@ run() {
 }
 # raw <dir> → the hook's stdout as it is, for the JSON assertions.
 raw() { (cd "$1" && HOME="$1/fakehome" bash "$HOOK" 2>/dev/null); }
-# The folder flight-rules read until 0.30.0, for the doctor's ❌ about a project still on
-# it (#201). Temporary: #202 removes this line with those cases (docs-consistency.test.sh
-# lists it).
-OLD_DIR=.ai
 
 echo "Stale-worktree reminder names the worktrees that are actually merged:"
 D=$(mkrepo)
@@ -304,213 +300,6 @@ git -C "$D" config core.hooksPath ./.flight-rules/hooks/
 J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
 say "$(ctx <<<"$J" | grep -c '^rc=0$')/$(cmp -s "$D/.flight-rules/hooks/pre-merge-commit" "$T/hooks/git/pre-merge-commit" && echo back)" "1/back" "core.hooksPath=./.flight-rules/hooks/, no marker hook in it, auto: the sync puts the gate back"
 rm -rf "$D"
-# While the old conf is still in the checkout, auto writes nothing: step 1 of the move
-# carries HOOK_SYNC=auto, and the copies rewritten on its branch landed with the conf,
-# unchecked (run 5, F1). Reported in one line, with the command for once it has landed.
-D=$(mkrepo); stale "$D" commit-msg; printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$D/.flight-rules/conf"
-mkdir -p "$D/$OLD_DIR"; cp "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not copy the conf in $D"
-B=$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )
-J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-say "$(ctx <<<"$J" | grep -c '^rc=0$')/$( [ "$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )" = "$B" ] && echo same)" "1/same" "auto, the old conf still there, a stale copy: exit 0, and no hook copy changed"
-say "$(ctx <<<"$J" | grep -c "^⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while $OLD_DIR/flight-rules.conf is still there. On a branch, once .flight-rules/conf has landed: bash .* --stale-only --this-checkout$")$(ctx <<<"$J" | grep -c '🔁\|cannot update the git hooks here\|git mv')" "10" "…said in one line, with the command for once the conf has landed, and not as a protected branch"
-# Every copy current: the hold says nothing (run 6).
-cp "$T/hooks/git/commit-msg" "$D/.flight-rules/hooks/commit-msg"; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
-J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-say "$(ctx <<<"$J" | grep -c '^rc=0$')$(ctx <<<"$J" | grep -c 'HOOK_SYNC')$(ctx <<<"$J" | grep -c 'no longer reads')" "101" "auto, the old conf still there, every copy current: exit 0, nothing from the sync, beside the doctor's ❌"
-# …and what the sync says elsewhere it says here too: a copy it could not read, and
-# uncommitted changes (run 6, F1). Root reads a mode-000 file: skipped there.
-chmod 000 "$D/.flight-rules/hooks/post-merge"; : > "$D/.flight-rules/hooks/notes.txt"
-if [ -r "$D/.flight-rules/hooks/post-merge" ]; then
-  echo "  ⏭️  the hold, an unreadable hook: skipped — running as root, a mode-000 file is readable"
-else
-  rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
-  J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-  say "$(ctx <<<"$J" | grep -c '^rc=0$')$(usr <<<"$J" | grep -c 'HOOK_SYNC=auto could not check every git hook')$(usr <<<"$J" | grep -c 'post-merge: unreadable — could not check it')$(usr <<<"$J" | grep -c 'git hooks have uncommitted changes')" "1111" "auto, the old conf still there, an unreadable copy and an uncommitted file: exit 0, both said"
-fi
-# …and with a copy behind as well, the usual state during the move: the one line, and
-# the copy it could not read still named (run 7, F1).
-if [ ! -r "$D/.flight-rules/hooks/post-merge" ]; then
-  rm -f "$D/.flight-rules/hooks/notes.txt"; stale "$D" commit-msg; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
-  J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-  say "$(ctx <<<"$J" | grep -c '^rc=0$')$(usr <<<"$J" | grep -c '^⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while')$(usr <<<"$J" | grep -c 'post-merge: unreadable — could not check it')" "111" "auto, the old conf still there, a copy behind and one unreadable: exit 0, the one line, and the unreadable copy named"
-fi
-chmod 644 "$D/.flight-rules/hooks/post-merge"
-# …and a check that failed: core.hooksPath outside the repository (run 6, F1).
-X=$(tmpd); cp -R "$D/.flight-rules/hooks/." "$X/"; rm -f "$X/notes.txt"; git -C "$D" config core.hooksPath "$X"; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
-J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-say "$(ctx <<<"$J" | grep -c '^rc=0$')$(ctx <<<"$J" | grep -c 'HOOK_SYNC=auto could not check the git hooks:')$(ctx <<<"$J" | grep -c 'could not update the git hooks')" "110" "auto, the old conf still there, core.hooksPath outside the repository: exit 0, the failed check said as a check, not an update (run 7)"
-rm -rf "$D" "$X"
-# A branch that moves the old conf with git mv, not a copy: no old conf in the checkout,
-# and the integration branch's only conf still the old one. Read in the checkout alone,
-# the hold lifted, auto synced 0.30.0's hooks onto the branch that moves the conf, and the
-# merge that landed both ran the incoming hooks on the target's defaults: an unstamped
-# merge landed on a protected trunk (0.30.0 release review, 2b: G1). Held while the
-# integration branch named in the conf (trunk) has the old conf and not the new one.
-D=$(mkrepo); GD=(git -C "$D" -c core.hooksPath=/dev/null)
-mkdir -p "$D/$OLD_DIR"; "${GD[@]}" mv .flight-rules/conf "$OLD_DIR/flight-rules.conf" && "${GD[@]}" commit -qm "chore: the old layout's conf" || die "could not commit the old conf on trunk in $D"
-"${GD[@]}" checkout -qb chore/move-conf && "${GD[@]}" mv "$OLD_DIR/flight-rules.conf" .flight-rules/conf || die "could not move the conf in $D"
-printf 'HOOK_SYNC=auto\n' >> "$D/.flight-rules/conf"; stale "$D" commit-msg; "${GD[@]}" add -A && "${GD[@]}" commit -qm "chore: move the conf" || die "could not commit the move in $D"
-B=$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )
-J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-say "$(ctx <<<"$J" | grep -c '^rc=0$')/$( [ "$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )" = "$B" ] && echo same)" "1/same" "auto, a branch that moved the old conf with git mv, trunk's only conf still the old one: exit 0, and no hook copy changed"
-say "$(ctx <<<"$J" | grep -c "^⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while trunk:$OLD_DIR/flight-rules.conf is still there. If this branch moved it with git mv, make that a copy: put the old conf back beside the new one, and keep both. On a branch, once .flight-rules/conf has landed: bash .* --stale-only --this-checkout$")$(ctx <<<"$J" | grep -c '🔁')" "10" "…said in the hold's one line, naming trunk's old conf, and that a git mv is made a copy (F6)"
-# Once trunk has the new conf beside the old one (step 1 landed), the hold lifts.
-# -f: where the hold failed, the sync's rewrite would otherwise stop the checkout.
-"${GD[@]}" checkout -qf trunk && cp "$D/$OLD_DIR/flight-rules.conf" "$D/.flight-rules/conf" && "${GD[@]}" add -A && "${GD[@]}" commit -qm "chore: add the new conf" && "${GD[@]}" checkout -q chore/move-conf || die "could not land the new conf on trunk in $D"
-rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
-J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-say "$(ctx <<<"$J" | grep -c '^rc=0$')$(ctx <<<"$J" | grep -c 'HOOK_SYNC=auto updated git hooks')$(ctx <<<"$J" | grep -c 'does not update the git hook copies while')" "110" "…and once trunk has the new conf beside it, auto syncs"
-rm -rf "$D"
-# On a protected branch the hold is said in that branch's own report, beside its name and
-# its route: in a line of its own it named neither (run 7). The fixture's trunk is protected.
-D=$(mkrepo); stale "$D" commit-msg; printf 'HOOK_SYNC=auto\n' >> "$D/.flight-rules/conf"
-mkdir -p "$D/$OLD_DIR"; cp "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not copy the conf in $D"
-git -C "$D" add -A >/dev/null; git -C "$D" commit -qm "chore: stale" --no-verify
-J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -c 'cannot update the git hooks here: this checkout is on "trunk", a protected branch')$(usr <<<"$J" | grep -c 'git worktree add')$(usr <<<"$J" | grep -cx "Not before .flight-rules/conf has landed beside $OLD_DIR/flight-rules.conf: HOOK_SYNC=auto does not update the copies while that file is still there.")$(usr <<<"$J" | grep -c '^⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies')" "11110" "auto, the old conf still there, on a protected branch: the branch, its route and the hold said together, not the hold's line alone"
-say "$(usr <<<"$J" | grep -n "^Not before \|git worktree add" | head -1 | grep -c 'Not before')" "1" "…the wait said before the commands it applies to (run 8)"
-# …and a check that failed there is a check, not an update (run 7).
-X=$(tmpd); cp -R "$D/.flight-rules/hooks/." "$X/"; git -C "$D" config core.hooksPath "$X"; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
-J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -c 'HOOK_SYNC=auto could not check the git hooks:')$(usr <<<"$J" | grep -c 'could not update the git hooks')" "110" "…core.hooksPath outside the repository there: the failed check said as a check"
-rm -rf "$D" "$X"
-# Mid-merge, the hold holds and is said, in each route: on step 1's own branch, not
-# protected, the plain command "once it is finished" came with no word of it, and run
-# there it landed the copies with the conf in one unchecked merge (0.30.0 release review,
-# B2). The wait comes before the command it applies to, as outside a merge (run 8). From
-# a plugin path with ß and a space, so each command is matched as shq quotes it.
-U8B=$(utf8_locale); U2=$(tmpd)/"Stra ße"; mkdir -p "$U2" && cp -R "$T/." "$U2/" || die "could not lay out the ß plugin"
-WAIT="Not before .flight-rules/conf has landed beside $OLD_DIR/flight-rules.conf: HOOK_SYNC=auto does not update the copies while that file is still there."
-D=$(mkrepo); stale "$D" commit-msg; printf 'HOOK_SYNC=auto\n' >> "$D/.flight-rules/conf"
-mkdir -p "$D/$OLD_DIR"; cp "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not copy the conf in $D"
-git -C "$D" add -A >/dev/null; git -C "$D" commit -qm "chore: step 1" --no-verify
-git -C "$D" checkout -qb feature/c; echo c > "$D/f.txt"; git -C "$D" commit -qam "chore: c" --no-verify
-git -C "$D" checkout -q trunk; echo t > "$D/f.txt"; git -C "$D" commit -qam "chore: t" --no-verify
-git -C "$D" merge --no-verify feature/c >/dev/null 2>&1
-[ -f "$(git -C "$D" rev-parse --absolute-git-dir)/MERGE_HEAD" ] || die "the merge did not stop on a conflict in $D"
-PLAIN="  bash $(shq "$U2/hooks/git/install.sh") --from $(shq "$U2/hooks/git") --stale-only"
-J=$( (cd "$D" && FLIGHT_RULES_PROTECTED_BRANCHES='^main$' LC_ALL=$U8B HOME="$D/fakehome" bash "$U2/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -c 'skipped the git hooks: a merge is in progress. Once it is finished, run this on a branch')$(usr <<<"$J" | grep -cxF "$WAIT")$(usr <<<"$J" | grep -cxF "$PLAIN --this-checkout")$(usr <<<"$J" | grep -cxF "$PLAIN")" "11110" "auto, the old conf still there, mid-merge on a branch not protected: the hold said, the worktree form, not the plain one"
-say "$(usr <<<"$J" | grep -n "^Not before \|^  bash " | head -1 | grep -c 'Not before')" "1" "…the wait before the command"
-rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
-J=$( (cd "$D" && LC_ALL=$U8B HOME="$D/fakehome" bash "$U2/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -c 'a merge is in progress, on "trunk", a protected branch')$(usr <<<"$J" | grep -cxF "$WAIT")$(usr <<<"$J" | grep -c 'git worktree add')" "1111" "…mid-merge on a protected branch: the route, with the hold said"
-say "$(usr <<<"$J" | grep -n "^Not before \|git worktree add" | head -1 | grep -c 'Not before')" "1" "…the wait before the route's commands"
-git -C "$D" merge --abort >/dev/null 2>&1 || die "could not abort the merge in $D"
-git -C "$D" bisect start trunk trunk~2 >/dev/null 2>&1 || die "could not start a bisect in $D"
-rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
-J=$( (cd "$D" && LC_ALL=$U8B HOME="$D/fakehome" bash "$U2/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -c 'a bisect is in progress, on "trunk", a protected branch')$(usr <<<"$J" | grep -cxF "$WAIT")$(usr <<<"$J" | grep -cxF "$PLAIN --this-checkout")" "1111" "…mid-bisect on a protected branch: the one line, with the hold said"
-say "$(usr <<<"$J" | grep -n "^Not before \|^  bash " | head -1 | grep -c 'Not before')" "1" "…the wait before the command"
-rm -rf "$D" "$(dirname "$U2")"
-# …and, every copy current, compared first and nothing said, as outside a merge: it
-# printed the hold every session until the merge ended (Fable's review of
-# fix/doctor-session, F7).
-D=$(mkrepo); printf 'HOOK_SYNC=auto\n' >> "$D/.flight-rules/conf"
-mkdir -p "$D/$OLD_DIR"; cp "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not copy the conf in $D"
-git -C "$D" add -A >/dev/null; git -C "$D" commit -qm "chore: step 1" --no-verify
-git -C "$D" checkout -qb feature/c; echo c > "$D/f.txt"; git -C "$D" commit -qam "chore: c" --no-verify
-git -C "$D" checkout -q trunk; echo t > "$D/f.txt"; git -C "$D" commit -qam "chore: t" --no-verify
-git -C "$D" merge --no-verify feature/c >/dev/null 2>&1
-[ -f "$(git -C "$D" rev-parse --absolute-git-dir)/MERGE_HEAD" ] || die "the merge did not stop on a conflict in $D"
-J=$( (cd "$D" && FLIGHT_RULES_PROTECTED_BRANCHES='^main$' HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-say "$(grep -c '^rc=0$' <<<"$J")$(grep -c 'HOOK_SYNC' <<<"$J")$(ctx <<<"$J" | grep -c 'flight-rules doctor')" "101" "auto, the old conf still there, mid-merge off a protected branch, every copy current: exit 0, nothing from the sync, beside the doctor's ❌"
-rm -rf "$D"
-# A fresh clone has origin's integration branch and often no local one: the hold read
-# only refs/heads/, so on a branch that moved the conf with git mv it lifted there, and
-# auto synced (0.30.0 release review, U4). Read from origin's where there is no local one.
-say "$(sed -n '/^old_conf_only_on() {/,/^}/p' "$HOOK")" "$(sed -n '/^old_conf_only_on() {/,/^}/p' "$H/../flight-rules-doctor.sh")" "old_conf_only_on is the doctor's, verbatim"
-say "$(sed -n '/^old_conf_only_on() {/,/^}/p' "$HOOK" | grep -c .)" "20" "…and is there to compare (20 lines)"
-A=$(mkrepo); GA=(git -C "$A" -c core.hooksPath=/dev/null)
-mkdir -p "$A/$OLD_DIR"; "${GA[@]}" mv .flight-rules/conf "$OLD_DIR/flight-rules.conf" && "${GA[@]}" commit -qm "chore: the old layout's conf" || die "could not commit the old conf in $A"
-D=$(tmpd)/clone; git -c core.hooksPath=/dev/null clone -q "$A" "$D" || die "could not clone $A"
-GD=(git -C "$D" -c core.hooksPath=/dev/null); git -C "$D" config user.email t@t.t; git -C "$D" config user.name t
-git -C "$D" config core.hooksPath .flight-rules/hooks; git -C "$D" config merge.ff false
-"${GD[@]}" checkout -qb chore/move-conf && "${GD[@]}" mv "$OLD_DIR/flight-rules.conf" .flight-rules/conf || die "could not move the conf in $D"
-printf 'HOOK_SYNC=auto\n' >> "$D/.flight-rules/conf"; stale "$D" commit-msg; "${GD[@]}" add -A && "${GD[@]}" commit -qm "chore: move the conf" && "${GD[@]}" branch -qD trunk || die "could not commit the move in $D"
-[ -z "$(git -C "$D" rev-parse -q --verify refs/heads/trunk)" ] && git -C "$D" rev-parse -q --verify refs/remotes/origin/trunk >/dev/null || die "the clone does not have origin/trunk alone"
-B=$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )
-J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-say "$(ctx <<<"$J" | grep -c '^rc=0$')/$( [ "$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )" = "$B" ] && echo same)" "1/same" "auto, a clone with origin/trunk and no local trunk, the old conf moved with git mv: exit 0, and no hook copy changed"
-say "$(ctx <<<"$J" | grep -c "^⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while origin/trunk:$OLD_DIR/flight-rules.conf is still there. Your local trunk may be behind or diverged from its remote: fetch and pull it. If this branch moved it with git mv, make that a copy: put the old conf back beside the new one, and keep both. On a branch, once .flight-rules/conf has landed: bash .* --stale-only --this-checkout$")$(ctx <<<"$J" | grep -c '🔁')" "10" "…said in the hold's one line, naming origin/trunk's old conf, and that it may be behind (F4)"
-rm -rf "$A" "$(dirname "$D")"
-# A fully moved project whose local integration branch is behind, still at an old-layout
-# commit: held, and told nothing of why (Fable's review of fix/release-2b, F3). Not held
-# where the upstream it is behind has the new conf; held where the upstream cannot be
-# read, and said to be perhaps behind.
-A=$(mkrepo); GA=(git -C "$A" -c core.hooksPath=/dev/null)
-mkdir -p "$A/$OLD_DIR"; "${GA[@]}" mv .flight-rules/conf "$OLD_DIR/flight-rules.conf" && "${GA[@]}" commit -qm "chore: the old layout's conf" || die "could not commit the old conf in $A"
-D=$(tmpd)/clone; git -c core.hooksPath=/dev/null clone -q "$A" "$D" || die "could not clone $A"
-"${GA[@]}" mv "$OLD_DIR/flight-rules.conf" .flight-rules/conf && "${GA[@]}" commit -qm "chore: moved" || die "could not move the conf in $A"
-GD=(git -C "$D" -c core.hooksPath=/dev/null); git -C "$D" config user.email t@t.t; git -C "$D" config user.name t
-git -C "$D" config core.hooksPath .flight-rules/hooks; git -C "$D" config merge.ff false
-"${GD[@]}" fetch -q origin && "${GD[@]}" checkout -qb feature/x origin/trunk || die "could not branch from origin/trunk in $D"
-printf 'HOOK_SYNC=auto\n' >> "$D/.flight-rules/conf"; stale "$D" commit-msg; "${GD[@]}" add -A && "${GD[@]}" commit -qm "chore: on x" || die "could not commit in $D"
-[ "$(git -C "$D" rev-parse trunk)" != "$(git -C "$D" rev-parse origin/trunk)" ] && git -C "$D" cat-file -e "trunk:$OLD_DIR/flight-rules.conf" || die "the clone's trunk is not behind at the old layout"
-J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-say "$(ctx <<<"$J" | grep -c '^rc=0$')$(ctx <<<"$J" | grep -c 'HOOK_SYNC=auto updated git hooks')$(ctx <<<"$J" | grep -c 'does not update the git hook copies while')" "110" "auto, moved, the local trunk behind an origin/trunk that has the new conf: not held, it syncs"
-git -C "$D" update-ref -d refs/remotes/origin/trunk || die "could not drop origin/trunk in $D"
-stale "$D" commit-msg; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*
-B=$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )
-J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-say "$(ctx <<<"$J" | grep -c '^rc=0$')/$( [ "$( (cd "$D/.flight-rules/hooks" && cksum * 2>/dev/null) )" = "$B" ] && echo same)" "1/same" "…its upstream unreadable: exit 0, held, no hook copy changed"
-say "$(ctx <<<"$J" | grep -c "^⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while trunk:$OLD_DIR/flight-rules.conf is still there. Your local trunk may be behind or diverged from its remote: fetch and pull it. If this branch moved it with git mv, make that a copy: put the old conf back beside the new one, and keep both.")" "1" "…and said to be perhaps behind, to pull it"
-rm -rf "$A" "$(dirname "$D")"
-# What lifts the hold is narrow, and each condition is held here (Fable's review of
-# fix/doctor-session, F1–F4): the local integration branch behind (not diverged from)
-# an upstream that has the new conf, and that upstream the same branch on the branch's
-# own remote. A diverged branch, an upstream without the new conf, or one that is another
-# branch holds; so does a clone whose one remote is not named origin. Where the branch
-# may be behind or diverged, the hold says to fetch and pull it; a never-pushed one is
-# not told to.
-# hold_clone [git clone options]: an origin whose trunk has only the old conf, and a clone
-# of it on feature/x, the conf moved there with git mv, HOOK_SYNC=auto, a copy behind.
-hold_clone() {
-  local a d; a=$(mkrepo); d=$(tmpd)/clone
-  mkdir -p "$a/$OLD_DIR"; git -C "$a" -c core.hooksPath=/dev/null mv .flight-rules/conf "$OLD_DIR/flight-rules.conf" \
-    && git -C "$a" -c core.hooksPath=/dev/null commit -qm "chore: the old layout's conf" || die "could not commit the old conf in $a"
-  git -c core.hooksPath=/dev/null clone -q "$@" "$a" "$d" || die "could not clone $a"
-  git -C "$d" config user.email t@t.t; git -C "$d" config user.name t; git -C "$d" config core.hooksPath .flight-rules/hooks; git -C "$d" config merge.ff false
-  git -C "$d" -c core.hooksPath=/dev/null checkout -qb feature/x && git -C "$d" -c core.hooksPath=/dev/null mv "$OLD_DIR/flight-rules.conf" .flight-rules/conf || die "could not move the conf in $d"
-  printf 'HOOK_SYNC=auto\n' >> "$d/.flight-rules/conf"; stale "$d" commit-msg
-  git -C "$d" -c core.hooksPath=/dev/null add -A && git -C "$d" -c core.hooksPath=/dev/null commit -qm "chore: moved here" || die "could not commit in $d"
-  printf '%s\n%s' "$a" "$d"
-}
-# held <clone>: "<held><note>": 1 where the hold line is said, 1 where it says to fetch and pull.
-held() {
-  local j; j=$( (cd "$1" && HOME="$1/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-  printf '%s%s%s' "$(ctx <<<"$j" | grep -c '^rc=0$')" "$(ctx <<<"$j" | grep -c 'does not update the git hook copies while')" "$(ctx <<<"$j" | grep -c '^⏸️ .*may be behind or diverged from its remote: fetch and pull it')"
-}
-GC=(-c core.hooksPath=/dev/null)
-# Diverged: origin's trunk has the new conf, and the local trunk a commit origin lacks.
-P=$(hold_clone); A=${P%%$'\n'*}; D=${P#*$'\n'}
-git -C "$A" "${GC[@]}" mv "$OLD_DIR/flight-rules.conf" .flight-rules/conf && git -C "$A" "${GC[@]}" commit -qm "chore: moved" || die "could not move the conf in $A"
-git -C "$D" "${GC[@]}" fetch -q origin && git -C "$D" update-ref refs/heads/trunk "$(git -C "$D" commit-tree -p trunk -m "chore: local" "trunk^{tree}")" || die "could not diverge trunk in $D"
-say "$(held "$D")" "111" "auto, the local trunk diverged from an origin/trunk that has the new conf: held, and told to fetch and pull it"
-rm -rf "$A" "$(dirname "$D")"
-# Behind an upstream that has not got the new conf either: held, and nothing to pull.
-P=$(hold_clone); A=${P%%$'\n'*}; D=${P#*$'\n'}
-git -C "$A" "${GC[@]}" commit -q --allow-empty -m "chore: more" && git -C "$D" "${GC[@]}" fetch -q origin || die "could not move origin's trunk on in $D"
-say "$(held "$D")" "110" "…behind an origin/trunk that has not got the new conf: held, no word of pulling"
-rm -rf "$A" "$(dirname "$D")"
-# Tracking another branch (checkout -b trunk origin/main): held, even where trunk on the
-# remote has the new conf, for the branch it tracks is not the integration branch (F2).
-P=$(hold_clone); A=${P%%$'\n'*}; D=${P#*$'\n'}
-git -C "$A" "${GC[@]}" mv "$OLD_DIR/flight-rules.conf" .flight-rules/conf && git -C "$A" "${GC[@]}" commit -qm "chore: moved" && git -C "$A" "${GC[@]}" branch main || die "could not move the conf, and branch main, in $A"
-git -C "$D" "${GC[@]}" fetch -q origin && git -C "$D" branch -q -u origin/main trunk || die "could not point trunk at origin/main in $D"
-say "$(held "$D")" "110" "…the local trunk tracking origin/main, though origin/trunk and origin/main both have the new conf: held"
-rm -rf "$A" "$(dirname "$D")"
-# The one remote named upstream, no local trunk: read there, held, and told to fetch.
-P=$(hold_clone -o upstream); A=${P%%$'\n'*}; D=${P#*$'\n'}
-git -C "$D" branch -qD trunk || die "could not drop trunk in $D"
-J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-say "$(ctx <<<"$J" | grep -c '^rc=0$')$(ctx <<<"$J" | grep -c "while upstream/trunk:$OLD_DIR/flight-rules.conf is still there. Your local trunk may be behind or diverged from its remote: fetch and pull it.")" "11" "…the one remote named upstream and no local trunk: held, read from upstream/trunk"
-rm -rf "$A" "$(dirname "$D")"
-# Never pushed: no upstream, and none on the remote: held, and not told to pull.
-P=$(hold_clone); A=${P%%$'\n'*}; D=${P#*$'\n'}
-git -C "$D" branch -q --unset-upstream trunk && git -C "$D" update-ref -d refs/remotes/origin/trunk || die "could not unpush trunk in $D"
-say "$(held "$D")" "110" "…a never-pushed trunk: held, no word of pulling"
-rm -rf "$A" "$(dirname "$D")"
 # One table of folders, through the doctor and session start (code-design review, K2): is
 # the folder core.hooksPath names flight-rules'? Both scripts hold one ours_folder and
 # hook_marker, verbatim (install.sh holds the same test, compared in its own suite).
@@ -1213,87 +1002,18 @@ say "$(usr <<<"$J" | grep -c 'merge.ff')" "1" "…with the problem line itself"
 say "$(ctx <<<"$J" | grep -c 'merge.ff')" "1" "…and in the assistant's context"
 say "$(ctx <<<"$J" | grep -c "Already on the user's screen at session start: doctor's ❌ lines")" "1" "…which says the user has already seen it"
 rm -rf "$D"
-# A conf left in the folder flight-rules no longer reads (#201; temporary, #202): the
-# project is on the built-in defaults, so the person is told, not only the assistant.
-OLD_RE="flight-rules no longer reads $OLD_DIR/, and this project still has what it read there — each goes to its new home: $OLD_DIR/flight-rules.conf → copy it to .flight-rules/conf"
-D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $D"
-J=$(raw "$D")
-say "$(usr <<<"$J" | grep -cF "$OLD_RE")" "1" "a conf left in the old folder, flight-rules' hooks installed: doctor's ❌ for it is on screen"
-rm -rf "$D"
-# It is adoption, as the old conf was while it was read: with no core.hooksPath the ❌ was
-# on screen once, as the install hint, then never; beside a hook manager's folder, never
-# (/dg of #201, run one: H1, F1, D-1, G-4).
-D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $D"
-git -C "$D" config --unset core.hooksPath; rm "$D/.flight-rules/hooks/pre-merge-commit"   # not adopted by the committed gate
-say "$(raw "$D" | usr | grep -cF "$OLD_RE")" "1" "the old conf, no core.hooksPath: the ❌ is on screen"
-rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; any hint flag is kept
-say "$(raw "$D" | usr | grep -cF "$OLD_RE")" "1" "…and again the next day"
-rm -rf "$D"
-# A fresh clone with the hooks committed in the old folder as well: the doctor's route that
-# wires them there, 0.29.0's, is on screen beside it, daily, as that ❌ is (0.30.0 release
-# review, 2b: A1, B1, E1).
-D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" && mv "$D/.flight-rules/hooks" "$D/$OLD_DIR/hooks" || die "could not lay out the old folder in $D"
-git -C "$D" config --unset core.hooksPath
-OLD_WIRE="git config core.hooksPath $OLD_DIR/hooks && git config merge.ff false"
-J=$(raw "$D")
-say "$(usr <<<"$J" | grep -cF "$OLD_WIRE")$(usr <<<"$J" | grep -cF "$OLD_RE")$(usr <<<"$J" | grep -c 'To install them into')" "110" "a fresh clone, the hooks and the conf in the old folder: the git config route on screen, beside the old-layout ❌, and no install"
-rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; any hint flag is kept
-say "$(raw "$D" | usr | grep -cF "$OLD_WIRE")" "1" "…and again the next day"
-rm -rf "$D"
-D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; mv "$D/.flight-rules/conf" "$D/$OLD_DIR/flight-rules.conf" || die "could not move the conf in $D"
-mkdir -p "$D/.husky"; printf '#!/bin/sh\nnpx lint-staged\n' > "$D/.husky/pre-commit"; chmod +x "$D/.husky/pre-commit"; git -C "$D" config core.hooksPath .husky; rm "$D/.flight-rules/hooks/pre-merge-commit"   # not adopted by the committed gate
-say "$(raw "$D" | usr | grep -cF "$OLD_RE")" "1" "the old conf, core.hooksPath on a hook manager's folder: the ❌ is on screen"
-rm -rf "$D"
-D=$(mkrepo); mkdir -p "$D/$OLD_DIR/skills/x"; printf 'An extra check.\n' > "$D/$OLD_DIR/skills/x/EXTENSIONS.md"; rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath; rm "$D/.flight-rules/hooks/pre-merge-commit"   # not adopted by the committed gate
-say "$(raw "$D" | usr | grep -cF "$OLD_DIR/skills/x/EXTENSIONS.md → copy it to .flight-rules/skills/x/")" "1" "an extension left in the old folder, no conf, no core.hooksPath: the ❌ is on screen"
-rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; the hint flag kept
-J=$(raw "$D")
-say "$(usr <<<"$J" | grep -cF "$OLD_DIR/skills/x/EXTENSIONS.md → copy it to .flight-rules/skills/x/")$(ctx <<<"$J" | grep -c 'flight-rules doctor')" "11" "…and again the next day (run 4, F4)"
-rm -rf "$D"
 # flight-rules' gate committed in .flight-rules/hooks/ is adoption, whatever this clone's
-# core.hooksPath says: on one left naming the old folder, gone, git runs no hooks, and
+# core.hooksPath says: on one left naming a folder that is gone, git runs no hooks, and
 # that ❌ stayed off the screen (run 4, F6).
-D=$(mkrepo); rm "$D/.flight-rules/conf"; git -C "$D" config core.hooksPath "$OLD_DIR/hooks"
+D=$(mkrepo); rm "$D/.flight-rules/conf"; git -C "$D" config core.hooksPath "gone/hooks"
 J=$(raw "$D")
-say "$(usr <<<"$J" | grep -c "core.hooksPath=$OLD_DIR/hooks but that directory does not exist")$(ctx <<<"$J" | grep -c 'flight-rules doctor')" "11" "no conf, core.hooksPath on a missing old folder, the gate committed in .flight-rules/hooks: the hooks-path ❌ is on screen"
+say "$(usr <<<"$J" | grep -c "core.hooksPath=gone/hooks but that directory does not exist")$(ctx <<<"$J" | grep -c 'flight-rules doctor')" "11" "no conf, core.hooksPath on a missing folder, the gate committed in .flight-rules/hooks: the hooks-path ❌ is on screen"
 rm -rf "$D"
 # …and the same set in this worktree's own config (extensions.worktreeConfig), which
 # --local does not read (run 5, Antigravity).
-D=$(mkrepo); rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath; git -C "$D" config extensions.worktreeConfig true; git -C "$D" config --worktree core.hooksPath "$OLD_DIR/hooks"
+D=$(mkrepo); rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath; git -C "$D" config extensions.worktreeConfig true; git -C "$D" config --worktree core.hooksPath "gone/hooks"
 J=$(raw "$D")
-say "$(usr <<<"$J" | grep -c "core.hooksPath=$OLD_DIR/hooks but that directory does not exist")$(ctx <<<"$J" | grep -c 'flight-rules doctor')" "11" "…set in the worktree's config: the hooks-path ❌ is on screen"
-rm -rf "$D"
-# Only flight-rules' own names count as adoption: a design record, or any rules/*.md, may be
-# another tool's, and counted, a repo that never adopted flight-rules got the doctor's ❌
-# on screen daily — with husky's hooks, eleven of them (2026-10-13; run three, D-1, G-1).
-D=$(mkrepo); mkdir -p "$D/$OLD_DIR"; printf 'the record\n' > "$D/$OLD_DIR/design.md"; rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath; rm "$D/.flight-rules/hooks/pre-merge-commit"   # not adopted by the committed gate
-raw "$D" >/dev/null; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; the hint flag kept
-J=$(raw "$D")
-say "$(ctx <<<"$J" | grep -c "$OLD_DIR/design.md is where /ux kept its design record")$(jq -r 'has("systemMessage")' <<<"$J")" "1false" "only an old design record, no conf, no core.hooksPath: the assistant is told, the screen is not, the next day"
-rm -rf "$D"
-F=$(tmpd); git -C "$F" init -q || die "git init failed in $F"
-mkdir -p "$F/.husky" "$F/fakehome" "$F/$OLD_DIR/rules"; printf '#!/bin/sh\nnpx lint-staged\n' > "$F/.husky/pre-commit"; chmod +x "$F/.husky/pre-commit"
-printf 'x\n' > "$F/$OLD_DIR/rules/x.md"; git -C "$F" config core.hooksPath .husky
-J=$( (cd "$F" && HOME="$F/fakehome" bash "$HOOK" 2>/dev/null) )
-say "$(ctx <<<"$J" | grep -c 'flight-rules doctor')$(jq -r 'has("systemMessage")' <<<"$J")" "1false" "husky's core.hooksPath and a rules/x.md in the old folder: the doctor runs for the assistant, nothing on screen"
-rm -rf "$F"
-D=$(mkrepo); mkdir -p "$D/$OLD_DIR/rules"; printf '# Engineering Principles\n' > "$D/$OLD_DIR/rules/engineering-principles.md"; rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath; rm "$D/.flight-rules/hooks/pre-merge-commit"   # not adopted by the committed gate
-raw "$D" >/dev/null; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; the hint flag kept
-say "$(raw "$D" | usr | grep -cF "$OLD_DIR/rules/ → .flight-rules/rules/")" "1" "the principles' copy in the old folder, no conf, no core.hooksPath: on screen the next day too"
-rm -rf "$D"
-# Any rule file by a name flight-rules shipped is adoption, as the doctor's ❌ names it:
-# the two read one list (0.30.0 release review, B3/G4).
-say "$(sed -n '/^fr_rules_in() {/,/^}/p' "$HOOK")" "$(sed -n '/^fr_rules_in() {/,/^}/p' "$H/../flight-rules-doctor.sh")" "fr_rules_in is the doctor's, verbatim"
-say "$(sed -n '/^fr_rules_in() {/,/^}/p' "$HOOK" | grep -c .)" "7" "…and is there to compare (7 lines)"
-D=$(mkrepo); mkdir -p "$D/$OLD_DIR/rules"; printf 'x\n' > "$D/$OLD_DIR/rules/git-worktree-workflow.md"; rm "$D/.flight-rules/conf"; git -C "$D" config --unset core.hooksPath; rm "$D/.flight-rules/hooks/pre-merge-commit"   # not adopted by the committed gate
-raw "$D" >/dev/null; rm -f "$D"/fakehome/.claude/hooks/.worktree-check-*    # the next day; the hint flag kept
-say "$(raw "$D" | usr | grep -cF "$OLD_DIR/rules/ → .flight-rules/rules/")" "1" "another of flight-rules' rule files in the old folder, no conf, no core.hooksPath: on screen the next day too"
-rm -rf "$D"
-# An extension copied, the same, and kept for clones still on 0.29.0 (the CHANGELOG's
-# step 1): the doctor's ✅, so nothing on screen (0.30.0 release review, N1).
-D=$(mkrepo); mkdir -p "$D/$OLD_DIR/skills/x" "$D/.flight-rules/skills/x"; printf 'An extra check.\n' > "$D/$OLD_DIR/skills/x/EXTENSIONS.md"; cp "$D/$OLD_DIR/skills/x/EXTENSIONS.md" "$D/.flight-rules/skills/x/"
-J=$( (cd "$D" && HOME="$D/fakehome" bash "$HOOK" 2>/dev/null); echo "rc=$?")
-say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -vc '^rc=')$(ctx <<<"$J" | grep -c 'skills/x\|HARNESS')" "100" "an extension copied and kept, the same: exit 0, nothing on screen, nothing to the assistant"
+say "$(usr <<<"$J" | grep -c "core.hooksPath=gone/hooks but that directory does not exist")$(ctx <<<"$J" | grep -c 'flight-rules doctor')" "11" "…set in the worktree's config: the hooks-path ❌ is on screen"
 rm -rf "$D"
 # A ⚠️ alone stays off the screen: no conf is a choice in a main-only project, and a
 # warning only the project can silence would repeat every day (review, 2026-10-13).

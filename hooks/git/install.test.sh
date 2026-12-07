@@ -1287,41 +1287,4 @@ E=$(mkempty); P=$(withtpl)
 say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only --conf):$(has_conf "$E")" "1:none" "--conf with --stale-only: exit 1, and nothing written"
 say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git" --this-checkout --conf):$(has_conf "$E")" "1:none" "--conf with --this-checkout: exit 1, and nothing written"
 
-echo "A fresh clone of a project whose conf is still in the old folder is given no template (0.30.0 release review, 2b):"
-# The folder flight-rules read until 0.30.0 (#201). Temporary: #202 removes this line with
-# these cases (docs-consistency.test.sh lists it).
-OLD_DIR=.ai
-# A template written there, once committed, is what each 0.29.0 hook copy reads in place
-# of the old conf (its fallback holds only while HEAD has no .flight-rules/conf), and the
-# project's own branch rules went to the defaults with nothing said (A1, B1, E1).
-# oldclone: a clone, core.hooksPath unset, of a project with its hooks committed in the
-# old folder and its conf beside them.
-oldclone() {
-  local s d; s=$(mkempty); d=$(tmpd); rmdir "$d"
-  mkdir -p "$s/$OLD_DIR/hooks"; for h in $FILES; do cp "$H/$h" "$s/$OLD_DIR/hooks/" || die "could not copy $h into the old folder"; done
-  chmod +x "$s/$OLD_DIR"/hooks/*
-  printf 'PR_ONLY_BRANCHES=^(main|release)$\nNOTE_GATED_BRANCHES=^dev$\n' > "$s/$OLD_DIR/flight-rules.conf"
-  git -C "$s" add -A && git -C "$s" -c core.hooksPath=/dev/null -c user.email=t@t.t -c user.name=t commit -qm "chore: the old layout" || die "could not commit the old layout in $s"
-  git clone -q "$s" "$d" || die "could not clone $s"; rm -rf "$s"; mkdir -p "$d/fakehome"
-  [ -z "$(git -C "$d" config --local core.hooksPath)" ] || die "the clone has core.hooksPath set"
-  printf '%s' "$d"
-}
-OLD_CP="mkdir -p .flight-rules && cp $OLD_DIR/flight-rules.conf .flight-rules/conf"
-# old_held <output>: the conf named where it is, why nothing was written, and the cp step.
-old_held() { echo "$(grep -cF "this project's conf is still at $OLD_DIR/flight-rules.conf, and a default written now would hide it" <<<"$1")$(grep -cF "$OLD_CP" <<<"$1")$(grep -cF "Upgrading, step 1" <<<"$1")"; }
-C=$(oldclone); P=$(withtpl)
-OUT=$(run "$C" "$P/hooks/git/install.sh" --from "$P/hooks/git")
-say "$(head -1 <<<"$OUT"):$(has_conf "$C"):$(grep -c 'wrote .flight-rules/conf' <<<"$OUT")" "0:none:0" "a first install in the clone: exit 0, and no conf written"
-say "$(old_held "$OUT")" "111" "…says the conf is still in the old folder, that a default would hide it, and gives the cp step"
-say "$(grep -c '^✅ git hooks installed' <<<"$OUT"):$([ -x "$C/.flight-rules/hooks/pre-merge-commit" ] && echo hooks)" "1:hooks" "…and still installs the hooks"
-rm -rf "$C"
-C=$(oldclone); P=$(withtpl)
-OUT=$(run "$C" "$P/hooks/git/install.sh" --from "$P/hooks/git" --conf)
-say "$(head -1 <<<"$OUT"):$(has_conf "$C"):$(old_held "$OUT"):$(git -C "$C" config --local core.hooksPath || echo unset)" "0:none:111:unset" "--conf in the clone: exit 0, no conf, the same lines, and nothing else done"
-# Once the copy is made, --conf finds it there, as anywhere else.
-(cd "$C" && eval "$OLD_CP") || die "the printed cp failed in $C"
-OUT=$(run "$C" "$P/hooks/git/install.sh" --from "$P/hooks/git" --conf)
-say "$(head -1 <<<"$OUT"):$(grep -c 'already there' <<<"$OUT"):$(cmp -s "$C/.flight-rules/conf" "$C/$OLD_DIR/flight-rules.conf" && echo copied)" "0:1:copied" "…and once the printed cp is run, the conf is the old one, and --conf says it is there"
-rm -rf "$C"
-
 finish

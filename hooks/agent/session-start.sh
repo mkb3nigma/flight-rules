@@ -21,8 +21,7 @@
 # scope, or a local one naming a folder that is gone (#201, runs 4 and 5). Beside a
 # hooks folder that is there, or another tool's global hooksPath, the committed folder
 # is not adoption: it put a daily `cp` into that tool's directory on screen (fix review,
-# 2026-10-13; #111 V4). (Until #202, a conf or skill extension left in the folder
-# flight-rules read before 0.30.0 is adoption too.) A plugin
+# 2026-10-13; #111 V4). A plugin
 # enabled for the whole account opens every repo, and a daily ❌ there, or in a
 # directory that is no repo at all, is the nag that gets it switched off (fix review,
 # 2026-10-13). Any core.hooksPath counted as adoption at first, and a husky repo got
@@ -309,81 +308,6 @@ sync_route() {
   printf '  git add %s && git commit -m %s\n' "$(shq "${rel:--A}")" "$(shq "$msg")"
   echo "Then merge $br into \"$1\" the way this project merges into it."
 }
-# fr_rules_in <folder>: status 0 when <folder>/rules/ holds a file by a name flight-rules'
-# own rules/ has held. The doctor's, verbatim (session-start.test.sh compares), so what
-# counts as adoption here is what its ❌ names (0.30.0 release review, B3/G4).
-fr_rules_in() {
-  local n
-  for n in engineering-principles git-worktree-workflow multi-ai-setup dependency-lockfile opt-in/code-design opt-in/communication-style-sbar; do
-    [ -f "$1/rules/$n.md" ] && return 0
-  done
-  return 1
-}
-# old_conf_only_on <branch> <old conf> <new conf>: the integration branch's tip has the
-# old conf and not the new one: its ref, short, printed (status 0); else nothing, status 1.
-# Status 2: held, and the branch may be behind or diverged from its remote — diverged
-# from it, its configured upstream not fetched, or only a remote-tracking ref read. A
-# local branch behind an upstream that has the new conf is not held: a fully moved
-# project whose local branch was stale was (Fable's review of fix/release-2b, F3). Only
-# behind, only with the new conf there, and only an upstream that is the same branch
-# on the branch's own remote (or the one remote): any of them dropped let a branch that
-# had not landed lift the hold (Fable's review of fix/doctor-session, F1–F3). In doubt,
-# it holds. A never-pushed branch, with no upstream and none on the remote, is held with
-# no word of pulling (F4). The local
-# branch, else the remote's where there is no local one: a fresh clone often has only
-# origin/<branch>, and the hold lifted there (0.30.0 release review, U4). The doctor's,
-# verbatim (session-start.test.sh compares), so its wait and this hold read one tip.
-old_conf_only_on() {
-  local r="refs/heads/$1" rem up u
-  rem=$(git config "branch.$1.remote" 2>/dev/null)
-  [ -n "$rem" ] || [ "$(git remote 2>/dev/null | grep -c .)" != 1 ] || rem=$(git remote 2>/dev/null)
-  if ! git rev-parse -q --verify "$r^{commit}" >/dev/null 2>&1; then
-    for r in $(git for-each-ref --format='%(refname)' "refs/remotes/${rem:-*}/$1" 2>/dev/null); do
-      git cat-file -e "$r:$2" 2>/dev/null && ! git cat-file -e "$r:$3" 2>/dev/null || continue
-      printf '%s' "${r#refs/remotes/}"; return 2
-    done
-    return 1
-  fi
-  git cat-file -e "$r:$2" 2>/dev/null && ! git cat-file -e "$r:$3" 2>/dev/null || return 1
-  printf '%s' "$1"
-  up=$(git for-each-ref --format='%(upstream)' "$r" 2>/dev/null); u="refs/remotes/$rem/$1"
-  [ -n "$rem" ] && [ "${up:-$u}" = "$u" ] || return 0
-  git rev-parse -q --verify "$u^{commit}" >/dev/null 2>&1 || { [ -z "$up" ] || return 2; return 0; }
-  git merge-base --is-ancestor "$r" "$u" 2>/dev/null || return 2
-  git cat-file -e "$u:$3" 2>/dev/null && return 1
-  return 0
-}
-# old_layout <top> [conf <integration branch>] (with conf, status 2 where the branch may be
-# stale, as old_conf_only_on says): a conf, a skill extension or a rule file
-# of flight-rules' still in the folder flight-rules reads no more (#201): adoption, so the
-# doctor's ❌ for them is on screen daily, as it was while the old conf was read (/dg of
-# #201, runs one and two). Only flight-rules' own names: any rules/*.md or design.md took
-# a repo that never adopted flight-rules for one, the 2026-10-13 bug back (run three,
-# D-1). With `conf`, the old conf alone, where HOOK_SYNC=auto holds back (run 5, F1): in
-# the checkout, its path printed; else where the integration branch's tip has it and not
-# .flight-rules/conf, as <branch>:<path> (origin/<branch> where there is no local one). A branch that moved it with git mv has none in
-# the checkout, so the hold lifted there, auto synced 0.30.0's hooks onto it, and the
-# merge that landed both ran on the target's defaults (0.30.0 release review, 2b: G1).
-# Temporary: #202 removes it with that
-# ❌. Without its folder line it stops, not passes.
-old_layout() {
-  local s
-  local x old=.ai   # old_layout: docs-consistency.test.sh lists this line; #202 removes it
-  : "${old:?old_layout: no folder named}"
-  if [ "${2:-}" = conf ]; then
-    if [ -f "$1/$old/flight-rules.conf" ]; then printf '%s' "$old/flight-rules.conf"
-    else
-      x=$(old_conf_only_on "$3" "$old/flight-rules.conf" "$CONF_REL"); s=$?
-      [ "$s" -eq 1 ] && return 0
-      printf '%s' "$x:$old/flight-rules.conf"; return "$s"
-    fi
-    return 0
-  fi
-  for x in "$1/$old/flight-rules.conf" "$1/$old"/skills/*/EXTENSIONS.md; do
-    [ -f "$x" ] && return 0
-  done
-  fr_rules_in "$1/$old"
-}
 # install.sh's line for a copy behind this release, stale or missing: one pattern for the
 # three reads of it below, which were typed out each time (code-design review, K16).
 BEHIND_RE='^   [a-z.-]+: (missing|.* — stale)$'
@@ -478,25 +402,6 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     # failure that costs work (fix review, F5).
     [ "$_m" -eq 2 ] && { _check=--check-only; _bad=1; }
   fi
-  # While the old conf is still in the checkout, or the integration branch has it and not
-  # the new one (a git mv, G1), nothing is written. It is step 1 of the move:
-  # .flight-rules/conf added beside it and landed first, then the copies updated.
-  # Its copy carries HOOK_SYNC=auto, and the next session rewrote the copies on that
-  # branch, so conf and hooks landed together and the merge that carried them ran
-  # unchecked — a PR-only branch moved without review (run 5, F1). Read before the
-  # in-progress paths, which said the plain command "once it is finished" with no word of
-  # it on step 1's own branch mid-merge (0.30.0 release review, B2). _holdwait is the one
-  # line each route says it in, before the commands it applies to (run 8). Temporary:
-  # #202 removes it.
-  _oldconf=$(old_layout "$PROJECT_ROOT" conf "$INTEGRATION_BRANCH"); _doubt=$?
-  # The integration branch here may be behind one that has the new conf (F3): said, and
-  # held all the same.
-  _stale=""; [ "$_doubt" -ne 2 ] || _stale=" Your local $INTEGRATION_BRANCH may be behind or diverged from its remote: fetch and pull it."
-  # Read from the branch, not the checkout: this branch may have moved it with git mv,
-  # where step 1 asks for a copy that keeps the old one; said, in a few words, where
-  # "once it has landed" alone left that unsaid (Fable's review of fix/release-2b, F6).
-  _mv=""; [ "${_oldconf#*:}" = "$_oldconf" ] || _mv=" If this branch moved it with git mv, make that a copy: put the old conf back beside the new one, and keep both."
-  _holdwait=""; [ -z "$_oldconf" ] || _holdwait="Not before $CONF_REL has landed beside $_oldconf: HOOK_SYNC=auto does not update the copies while that file is still there.$_stale$_mv"
   # Decided before this exit: mid-merge on a protected branch, the plain command for
   # afterwards wrote there once the merge was done, the #99 state (full release
   # review, S5). A branch that could not be read gets the worktree form too: it is
@@ -510,12 +415,7 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     elif [ -z "$_br" ] && [ "$_prot" != off ] && [ "$_prot" != none ]; then
       _where=", on a detached HEAD whose branch could not be read"
     fi
-    # Compared first where a route or the hold would print: held off a protected branch it
-    # was not, and a project whose copies were all current got the hold every session
-    # until the merge ended (Fable's review of fix/doctor-session, F7).
-    _cmp=""
-    if [ "$OP" != bisect ] && { { [ -n "$_where" ] && [ -n "$_br" ]; } || { [ -z "$_where" ] && [ -n "$_holdwait" ]; }; }; then _cmp=1; fi
-    if [ -n "$_cmp" ]; then
+    if [ "$OP" != bisect ] && [ -n "$_where" ] && [ -n "$_br" ]; then
       # Compared first: --check-only writes nothing, so the reason the sync waits mid-op
       # (a write to a tracked file makes --continue refuse) does not hold for it. Printed
       # uncompared, the route sent a project whose copies were all current through a
@@ -545,17 +445,10 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
       echo "⏸️ flight-rules HOOK_SYNC=auto skipped the git hooks: a $OP is in progress$_where. Behind or missing:"
       echo "$_mo" | grep -E "$BEHIND_RE" | sed 's/^  //'
       echo "Once it is finished:"
-      [ -z "$_holdwait" ] || echo "$_holdwait"
       sync_route "$_br" "$_ohp"
     elif [ -n "$_where" ]; then
       # No branch to cut the route from, or mid-bisect (above): the one line, as before.
       echo "⏸️ flight-rules HOOK_SYNC=auto skipped the git hooks: a $OP is in progress$_where. Once it is finished, run this in a worktree on a branch, then commit and merge it:"
-      [ -z "$_holdwait" ] || echo "$_holdwait"
-      printf '  bash %s --from %s --stale-only --this-checkout\n' "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"   # shq: it is pasted
-    elif [ -n "$_holdwait" ]; then
-      # Held: the copies are updated on a branch, never on step 1's, so the worktree form.
-      echo "⏸️ flight-rules HOOK_SYNC=auto skipped the git hooks: a $OP is in progress. Once it is finished, run this on a branch, then commit and merge it:"
-      echo "$_holdwait"
       printf '  bash %s --from %s --stale-only --this-checkout\n' "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"   # shq: it is pasted
     else
       echo "⏸️ flight-rules HOOK_SYNC=auto skipped the git hooks: a $OP is in progress. Once it is finished:"
@@ -565,11 +458,6 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     echo ""
     exit 0
   fi
-  # Held (_oldconf, above): compared only, as on a protected branch, so a copy it could
-  # not read, a check that failed and uncommitted changes are still said (run 6, F1);
-  # behind, in one line of its own.
-  _onprot="$_check"   # a protected branch's own report, with the hold said in it (run 7)
-  [ -z "$_oldconf" ] || _check=--check-only
   SYNC_OUT=$(bash "$GIT_HOOKS_SRC/install.sh" --from "$GIT_HOOKS_SRC" --stale-only $_check 2>&1); SYNC_RC=$?
   # Behind is stale or missing; the rest — adapted, differing, unreadable — the command
   # leaves alone, and listing them as behind beside it misled (fix review, F3).
@@ -585,25 +473,15 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     echo "$_left" | grep 'could not check it'
     echo ""
   fi
-  # What the command leaves alone, said beside each report of what is behind: under the
-  # hold, one line alone dropped an unreadable or adapted copy (run 7, F1).
+  # What the command leaves alone, said beside each report of what is behind (run 7, F1).
   left_alone() { [ -z "$_left" ] || { echo "Left alone (the command does not touch these):"; echo "$_left"; }; }
-  if [ -n "$_check" ] && [ "$SYNC_RC" -eq 3 ] && [ -z "$_onprot" ]; then
-    printf '⏸️ flight-rules HOOK_SYNC=auto does not update the git hook copies while %s is still there.%s On a branch, once %s has landed: bash %s --from %s --stale-only --this-checkout\n' \
-      "$_oldconf" "$_stale$_mv" "$CONF_REL" "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")"   # shq: it is pasted
-    left_alone
-    echo ""
-  elif [ -n "$_check" ] && [ "$SYNC_RC" -eq 3 ]; then
-    # On a protected branch the hold is said here, beside the branch and its route: in its
-    # own line, it named neither (run 7).
+  if [ -n "$_check" ] && [ "$SYNC_RC" -eq 3 ]; then
     if [ -n "$_bad" ]; then
       echo "⏸️ flight-rules HOOK_SYNC=auto did not update the git hooks: PROTECTED_BRANCHES ($_prot) is not a pattern bash can read, so \"$_br\" is taken as protected. It is the project owner's to fix, in $CONF_REL (or FLIGHT_RULES_PROTECTED_BRANCHES); an assistant does not edit it. Behind or missing:"
     else
       echo "⏸️ flight-rules HOOK_SYNC=auto cannot update the git hooks here: this checkout is on \"$_br\", a protected branch, where the change could not be committed. While it stays on one, \`auto\` only reports, and these copies change when a person runs the commands below. Behind or missing:"
     fi
     echo "$_behind"
-    # The wait before the commands it applies to, not after them (run 8).
-    [ -z "$_holdwait" ] || echo "$_holdwait"
     # --this-checkout: from a worktree whose git runs the hooks from this checkout, the
     # plain form refused and sent the user back here (#99 review, 2026-10-21).
     sync_route "$_br" "$_ohp"
@@ -697,7 +575,7 @@ if [ -n "$DOCTOR_SCREEN" ]; then
   fr_hooks "$TOP/.flight-rules/hooks" && { [ -z "$HP" ] || { [ -n "$(local_hp)" ] && [ ! -d "$HP_DIR" ]; }; } && _committed=1
   if [ -z "$TOP" ]; then
     DOCTOR_SCREEN=""
-  elif [ -f "$TOP/$CONF_REL" ] || { [ -n "$HP_DIR" ] && fr_hooks "$HP_DIR"; } || [ -n "$_committed" ] || old_layout "$TOP"; then
+  elif [ -f "$TOP/$CONF_REL" ] || { [ -n "$HP_DIR" ] && fr_hooks "$HP_DIR"; } || [ -n "$_committed" ]; then
     :   # adopted: shown daily
   elif [ -n "$HP" ]; then
     DOCTOR_SCREEN=""   # another tool's hooks; adopting flight-rules there is a choice
