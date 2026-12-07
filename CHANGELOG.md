@@ -37,7 +37,9 @@ project that used flight-rules before re-installs it, once, in this order:
 3. **In one clone, point git at the new folder, then move everything on a branch**, in
    a worktree. Run the lines for what your project has: a project that adopted at
    0.29.0 may have `.flight-rules/conf` already, and then carries any value set only in
-   the old conf over by hand and removes it with `git rm`.
+   the old conf over by hand and removes it with `git rm`. Where `.flight-rules/rules`,
+   `skills` or `hooks` already exists, `git mv` would put the old folder inside it:
+   move what is in it instead (`git mv .ai/rules/* .flight-rules/rules/`).
 
    ```bash
    git config core.hooksPath .flight-rules/hooks     # a branch the move has not reached runs no hooks now (below)
@@ -47,7 +49,7 @@ project that used flight-rules before re-installs it, once, in this order:
    git mv .ai/skills .flight-rules/skills
    git mv .ai/rules .flight-rules/rules
    git mv .ai/master-rules.md .flight-rules/master-rules.md
-   mkdir -p .flight-rules/docs && git mv .ai/design.md .flight-rules/docs/design-record.md   # /ux's record
+   mkdir -p .flight-rules/docs && git mv .ai/design.md .flight-rules/docs/design-record.md   # /ux's record; to DOCS_DIR's folder if the conf sets one
    git mv .ai/hooks .flight-rules/hooks
    bash <plugin>/hooks/git/install.sh --from <plugin>/hooks/git --this-checkout
    git grep -n '\.ai/'                                # what still points at the old folder
@@ -73,7 +75,9 @@ project that used flight-rules before re-installs it, once, in this order:
    a branch the defaults do not protect), merge it as your conf asks, not as the
    defaults allow.
 5. **In every other clone**, after pulling: `git config core.hooksPath
-   .flight-rules/hooks`. The doctor, at the day's first session, names what is left to
+   .flight-rules/hooks && git config merge.ff false` (the second is set already in a
+   clone that had flight-rules; a fresh clone needs it, or a fast-forward merge runs
+   no merge gate). The doctor, at the day's first session, names what is left to
    fix, such as a conf key this release does not know.
 
 `--stale-only` replaces only copies identical to a release in the plugin cache. A copy
