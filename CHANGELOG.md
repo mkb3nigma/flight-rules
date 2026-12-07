@@ -497,7 +497,7 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   skill extensions moved to `.flight-rules/skills/`, and `/dg` here runs an Antigravity
   pre-review through a checked script, `prereview/agy.sh`, with its own suite.
 - CI runs the new suites (`chain`, `secret-scan-range`, `agy`), and a secret scan over
-  each push and PR in a workflow of its own, advisory, never a required check, so a
+  each push to `main` or `dev` and each PR, in a workflow of its own, advisory, never a required check, so a
   reviewed false positive leaves `hook tests` green. CI's syntax check reads
   `prereview/` and the root's scripts too. `pre-commit-check`'s and `ref-gate`'s
   suites no longer run the machine's own global hooks, `install`'s and `merge-gate`'s no
