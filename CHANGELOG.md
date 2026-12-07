@@ -106,8 +106,9 @@ and `pre-auto-gc`; and `secret-scan-range.sh`, which git never runs. Sync them a
 0.29.0 (`HOOK_SYNC=auto`, or `install.sh --stale-only`; a project re-installed by the
 steps above has done it), and **commit every file the
 update adds**: new files do not show in `git diff`, so the install's last lines, and
-`HOOK_SYNC=auto`'s notice, name them and print the `git add` that takes them all. Without the chain file each hook says
-so in one line and runs no project hook, and those with a check still run it; `install.sh` still wires
+`HOOK_SYNC=auto`'s notice, name them and print the `git add` that takes them all. Without the chain file each of flight-rules' hooks
+says so in one line and runs no project hook after it, and those with a check still run
+it (a project's own file in that folder, under a pass-through's name, still runs); `install.sh` still wires
 the hooks, and prints how to restore the file: from the plugin, and from the project's
 history where the file was ever committed there. The agent guard, the
 session-start hooks and the doctor arrive with the plugin; a hand-wired copy of
@@ -299,7 +300,7 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
 - **`HOOK_SYNC=auto`'s notice said "review the diff and commit it"**, and passed on only
   the synced lines. A file the sync adds never shows in `git diff`, so an adopter who
   committed what it showed left the new files out; without `flight-rules-chain.sh`,
-  no new clone runs a project hook. The notice now says "commit them all", names
+  a new clone runs no project hook after flight-rules' own. The notice now says "commit them all", names
   the new files and prints the `git add`, and the doctor's line for `auto` says the
   same.
 - **`HOOK_SYNC=auto` left hook copies releases behind in the worktree layout** (#179).
