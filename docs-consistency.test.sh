@@ -91,13 +91,17 @@ OWN=$(for f in $LISTED; do grep -qE '^\. .*/test-lib\.sh' "$f" 2>/dev/null || pr
 [ -z "$OWN" ] && ok "…and every one sources hooks/test-lib.sh" || bad "suites with a harness of their own, not hooks/test-lib.sh: $OWN"
 # And the mutation kit's: a whole-kit run's baseline, Linux leg and control run what
 # mutants.py suites names, which left prereview/agy.test.sh out unsaid (0.30.0, T1).
-if ! MSUITES=$(python3 -I mutation/mutants.py suites 2>&1); then
-  bad "mutation/mutants.py suites failed: $(tail -1 <<<"$MSUITES")"
+# Its stdout alone is the list: with 2>&1 a newer Python's compile-time warning joined
+# it and failed the comparison as "differs" (CI, f990ae7). Its stderr is shown on failure.
+MERRF=$(mktemp "${TMPDIR:-/tmp}/msuites.XXXXXX") || die "could not make a file for mutants.py's stderr"
+if ! MSUITES=$(python3 -I mutation/mutants.py suites 2>"$MERRF"); then
+  bad "mutation/mutants.py suites failed: $(tail -1 "$MERRF")"
 else
   MSUITES=$(sort <<<"$MSUITES")
   [ "$MSUITES" = "$LISTED" ] && ok "…and mutation/mutants.py's SUITES are the same $(grep -c . <<<"$MSUITES")" \
     || bad "mutation/mutants.py suites differs from {TEST_COMMANDS}: $(diff <(printf '%s\n' "$LISTED") <(printf '%s\n' "$MSUITES") | grep '^[<>]' | tr '\n' ' ')"
 fi
+rm -f "$MERRF"
 
 echo "CI runs every suite in {TEST_COMMANDS}:"
 CI=.github/workflows/tests.yml
