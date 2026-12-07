@@ -33,7 +33,10 @@ and rules are not read, and the agent guard and skills run on the built-in defau
 project that used flight-rules before re-installs it, once, in this order:
 
 1. **Merge or close open branches first.** Each still carries the old paths.
-2. **Update the plugin** in every assistant that uses it.
+2. **Update the plugin** in every assistant that uses it, and go straight on to step 3.
+   Until it is done, do not act on what the doctor or session start suggests — the
+   update line, `--conf`, `WORKTREE_DIR`: it assumes the new folder, and the update
+   line would put hooks that ignore your old conf into `.ai/hooks`.
 3. **In one clone, point git at the new folder, then move everything on a branch**, in
    a worktree. Run the lines for what your project has: a project that adopted at
    0.29.0 may have `.flight-rules/conf` already, and then carries any value set only in
