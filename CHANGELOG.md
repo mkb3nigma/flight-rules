@@ -359,9 +359,9 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   the project's setup script. Measured on macOS: about 35–40 ms more per commit with
   nothing to chain, the key on or off; each project hook chained adds its own start
   (`hooks/README.md` measures it). Where a project hook calls flight-rules' hook back
-  (a global dispatcher running the repository's hooks), that call chains nothing more
-  and prints one line naming the loop, after running flight-rules' check again where
-  the hook has one; a git command a hook runs still chains. lefthook, the pre-commit framework
+  (a global dispatcher running the repository's hooks), the chain stops at once with
+  one line naming the loop where `ps` can read the process tree, and after five rounds
+  where it cannot (BusyBox); a git command a hook runs still chains. lefthook, the pre-commit framework
   and git-lfs were not tried with it, nor Windows; `hooks/README.md` → *Your project's own hooks* has the
   rest.
 - **`secret-scan-range.sh`, the secret scan over a range of commits** (#114). The
@@ -443,7 +443,7 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   `\b`). It compiles, but bash and grep read it two ways (on macOS bash takes `\d` for
   the letter d, grep for a digit), so the agent guard and the git hooks can disagree on
   the branches it names; on Linux both take `\d` for the letter, so a pattern using it
-  matches none of the branches it was written for. The ⚠️ names each escape, with its POSIX form where there is one (`[0-9]`, …).
+  can match none of the branches it was written for. The ⚠️ names each escape, with its POSIX form where there is one (`[0-9]`, …).
 - **The doctor warns where a hand-wired `session-start-rules.sh` has no
   `.flight-rules/rules/engineering-principles.md`** to inject, and prints the copy.
 
@@ -501,8 +501,8 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   each push to `main` or `dev` and each PR, in a workflow of its own, advisory, never a required check, so a
   reviewed false positive leaves `hook tests` green. CI's syntax check reads
   `prereview/` and the root's scripts too. `pre-commit-check`'s and `ref-gate`'s
-  suites no longer run the machine's own global hooks, `install`'s and `merge-gate`'s no
-  longer read its `flight-rules.projectHooks`, and a whole-kit mutation
+  suites no longer run the machine's own global hooks, `install`'s and `merge-gate`'s do
+  not read its `flight-rules.projectHooks`, and a whole-kit mutation
   run's baseline, Linux leg and control run every suite. `docs-consistency.test.sh`
   fails when a tracked file other than this one names the old folder again, checks conf keys against the code that reads them, in files git
   tracks only, and runs the CI scan's choice of range; `catalogue.test.sh` checks the
