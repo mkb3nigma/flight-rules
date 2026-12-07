@@ -107,7 +107,8 @@ and `pre-auto-gc`; and `secret-scan-range.sh`, which git never runs. Sync them a
 steps above has done it), and **commit every file the
 update adds**: new files do not show in `git diff`, so the install's last lines, and
 `HOOK_SYNC=auto`'s notice, name them and print the `git add` that takes them all. Without the chain file each hook says
-so in one line, runs its own check, and runs no project hook. The agent guard, the
+so in one line, runs its own check, and runs no project hook; `install.sh` still wires
+the hooks, and prints the commands that restore the file. The agent guard, the
 session-start hooks and the doctor arrive with the plugin; a hand-wired copy of
 `session-start-rules.sh` in `.flight-rules/hooks/` takes this release's too.
 
@@ -189,7 +190,8 @@ and added a pointer line to it can drop both once the conf names it there. An as
 the hook does not reach keeps the pointer route the rule's file gives.
 
 **A first install writes `.flight-rules/conf`**, commented, setting nothing. An
-existing project never gets one unasked. **`install.sh --conf`** writes that commented
+existing project never gets one unasked; a first install that stopped part-way prints,
+when run again, the line that writes one. **`install.sh --conf`** writes that commented
 default conf into a project already installed, never over an existing one, and does
 nothing else. A conf turns on the open-branch warning in the day's first
 session.
@@ -295,7 +297,7 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
 - **`HOOK_SYNC=auto`'s notice said "review the diff and commit it"**, and passed on only
   the synced lines. A file the sync adds never shows in `git diff`, so an adopter who
   committed what it showed left the new files out; without `flight-rules-chain.sh`,
-  every new clone's `install.sh` stops. The notice now says "commit them all", names
+  no new clone runs a project hook. The notice now says "commit them all", names
   the new files and prints the `git add`, and the doctor's line for `auto` says the
   same.
 - **`HOOK_SYNC=auto` left hook copies releases behind in the worktree layout** (#179).
@@ -353,8 +355,10 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   `npm install`), it gives one ❌ with the plugin's `install.sh` to run and the line for
   the project's setup script. Measured on macOS: about 35–40 ms more per commit with
   nothing to chain, the key on or off; each project hook chained adds its own start
-  (`hooks/README.md` measures it). lefthook, the pre-commit framework and git-lfs were
-  not tried with it, nor Windows; `hooks/README.md` → *Your project's own hooks* has the
+  (`hooks/README.md` measures it). A project hook that calls flight-rules' hook back
+  (a global dispatcher running the repository's hooks) is stopped the first time, with
+  one line; a git command a hook runs still chains. lefthook, the pre-commit framework
+  and git-lfs were not tried with it, nor Windows; `hooks/README.md` → *Your project's own hooks* has the
   rest.
 - **`secret-scan-range.sh`, the secret scan over a range of commits** (#114). The
   agent guard and `pre-commit` judge one commit as it is made; neither reads a commit
@@ -431,6 +435,10 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   a checkout, its commit. Two audits on different versions compare only with the `/ux`
   rules changed between them named, from this file's entries; a score that moved with a
   changed rule says so.
+- **The doctor warns of a Perl-style escape in a branch pattern** (`\d`, `\w`, `\s`,
+  `\b`). It compiles, but bash and grep read it two ways (on macOS bash takes `\d` for
+  the letter d, grep for a digit), so the agent guard and the git hooks protect
+  different branches. The ⚠️ names each escape, with its POSIX form where there is one (`[0-9]`, …).
 - **The doctor warns where a hand-wired `session-start-rules.sh` has no
   `.flight-rules/rules/engineering-principles.md`** to inject, and prints the copy.
 
@@ -443,7 +451,8 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
 - **`/dg`**: step 5 says what holds up a merge, as under *Upgrading*; step 2 sends the
   `code-design` rules to each reviewer where the project opts in; a wired pre-review
   writes its prompt from checked files (*Fixed*). `/pr-create`'s release step 2b defers
-  to step 5, keeping a critical finding the owner's.
+  to step 5, keeping a critical finding the owner's, and step 2a no longer waits on a
+  workflow the project marks advisory: a red one is reported in the PR body.
 - **`/pre-merge-check`**: item 6 runs `secret-scan-range.sh` and states which copy ran,
   the project's own first; item 0 judges by exit status (*Fixed*); item 18 names
   `.flight-rules/rules/`.
@@ -483,8 +492,12 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   owner each minor finding; the Google top tier is Gemini 4 Hydrogen. This repo's own
   skill extensions moved to `.flight-rules/skills/`, and `/dg` here runs an Antigravity
   pre-review through a checked script, `prereview/agy.sh`, with its own suite.
-- CI runs the new suites (`chain`, `secret-scan-range`, `agy`) and a secret-scan job
-  over each push and PR, advisory, never a required check. `docs-consistency.test.sh`
+- CI runs the new suites (`chain`, `secret-scan-range`, `agy`), and a secret scan over
+  each push and PR in a workflow of its own, advisory, never a required check, so a
+  reviewed false positive no longer turns `hook tests` red. CI's syntax check reads
+  `prereview/` and the root's scripts too. The suites that ran the machine's own global
+  hooks or read its `flight-rules.projectHooks` no longer do, and a whole-kit mutation
+  run's baseline, Linux leg and control run every suite. `docs-consistency.test.sh`
   fails when a tracked file other than this one names the old folder again, checks conf keys against the code that reads them, in files git
   tracks only, and runs the CI scan's choice of range; `catalogue.test.sh` checks the
   `code-design` IDs, the `/mission-ready` items' sources and the three copies of the key
