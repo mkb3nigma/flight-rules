@@ -499,8 +499,8 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
 - CI runs the new suites (`chain`, `secret-scan-range`, `agy`), and a secret scan over
   each push to `main` or `dev` and each PR, in a workflow of its own, advisory, never a required check, so a
   reviewed false positive leaves `hook tests` green. CI's syntax check reads
-  `prereview/` and the root's scripts too. `pre-commit-check`'s, `ref-gate`'s and
-  `merge-gate`'s suites no longer read the machine's git config, so its global hooks
+  `prereview/` and the root's scripts too. `pre-commit-check`'s, `ref-gate`'s,
+  `merge-gate`'s and the doctor's suites no longer read the machine's git config, so its global hooks
   no longer run in them, and a whole-kit mutation
   run's baseline, Linux leg and control run every suite. `docs-consistency.test.sh`
   fails when a tracked file other than this one names the old folder again, checks conf keys against the code that reads them, in files git
