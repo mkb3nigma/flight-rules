@@ -107,7 +107,7 @@ and `pre-auto-gc`; and `secret-scan-range.sh`, which git never runs. Sync them a
 steps above has done it), and **commit every file the
 update adds**: new files do not show in `git diff`, so the install's last lines, and
 `HOOK_SYNC=auto`'s notice, name them and print the `git add` that takes them all. Without the chain file each hook says
-so in one line, runs its own check, and runs no project hook; `install.sh` still wires
+so in one line and runs no project hook, and those with a check still run it; `install.sh` still wires
 the hooks, and prints how to restore the file: from the plugin, and from the project's
 history where the file was ever committed there. The agent guard, the
 session-start hooks and the doctor arrive with the plugin; a hand-wired copy of
