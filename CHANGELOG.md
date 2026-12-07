@@ -108,8 +108,7 @@ steps above has done it), and **commit every file the
 update adds**: new files do not show in `git diff`, so the install's last lines, and
 `HOOK_SYNC=auto`'s notice, name them and print the `git add` that takes them all. Without the chain file
 the hooks that load it say so in one line, flight-rules' own checks still run, and the
-project hooks it runs (from `.git/hooks`, a global `core.hooksPath`, or the folder a local
-one named before the install, `.githooks` or a hook manager's) do not;
+project hooks `flight-rules.projectHooks` points it at do not;
 `install.sh` still wires the hooks, and prints how to restore the file: from the plugin,
 and from the current branch's history where the file was committed on it. The agent guard, the
 session-start hooks and the doctor arrive with the plugin; a hand-wired copy of
@@ -349,7 +348,8 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   own runs no project hook. `reference-transaction` runs none: git fires it several
   times a commit. Eight pass-through hooks give git a file to run for the other names a
   hook manager uses; each runs the project's hook, or does nothing. An install records
-  where git read hooks before (`default`: `.git/hooks`, or a global `core.hooksPath`);
+  where git read hooks before (`default`: a global or system `core.hooksPath`, else
+  `.git/hooks`);
   where a local `core.hooksPath` named another folder (`.githooks`, husky's `.husky/_`),
   a full install writes nothing there, points `core.hooksPath` at `.flight-rules/hooks`,
   records the old folder and prints the line that undoes it. 0.29.0 refused such a
@@ -500,8 +500,8 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   each push to `main` or `dev` and each PR, in a workflow of its own, advisory, never a required check, so a
   reviewed false positive leaves `hook tests` green. CI's syntax check reads
   `prereview/` and the root's scripts too. `pre-commit-check`'s and `ref-gate`'s
-  suites no longer run the machine's own global hooks, `install`'s and `merge-gate`'s do
-  not read its `flight-rules.projectHooks`, and a whole-kit mutation
+  suites no longer run the machine's own global hooks, `merge-gate`'s does not read its
+  `flight-rules.projectHooks`, and a whole-kit mutation
   run's baseline, Linux leg and control run every suite. `docs-consistency.test.sh`
   fails when a tracked file other than this one names the old folder again, checks conf keys against the code that reads them, in files git
   tracks only, and runs the CI scan's choice of range; `catalogue.test.sh` checks the
