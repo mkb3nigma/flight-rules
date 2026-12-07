@@ -108,7 +108,8 @@ steps above has done it), and **commit every file the
 update adds**: new files do not show in `git diff`, so the install's last lines, and
 `HOOK_SYNC=auto`'s notice, name them and print the `git add` that takes them all. Without the chain file
 the hooks that load it say so in one line, flight-rules' own checks still run, and the
-project hooks it runs (from `.git/hooks`, a global folder or a hook manager's) do not;
+project hooks it runs (from `.git/hooks`, a global `core.hooksPath`, or the folder a local
+one named before the install, `.githooks` or a hook manager's) do not;
 `install.sh` still wires the hooks, and prints how to restore the file: from the plugin,
 and from the current branch's history where the file was committed on it. The agent guard, the
 session-start hooks and the doctor arrive with the plugin; a hand-wired copy of
@@ -359,9 +360,8 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   the project's setup script. Measured on macOS: about 35–40 ms more per commit with
   nothing to chain, the key on or off; each project hook chained adds its own start
   (`hooks/README.md` measures it). Where a project hook calls flight-rules' hook back
-  (a global dispatcher running the repository's hooks), the chain stops at once with
-  one line naming the loop where `ps` can read the process tree, and after five rounds
-  where it cannot (BusyBox); a git command a hook runs still chains. lefthook, the pre-commit framework
+  (a global dispatcher running the repository's hooks), the chain stops within five
+  rounds, with one line naming the loop; a git command a hook runs still chains. lefthook, the pre-commit framework
   and git-lfs were not tried with it, nor Windows; `hooks/README.md` → *Your project's own hooks* has the
   rest.
 - **`secret-scan-range.sh`, the secret scan over a range of commits** (#114). The
@@ -440,10 +440,9 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   rules changed between them named, from this file's entries; a score that moved with a
   changed rule says so.
 - **The doctor warns of a Perl-style escape in a branch pattern** (`\d`, `\w`, `\s`,
-  `\b`). It compiles, but bash and grep read it two ways (on macOS bash takes `\d` for
-  the letter d, grep for a digit), so the agent guard and the git hooks can disagree on
-  the branches it names; on Linux both take `\d` for the letter, so a pattern using it
-  can match none of the branches it was written for. The ⚠️ names each escape, with its POSIX form where there is one (`[0-9]`, …).
+  `\b`). It compiles, but bash and grep can read it two ways (on macOS bash takes `\d`
+  for the letter d, grep for a digit), so the agent guard and the git hooks can disagree
+  on the branches it names. The ⚠️ names each escape, with its POSIX form where there is one (`[0-9]`, …).
 - **The doctor warns where a hand-wired `session-start-rules.sh` has no
   `.flight-rules/rules/engineering-principles.md`** to inject, and prints the copy.
 
