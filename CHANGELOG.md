@@ -108,7 +108,8 @@ steps above has done it), and **commit every file the
 update adds**: new files do not show in `git diff`, so the install's last lines, and
 `HOOK_SYNC=auto`'s notice, name them and print the `git add` that takes them all. Without the chain file each hook says
 so in one line, runs its own check, and runs no project hook; `install.sh` still wires
-the hooks, and prints the commands that restore the file. The agent guard, the
+the hooks, and prints how to restore the file: from the plugin, and from the project's
+history where the file was ever committed there. The agent guard, the
 session-start hooks and the doctor arrive with the plugin; a hand-wired copy of
 `session-start-rules.sh` in `.flight-rules/hooks/` takes this release's too.
 
@@ -190,8 +191,9 @@ and added a pointer line to it can drop both once the conf names it there. An as
 the hook does not reach keeps the pointer route the rule's file gives.
 
 **A first install writes `.flight-rules/conf`**, commented, setting nothing. An
-existing project never gets one unasked; a first install that stopped part-way prints,
-when run again, the line that writes one. **`install.sh --conf`** writes that commented
+existing project never gets one unasked; a first install that stopped after copying
+the hooks in, before it set `core.hooksPath`, prints the line that writes one when run
+again while the hooks are not yet committed. **`install.sh --conf`** writes that commented
 default conf into a project already installed, never over an existing one, and does
 nothing else. A conf turns on the open-branch warning in the day's first
 session.
@@ -355,9 +357,10 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   `npm install`), it gives one ❌ with the plugin's `install.sh` to run and the line for
   the project's setup script. Measured on macOS: about 35–40 ms more per commit with
   nothing to chain, the key on or off; each project hook chained adds its own start
-  (`hooks/README.md` measures it). A project hook that calls flight-rules' hook back
-  (a global dispatcher running the repository's hooks) is stopped the first time, with
-  one line; a git command a hook runs still chains. lefthook, the pre-commit framework
+  (`hooks/README.md` measures it). Where a project hook calls flight-rules' hook back
+  (a global dispatcher running the repository's hooks), flight-rules' check runs again
+  on that call but chains nothing more, and one line names the loop; a git command a
+  hook runs still chains. lefthook, the pre-commit framework
   and git-lfs were not tried with it, nor Windows; `hooks/README.md` → *Your project's own hooks* has the
   rest.
 - **`secret-scan-range.sh`, the secret scan over a range of commits** (#114). The
@@ -494,7 +497,7 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   pre-review through a checked script, `prereview/agy.sh`, with its own suite.
 - CI runs the new suites (`chain`, `secret-scan-range`, `agy`), and a secret scan over
   each push and PR in a workflow of its own, advisory, never a required check, so a
-  reviewed false positive no longer turns `hook tests` red. CI's syntax check reads
+  reviewed false positive leaves `hook tests` green. CI's syntax check reads
   `prereview/` and the root's scripts too. The suites that ran the machine's own global
   hooks or read its `flight-rules.projectHooks` no longer do, and a whole-kit mutation
   run's baseline, Linux leg and control run every suite. `docs-consistency.test.sh`
