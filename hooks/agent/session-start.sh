@@ -473,7 +473,7 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     echo "$_left" | grep 'could not check it'
     echo ""
   fi
-  # What the command leaves alone, said beside each report of what is behind (run 7, F1).
+  # What the command leaves alone, said with the report of what is behind (run 7, F1).
   left_alone() { [ -z "$_left" ] || { echo "Left alone (the command does not touch these):"; echo "$_left"; }; }
   if [ -n "$_check" ] && [ "$SYNC_RC" -eq 3 ]; then
     if [ -n "$_bad" ]; then

@@ -897,6 +897,15 @@ P2=$(mkrepo); stale "$P2" commit-msg; printf 'HOOK_SYNC=auto\n' >> "$P2/.flight-
 git -C "$P2" add -A >/dev/null; git -C "$P2" commit -qm "chore: stale" --no-verify
 CMD=$( (cd "$P2" && LC_ALL=$U8 HOME="$P2/fakehome" bash "$U/hooks/agent/session-start.sh" 2>&1) | usr | grep -E '^  bash .*--stale-only --this-checkout &&$' | head -1); CMD=${CMD% &&}
 say "$(bash() { printf '%s|' "$@"; }; eval "$CMD")" "$U/hooks/git/install.sh|--from|$U/hooks/git|--stale-only|--this-checkout|" "…and the protected-branch form"
+# …and the one line given mid-bisect on a protected branch, where there is no route.
+B2=$(mkrepo); stale "$B2" commit-msg; printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^(main|trunk)$\n' >> "$B2/.flight-rules/conf"
+git -C "$B2" add -A >/dev/null; git -C "$B2" commit -qm "chore: hooks" --no-verify
+for i in 1 2 3; do git -C "$B2" commit -q --allow-empty -m "chore: $i" --no-verify; done
+git -C "$B2" bisect start trunk trunk~3 >/dev/null 2>&1 || die "could not start a bisect in $B2"
+OUT=$( { (cd "$B2" && LC_ALL=$U8 HOME="$B2/fakehome" bash "$U/hooks/agent/session-start.sh" 2>&1); echo "rc=$?"; } | ctx)
+CMD=$(grep -E '^  bash .*--stale-only --this-checkout$' <<<"$OUT" | head -1)
+say "$(grep -c 'a bisect is in progress, on "trunk", a protected branch' <<<"$OUT")$(bash() { printf '%s|' "$@"; }; eval "$CMD")" "1$U/hooks/git/install.sh|--from|$U/hooks/git|--stale-only|--this-checkout|" "…and the mid-bisect one line, pasted, too"
+rm -rf "$B2"
 # The route's own paths are the project's (#179): a project under ß and a space gets its
 # worktree path whole, in the worktree line and the cd.
 P3=$(tmpd)/"Pro jeß"; mv "$P2" "$P3" || die "could not move the repo under a ß path"; P2=""

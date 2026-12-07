@@ -40,7 +40,7 @@ project that used flight-rules before re-installs it, once, in this order:
    the old conf over by hand and removes it with `git rm`.
 
    ```bash
-   git config core.hooksPath .flight-rules/hooks     # the main checkout runs no hooks until step 4's merge
+   git config core.hooksPath .flight-rules/hooks     # a branch the move has not reached runs no hooks now (below)
    # then, from the top of the branch's worktree:
    mkdir -p .flight-rules
    git mv .ai/flight-rules.conf .flight-rules/conf
@@ -56,13 +56,22 @@ project that used flight-rules before re-installs it, once, in this order:
    Edit what `git grep` finds: the pointer files (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`,
    `.github/copilot-instructions.md`), any `.claude/skills/*/SKILL.md` or
    `.claude/commands/*.md` that says `.ai/skills/…`, `.gitignore`, and paths inside your
-   own rules. Add `.flight-rules/worktrees/` to `.gitignore`. A conf that sets
+   own rules. Add `.flight-rules/worktrees/` to `.gitignore`.
+
+   From the `git config` line on, git runs no hooks in a checkout of a branch the move
+   has not reached: the main checkout until step 4's merge, and a release branch such
+   as `main` until the move is promoted to it. Commit nothing there until then, and
+   promote the move next. A conf that sets
    `WORKTREE_DIR=.ai/worktrees` keeps that folder; drop the line to use the new one.
 4. **Review the diff, commit it all, run `/pre-merge-check` and merge the branch** the
    usual way. The install replaces every hook copy that differs from this release's,
    and moves a hook that is not flight-rules' aside to `<hook>.orig`, with how to run it
    from a folder of its own; carry over by hand what you had adapted. The merge gate
-   arrives with the merge and checks it.
+   arrives with the merge and checks it on the built-in defaults, since the target
+   has no `.flight-rules/conf` until this merge lands one. Where your conf gates that
+   branch more tightly than the defaults (`PR_ONLY_BRANCHES` naming it, a note gate on
+   a branch the defaults do not protect), merge it as your conf asks, not as the
+   defaults allow.
 5. **In every other clone**, after pulling: `git config core.hooksPath
    .flight-rules/hooks`. The doctor, at the day's first session, names what is left to
    fix, such as a conf key this release does not know.
@@ -465,8 +474,7 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   pre-review through a checked script, `prereview/agy.sh`, with its own suite.
 - CI runs the new suites (`chain`, `secret-scan-range`, `agy`) and a secret-scan job
   over each push and PR, advisory, never a required check. `docs-consistency.test.sh`
-  fails when a tracked file names the old folder again (this file and the doctor's
-  temporary ❌ aside), checks conf keys against the code that reads them, in files git
+  fails when a tracked file other than this one names the old folder again, checks conf keys against the code that reads them, in files git
   tracks only, and runs the CI scan's choice of range; `catalogue.test.sh` checks the
   `code-design` IDs, the `/mission-ready` items' sources and the three copies of the key
   patterns. The suites share one UTF-8 locale picker.
