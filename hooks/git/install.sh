@@ -36,8 +36,8 @@
 # read hooks before (.git/hooks, a global or system core.hooksPath, or a local one naming a folder
 # that is not flight-rules', which is left as it was) in flight-rules.projectHooks, and
 # names the hooks there that keep running after flight-rules' own checks (#111).
-# A first install, one (not --stale-only) that finds no pre-merge-commit in the hooks
-# folder (installing from nothing, for one), also writes the conf from ../conf.example
+# A first install, one (not --stale-only) that finds no pre-merge-commit in the folder it
+# installs into (installing from nothing, for one), also writes the conf from ../conf.example
 # (beside --from's directory, else this script's) when there is none and that template
 # is there. A project without one (it installed before that, chose no conf then, or
 # installed from a copy with no template) writes it with --conf, which does that and
@@ -776,8 +776,8 @@ git config merge.ff false
 # rules are listed, so a person sees what can be set where it is set (owner,
 # 2026-11-17). Commented out, a default keeps tracking flight-rules' when a release
 # changes it. Only on a first install (FIRST_INSTALL, above: no pre-merge-commit in the
-# hooks folder): a conf switches on the open-branch limit, so writing one on a clone, an update or a re-run changed a project that had
-# chosen none (review, 2026-11-17). Never from the daily sync (--stale-only), which can
+# folder it installs into): a conf switches on the open-branch limit, so writing one on
+# a clone, an update or a re-run changed a project that had chosen none (review, 2026-11-17). Never from the daily sync (--stale-only), which can
 # copy in a missing hook; never over a conf.
 CONF_TO_WRITE=0
 if [ "$STALE_ONLY" -eq 0 ] && [ "$FIRST_INSTALL" -eq 1 ] && [ ! -e "$REPO_ROOT/.flight-rules/conf" ] && [ -f "$TPL" ]; then
