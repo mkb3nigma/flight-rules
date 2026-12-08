@@ -875,6 +875,20 @@ say "$(grep -c 'commit-msg: the flight-rules 0.0.1 copy — stale' <<<"$OUT")" "
 say "$(grep -c '^  git worktree add .* -b chore/flight-rules-hooks-9.9.9 trunk &&$' <<<"$OUT")" "1" "…with the whole route for once it is finished (#179)"
 say "$(grep -cxF "  bash $(shq "$T/hooks/git/install.sh") --from $(shq "$T/hooks/git") --stale-only --this-checkout &&" <<<"$OUT")" "1" "…with the command for a worktree on a branch"
 say "$(grep -cxF "  bash $(shq "$T/hooks/git/install.sh") --from $(shq "$T/hooks/git") --stale-only" <<<"$OUT")" "0" "…and not the plain one"
+# What the command leaves alone is named mid-merge too, as outside one: an adapted
+# pre-push went unsaid there (0.30.0 pre-review). Its own repo, with one copy behind and
+# one adapted; the mid-merge one above is used below.
+MD=$D; D=$(mkrepo); stale "$D" commit-msg; echo "# flight-rules: adapted" >> "$D/.flight-rules/hooks/pre-push"
+printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^(main|trunk)$\n' >> "$D/.flight-rules/conf"
+git -C "$D" add -A >/dev/null; git -C "$D" commit -qm "chore: hooks" --no-verify
+git -C "$D" checkout -qb feature/c; echo c > "$D/f.txt"; git -C "$D" add f.txt; git -C "$D" commit -qm "chore: c" --no-verify
+git -C "$D" checkout -q trunk; echo t > "$D/f.txt"; git -C "$D" add f.txt; git -C "$D" commit -qm "chore: t" --no-verify
+git -C "$D" merge --no-verify feature/c >/dev/null 2>&1
+[ -n "$(git -C "$D" rev-parse -q --verify MERGE_HEAD)" ] || die "the merge did not stop on a conflict"
+OUT=$(PRUN)
+say "$(grep -c '^rc=0$' <<<"$OUT")$(grep -c 'a merge is in progress, on "trunk", a protected branch' <<<"$OUT")$(sed -n '/Behind or missing:$/,/^Once it is finished:$/p' <<<"$OUT" | grep -c 'pre-push')" "110" "mid-merge on a protected branch, pre-push adapted: exit 0, the adapted copy not listed as behind"
+say "$(sed -n '/^Left alone (the command does not touch these):$/,$p' <<<"$OUT" | grep -c '^ pre-push: adapted')" "1" "…but under what the command leaves alone"
+rm -rf "$D"; D=$MD
 # Mid-bisect HEAD is detached, so the current branch reads as none and the plain command
 # came back on a protected branch: the branch is read from git's own state (fix review,
 # 2026-10-26, G2). Its own repo; the mid-merge one above is used below.

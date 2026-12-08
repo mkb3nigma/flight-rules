@@ -340,6 +340,7 @@ mut('S140', SS, '      printf \'  cd %s && git pull --ff-only\\n\' "$(shq "$PROJ
 mut('S141', SS, '&& git pull --ff-only\\n', '&& git pull\\n', 'session-start', what='a plain pull: under merge.ff false a merge commit the gates refuse')
 mut('S127', SS, 'While it stays on one, \\`auto\\` only reports, and these copies change when a person runs the commands below. ', '', 'session-start', what='notice does not say auto cannot act here')
 mut('D173', DOC, '_vnote=""; [ -z "$SRC_VERSION" ] || _vnote=', '_vnote=""; false && _vnote=', 'flight-rules-doctor', what='doctor: hint does not say its path is this version\'s')
+mut('S439', SS, '      _left=$(left_of "$_mo"); left_alone\n', '', 'session-start', what='mid-merge on a protected branch: left-alone list dropped')
 mut('S048', SS, '    sync_route "$_br" "$_ohp"\n    left_alone\n', '    sync_route "$_br" "$_ohp"\n', 'session-start', what='protected: left-alone list dropped')
 mut('S049', SS, 'elif [ "$SYNC_RC" -ne 0 ]; then', 'elif false; then', 'session-start', what='sync failure not said')
 mut('S050', SS, 'elif echo "$SYNC_OUT" | grep -q \'^   synced \'; then', 'elif false; then', 'session-start', what='sync success not said')
