@@ -494,7 +494,7 @@ the same checks in that tool's hook protocol; the point of keeping them in
   the script's own). Nothing else writes one unasked: a conf is what tells
   `session-start.sh` a project uses flight-rules, and switches on the open-branch
   limit, so a clone, an update or a re-run that wrote one changed a project that had
-  chosen none. Any run but `--stale-only` that writes none, copies files in or sets
+  chosen none. Any run but `--stale-only` that writes none but copies files in or sets
   `core.hooksPath`, and finds no conf, the hooks there inside the repository, and their
   `pre-merge-commit` not yet added to git — a first install that stopped part-way, run
   again, or one with no template there — prints a `--conf` line instead. `--conf` writes it
@@ -629,9 +629,9 @@ for `default` a global or system `core.hooksPath`, else `.git/hooks/`) does not;
   start for each pass-through — about 35 ms a commit, measured on macOS arm64 (two
   pass-throughs fire per commit). With hooks to chain, each chained one adds a bash start
   for flight-rules' own check, and `default` a `git rev-parse`: two trivial project hooks
-  added about 30 ms a commit (measured, #111 review). Tests: `chain.test.sh`, which runs every name in every
-  place a project's hook can be, against what the same hook got with flight-rules not
-  installed.
+  added about 30 ms a commit (measured, #111 review). Tests: `chain.test.sh`, which
+  runs every name in every place a project's hook can be (a system `core.hooksPath` with
+  `commit-msg` only), against what the same hook got with flight-rules not installed.
 
 ## Agent hook scripts (`agent/`)
 

@@ -412,7 +412,7 @@ printf '#!/bin/sh\necho "RAN p post-checkout flag=$3" >> "$LOG"\n[ -n "$F1_IN" ]
 run_in "$D" git checkout -q -b f1c
 say "$RC/$(nran p post-checkout)/$(grep -c 'leads back' <<<"$ERR")/$([ -d "$T/f1c-wt" ] && echo added)" "0/2/0/added" "a post-checkout that runs git worktree add: the project's post-checkout ran for both, no loop line"
 
-echo "T1-T3 — every name git runs, in every place a project's hook lives (L × H):"
+echo "T1-T3 — every name git runs, in every place a project's hook lives but a system core.hooksPath, which T16 and K3 run with commit-msg (L × H):"
 # L1 .git/hooks; L2 a global core.hooksPath; L3 a recorded folder, relative; L4 the same,
 # absolute; L5 L3 from a linked worktree; L6 key unset; L7 key off.
 for L in L1 L2 L3 L4 L5 L6 L7; do
