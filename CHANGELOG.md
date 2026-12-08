@@ -367,8 +367,9 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   called it "outside this repository" and stopped. Name the top by its absolute path:
   set relative, as `.`, git runs no hook at all (git 2.56 fails the commit with "cannot
   run pre-commit"). And a directory, or a link to one, at the path of a file the sync
-  copies took the new file inside it, reported as synced, the file still not there; it
-  is left alone now, and named.
+  copies took the new file inside it, reported as synced, the file still not there. It
+  is named now and nothing is copied into it; at one of the seven hooks, the run writes
+  nothing until it is removed.
 
 ### Added
 

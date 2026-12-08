@@ -207,7 +207,10 @@ elif displaced; then
   # review runs each found the next state it broke (an adapted or newer install.sh
   # overwritten, a missing chain file, an older copy the cache could not place: #111
   # fix review runs 3–5); those states fail loudly, and are on #189 (owner, 2026-11-27).
-  bad "$(printf 'core.hooksPath=%s is not flight-rules'"'"' folder, so none of flight-rules'"'"' hooks run here — not the merge gate, not the secret scan. A hook manager'"'"'s own install step sets it (husky'"'"'s, on every npm install). To run both, flight-rules'"'"' hooks first and that folder'"'"'s after them: bash %s   — then add bash %s after the manager'"'"'s step in your project'"'"'s own setup script, so the next run of it does not undo this. That line needs this release'"'"'s install.sh in %s: an older one fails after the manager'"'"'s step (cp %s %s/, then commit it)' "$HOOKS_PATH" "$INS_CMD" "$(shq "$_frd/install.sh")" "$_frd" "$INS_CMD" "$(shq "$_frd")")"
+  # The cp's folder from the top, as the not-set line above gives it: the doctor runs
+  # from anywhere in the repository (review of b64803e, B-F2). The setup-script line
+  # stays relative: the project's setup script runs from its top.
+  bad "$(printf 'core.hooksPath=%s is not flight-rules'"'"' folder, so none of flight-rules'"'"' hooks run here — not the merge gate, not the secret scan. A hook manager'"'"'s own install step sets it (husky'"'"'s, on every npm install). To run both, flight-rules'"'"' hooks first and that folder'"'"'s after them: bash %s   — then add bash %s after the manager'"'"'s step in your project'"'"'s own setup script, so the next run of it does not undo this. That line needs this release'"'"'s install.sh in %s: an older one fails after the manager'"'"'s step (cp %s %s/, then commit it)' "$HOOKS_PATH" "$INS_CMD" "$(shq "$_frd/install.sh")" "$_frd" "$INS_CMD" "$(shq "$ROOT/$_frd")")"
 else
   if [[ ! -d "$HOOKS_DIR" ]]; then
     # With its fix: session start shows this ❌ daily, in a clone with no conf too

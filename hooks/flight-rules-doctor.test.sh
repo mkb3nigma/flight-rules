@@ -156,7 +156,7 @@ rm -rf "$D"
 D=$(mkrepo); mkdir -p "$D/lone" "$D/.husky/_"; cp "$DOCTOR" "$D/lone/flight-rules-doctor.sh"
 printf '#!/usr/bin/env sh\n' > "$D/.husky/_/pre-commit"; chmod +x "$D/.husky/_/pre-commit"; git -C "$D" config core.hooksPath .husky/_
 LONE=$(cd "$D" && HOME="$D/fakehome" bash "$D/lone/flight-rules-doctor.sh" 2>&1)
-say "$(grep -c "$D/lone/git" <<<"$LONE")/$(grep -c "after them: bash <flight-rules>/hooks/git/install.sh   — then add .*(cp <flight-rules>/hooks/git/install.sh .flight-rules/hooks/, then commit it)" <<<"$LONE")" "0/1" "a hook manager's folder, doctor with no git/ beside it: no path from there, placeholders for flight-rules' install.sh"
+say "$(grep -c "$D/lone/git" <<<"$LONE")/$(grep -c "after them: bash <flight-rules>/hooks/git/install.sh   — then add .*(cp <flight-rules>/hooks/git/install.sh $D/.flight-rules/hooks/, then commit it)" <<<"$LONE")" "0/1" "a hook manager's folder, doctor with no git/ beside it: no path from there, placeholders for flight-rules' install.sh"
 rm -rf "$D/.flight-rules/hooks"
 LONE=$(cd "$D" && HOME="$D/fakehome" bash "$D/lone/flight-rules-doctor.sh" 2>&1)
 say "$(grep -c "$D/lone/git" <<<"$LONE")/$(grep -c "holds hooks that are not flight-rules'.*: bash <flight-rules>/hooks/git/install.sh --from <flight-rules>/hooks/git   (then commit .flight-rules/hooks)" <<<"$LONE")" "0/1" "…and with no flight-rules folder: --from names flight-rules' hooks/git, not the project's folder"
@@ -1299,7 +1299,14 @@ mkdir -p "$D/.husky/_"; printf '#!/usr/bin/env sh\n' > "$D/.husky/_/pre-commit";
 OUT=$(run "$D")
 CMD=$(sed -n "s/.*To run both, flight-rules' hooks first and that folder's after them: \(.*\)   — then add.*/\1/p" <<<"$OUT")
 say "$CMD" "bash $H/git/install.sh" "an adapted install.sh and commit-msg: the command is the plugin's install.sh alone, no cp, no --from"
-say "$(grep -c "That line needs this release's install.sh in $F: an older one fails after the manager's step (cp $H/git/install.sh $F/, then commit it)" <<<"$OUT")" "1" "…and the ❌ says the setup line needs this release's install.sh, with the cp"
+say "$(grep -c "That line needs this release's install.sh in $F: an older one fails after the manager's step (cp $H/git/install.sh $D/$F/, then commit it)" <<<"$OUT")" "1" "…and the ❌ says the setup line needs this release's install.sh, with the cp, its folder from the top"
+# The cp, printed with the folder relative, failed when the doctor ran from a subfolder
+# (review of b64803e, B-F2): run from one, as printed there.
+mkdir -p "$D/sub"; OUTS=$(cd "$D/sub" && HOME="$D/fakehome" bash "$DOCTOR" 2>&1); RCS=$?
+CP=$(sed -n "s/.*an older one fails after the manager's step (\(cp .*\/\), then commit it)$/\1/p" <<<"$OUTS")
+(cd "$D/sub" && eval "$CP") >/dev/null 2>&1; RC=$?
+say "$RCS/$RC/$(cmp -s "$D/$F/install.sh" "$H/git/install.sh" && echo same || echo differs)" "1/0/same" "…and that cp, printed by a doctor run from a subfolder (exit 1, the ❌), runs there as printed and copies this release's install.sh in"
+cp "$H/git/install.sh" "$D/$F/install.sh"; echo '# flight-rules: adapted' >> "$D/$F/install.sh"
 (cd "$D" && HOME="$D/fakehome" eval "$CMD" >/dev/null 2>&1); RC=$?
 say "$RC/$( (cd "$D/$F" && cksum install.sh commit-msg) )/$(git -C "$D" config core.hooksPath)" "0/$A/$F" "…which runs as printed, touching neither, flight-rules in front"
 rm -rf "$D"

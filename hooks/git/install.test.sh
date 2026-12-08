@@ -1761,19 +1761,41 @@ OUT=$(cd "$D/sub" && HOME="$D/fakehome" GIT_DIR=../.git GIT_WORK_TREE=.. bash ..
 say "$RC/$(grep -c 'No .flight-rules/conf' <<<"$OUT")/$(git -C "$D" config core.hooksPath)" "0/0/.flight-rules/hooks" "the hooks committed, no conf: exit 0, wired, and no --conf line"
 rm -rf "$D"
 
-echo "Something at a file's path that is not a file is left alone, nothing copied into it (#226):"
+echo "Something at a file's path that is not a file is named, and nothing copied into it (#226; review of f2ed612, F7, A-F2):"
 # The sync moved the new file into a directory, or a link to one, said "synced" and
-# exited 0, the file still not there.
+# exited 0, the file still not there. Each is named for what it is; the restore message
+# says to remove it first, as each way of restoring leaves it in place.
 P=$(mkplugin)
 for kind in directory link; do
-  D=$(mkrepo); X=$(tmpd); rm "$D/.flight-rules/hooks/$CHAIN"
-  if [ "$kind" = directory ]; then mkdir "$D/.flight-rules/hooks/$CHAIN"; X="$D/.flight-rules/hooks/$CHAIN"; else ln -s "$X" "$D/.flight-rules/hooks/$CHAIN"; fi
+  D=$(mkrepo); commit_hooks "$D"; mkdir -p "$D/sub"; X=$(tmpd); rm "$D/.flight-rules/hooks/$CHAIN"
+  if [ "$kind" = directory ]; then mkdir "$D/.flight-rules/hooks/$CHAIN"; X="$D/.flight-rules/hooks/$CHAIN"; want="a directory, not a file"
+  else ln -s "$X" "$D/.flight-rules/hooks/$CHAIN"; want="a link to a directory, not a file"; fi
   make_stale "$D" pre-rebase
   OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only)
-  say "$(head -1 <<<"$OUT")/$(grep -c "^   $CHAIN: not a file (a directory, or a link to one) — left alone, nothing copied into it" <<<"$OUT")/$(grep -c "synced $CHAIN" <<<"$OUT")/$(ls -A "$X" | wc -l | tr -d ' ')/$(same "$D/.flight-rules/hooks/pre-rebase" "$H/pre-rebase")" "0/1/0/0/same" "a $kind at the chain file's path, --stale-only: exit 0, named and left alone, nothing copied into it, the stale hook synced"
-  say "$(grep -c "^⚠️  .*/$CHAIN is not a file, and the hooks here source it" <<<"$OUT")" "1" "…and the restore message says it is not a file"
-  rm -rf "$D" "$X"
+  say "$(head -1 <<<"$OUT")/$(grep -cxF "   $CHAIN: $want — left alone, nothing copied into it; remove it, then run this again" <<<"$OUT")/$(grep -c "synced $CHAIN" <<<"$OUT")/$(ls -A "$X" | wc -l | tr -d ' ')/$(same "$D/.flight-rules/hooks/pre-rebase" "$H/pre-rebase")" "0/1/0/0/same" "a $kind at the chain file's path, --stale-only: exit 0, named as $want and left alone, nothing copied into it, the stale hook synced"
+  say "$(head -1 <<<"$OUT")/$(grep -c "^⚠️  .*/$CHAIN is $want, and the hooks here source it .* Remove it first, then restore the file, then commit it with the hooks\.$" <<<"$OUT")" "0/1" "…and the restore message names it and says to remove it first"
+  CMD=$(grep -A1 "From the history of HEAD in the checkout that holds the hooks folder" <<<"$OUT" | tail -1 | sed 's/^   //')
+  rm -rf "$D/.flight-rules/hooks/$CHAIN"; (cd "$D/sub" && eval "$CMD") >/dev/null 2>&1; RC=$?
+  say "$RC/$(same "$D/.flight-rules/hooks/$CHAIN" "$H/$CHAIN")" "0/same" "…and, once it is removed, the restore line run as printed from a subfolder puts the file back"
+  rm -rf "$D"; [ "$kind" = directory ] || rm -rf "$X"
 done
-rm -rf "$P"
+# A FIFO is not called a directory.
+D=$(mkrepo); rm "$D/.flight-rules/hooks/post-commit"; mkfifo "$D/.flight-rules/hooks/post-commit" || die "could not make a FIFO in $D"
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only)
+say "$(head -1 <<<"$OUT")/$(grep -cxF "   post-commit: not a regular file (a FIFO or a socket, for one) — left alone, nothing copied into it; remove it, then run this again" <<<"$OUT")/$(grep -c 'directory' <<<"$OUT")" "0/1/0" "a FIFO at a pass-through's path, --stale-only: exit 0, named as not a regular file, not as a directory"
+rm -rf "$D"
+# A run that writes nothing does not send the person to run it again.
+D=$(mkrepo); rm "$D/.flight-rules/hooks/$CHAIN"; mkdir "$D/.flight-rules/hooks/$CHAIN"; make_stale "$D" pre-rebase
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only --check-only)
+say "$(head -1 <<<"$OUT")/$(grep -cxF "   $CHAIN: a directory, not a file — left alone; this run writes nothing, and no update can put the file there until it is removed" <<<"$OUT")/$(grep -c 'run this again' <<<"$OUT")" "3/1/0" "--check-only, a directory at the chain file's path: exit 3 (pre-rebase behind), named, and not told to run this again"
+rm -rf "$D"
+# One of the seven: one message, the run refused before anything is written. It said
+# "remove it" and "is missing — copy it in", the other files already copied.
+D=$(mkrepo); rm "$D/.flight-rules/hooks/pre-rebase"; mkdir "$D/.flight-rules/hooks/pre-rebase"; make_stale "$D" post-commit; PC=$(cksum < "$D/.flight-rules/hooks/post-commit")
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+say "$(head -1 <<<"$OUT")/$(grep -cxF "   pre-rebase: a directory, not a file, and git needs the file to run its check — remove it, then run this again" <<<"$OUT")/$(grep -c 'Nothing was written' <<<"$OUT")/$(grep -c 'is missing' <<<"$OUT")/$(cksum < "$D/.flight-rules/hooks/post-commit")" "1/1/1/0/$PC" "a directory at pre-rebase, a full install: refused, one message, nothing written (the stale post-commit kept)"
+OUT=$(run "$D" .flight-rules/hooks/install.sh)
+say "$(head -1 <<<"$OUT")/$(grep -cxF "❌ $D/.flight-rules/hooks/pre-rebase is a directory, not a file — remove it, then run this again." <<<"$OUT")/$(grep -c 'is missing' <<<"$OUT")" "1/1/0" "…and the plain install there: exit 1, named as a directory, not as missing"
+rm -rf "$D" "$P"
 
 finish

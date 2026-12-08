@@ -32,9 +32,10 @@
 # as a downgrade), one that is not flight-rules' at all (a linter's pre-commit, the
 # project's own commit-msg) included: it is moved aside to <hook>.orig and named, with
 # how to run it from a folder of its own. A project's own install.sh is left alone. The sync writes
-# nothing while flight-rules-chain.sh is unreadable; a full install replaces it. A
-# directory, or a link to one, at its path or any other file's is left alone by both and
-# named, for the person to remove. Where this run sets core.hooksPath, it records where git
+# nothing while flight-rules-chain.sh is unreadable; a full install replaces it. What is
+# not a regular file (a directory, or a link to one, for one) at its path or any other
+# file's is named, and nothing copied into it, for the person to remove; at one of the
+# seven hooks, the run writes nothing. Where this run sets core.hooksPath, it records where git
 # read hooks before (.git/hooks, a global or system core.hooksPath, or a local one naming a folder
 # that is not flight-rules', which is left as it was) in flight-rules.projectHooks, and
 # names the hooks there that keep running after flight-rules' own checks (#111).
@@ -308,6 +309,13 @@ $(git worktree list --porcelain 2>/dev/null \
 EOF
     printf '%s' "$best"
 }
+# kind_of <path>: what is at <path>, there and not a regular file, said plainly: a
+# FIFO or a socket was called "a directory, or a link to one" (review of f2ed612, F7).
+kind_of() {
+    if [ -d "$1" ] && [ -L "$1" ]; then echo "a link to a directory, not a file"
+    elif [ -d "$1" ]; then echo "a directory, not a file"
+    else echo "not a regular file (a FIFO or a socket, for one)"; fi
+}
 # from_top <checkout> <path>: <path> from <checkout>'s top, both as phys spells them;
 # nothing for the top itself, which `:(top)` names alone (`:(top).` matches nothing).
 # Every pathspec built from it is `literal` too: a folder name holding *, ? or [ was read
@@ -525,13 +533,25 @@ if [ -n "$FROM" ]; then
     TO_COPY=""; DOWN=""; FOREIGN=""; REFUSED=0; ACT=updating; [ "$NOWRITE" -eq 1 ] && ACT=stale
     for h in $FILES; do
         src="$FROM/$h"; dst="$HOOKS_DIR/$h"
-        # There, and not a file: a directory, or a link to one. The copy below moved the
-        # new file into it, said "synced" and exited 0, the hook still not there (#226).
-        # Left alone and named, as a hook that is not flight-rules' is; a link to nothing
-        # is replaced like a missing file, the link and not its target.
+        # There, and not a file: a directory, or a link to one, for one. The copy below
+        # moved the new file into it, said "synced" and exited 0, the hook still not there
+        # (#226). Named, and nothing copied into it; a link to nothing is replaced like a
+        # missing file, the link and not its target. One of the seven refuses the run, so
+        # nothing is written: the install below stops on it anyway, and said both "remove
+        # it" and "missing — copy it in", the other files already copied (review of
+        # f2ed612, F7). A run that writes nothing (--check-only, or from a linked worktree
+        # over the main checkout) only names it: run again, it changes nothing.
         if [ -e "$dst" ] && [ ! -f "$dst" ]; then
-            echo "   $h: not a file (a directory, or a link to one) — left alone, nothing copied into it; remove it, then run this again"
-            LEFT=$((LEFT+1))
+            if [ "$NOWRITE" -eq 1 ]; then
+                echo "   $h: $(kind_of "$dst") — left alone; this run writes nothing, and no update can put the file there until it is removed"
+                LEFT=$((LEFT+1))
+            elif case " $HOOKS " in *" $h "*) true ;; *) false ;; esac; then
+                echo "   $h: $(kind_of "$dst"), and git needs the file to run its check — remove it, then run this again"
+                REFUSED=1
+            else
+                echo "   $h: $(kind_of "$dst") — left alone, nothing copied into it; remove it, then run this again"
+                LEFT=$((LEFT+1))
+            fi
         elif [ ! -f "$dst" ]; then
             # A missing install.sh is not put back unattended: nothing needs it to run
             # the hooks, a project may have removed it on purpose, and from a worktree it
@@ -722,7 +742,8 @@ fi
 # still looks installed. Fail loudly rather than degrade silently.
 for required in $HOOKS; do
     if [ ! -f "$HOOKS_DIR/$required" ]; then
-        echo "❌ $HOOKS_DIR/$required is missing — copy it in before installing."
+        if [ -e "$HOOKS_DIR/$required" ]; then echo "❌ $HOOKS_DIR/$required is $(kind_of "$HOOKS_DIR/$required") — remove it, then run this again."
+        else echo "❌ $HOOKS_DIR/$required is missing — copy it in before installing."; fi
         [ "$required" = "commit-msg" ] && echo "   Without it the note gate never runs and merges go unchecked."
         [ "$required" = "pre-rebase" ] && echo "   Without it a protected branch can be rewritten with a local rebase."
         [ "$required" = "pre-commit" ] && echo "   Without it nothing scans what \`git add f && git commit\` or \`commit -a\` stages for a key."
@@ -755,8 +776,11 @@ HOOKS_PFX=${HOOKS_REL:+$HOOKS_REL/}
 # (0.30.0 release review, A5).
 CHAIN_GONE=""
 if [ ! -f "$HOOKS_DIR/$CHAIN" ] && (cd "$HOOKS_DIR" && grep -qF "$CHAIN" $HOOKS); then
-    _gone=missing; [ ! -e "$HOOKS_DIR/$CHAIN" ] || _gone="not a file"
-    CHAIN_GONE="⚠️  $HOOKS_DIR/$CHAIN is $_gone, and the hooks here source it as their first command: each says so and runs its own check, but no project hook runs after flight-rules' own. Restore it, then commit it with the hooks."
+    # Something there that is not a file is removed first: left as it is, each way of
+    # restoring the file leaves it in place again (review of f2ed612, A-F2).
+    _gone=missing; _then="Restore it"
+    if [ -e "$HOOKS_DIR/$CHAIN" ]; then _gone=$(kind_of "$HOOKS_DIR/$CHAIN"); _then="Remove it first, then restore the file"; fi
+    CHAIN_GONE="⚠️  $HOOKS_DIR/$CHAIN is $_gone, and the hooks here source it as their first command: each says so and runs its own check, but no project hook runs after flight-rules' own. $_then, then commit it with the hooks."
     # From the history of HEAD in the checkout that holds the folder, run there: from a
     # linked worktree, a folder in the main checkout got no line at all (Z1 of #224).
     # Read there with GIT_DIR and GIT_WORK_TREE cleared: exported, as in a git hook or
