@@ -630,8 +630,9 @@ for `default` a global or system `core.hooksPath`, else `.git/hooks/`) does not;
   pass-throughs fire per commit). With hooks to chain, each chained one adds a bash start
   for flight-rules' own check, and `default` a `git rev-parse`: two trivial project hooks
   added about 30 ms a commit (measured, #111 review). Tests: `chain.test.sh`, which
-  runs every name in every place a project's hook can be (a system `core.hooksPath` with
-  `commit-msg` only), against what the same hook got with flight-rules not installed.
+  runs the fifteen names flight-rules ships a file for in each place a project's hook can
+  be, against what the same hook got with flight-rules not installed; a system
+  `core.hooksPath` is checked with `commit-msg` alone, without that comparison.
 
 ## Agent hook scripts (`agent/`)
 
