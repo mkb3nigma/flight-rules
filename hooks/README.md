@@ -494,7 +494,7 @@ the same checks in that tool's hook protocol; the point of keeping them in
   the script's own). Nothing else writes one unasked: a conf is what tells
   `session-start.sh` a project uses flight-rules, and switches on the open-branch
   limit, so a clone, an update or a re-run that wrote one changed a project that had
-  chosen none. Any run but `--stale-only` that writes none, copies hooks in or sets
+  chosen none. Any run but `--stale-only` that writes none, copies files in or sets
   `core.hooksPath`, and finds no conf, the hooks there inside the repository, and their
   `pre-merge-commit` not yet added to git — a first install that stopped part-way, run
   again, or one with no template there — prints a `--conf` line instead. `--conf` writes it
@@ -598,7 +598,8 @@ run).
   instead, which stopped every commit in every other clone with no way through printed,
   and `prepare-commit-msg` has no `--no-verify`. Doctor names it, with the `cp`. Install
   wires the hooks all the same, and prints the commands that restore it: from the
-  plugin, and from the current branch's history where it was committed on it.
+  plugin, and from the history of HEAD (the current branch's) where it was committed
+  on it.
 - **Moved or gone**: a folder or hook that is not there, or not executable, runs
   nothing and says nothing, as git does with a `core.hooksPath` that names nothing;
   doctor names a recorded folder that is gone (not from a linked worktree whose main

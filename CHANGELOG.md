@@ -110,8 +110,8 @@ update adds**: new files do not show in `git diff`, so the install's last lines,
 the hooks that load it say so in one line, flight-rules' own checks still run, and the
 project hooks `flight-rules.projectHooks` points it at do not;
 `install.sh` still wires the hooks, and prints how to restore the file: from the plugin,
-and from the current branch's history where the file was committed on it. The agent guard, the
-session-start hooks and the doctor arrive with the plugin; a hand-wired copy of
+and from the history of HEAD (the current branch's) where the file was committed on it.
+The agent guard, the session-start hooks and the doctor arrive with the plugin; a hand-wired copy of
 `session-start-rules.sh` in `.flight-rules/hooks/` takes this release's too.
 
 **Your project's own hooks** (#111), for the chain that runs them after flight-rules'
@@ -193,7 +193,7 @@ the hook does not reach keeps the pointer route the rule's file gives.
 
 **A first install writes `.flight-rules/conf`**, commented, setting nothing. An
 existing project never gets one unasked; a run that finds none and writes none, but
-copies hooks in or sets `core.hooksPath`, with the hooks inside the repository and their
+copies files in or sets `core.hooksPath`, with the hooks inside the repository and their
 `pre-merge-commit` not yet added to git (a first install that stopped part-way, run
 again), prints the line that writes one; `--stale-only` never does.
 **`install.sh --conf`** writes that commented

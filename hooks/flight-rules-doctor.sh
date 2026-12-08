@@ -344,7 +344,7 @@ else
     fi
     # One line for all of them: a 0.29.0 folder lacks all eight.
     if [[ -n "$_miss" ]]; then
-      warn "not in $HOOKS_PATH:$_miss — git runs a project's own hook of these names (in .git/hooks, or the folder flight-rules.projectHooks names) only through flight-rules' file of that name. The update line below copies them in"
+      warn "not in $HOOKS_PATH:$_miss — git runs a project's own hook of these names (in the folder flight-rules.projectHooks names, or for default a global or system core.hooksPath, else .git/hooks) only through flight-rules' file of that name. The update line below copies them in"
       NEEDS_SYNC=1
     fi
     # The sync updates install.sh with the hooks, so a stale copy is named too: 0.26.0

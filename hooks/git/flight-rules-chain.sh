@@ -58,7 +58,7 @@
 # that pushes to a mirror, a post-checkout that runs `git checkout -- f` or `git worktree
 # add`) has git between, and chains as it did before; keyed on the path alone, each of
 # those was taken for a loop and its project hook skipped (review of A3, F1). Where ps
-# cannot read the processes (no ps, or one that refuses these options), only this
+# gives no parent (no ps, or one that refuses these options or cannot run), only this
 # process is checked: a pass-through's project hook, exec'd, that execs flight-rules'
 # back keeps the recorded process and is still caught; any other call back (an
 # own-check hook's project hook is a child) chains until FLIGHT_RULES_CHAIN_DEPTH stops

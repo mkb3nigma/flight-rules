@@ -787,8 +787,9 @@ fi
 # repository with their pre-merge-commit not yet in git's index (no clone's, and no
 # install already committed), the line that writes one is printed; nothing is written
 # unasked. Not where they are committed: a project that chose no conf would hear it on
-# every install. And only on a run that copied hooks in or set core.hooksPath itself: a project that keeps its hooks
-# uncommitted (a git-ignored .flight-rules) heard it on every run (review of K8, F5).
+# every install. And only on a run that copied files in (SYNCED: a hook, the chain file,
+# install.sh, secret-scan-range.sh) or set core.hooksPath itself: a project that keeps its
+# hooks uncommitted (a git-ignored .flight-rules) heard it on every run (review of K8, F5).
 CONF_HINT=0
 if [ "$STALE_ONLY" -eq 0 ] && [ "$CONF_TO_WRITE" -eq 0 ] \
     && { [ "$SYNCED" -gt 0 ] || [ "$PATH_IS_SET" -eq 0 ]; } \
