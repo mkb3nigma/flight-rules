@@ -165,10 +165,11 @@ proj_hook "$D2/.git/hooks/commit-msg" inner
 printf '#!/bin/sh\necho "RAN outer commit-msg" >> "$LOG"\nunset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX\necho n >> %s/a && git -C %s commit -qam "feat: nested" >/dev/null\n' "$D2" "$D2" > "$D/.git/hooks/commit-msg"
 chmod +x "$D/.git/hooks/commit-msg"; commit_in "$D"
 say "$RC/$(grep -c '^RAN outer' "$LOG")/$(nran inner commit-msg)/$(nown commit-msg)/${ERR:-quiet}" "0/1/1/2/quiet" "a project hook committing in another clone: both clones' checks and project hooks ran once, nothing said"
-# The depth stops a chain all the same, at five hops.
+# The depth stops a chain all the same, at five hops, with a line of its own: no loop
+# was seen, and it was called one (D2 of #224, S3).
 D=$(mk t11g); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks default; proj_hook "$D/.git/hooks/commit-msg" p
 : > "$LOG"; echo "x$RANDOM" >> "$D/a"; ERR=$(cd "$D" && FLIGHT_RULES_CHAIN_DEPTH=5 git commit -qam "feat: c" 2>&1 >/dev/null); RC=$?
-say "$RC/$(nown commit-msg)/$(nran p commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/0/1" "a chain already five hops deep: flight-rules' check ran, the project's did not, one line"
+say "$RC/$(nown commit-msg)/$(nran p commit-msg)/$(grep -c 'not run — the chain is already 5 hops deep, where flight-rules stops it' <<<"$ERR")/$(grep -c 'a loop' <<<"$ERR")" "0/1/0/1/0" "a chain already five hops deep: flight-rules' check ran, the project's did not, one line naming the depth, not a loop"
 
 echo "T12 — run by a manager in front (its hook calls flight-rules' by path): own check only, no chain back:"
 D=$(mk t12); arm "$D" commit-msg; mkdir -p "$D/mgr"

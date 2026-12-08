@@ -603,7 +603,8 @@ run).
 - **No loops**: nothing runs when the folder is flight-rules' own, or the hook is a link
   to flight-rules', or flight-rules' hook was called by another tool's rather than by
   git. A project hook that calls flight-rules' back is stopped the first time it does,
-  with one line naming it, and a chain five hops deep is stopped all the same. A nested
+  with one line naming it, and a chain five hops deep is stopped all the same, with a
+  line naming the depth: no loop was seen, and there may be none. A nested
   git command still chains. The two variables flight-rules adds to a project hook's
   environment are `FLIGHT_RULES_CHAIN_DEPTH` and `FLIGHT_RULES_CHAIN_SEEN`.
 - **Hook managers** that set `core.hooksPath` themselves (husky, on every

@@ -134,9 +134,14 @@ _frc() {
       p=$pp; i=$((i + 1))
     done
   fi
-  [ "$n" -lt 5 ] || loop=1
   if [ "$loop" -eq 1 ]; then
     echo "flight-rules: $th not run — it leads back to flight-rules' own $name (a loop). \`git config flight-rules.projectHooks off\` stops chaining in this clone." >&2
+    return 0
+  fi
+  # Five hops with no loop seen: stopped, and not called a loop, which it may not be
+  # (D2 of #224, S3).
+  if [ "$n" -ge 5 ]; then
+    echo "flight-rules: $th not run — the chain is already $n hops deep, where flight-rules stops it. \`git config flight-rules.projectHooks off\` stops chaining in this clone." >&2
     return 0
   fi
   seen="${seen:+$seen$nl}$me/$name $$"

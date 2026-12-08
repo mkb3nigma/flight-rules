@@ -361,7 +361,8 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   nothing to chain, the key on or off; each project hook chained adds its own start
   (`hooks/README.md` measures it). Where a project hook calls flight-rules' hook back
   (a global dispatcher running the repository's hooks), the chain stops within five
-  rounds, with one line naming the loop; a git command a hook runs still chains. lefthook, the pre-commit framework
+  rounds, with one line naming the loop, or, stopped at five with no loop seen, the
+  depth; a git command a hook runs still chains. lefthook, the pre-commit framework
   and git-lfs were not tried with it, nor Windows; `hooks/README.md` → *Your project's own hooks* has the
   rest.
 - **`secret-scan-range.sh`, the secret scan over a range of commits** (#114). The
