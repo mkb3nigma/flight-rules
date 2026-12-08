@@ -54,7 +54,7 @@ was held, or what it showed.
 | WCAG 2.2 technique ARIA21, Using `aria-invalid` to indicate an error field — https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA21 | living | UX-F16 |
 | GOV.UK Design System, Error summary — https://design-system.service.gov.uk/components/error-summary/ | living | UX-F16 |
 | GOV.UK Design System, Validation pattern (disputes UX-F18's validating on leaving a field; `novalidate`) — https://design-system.service.gov.uk/patterns/validation/ | living | UX-F16 UX-F18 |
-| GOV.UK Design System, Button (text "describing the action it performs") — https://design-system.service.gov.uk/components/button/ | living | UX-F28 |
+| GOV.UK Design System, Button (text "describing the action it performs", in sentence case) — https://design-system.service.gov.uk/components/button/ | living | UX-F28 UX-V12 |
 | Understanding WCAG 2.2, 2.4.6 Headings and Labels (labels describe purpose; none required) — https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html | living | UX-F28 |
 | Understanding WCAG 2.2, 2.5.3 Label in Name (buttons; the name contains the visible text) — https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html | living | UX-F28 |
 | Understanding WCAG 2.2, 2.4.4 Link Purpose (In Context) (links only) — https://www.w3.org/WAI/WCAG22/Understanding/link-purpose-in-context.html | living | UX-F28 |
@@ -68,6 +68,8 @@ was held, or what it showed.
 | web.dev, *The large, small, and dynamic viewports* — https://web.dev/blog/viewport-units | living | UX-V10 |
 | MDN, `env()` (`safe-area-inset-bottom`) — https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/env | living | UX-V10 |
 | MDN, the viewport `<meta>` (`interactive-widget`: by default the on-screen keyboard resizes only the visual viewport) — https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meta/name/viewport | living | UX-V10 |
+| GOV.UK style guide, *A to Z of GOV.UK style*, Capitalisation — https://www.gov.uk/guidance/style-guide/a-to-z-of-gov-uk-style | living | UX-V12 |
+| Microsoft Writing Style Guide, *Capitalization* — https://learn.microsoft.com/en-us/style-guide/capitalization | living | UX-V12 |
 | Nielsen Norman Group, Laubheimer, *Executing UX Animations: Duration and Motion Characteristics* (2020) — https://www.nngroup.com/articles/animation-duration/ | living | UX-V11 |
 | IBM Carbon Design System, *Motion* (productive and expressive motion; duration by distance and size; standard easing for what stays on screen) — https://carbondesignsystem.com/elements/motion/overview/ | living | UX-V11 |
 | GDPR (Regulation (EU) 2016/679), recital 32 — https://gdpr-info.eu/recitals/no-32/ | fixed | UX-F07 |

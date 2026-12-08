@@ -22,8 +22,8 @@ is deployed. A merge of a stamped branch that lacks the destination's newest com
 now warned of. `/dg` says what holds up a merge, and when a run of fix reviews ends.
 `/ux` splits its principles into perception and cognition, renames those rule IDs, and
 gains rules for readable text, load time, numbers in a column, a phone's full-height
-layout, motion and button text. flight-rules is now marked beta: its rules, skills and
-rule IDs can change in any release.
+layout, motion, button text and sentence case. flight-rules is now marked beta: its
+rules, skills and rule IDs can change in any release.
 
 ### Upgrading
 
@@ -445,7 +445,7 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   check is the person's choice. Warrant: an assistant went round a failing probe on a
   guessed cause, with a restore that would have discarded its own uncommitted work
   (2026-11-27).
-- **`/ux` gains ten rules** (the guide goes from 101 rules to 111): show the common
+- **`/ux` gains eleven rules** (the guide goes from 101 rules to 112): show the common
   options first and the rest by a visible route, at most one level behind the first
   screen (UX-C06); the main task works without a tour (UX-C11); show rather than make
   people remember (UX-C13); on the web, running text keeps lines to about 80 characters,
@@ -459,9 +459,11 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   move needs, about 100–250 ms for a small one and up to about 350 ms for a large one,
   400 ms only across a large screen, is never at a constant speed, and under reduced
   motion is a fade or nothing (UX-V11: the ranges are this guide's, from a demo, within
-  Nielsen Norman Group's 100–500 ms); and a button's visible text says what it does
-  (UX-F28). Each is a rule of thumb. The last four were judged from a before-and-after
-  demo, as `sources.md` now asks of a rule that rests on taste.
+  Nielsen Norman Group's 100–500 ms); a button's visible text says what it does
+  (UX-F28); and interface text is in sentence case, not Title Case or ALL CAPS, a word
+  or two in capitals as a design element aside (UX-V12). Each is a rule of thumb. The
+  last five were judged from a before-and-after demo, as `sources.md` now asks of a rule
+  that rests on taste.
 - **A `/ux` audit report names the flight-rules version its rules came from**, and, from
   a checkout, its commit. Two audits on different versions compare only with the `/ux`
   rules changed between them named, from this file's entries; a score that moved with a
@@ -499,8 +501,9 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   the page. Build mode's passes may use browser automation; the 320 px pass reads UX-V10
   from the code, which emulation cannot show, and the passes check motion's computed
   durations and easing (UX-V11). A task that puts a button anywhere loads `forms.md`,
-  for UX-F28. Visual taste stays the project's, above the readable floor UX-V07 and
-  UX-V08 set.
+  for UX-F28, and one that words a label, button, heading or menu item loads
+  `perception.md`, for UX-V12. Visual taste stays the project's, above the readable
+  floor UX-V07 and UX-V08 set.
 - **A full install replaces a file that is not flight-rules' under one of its hook
   names, and keeps it** as `<hook>.orig`, the first free name, saying so; 0.29.0
   refused the install. The sync (`--stale-only`) still leaves such a file alone and

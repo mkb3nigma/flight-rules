@@ -34,7 +34,7 @@ where it has one, its source. `sources.md` says how a rule is added.
 | `accessibility.md` beside this file | puts anything on a screen. Always, for interface work. |
 | `states.md` beside this file | loads, saves, submits or waits on anything; shows a list or data that can be empty. |
 | `forms.md` beside this file | takes input: a form, a field, a search box, a settings page, a destructive action; puts a button anywhere, in a form or not. |
-| `perception.md` beside this file | lays out a screen; places or sizes what a person reads, taps or clicks; puts running text, a column of numbers, a chart or small print on screen; sets text's size, line length, spacing or alignment; or animates anything. |
+| `perception.md` beside this file | lays out a screen; places or sizes what a person reads, taps or clicks; puts running text, a column of numbers, a chart or small print on screen; sets text's size, line length, spacing, alignment or case; words a label, button, heading or menu item; or animates anything. |
 | `cognition.md` beside this file | lays out a screen, a menu or a flow; moves between views; adds choices; decides what is primary. |
 
 `sources.md` beside this file maps sources to rules, to maintain the guide: never load it for a task.

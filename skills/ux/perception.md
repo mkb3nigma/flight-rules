@@ -117,6 +117,17 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   give them the same. A font with no tabular figures ignores the property: checked on
   the rendered column, its digits lined up. Only how the numbers look changes: a screen
   reader reads them as before, and a data table's headers are still UX-A21's.
+- **UX-V12** [rule of thumb] Interface text — a label, a button, a heading, a menu item
+  — is in sentence case: the first word and proper names capitalised, the rest lower
+  case; not Title Case, and not ALL CAPS, which is hard to read at length (GOV.UK style
+  guide, *Capitalisation*: "Always use sentence case, even in page titles and service
+  names"; block capitals for large amounts of text are "quite hard to read"; Microsoft
+  Writing Style Guide, *Capitalization*: the first word of "a UI label (such as the name
+  of a button or checkbox)"). A word or two set in capitals as a design element — an
+  overline, a tag — is allowed: Microsoft, which bars all uppercase in text, notes its
+  occasional use "as a design element", and GOV.UK warns only of large amounts; the word
+  or two is this guide's reading. Checked on the text as drawn, `text-transform`
+  included.
 
 ## Motion
 
