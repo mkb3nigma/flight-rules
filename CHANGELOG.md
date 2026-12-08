@@ -106,14 +106,20 @@ and `pre-auto-gc`; and `secret-scan-range.sh`, which git never runs. Sync them a
 0.29.0 (`HOOK_SYNC=auto`, or `install.sh --stale-only`; a project re-installed by the
 steps above has done it), and **commit every file the
 update adds**: new files do not show in `git diff`, so the install's last lines, and
-`HOOK_SYNC=auto`'s notice, name them and print the `git add` that takes them all. Without the chain file
+`HOOK_SYNC=auto`'s notice, name them and print the `git add` that takes them all (after a
+`cd` where the hooks folder is in another checkout that `git worktree list` names; none
+where it is in neither this checkout nor those). Without the chain file
 the hooks that load it say so in one line, flight-rules' own checks still run, and the
 project hooks `flight-rules.projectHooks` points it at do not;
 `install.sh` still wires the hooks, and prints how to restore the file: from the plugin,
-and, where the history of HEAD holds it and the hooks folder is inside the checkout
-install runs in, from the last commit `git log` shows for it there (at a merge that kept
-one side's version, or its deletion, it follows that side alone), or that commit's first
-parent where it deleted the file.
+and, where this checkout, or another that `git worktree list` names, holds the hooks folder
+and the history of its HEAD holds the file, from the last commit `git log` shows for it
+there (at a merge that kept one side's version, or its deletion, it follows that side
+alone), or that commit's first parent where it deleted the file. When the hooks folder
+is in another checkout that `git worktree list` names (from a linked worktree, the main
+checkout, for one), each command starts with a `cd` there, the plugin's whether or not a
+history line is printed, and a line says to run them on a branch that can be committed
+to.
 The agent guard, the session-start hooks and the doctor arrive with the plugin; a hand-wired copy of
 `session-start-rules.sh` in `.flight-rules/hooks/` takes this release's too.
 
@@ -200,8 +206,8 @@ the hook does not reach keeps the pointer route the rule's file gives.
 is none and the template is there: a first install is one, not `--stale-only`, that
 finds no `pre-merge-commit` in the folder it installs into. An existing project gets one
 unasked only that way; a run that finds none and writes none, but
-copies files in or sets `core.hooksPath`, with the hooks inside the repository and their
-`pre-merge-commit` not yet added to git, prints how to write one (a first install that
+copies files in or sets `core.hooksPath`, with the hooks folder in the checkout it runs in
+and their `pre-merge-commit` not yet added to git, prints how to write one (a first install that
 stopped part-way, run again, for one); `--stale-only` never does.
 **`install.sh --conf`** writes that commented
 default conf into a project already installed, never over an existing one, and does
@@ -396,7 +402,9 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   them, and the session-start hook adds each one's body to every session from the
   plugin, after the principles; a name it does not have is said to the assistant, and
   the doctor warns of it. `hooks/conf.example` is the template a first install and
-  `install.sh --conf` write: every key the doctor knows, commented out at its default,
+  `install.sh --conf` write (`--conf` without `--from`, run from a project's copy with its
+  own `conf.example` beside its folder, writes that file instead; such a copy is taken
+  for flight-rules' in the no-conf line and the restore message too): every key the doctor knows, commented out at its default,
   with what it does and the opt-in rules there are. Two ship:
   - **`communication-style-sbar`**: replies in four parts, Situation, Background,
     Assessment, Recommendation, decisions last, each decidable from its item alone, in
