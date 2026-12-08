@@ -629,7 +629,7 @@ if [ ! -f "$HOOKS_DIR/$CHAIN" ] && (cd "$HOOKS_DIR" && grep -qF "$CHAIN" $HOOKS)
         _cf="${HOOKS_DIR#"$REPO_ROOT"/}/$CHAIN"
         _cs=$(git log -1 --format=%H --diff-filter=AM -- ":(top)$_cf" 2>/dev/null || true)
         [ -z "$_cs" ] || CHAIN_GONE="$CHAIN_GONE
-   From this branch's history, where it was last committed:
+   From the history of HEAD, where it was last committed:
    git checkout $_cs -- $(shq ":(top)$_cf")"
     fi
     # The plugin's hooks/git where this run knows it: --from, or this script's own folder
@@ -783,11 +783,11 @@ fi
 
 # A first install that stopped after copying the hooks, run again, finds them there and
 # is no first install by the test above, so it wrote no conf (0.30.0 code-design check,
-# K8). Where this run ends with no conf, and the hooks here inside the repository and not
-# yet in git's index (no clone's, and no install already committed), the line that
-# writes one is printed; nothing is written unasked. Not where they are committed: a
-# project that chose no conf would hear it on every install. And only on a run that
-# copied hooks in or set core.hooksPath itself: a project that keeps its hooks
+# K8). Where this run (not --stale-only) ends with no conf, and the hooks here inside the
+# repository with their pre-merge-commit not yet in git's index (no clone's, and no
+# install already committed), the line that writes one is printed; nothing is written
+# unasked. Not where they are committed: a project that chose no conf would hear it on
+# every install. And only on a run that copied hooks in or set core.hooksPath itself: a project that keeps its hooks
 # uncommitted (a git-ignored .flight-rules) heard it on every run (review of K8, F5).
 CONF_HINT=0
 if [ "$STALE_ONLY" -eq 0 ] && [ "$CONF_TO_WRITE" -eq 0 ] \
