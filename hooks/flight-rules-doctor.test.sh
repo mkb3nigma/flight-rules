@@ -1116,6 +1116,9 @@ for mode in run runp; do
   say "$(grep -c ' commit-msg' <<<"$W")$(grep -c ' pre-commit' <<<"$W")" "11" "$mode: …naming each"
   say "$(grep -c 'git config flight-rules.projectHooks default' <<<"$W")$(grep -c 'git config flight-rules.projectHooks off' <<<"$W")" "11" "$mode: …with the line that runs them and the line that says no"
   say "$(grep -c "Already copied in as .local beside flight-rules': pre-commit" <<<"$W")" "1" "$mode: …and that pre-commit, copied in as pre-commit.local too, would run twice"
+  # Unset, the chain runs nothing: no line says one runs, or names one as not run as the
+  # key on does (D2 of #224, D5).
+  say "$(grep -c '✅ project hooks' <<<"$OUT")/$(grep -c ' is not run: ' <<<"$OUT")" "0/0" "$mode: …and no line that reads as what runs now"
 done
 git -C "$D" config flight-rules.projectHooks off
 OUT=$(runp "$D")

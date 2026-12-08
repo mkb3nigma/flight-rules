@@ -430,7 +430,9 @@ else
     done
     # The project's own hooks (#111): flight-rules' hooks run them after their own
     # checks from where flight-rules.projectHooks says, read as flight-rules-chain.sh
-    # reads it when a hook runs. Quiet when there is nothing to run.
+    # reads it when a hook runs, but for unset: the chain runs nothing, and doctor reads
+    # the folder `default` would, to say what setting the key would run — never as what
+    # runs now (D2 of #224, D5). Quiet when there is nothing to run.
     _key=$(git config --path flight-rules.projectHooks 2>/dev/null || true)
     case "$_key" in
       ''|off|default)
