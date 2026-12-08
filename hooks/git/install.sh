@@ -126,15 +126,17 @@ done
 
 # This script's own folder: the plugin's hooks/git, or a project's copy.
 SELF_DIR=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
-# flight-rules' conf template, hooks/conf.example: beside --from's directory, else beside
-# this script's. A project's own copy of this script has none beside it.
-TPL="${FROM:-$SELF_DIR}/../conf.example"
-# This script's own template. With one beside it, the script is flight-rules' own
-# hooks/git (the plugin's, or a copy of flight-rules vendored in a project), not a
-# project's copy: the one test of that, read by the restore message's plugin line and
-# by the no-conf line (D2 of #224, Q3). Its known cost: a project that keeps its own
-# .flight-rules/conf.example has its copy taken for flight-rules'.
+# The conf template beside this script's folder, <folder>/../conf.example. A copy whose
+# folder has one there counts as flight-rules' own hooks/git (the plugin's, or a copy of
+# flight-rules vendored in a project), not a project's: the one test of that, read by the
+# restore message's plugin line and by the no-conf line (D2 of #224, Q3). Its cost: a
+# project's copy counts as flight-rules' where that file is there too
+# (.flight-rules/conf.example for the usual .flight-rules/hooks, tools/conf.example for a
+# copy in tools/hooks), and TPL below falls back to that same file.
 SELF_TPL="$SELF_DIR/../conf.example"
+# flight-rules' conf template, hooks/conf.example, which a first install and --conf write
+# the conf from: beside --from's directory, else SELF_TPL.
+TPL="${FROM:+$FROM/../conf.example}"; [ -n "$TPL" ] || TPL=$SELF_TPL
 # What a conf changes, said by both writers: the open-branch warning, which session-start
 # gives only where there is a conf. Not doctor's ❌ lines: those show daily wherever the
 # hooks are wired, conf or none, and both writers run there (review, 2026-11-18). No
@@ -705,12 +707,14 @@ if [ ! -f "$HOOKS_DIR/$CHAIN" ] && (cd "$HOOKS_DIR" && grep -qF "$CHAIN" $HOOKS)
     # alias, they outrank the cd, and the line named a commit from this checkout's history
     # (review of 838b445, R9). Not for this checkout, where they may be what finds the
     # repository.
+    # `|| _cs=""`: a cd that fails there ends no run, set -e or not.
+    _cd=""
     if [ -n "$HOOKS_HOME" ]; then
-        _cf="$HOOKS_PFX$CHAIN"; _cd=""
+        _cf="$HOOKS_PFX$CHAIN"
         if [ "$HOOKS_HOME" = "$ROOT_P" ]; then
-            _cs=$(restore_commit "$_cf")
+            _cs=$(restore_commit "$_cf") || _cs=""
         else
-            _cs=$(unset GIT_DIR GIT_WORK_TREE; cd "$HOOKS_HOME" && restore_commit "$_cf")
+            _cs=$(unset GIT_DIR GIT_WORK_TREE; cd "$HOOKS_HOME" && restore_commit "$_cf") || _cs=""
             _cd="cd $(shq "$HOOKS_HOME") && "
         fi
         [ -z "$_cs" ] || CHAIN_GONE="$CHAIN_GONE
@@ -723,11 +727,14 @@ if [ ! -f "$HOOKS_DIR/$CHAIN" ] && (cd "$HOOKS_DIR" && grep -qF "$CHAIN" $HOOKS)
     # plugin (Z1 of #224), a vendored copy of flight-rules was not (review of 838b445,
     # R7), and with the hooks folder in no checkout (a bare repository's, one outside
     # every checkout) the project's copy was named again (second review of fe2aa94, F5).
+    # Run where the folder is, after the history line's cd: in another checkout, pasted
+    # here, a linked worktree's install refused to write into the main checkout (review
+    # of 45f69fa..4c6b627, V2).
     _src=""
     if [ -n "$FROM" ]; then _src=$FROM
     elif [ -f "$SELF_DIR/$CHAIN" ] && [ -f "$SELF_TPL" ]; then _src=$SELF_DIR; fi
-    if [ -n "$_src" ]; then _cmd="bash $(shq "$_src/install.sh") --from $(shq "$_src")"
-    else _cmd="bash <flight-rules>/hooks/git/install.sh --from <flight-rules>/hooks/git"; fi
+    if [ -n "$_src" ]; then _cmd="${_cd}bash $(shq "$_src/install.sh") --from $(shq "$_src")"
+    else _cmd="${_cd}bash <flight-rules>/hooks/git/install.sh --from <flight-rules>/hooks/git"; fi
     CHAIN_GONE="$CHAIN_GONE
    From the plugin, with the hooks it ships:
    $_cmd"

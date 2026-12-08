@@ -107,7 +107,8 @@ and `pre-auto-gc`; and `secret-scan-range.sh`, which git never runs. Sync them a
 steps above has done it), and **commit every file the
 update adds**: new files do not show in `git diff`, so the install's last lines, and
 `HOOK_SYNC=auto`'s notice, name them and print the `git add` that takes them all (after a
-`cd` where the hooks folder is in another checkout; none where it is in no checkout). Without the chain file
+`cd` where the hooks folder is in another checkout that `git worktree list` names; none
+where it is in neither this checkout nor those). Without the chain file
 the hooks that load it say so in one line, flight-rules' own checks still run, and the
 project hooks `flight-rules.projectHooks` points it at do not;
 `install.sh` still wires the hooks, and prints how to restore the file: from the plugin,

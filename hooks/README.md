@@ -502,7 +502,7 @@ the same checks in that tool's hook protocol; the point of keeping them in
   in another checkout of the repository), and their `pre-merge-commit` not yet added to
   git prints a `--conf` line instead (a first
   install that stopped part-way, run again, for one). `--conf` writes it
-  and does nothing else: never over a conf, where it names the template instead, and
+  and does nothing else: never over a conf, where it names the template, where there is one, and
   from the template beside `--from`'s directory or its own, failing when there is none
   there (a project's own copy).
   **After a plugin update**, `bash <plugin>/hooks/git/install.sh --from <plugin>/hooks/git`
@@ -550,9 +550,10 @@ the same checks in that tool's hook protocol; the point of keeping them in
   diff to commit, new files included: `git diff` does not show them, so the last line
   names them and prints the `git add` that stages them — from anywhere in the checkout,
   and without any `.orig` it set aside: the folder, or, where the folder is a checkout's
-  top, the files this run copied in. For a folder in another checkout of the repository
-  it starts with a `cd` there; for one in no checkout there is none, only the line to
-  commit them in that folder's own repository. A replaced `pre-commit` or `pre-push` gets the
+  top, the files this run copied in. For a folder in another checkout, one that `git
+  worktree list` names, it starts with a `cd` there; for one in neither this checkout
+  nor those, there is none, only the line to commit them in that folder's own
+  repository. A replaced `pre-commit` or `pre-push` gets the
   `mv -n` that makes it the `.local`, or, where a `.local` is there already, a line to
   merge the two by hand. Tests: `install.test.sh`.
 

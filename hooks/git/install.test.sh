@@ -1098,10 +1098,17 @@ rm -rf "$P"
 # adds and modifications, it named an older commit where the last change was a merge's
 # own, or a file-to-symlink change (D2 of #224, Q4, V2). restored <repo> <file to compare>:
 # the chain file removed, the printed line run, and whether it put back what is wanted.
+# With no line, the file is put back as it was before returning: left deleted, the next
+# fixture's mv died and the suite aborted (review of 45f69fa..4c6b627, V5).
 restored() {
-  local out cmd; rm -f "$1/.flight-rules/hooks/flight-rules-chain.sh"
+  local out cmd f="$1/.flight-rules/hooks/flight-rules-chain.sh" keep="$1.chain-before"
+  rm -f "$keep"; if [ -e "$f" ] || [ -L "$f" ]; then cp -P "$f" "$keep" || die "could not keep the chain file of $1"; fi
+  rm -f "$f"
   out=$(run "$1" .flight-rules/hooks/install.sh); cmd=$(grep -A1 "From the history of HEAD in the checkout that holds the hooks folder" <<<"$out" | tail -1)
-  case "$cmd" in "   git checkout "*) (cd "$1" && eval "$cmd") >/dev/null 2>&1 ;; *) echo "no line"; return ;; esac
+  case "$cmd" in
+    "   git checkout "*) rm -f "$keep"; (cd "$1" && eval "$cmd") >/dev/null 2>&1 ;;
+    *) if [ -e "$keep" ] || [ -L "$keep" ]; then mv "$keep" "$f"; fi; echo "no line"; return ;;
+  esac
   if [ -L "$2" ]; then [ -L "$1/.flight-rules/hooks/flight-rules-chain.sh" ] && [ "$(readlink "$1/.flight-rules/hooks/flight-rules-chain.sh")" = "$(readlink "$2")" ] && echo same || echo differs
   else [ -L "$1/.flight-rules/hooks/flight-rules-chain.sh" ] && echo differs || same "$1/.flight-rules/hooks/flight-rules-chain.sh" "$2"; fi
 }
@@ -1388,7 +1395,17 @@ CMD=$(grep -A1 "From the history of HEAD in the checkout that holds the hooks fo
 say "$RC/$CMD" "0/$WANT" "the chain file missing there: exit 0, and the history line names the main checkout's last commit to it, after a quoted cd there"
 (cd "$W" && eval "$CMD") >/dev/null 2>&1
 say "$(same "$D/.flight-rules/hooks/$CHAIN" "$D/fakehome/chain.main")" "same" "…which, pasted in the worktree, puts the main checkout's committed copy back there"
-say "$(grep -A1 'From the plugin' <<<"$OUT" | tail -1)" "   bash <flight-rules>/hooks/git/install.sh --from <flight-rules>/hooks/git" "…and the plugin's line is the placeholder, not the worktree's copy named as the plugin"
+say "$(grep -A1 'From the plugin' <<<"$OUT" | tail -1)" "   cd $(shqx "$D") && bash <flight-rules>/hooks/git/install.sh --from <flight-rules>/hooks/git" "…and the plugin's line is the placeholder, after the same cd, not the worktree's copy named as the plugin"
+# Run as the plugin's install.sh: its line, pasted in the worktree, runs in the main
+# checkout, which holds the folder. Without the cd, the worktree's install refused to
+# write there (review of 45f69fa..4c6b627, V2).
+P=$(withtpl); rm "$D/.flight-rules/hooks/$CHAIN"
+OUT=$(cd "$W" && HOME="$D/fakehome" bash "$P/hooks/git/install.sh" 2>&1); RC=$?
+CMD=$(grep -A1 'From the plugin' <<<"$OUT" | tail -1 | sed 's/^   //')
+say "$RC/$CMD" "0/cd $(shqx "$D") && bash $P/hooks/git/install.sh --from $P/hooks/git" "…run as the plugin's install.sh: exit 0, and its line, after a cd to the main checkout"
+(cd "$W" && HOME="$D/fakehome" eval "$CMD") >/dev/null 2>&1
+say "$(same "$D/.flight-rules/hooks/$CHAIN" "$P/hooks/git/$CHAIN")" "same" "…which, pasted in the worktree, puts the chain file back in the main checkout"
+rm -rf "$P"
 # Run with GIT_DIR and GIT_WORK_TREE exported, as from a git hook or alias: the history
 # is still the main checkout's (review of 838b445, R9).
 rm "$D/.flight-rules/hooks/$CHAIN"
