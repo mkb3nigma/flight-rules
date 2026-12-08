@@ -10,7 +10,9 @@ DOCTOR="$H/flight-rules-doctor.sh"
 # read 36 cases wrong (Fable's review of the CI fixes, 2026-12-06). GIT_CONFIG_SYSTEM=/dev/null
 # as well as NOSYSTEM: each `git config --system` the hooks and doctor ask by name sits
 # behind a check of NOSYSTEM, and git asked by name reads the file whatever NOSYSTEM
-# says, so /dev/null keeps the machine's file out should a read ever lose that check.
+# says, so /dev/null keeps the machine's file out should a read ever lose that check
+# (git 2.32 and later, which the suites need, as for GIT_CONFIG_GLOBAL: an older git
+# ignores both).
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_GLOBAL=/dev/null
 
 # A repo with the hooks copied in and installed the documented way.

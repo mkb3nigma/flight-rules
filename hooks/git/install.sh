@@ -631,7 +631,9 @@ if [ ! -f "$HOOKS_DIR/$CHAIN" ] && (cd "$HOOKS_DIR" && grep -qF "$CHAIN" $HOOKS)
     CHAIN_GONE="⚠️  $HOOKS_DIR/$CHAIN is missing, and the hooks here source it as their first line: each says so and runs its own check, but no project hook runs after flight-rules' own. Restore it, then commit it with the hooks."
     if inside_repo "$HOOKS_DIR"; then
         _cf="${HOOKS_DIR#"$REPO_ROOT"/}/$CHAIN"
-        # The last commit in HEAD's history to touch it, if the file is there; else, a
+        # The last commit `git log` shows for it in HEAD's history (at a merge that kept
+        # one side's version, or its deletion, it follows that side alone, so a newer
+        # change on the other side is not named), if the file is there; else, a
         # deletion, its first parent, which has it. Filtered to adds and modifications, an
         # older commit was named where the last change was a merge's own (a log shows a
         # merge no diff) or a file-to-symlink change (D2 of #224, Q4, V2).

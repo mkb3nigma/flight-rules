@@ -606,8 +606,10 @@ run that sets `core.hooksPath` (not one that takes it back from a hook manager a
   and `prepare-commit-msg` has no `--no-verify`. Doctor names it, with the `cp`. Install
   wires the hooks all the same, and prints the commands that restore it: from the
   plugin, and, where the history of HEAD holds it and the hooks folder is inside the
-  checkout install runs in, from the last commit there to touch it, or its parent where
-  that one deleted it.
+  checkout install runs in, from the last commit `git log` shows for it there, or that
+  commit's parent where it deleted the file. At a merge that kept one side's version, or
+  its deletion, `git log` follows that side alone, so a newer change on the other side
+  is not the one named.
 - **Moved or gone**: a folder or hook that is not there, or not executable, runs
   nothing and says nothing, as git does with a `core.hooksPath` that names nothing;
   doctor names a recorded folder that is gone (not from a linked worktree whose main
@@ -622,8 +624,8 @@ run that sets `core.hooksPath` (not one that takes it back from a hook manager a
   `FLIGHT_RULES_CHAIN_DEPTH` and `FLIGHT_RULES_CHAIN_SEEN`. The stops rely on them
   reaching the call back, the first on `…_SEEN`, the depth on `…_DEPTH`: a project hook
   that clears both before it calls flight-rules' hook is not stopped. The first walks up
-  from the hook with `ps` to the process that called it. Where `ps` gives no parent (there
-  is none, or it refuses `-o ppid=,ucomm= -p`, as BusyBox's does, or cannot run), only
+  from the hook with `ps` to the process that called it. Where `ps` gives no parent (no
+  `ps`, or one that refuses `-o ppid=,ucomm= -p`, as BusyBox's does, or cannot run), only
   the hook's own process is checked: a pass-through's project hook, exec'd, that execs
   flight-rules' back keeps that process and is still caught the first time; any other
   call back (behind the six hooks with a check of their own, the project's hook runs as

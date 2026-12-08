@@ -1093,7 +1093,8 @@ say "$(grep -c '^   git checkout [0-9a-f]* -- ' <<<"$CMD")" "1" "…committed on
 (cd "$D/sub" && eval "$CMD") >/dev/null 2>&1
 say "$(same "$D/.flight-rules/hooks/flight-rules-chain.sh" "$H/flight-rules-chain.sh")" "same" "…which, run from a subfolder, puts it back"
 rm -rf "$P"
-# The history line names the last commit to touch the file, as it was there. Filtered to
+# The history line names the last commit `git log` shows for the file, as it was there
+# (its parent where that commit deleted it). Filtered to
 # adds and modifications, it named an older commit where the last change was a merge's
 # own, or a file-to-symlink change (D2 of #224, Q4, V2). restored <repo> <file to compare>:
 # the chain file removed, the printed line run, and whether it put back what is wanted.
