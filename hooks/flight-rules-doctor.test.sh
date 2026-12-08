@@ -7,8 +7,9 @@ DOCTOR="$H/flight-rules-doctor.sh"
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/test-lib.sh" || exit 2
 # The machine's own git config is not under test, and one case here sets one, in a
 # system file of its own (U1, at the end): a system or global core.hooksPath made doctor
-# read 36 cases wrong (Fable's review of the CI fixes, 2026-12-06). GIT_CONFIG_SYSTEM as
-# well as NOSYSTEM: git asked for `--system` by name reads that file whatever NOSYSTEM says.
+# read 36 cases wrong (Fable's review of the CI fixes, 2026-12-06). The machine's system
+# config must not reach a case: NOSYSTEM keeps git from reading it, and
+# GIT_CONFIG_SYSTEM=/dev/null keeps it out where a case clears NOSYSTEM.
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_GLOBAL=/dev/null
 
 # A repo with the hooks copied in and installed the documented way.
