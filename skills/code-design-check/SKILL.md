@@ -18,10 +18,12 @@ all of it (owner, 2026-11-29).
 This skill holds no rule. Read the file the session's assistant is given, so that the
 session, this check and `/dg` hold one text. The first of these that holds:
 
-- the assistant's hook settings (`.claude/settings.json`, or another tool's) run
+- `OPT_IN_RULES` in `.flight-rules/conf` names `code-design`, and the assistant's hook
+  settings (`.claude/settings.json`, or another tool's) run
   `.flight-rules/hooks/session-start-rules.sh`, directly or through a shim that execs
   it: the hook is hand-wired, and it injects
-  `.flight-rules/rules/opt-in/code-design.md`;
+  `.flight-rules/rules/opt-in/code-design.md` (not opted in, it injects none, and the
+  next of these holds);
 - the rules entry point (CLAUDE.md, AGENTS.md, …) points the assistant at a copy: with
   no hook, that is the one the session reads;
 - `rules/opt-in/code-design.md`, two folders up from this file, is there: the plugin's,

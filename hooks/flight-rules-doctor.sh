@@ -316,13 +316,13 @@ else
     if (cd "$HOOKS_DIR" && grep -qF "$CHAIN" pre-merge-commit post-merge commit-msg pre-rebase pre-commit pre-push 2>/dev/null); then _src=1; fi
     if [[ -n "$_src" && ! -f "$HOOKS_DIR/$CHAIN" ]]; then
       if [[ -f "$GIT_HOOKS_SRC/$CHAIN" ]]; then
-        bad "$CHAIN missing from $HOOKS_PATH — the hooks there source it as their first line, so no project hook runs after flight-rules' own, each saying so. On a branch (in a worktree when this checkout is on a protected branch), then commit it: cp $(shq "$GIT_HOOKS_SRC/$CHAIN") $(shq "$HOOKS_PATH/")"
+        bad "$CHAIN missing from $HOOKS_PATH — the hooks there source it as their first command, so no project hook runs after flight-rules' own, each saying so. On a branch (in a worktree when this checkout is on a protected branch), then commit it: cp $(shq "$GIT_HOOKS_SRC/$CHAIN") $(shq "$HOOKS_PATH/")"
         NEEDS_SYNC=1
       else
-        bad "$CHAIN missing from $HOOKS_PATH — the hooks there source it as their first line, so no project hook runs after flight-rules' own; copy it in from flight-rules' hooks/git/"
+        bad "$CHAIN missing from $HOOKS_PATH — the hooks there source it as their first command, so no project hook runs after flight-rules' own; copy it in from flight-rules' hooks/git/"
       fi
     elif [[ -n "$_src" && ! -r "$HOOKS_DIR/$CHAIN" ]]; then
-      bad "$CHAIN is unreadable — the hooks in $HOOKS_PATH source it as their first line, so no project hook runs after flight-rules' own (chmod +r, and commit the mode)"
+      bad "$CHAIN is unreadable — the hooks in $HOOKS_PATH source it as their first command, so no project hook runs after flight-rules' own (chmod +r, and commit the mode)"
     fi
     _miss=""
     for h in $CHAIN $PASSTHRU; do

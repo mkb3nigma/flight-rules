@@ -49,7 +49,9 @@ needing the owner's call.
 For a source that feeds `skills/mission-ready/`, the row's Feeds cell names the items
 that rest on it (`MR-C01` …): re-read those items against the source's new text, and
 report each as unaffected, needing an edit, or needing the owner's call. The skill has
-no `sources.md`; `skills/catalogue.test.sh` checks that every item is named in a row.
+no `sources.md`; `skills/catalogue.test.sh` checks that every item but `MR-C07` (the
+role line, which rests on this repo's own `rules/engineering-principles.md` §4) is named
+in a row.
 
 If the network is unavailable, say so per source rather than reporting a false
 "up to date".

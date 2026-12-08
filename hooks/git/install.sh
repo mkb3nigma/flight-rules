@@ -102,7 +102,7 @@ REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
     exit 1
 }
 HOOKS='pre-merge-commit post-merge commit-msg pre-rebase reference-transaction pre-commit pre-push'
-# Beside them (#111): the file six of them source as their first line, which runs the
+# Beside them (#111): the file six of them source after the shebang, which runs the
 # project's own hook of the same name, and a pass-through for each name git runs that
 # flight-rules has no check for, so the project's hook of that name still runs.
 CHAIN=flight-rules-chain.sh
@@ -717,7 +717,7 @@ HOOKS_PFX=${HOOKS_REL:+$HOOKS_REL/}
 # (0.30.0 release review, A5).
 CHAIN_GONE=""
 if [ ! -f "$HOOKS_DIR/$CHAIN" ] && (cd "$HOOKS_DIR" && grep -qF "$CHAIN" $HOOKS); then
-    CHAIN_GONE="⚠️  $HOOKS_DIR/$CHAIN is missing, and the hooks here source it as their first line: each says so and runs its own check, but no project hook runs after flight-rules' own. Restore it, then commit it with the hooks."
+    CHAIN_GONE="⚠️  $HOOKS_DIR/$CHAIN is missing, and the hooks here source it as their first command: each says so and runs its own check, but no project hook runs after flight-rules' own. Restore it, then commit it with the hooks."
     # From the history of HEAD in the checkout that holds the folder, run there: from a
     # linked worktree, a folder in the main checkout got no line at all (Z1 of #224).
     # Read there with GIT_DIR and GIT_WORK_TREE cleared: exported, as in a git hook or

@@ -57,7 +57,10 @@ Classify every local file:
   "local-only, not from the playbook".
 - **Adopted by the conf** — an upstream `rules/opt-in/` rule the conf names in
   `OPT_IN_RULES` (read it from `.flight-rules/conf`) → list as "adopted by the conf, injected from the plugin; nothing to
-  sync". It has no copy by design, so it is not the next class.
+  sync". It has no copy by design, so it is not the next class. Not where the
+  session-start hook is hand-wired (`.flight-rules/hooks/session-start-rules.sh`): that
+  hook reads the project's copy in `.flight-rules/rules/opt-in/`, so a copy there is
+  **Mapped**, and with none, print its `cp` there as the rule file says.
 - **Available-but-not-adopted** — an upstream rule/skill the project has no local copy
   of → list as "available upstream; adopt if useful". For a rule in `rules/opt-in/`,
   say it is switched on by `OPT_IN_RULES=<name>` in the conf, with no copy, where the

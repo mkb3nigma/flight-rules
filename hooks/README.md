@@ -573,8 +573,8 @@ stopped running, with nothing said (probed 2026-10-24 and 2026-11-25). Now
 flight-rules **adds, never displaces**: each hook, after its own check passes, runs the
 hook git would have run had flight-rules not been installed — same name, same
 arguments, same input, same working directory, the environment git gave — and its exit
-status is the command's (`git/flight-rules-chain.sh`, which six hooks source as their
-first line). A refusal by flight-rules' check comes first, and the project's hook does
+status is the command's (`git/flight-rules-chain.sh`, which six hooks source on their
+second line, after the shebang). A refusal by flight-rules' check comes first, and the project's hook does
 not run; after `post-merge`, whose status git ignores, both run.
 
 Where that hook is comes from one per-clone setting, read each time a hook runs:

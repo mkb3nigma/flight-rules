@@ -32,7 +32,11 @@ more, and nothing warns about it: until a project has moved, its conf, skill ext
 and rules are not read, and the agent guard and skills run on the built-in defaults. A
 project that used flight-rules before re-installs it, once, in this order:
 
-1. **Merge or close open branches first.** Each still carries the old paths.
+1. **Merge or close open branches first.** Each still carries the old paths. Then,
+   with the 0.29.0 plugin still installed, run its `flight-rules-doctor.sh` and fix any
+   `PROTECTED_BRANCHES` or `PR_ONLY_BRANCHES` it marks ❌ (why: *A branch pattern that
+   does not compile*, below). The 0.30.0 doctor cannot do this: it does not read a conf
+   still at `.ai/flight-rules.conf`.
 2. **Update the plugin** in every assistant that uses it, and go straight on to step 3.
    Until it is done, do not act on what the doctor or session start suggests — the
    update line, `--conf`, `WORKTREE_DIR`: it assumes the new folder, and the update
@@ -173,8 +177,8 @@ keys as well; the scan says so when it reads that way.
 `post-merge`, `pre-push` and `reference-transaction` changed how they read a pattern;
 `commit-msg`, `pre-merge-commit`, `pre-rebase` and `reference-transaction` changed what
 their refusal of one prints. All are in the sync above.
-- **Before upgrading, run `flight-rules-doctor.sh` and fix any `PROTECTED_BRANCHES` or
-  `PR_ONLY_BRANCHES` it marks ❌.** `commit-msg`, `pre-merge-commit`, the agent guard
+- **Fix any `PROTECTED_BRANCHES` or `PR_ONLY_BRANCHES` the doctor marks ❌ before
+  upgrading**, as step 1 above says. `commit-msg`, `pre-merge-commit`, the agent guard
   and the doctor already called those patterns broken; the hooks above now do too. With
   `HOOK_SYNC=auto` there is no "before": the first session after the plugin update
   writes the new copies into a checkout on a work branch, and git runs them there at
@@ -286,7 +290,7 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
 
 - **`post-merge` printed the full command line of each process still running from a
   worktree it offered to remove**, arguments included, on screen and into
-  `.claude/post-merge-note.md`, which the next session reads. A secret passed as an
+  `.claude/post-merge-note.md`, a file left in the checkout. A secret passed as an
   argument was printed with it: on 2026-12-06, part of an access token in a status-line
   script's `curl` header. It now prints the process ID, running time and program name
   only. It still reads the arguments to tell whether a process belongs to the worktree,
