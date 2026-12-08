@@ -23,14 +23,18 @@ trap 'rm -rf "$TMPROOT"' EXIT
 
 # A clone of a bare upstream: two commits on main, plus feature/x off-upstream.
 # $1: conf body, "default", or "none". $2: "armed" (default) or "bare" (no hook).
+# OBJ_FMT=sha256 in its environment: a SHA-256 repository and clone (#232); unset, git's
+# default.
 make_repo() {
     local conf="${1:-default}" armed="${2:-armed}" base up d
     base=$(mktemp -d "$TMPROOT/r.XXXXXX"); up="$base/up.git"; d="$base/repo"
-    git init -q --bare -b main "$up" || die "git init --bare failed in $up"
+    git init -q --bare ${OBJ_FMT:+--object-format="$OBJ_FMT"} -b main "$up" || die "git init --bare failed in $up"
     # 2>/dev/null was hiding git's "you appear to have cloned an empty repository"
     # note — and, with it, an actual clone failure. Silence the note, keep the status.
     git clone -q "$up" "$d" 2>/dev/null || die "git clone of $up failed"
     [ -d "$d/.git" ] || die "clone reported success but $d/.git is not there"
+    [ -z "${OBJ_FMT:-}" ] || [ "$(git -C "$d" rev-parse --show-object-format 2>/dev/null)" = "$OBJ_FMT" ] \
+        || die "the clone in $d is not $OBJ_FMT"
     git -C "$d" config user.email t@t.t
     git -C "$d" config user.name t
     git -C "$d" config merge.ff false
@@ -906,5 +910,55 @@ mkdir -p "$D/$(git -C "$D" rev-parse --git-path sequencer)" || die "no sequencer
 OUT=$(git -C "$D" branch -f main feature/x 2>&1); RC=$?
 say "$([ "$RC" -ne 0 ] && echo refused)$(git -C "$D" rev-parse main)$(grep -c '^║   FLIGHT_RULES_GO_AHEAD=1 <the same command>  *║$' <<<"$OUT")" "refused${BEFORE}1" "main moved from another branch, an operation in progress there: the same command, not that operation's"
 rm -rf "$(dirname "$D")"
+
+echo "In a SHA-256 repository, whose null ID is 64 zeros, not 40 (#232):"
+# Both hooks compared IDs with SHA-1's 40 zeros, so there a deletion or a new branch read
+# as a move to a commit. Each hook's cases here: a new branch, a deletion, an update.
+# Where this git cannot make and clone a SHA-256 repository (git < 2.29 has no
+# --object-format), each is said as skipped, and counted as neither passed nor failed.
+S256=$(t=$(mktemp -d "$TMPROOT/s.XXXXXX") \
+    && { git init -q --bare --object-format=sha256 "$t/up.git" >/dev/null 2>&1 || { echo "git init --object-format=sha256 failed"; exit; }; } \
+    && { git clone -q "$t/up.git" "$t/c" >/dev/null 2>&1 || { echo "a clone of an empty SHA-256 repository failed"; exit; }; } \
+    && { [ "$(git -C "$t/c" rev-parse --show-object-format 2>/dev/null)" = sha256 ] || echo "a clone of an empty SHA-256 repository is not SHA-256"; })
+# on256 <what> <case>: the case, or a line saying it was skipped and why.
+on256() { if [ -n "$S256" ]; then echo "  ⏭️  $1: skipped: git without sha256 ($S256)"; else "$2"; fi; }
+s256_gate() {
+    local D OUT RC up
+    D=$(OBJ_FMT=sha256 make_repo default); up=$(git -C "$D" rev-parse origin/main)
+    git -C "$D" checkout -q feature/x
+    OUT=$(git -C "$D" branch -D main 2>&1); RC=$?
+    say "$RC$(grep -c 'PROTECTED BRANCH' <<<"$OUT")$(git -C "$D" rev-parse -q --verify main | wc -l | tr -d ' ')" "000" "the ref gate: deleting the PR-only main: allowed, and deleted"
+    OUT=$(git -C "$D" branch main origin/main 2>&1); RC=$?
+    say "$RC$(git -C "$D" rev-parse main)" "0$up" "…creating it again at origin/main: allowed"
+    OUT=$(git -C "$D" branch -f main feature/x 2>&1); RC=$?
+    say "$([ "$RC" -ne 0 ] && echo refused)$(grep -c 'PROTECTED BRANCH — main' <<<"$OUT")$(git -C "$D" rev-parse main)" "refused1$up" "…moving it to a commit not on origin/main: refused, and not moved"
+    OUT=$(git -C "$D" branch -f main origin/main~1 2>&1); RC=$?
+    say "$RC$(git -C "$D" rev-parse main)" "0$(git -C "$D" rev-parse origin/main~1)" "…moving it back along origin/main: allowed"
+}
+s256_direct() {
+    local D OUT RC
+    D=$(OBJ_FMT=sha256 dvrepo); git -C "$D" checkout -q main
+    OUT=$(git -C "$D" branch -D dev 2>&1); RC=$?
+    say "$RC$(grep -c 'flight-rules:' <<<"$OUT")$(git -C "$D" rev-parse -q --verify dev | wc -l | tr -d ' ')" "000" "the ref gate: deleting a protected dev: silent, and deleted"
+    OUT=$(git -C "$D" branch dev origin/dev 2>&1); RC=$?
+    say "$RC$(grep -c 'flight-rules:' <<<"$OUT")$(git -C "$D" rev-parse dev)" "00$(git -C "$D" rev-parse origin/dev)" "…creating it again at origin/dev: silent"
+    git -C "$D" checkout -q dev
+    OUT=$(git -C "$D" commit -q --allow-empty -m "chore: on dev itself" 2>&1); RC=$?
+    say "$RC$(moved "$OUT" dev)" "01" "…a commit made on it: warned"
+}
+s256_push() {
+    local D OUT RC
+    D=$(OBJ_FMT=sha256 dvrepo unpushed)
+    OUT=$(git -C "$D" push origin dev 2>&1); RC=$?
+    say "$RC$(grep -c 'flight-rules:' <<<"$OUT")$(git -C "$D" ls-remote origin dev | cut -f1)" "00$(git -C "$D" rev-parse dev)" "pre-push: dev's first push: not checked, and pushed"
+    git -C "$D" commit -q --allow-empty -m "chore: direct" 2>/dev/null
+    OUT=$(git -C "$D" push origin dev 2>&1); RC=$?
+    say "$RC$(pushed "$OUT" 1 dev)$(git -C "$D" ls-remote origin dev | cut -f1)" "01$(git -C "$D" rev-parse dev)" "…a push of dev carrying a direct commit: warned, and pushed"
+    OUT=$(git -C "$D" push origin --delete dev 2>&1); RC=$?
+    say "$RC$(grep -c 'flight-rules:' <<<"$OUT")$(git -C "$D" ls-remote origin dev | wc -l | tr -d ' ')" "000" "…deleting dev on the remote: not checked, and deleted"
+}
+on256 "the ref gate on a PR-only branch: deleted, created, moved" s256_gate
+on256 "the ref gate on a protected dev: deleted, created, moved" s256_direct
+on256 "pre-push: a new branch, an update, a deletion" s256_push
 
 finish

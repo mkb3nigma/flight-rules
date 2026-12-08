@@ -39,8 +39,15 @@ set -uo pipefail
 DEFAULT_PR_ONLY='^main$'
 DEFAULT_PROTECTED='^(main|master|dev|develop|development|staging|stage|qa|uat|prod|production)$|^release(/|$)'
 CONF_PATH='.flight-rules/conf'
-ZERO='0000000000000000000000000000000000000000'
 LOCAL_HOOK="$(dirname "$0")/pre-push.local"
+
+# is_null_oid <id>: whether <id> is git's null object ID, its "no commit" for a new
+# branch or a deletion: all zeros, 40 in a SHA-1 repository and 64 in a SHA-256 one.
+# Tested as all zeros at any length: a 40-zero constant read a SHA-256 deletion as a
+# move to a commit (#232). Not read from `git rev-parse --show-object-format`, which is
+# a git call on every ref move and one more thing to fail: git reserves the all-zero ID
+# for "no object", so one of any length is the null ID.
+is_null_oid() { case "$1" in ''|*[!0]*) return 1 ;; esac; }
 
 # commit-msg's read_conf_at_head, verbatim.
 read_conf_at_head() {
@@ -91,7 +98,7 @@ IN=$(cat)
 
 [ "$PROT_RE" = off ] || while read -r _lref lsha rref rsha; do
     case "$rref" in refs/heads/*) br="${rref#refs/heads/}" ;; *) continue ;; esac
-    [ "$lsha" != "$ZERO" ] && [ "$rsha" != "$ZERO" ] || continue   # a deletion; a new branch
+    ! is_null_oid "$lsha" && ! is_null_oid "$rsha" || continue   # a deletion; a new branch
     # A pattern that does not compile matches every branch, as the ref gate reads it.
     m=0; match_rc "$br" "$PROT_RE" || m=$?
     [ "$m" -eq 1 ] && continue
