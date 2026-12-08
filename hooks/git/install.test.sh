@@ -1093,6 +1093,32 @@ say "$(grep -c '^   git checkout [0-9a-f]* -- ' <<<"$CMD")" "1" "…committed on
 (cd "$D/sub" && eval "$CMD") >/dev/null 2>&1
 say "$(same "$D/.flight-rules/hooks/flight-rules-chain.sh" "$H/flight-rules-chain.sh")" "same" "…which, run from a subfolder, puts it back"
 rm -rf "$P"
+# The history line names the last commit to touch the file, as it was there. Filtered to
+# adds and modifications, it named an older commit where the last change was a merge's
+# own, or a file-to-symlink change (D2 of #224, Q4, V2). restored <repo> <file to compare>:
+# the chain file removed, the printed line run, and whether it put back what is wanted.
+restored() {
+  local out cmd; rm -f "$1/.flight-rules/hooks/flight-rules-chain.sh"
+  out=$(run "$1" .flight-rules/hooks/install.sh); cmd=$(grep -A1 "From this project's history" <<<"$out" | tail -1)
+  case "$cmd" in "   git checkout "*) (cd "$1" && eval "$cmd") >/dev/null 2>&1 ;; *) echo "no line"; return ;; esac
+  if [ -L "$2" ]; then [ -L "$1/.flight-rules/hooks/flight-rules-chain.sh" ] && [ "$(readlink "$1/.flight-rules/hooks/flight-rules-chain.sh")" = "$(readlink "$2")" ] && echo same || echo differs
+  else [ -L "$1/.flight-rules/hooks/flight-rules-chain.sh" ] && echo differs || same "$1/.flight-rules/hooks/flight-rules-chain.sh" "$2"; fi
+}
+R=$(mkrepo); G="git -C $R -c core.hooksPath=/dev/null"
+$G add -A && $G commit -qm base && $G checkout -qb side || die "could not build the merge fixture in $R"
+echo "# side" >> "$R/.flight-rules/hooks/flight-rules-chain.sh"; $G commit -qam side || die "could not commit side in $R"
+$G checkout -q main && echo "# main" >> "$R/.flight-rules/hooks/flight-rules-chain.sh" && $G commit -qam main || die "could not commit main in $R"
+$G merge -q side >/dev/null 2>&1; { cat "$H/flight-rules-chain.sh"; echo "# resolved"; } > "$R/.flight-rules/hooks/flight-rules-chain.sh"
+$G add -A && $G commit -qm "merge side" || die "could not commit the merge in $R"
+cp "$R/.flight-rules/hooks/flight-rules-chain.sh" "$R/want"
+say "$(restored "$R" "$R/want")" "same" "…the last change made in a merge, differing from both parents: the merge's file put back"
+mkdir -p "$R/vendor" && mv "$R/.flight-rules/hooks/flight-rules-chain.sh" "$R/vendor/" && ln -s ../../vendor/flight-rules-chain.sh "$R/.flight-rules/hooks/flight-rules-chain.sh" \
+  && $G add -A && $G commit -qm symlink && cp -P "$R/.flight-rules/hooks/flight-rules-chain.sh" "$R/want-link" || die "could not commit the symlink in $R"
+say "$(restored "$R" "$R/want-link")" "same" "…the last change a file-to-symlink one: the link put back"
+rm "$R/.flight-rules/hooks/flight-rules-chain.sh" "$R/vendor/flight-rules-chain.sh"; cp "$R/want" "$R/.flight-rules/hooks/flight-rules-chain.sh"; echo "# last" >> "$R/.flight-rules/hooks/flight-rules-chain.sh"
+cp "$R/.flight-rules/hooks/flight-rules-chain.sh" "$R/want-last"; $G add -A && $G commit -qm "back to a file" && $G rm -q .flight-rules/hooks/flight-rules-chain.sh && $G commit -qm deleted || die "could not commit the deletion in $R"
+say "$(restored "$R" "$R/want-last")" "same" "…committed, then the deletion committed: the file as it was last committed put back"
+rm -rf "$R"
 mkdir -p "$D/.flight-rules/hooks/agent"; touch "$D/.flight-rules/hooks/README.md"
 OUT=$(run "$D" .flight-rules/hooks/install.sh)
 say "$(head -1 <<<"$OUT")" "0" "install.sh exits 0 with an agent/ subdirectory and a README beside the hooks"
