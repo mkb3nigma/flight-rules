@@ -110,7 +110,9 @@ update adds**: new files do not show in `git diff`, so the install's last lines,
 the hooks that load it say so in one line, flight-rules' own checks still run, and the
 project hooks `flight-rules.projectHooks` points it at do not;
 `install.sh` still wires the hooks, and prints how to restore the file: from the plugin,
-and from the current branch's history where the file was committed on it. The agent guard, the
+and from the history of the branch checked out where the hooks folder is, where the file was
+committed on it, with a `cd` there first when that is another checkout (from a linked
+worktree, the main checkout, for one). The agent guard, the
 session-start hooks and the doctor arrive with the plugin; a hand-wired copy of
 `session-start-rules.sh` in `.flight-rules/hooks/` takes this release's too.
 
