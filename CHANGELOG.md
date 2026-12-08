@@ -106,12 +106,13 @@ and `pre-auto-gc`; and `secret-scan-range.sh`, which git never runs. Sync them a
 0.29.0 (`HOOK_SYNC=auto`, or `install.sh --stale-only`; a project re-installed by the
 steps above has done it), and **commit every file the
 update adds**: new files do not show in `git diff`, so the install's last lines, and
-`HOOK_SYNC=auto`'s notice, name them and print the `git add` that takes them all. Without the chain file
+`HOOK_SYNC=auto`'s notice, name them and print the `git add` that takes them all (after a
+`cd` where the hooks folder is in another checkout; none where it is in no checkout). Without the chain file
 the hooks that load it say so in one line, flight-rules' own checks still run, and the
 project hooks `flight-rules.projectHooks` points it at do not;
 `install.sh` still wires the hooks, and prints how to restore the file: from the plugin,
-and, where a checkout of this repository holds the hooks folder and the history of its
-HEAD holds the file, from the last commit `git log` shows for it there (at a merge that
+and, where this checkout, or another that `git worktree list` names, holds the hooks folder
+and the history of its HEAD holds the file, from the last commit `git log` shows for it there (at a merge that
 kept one side's version, or its deletion, it follows that side alone), or that commit's
 first parent where it deleted the file, with a `cd` to that checkout first when it is not
 the one install runs in (from a linked worktree, the main checkout, for one).
@@ -201,8 +202,8 @@ the hook does not reach keeps the pointer route the rule's file gives.
 is none and the template is there: a first install is one, not `--stale-only`, that
 finds no `pre-merge-commit` in the folder it installs into. An existing project gets one
 unasked only that way; a run that finds none and writes none, but
-copies files in or sets `core.hooksPath`, with the hooks inside the repository and their
-`pre-merge-commit` not yet added to git, prints how to write one (a first install that
+copies files in or sets `core.hooksPath`, with the hooks folder in the checkout it runs in
+and their `pre-merge-commit` not yet added to git, prints how to write one (a first install that
 stopped part-way, run again, for one); `--stale-only` never does.
 **`install.sh --conf`** writes that commented
 default conf into a project already installed, never over an existing one, and does

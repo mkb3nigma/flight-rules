@@ -498,8 +498,9 @@ the same checks in that tool's hook protocol; the point of keeping them in
   unasked: a conf is what tells `session-start.sh` a project uses flight-rules, and
   switches on the open-branch limit, so a clone, an update or a re-run that wrote one
   changed a project that had chosen none. Any run but `--stale-only` that writes none but copies files in or sets
-  `core.hooksPath`, and finds no conf, the hooks there inside the repository, and their
-  `pre-merge-commit` not yet added to git prints a `--conf` line instead (a first
+  `core.hooksPath`, and finds no conf, the hooks folder in the checkout it runs in (not
+  in another checkout of the repository), and their `pre-merge-commit` not yet added to
+  git prints a `--conf` line instead (a first
   install that stopped part-way, run again, for one). `--conf` writes it
   and does nothing else: never over a conf, where it names the template instead, and
   from the template beside `--from`'s directory or its own, failing when there is none
@@ -547,8 +548,11 @@ the same checks in that tool's hook protocol; the point of keeping them in
   `HOOK_SYNC=auto` in the conf has
   `session-start.sh` run the `--stale-only` form itself. Either way the result is a
   diff to commit, new files included: `git diff` does not show them, so the last line
-  names them and prints the `git add` for the folder — from anywhere in the checkout,
-  and without any `.orig` it set aside. A replaced `pre-commit` or `pre-push` gets the
+  names them and prints the `git add` that stages them — from anywhere in the checkout,
+  and without any `.orig` it set aside: the folder, or, where the folder is a checkout's
+  top, the files this run copied in. For a folder in another checkout of the repository
+  it starts with a `cd` there; for one in no checkout there is none, only the line to
+  commit them in that folder's own repository. A replaced `pre-commit` or `pre-push` gets the
   `mv -n` that makes it the `.local`, or, where a `.local` is there already, a line to
   merge the two by hand. Tests: `install.test.sh`.
 
@@ -605,9 +609,11 @@ run that sets `core.hooksPath` (not one that takes it back from a hook manager a
   instead, which stopped every commit in every other clone with no way through printed,
   and `prepare-commit-msg` has no `--no-verify`. Doctor names it, with the `cp`. Install
   wires the hooks all the same, and prints the commands that restore it: from the
-  plugin, and, where the history of HEAD holds it and the hooks folder is inside the
-  checkout install runs in, from the last commit `git log` shows for it there, or that
-  commit's first parent where it deleted the file. At a merge that kept one side's
+  plugin, and, where this checkout, or another that `git worktree list` names, holds the
+  hooks folder and the history of its HEAD holds the file, from the last commit `git log` shows for it there,
+  or that commit's first parent where it deleted the file, with a `cd` to that checkout
+  first when it is not the one install runs in (from a linked worktree, the main
+  checkout, for one). At a merge that kept one side's
   version, or its deletion, `git log` follows that side alone, so a newer change on the
   other side is not the one named.
 - **Moved or gone**: a folder or hook that is not there, or not executable, runs

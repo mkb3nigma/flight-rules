@@ -873,9 +873,10 @@ fi
 
 # A first install that stopped after copying the hooks, run again, finds them there and
 # is no first install by the test above, so it wrote no conf (0.30.0 code-design check,
-# K8). Where this run (not --stale-only) ends with no conf, and the hooks here inside the
-# repository with their pre-merge-commit not yet in git's index (no clone's, and no
-# install already committed), the line that writes one is printed; nothing is written
+# K8). Where this run (not --stale-only) ends with no conf, and the hooks folder in this
+# checkout, where the conf is written (not in another checkout of the repository), with
+# its pre-merge-commit not yet in git's index (no clone's, and no install already
+# committed), the line that writes one is printed; nothing is written
 # unasked. Not where they are committed: a project that chose no conf would hear it on
 # every install. And only on a run that copied files in (SYNCED: a hook, the chain file,
 # install.sh, secret-scan-range.sh) or set core.hooksPath itself: a project that keeps its
