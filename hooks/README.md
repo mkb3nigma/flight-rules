@@ -598,8 +598,7 @@ for `default` a global or system `core.hooksPath`, else `.git/hooks/`) does not;
   instead, which stopped every commit in every other clone with no way through printed,
   and `prepare-commit-msg` has no `--no-verify`. Doctor names it, with the `cp`. Install
   wires the hooks all the same, and prints the commands that restore it: from the
-  plugin, and from the history of HEAD (the current branch's) where it was committed
-  on it.
+  plugin, and from the history of HEAD, where it was last committed.
 - **Moved or gone**: a folder or hook that is not there, or not executable, runs
   nothing and says nothing, as git does with a `core.hooksPath` that names nothing;
   doctor names a recorded folder that is gone (not from a linked worktree whose main
