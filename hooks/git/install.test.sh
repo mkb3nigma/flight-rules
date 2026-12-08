@@ -1287,7 +1287,7 @@ E=$(mkempty); P=$(withtpl)
 say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only --conf):$(has_conf "$E")" "1:none" "--conf with --stale-only: exit 1, and nothing written"
 say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git" --this-checkout --conf):$(has_conf "$E")" "1:none" "--conf with --this-checkout: exit 1, and nothing written"
 
-echo "The hooks folder is named from its checkout's top, however core.hooksPath spells it (AA1, V1 of #224):"
+echo "The hooks folder is named from its checkout's top, spelled with a trailing slash, ./, sub/.., absolute, or through a link (AA1, V1 of #224):"
 # Git runs hooks from each of these spellings of .flight-rules/hooks. Pathspecs built
 # from the text matched nothing: no restore line, the --conf line over committed hooks,
 # and a printed git add that staged nothing.
@@ -1314,16 +1314,40 @@ for sp in .flight-rules/hooks/ ./.flight-rules/hooks sub/../.flight-rules/hooks 
   rm -rf "$D" "$P" ${L:+"$L"}
 done
 
+# A folder that is not git's spelling of it at all (a case-different name on a
+# case-insensitive file system, for one) is not covered: `pwd -P` keeps the case it is
+# given.
+
+# shqx <s>: <s> as install.sh's shq quotes a path holding a space or a quote: in '…',
+# each ' written '\''.
+shqx() { local x="'\\''"; printf "'%s'" "${1//\'/$x}"; }
+
 echo "From a linked worktree, the folder in the main checkout, run with the project's own install.sh (Z1 of #224):"
-D=$(mkrepo); commit_hooks "$D"; W="$D/.flight-rules/worktrees/wt"
+# The main checkout's path holds a space and a quote, so the cd is shq-quoted, and its
+# branch has a later commit to the chain file than the worktree's: the line names the
+# commit from the history of the checkout that holds the folder (review of 838b445, R5,
+# R6).
+D0=$(mkrepo); D="$D0 a b'c"; mv "$D0" "$D" || die "could not rename $D0"; commit_hooks "$D"; W="$D/.flight-rules/worktrees/wt"
 git -C "$D" worktree add -q "$W" -b feature/wt || die "could not add the worktree"
+echo "# a later change, on the main checkout's branch" >> "$D/.flight-rules/hooks/$CHAIN"
+git -C "$D" -c core.hooksPath=/dev/null commit -qam "chore: chain" || die "could not commit the chain file in $D"
+MAIN_SHA=$(git -C "$D" rev-parse HEAD); git -C "$D" show "HEAD:.flight-rules/hooks/$CHAIN" > "$D/fakehome/chain.main"
+say "$([ "$MAIN_SHA" != "$(git -C "$W" rev-parse HEAD)" ] && echo apart)" "apart" "(fixture: the main checkout's HEAD is not the worktree's)"
 git -C "$D" config core.hooksPath "$D/.flight-rules/hooks"; rm "$D/.flight-rules/hooks/$CHAIN"
+WANT="cd $(shqx "$D") && git checkout $MAIN_SHA -- ':(top).flight-rules/hooks/$CHAIN'"
 OUT=$(cd "$W" && HOME="$D/fakehome" bash .flight-rules/hooks/install.sh 2>&1); RC=$?
 CMD=$(grep -A1 "From this project's history" <<<"$OUT" | tail -1 | sed 's/^   //')
-say "$RC/$CMD" "0/cd $D && git checkout $(git -C "$D" rev-parse HEAD) -- ':(top).flight-rules/hooks/$CHAIN'" "the chain file missing there: exit 0, and the history line, run in the main checkout"
+say "$RC/$CMD" "0/$WANT" "the chain file missing there: exit 0, and the history line names the main checkout's last commit to it, after a quoted cd there"
 (cd "$W" && eval "$CMD") >/dev/null 2>&1
-say "$(same "$D/.flight-rules/hooks/$CHAIN" "$H/$CHAIN")" "same" "…which, pasted in the worktree, puts it back in the main checkout"
+say "$(same "$D/.flight-rules/hooks/$CHAIN" "$D/fakehome/chain.main")" "same" "…which, pasted in the worktree, puts the main checkout's committed copy back there"
 say "$(grep -A1 'From the plugin' <<<"$OUT" | tail -1)" "   bash <flight-rules>/hooks/git/install.sh --from <flight-rules>/hooks/git" "…and the plugin's line is the placeholder, not the worktree's copy named as the plugin"
+# Run with GIT_DIR and GIT_WORK_TREE exported, as from a git hook or alias: the history
+# is still the main checkout's (review of 838b445, R9).
+rm "$D/.flight-rules/hooks/$CHAIN"
+OUT=$(cd "$W" && HOME="$D/fakehome" GIT_DIR="$(git -C "$W" rev-parse --absolute-git-dir)" GIT_WORK_TREE="$W" bash .flight-rules/hooks/install.sh 2>&1); RC=$?
+CMD=$(grep -A1 "From this project's history" <<<"$OUT" | tail -1 | sed 's/^   //')
+say "$RC/$CMD" "0/$WANT" "…with GIT_DIR and GIT_WORK_TREE exported: exit 0, and the same line"
+git -C "$D" checkout -q -- .flight-rules/hooks
 # By a relative core.hooksPath, the worktree's own copy: inside the main checkout too, it
 # is named from the worktree's top, the checkout that holds it.
 git -C "$D" config core.hooksPath .flight-rules/hooks; rm "$W/.flight-rules/hooks/$CHAIN"
@@ -1333,6 +1357,103 @@ say "$RC/$CMD" "0/git checkout $(git -C "$W" rev-parse HEAD) -- ':(top).flight-r
 P=$(withtpl); echo "# a newer release's line" >> "$P/hooks/git/post-commit"
 OUT=$(cd "$W" && HOME="$D/fakehome" bash "$P/hooks/git/install.sh" --from "$P/hooks/git" 2>&1); RC=$?
 say "$RC/$(grep -E '^   git add -- ' <<<"$OUT" | sed 's/^   //')" "0/git add -- ':(top).flight-rules/hooks'" "…and an update there: exit 0, and the git add from the worktree's top"
+git -C "$W" checkout -q -- .flight-rules/hooks
+# From the main checkout, core.hooksPath in the linked worktree inside it: the update is
+# committed in that checkout, and the git add is run there (review of 838b445, R8).
+git -C "$D" config core.hooksPath "$W/.flight-rules/hooks"
+OUT=$(cd "$D" && HOME="$D/fakehome" bash "$P/hooks/git/install.sh" --from "$P/hooks/git" 2>&1); RC=$?
+ADD=$(grep -E '^   (cd .* && )?git add -- ' <<<"$OUT" | sed 's/^   //')
+say "$RC/$(grep -cF "commit them all in the checkout that holds them, $W, so" <<<"$OUT")/$(grep -c "own repository" <<<"$OUT")/$ADD" "0/1/0/cd $(shqx "$W") && git add -- ':(top).flight-rules/hooks'" "from the main checkout, the folder in a linked worktree: exit 0, commit in that checkout, and the git add run there"
+(cd "$D" && eval "$ADD") >/dev/null 2>&1
+say "$(git -C "$W" diff --cached --name-only)|$(git -C "$D" diff --cached --name-only)" ".flight-rules/hooks/post-commit|" "…which, pasted in the main checkout, stages the hook in the worktree, and nothing in the main checkout"
 rm -rf "$D" "$P"
+
+echo "A flight-rules copy elsewhere in the checkout is the plugin, not the project's copy (review of 838b445, R7):"
+D=$(mkrepo); mkdir -p "$D/vendor/fr/hooks/git"; for h in $FILES; do cp "$H/$h" "$D/vendor/fr/hooks/git/" || die "could not copy $h"; done
+rm "$D/.flight-rules/hooks/$CHAIN"
+OUT=$(run "$D" vendor/fr/hooks/git/install.sh)
+say "$(head -1 <<<"$OUT")/$(grep -A1 'From the plugin' <<<"$OUT" | tail -1)" "0/   bash $D/vendor/fr/hooks/git/install.sh --from $D/vendor/fr/hooks/git" "a vendored copy, run with the hooks folder missing its chain file: exit 0, and its own command"
+rm -rf "$D"
+
+echo "In a submodule, or a repository made with --separate-git-dir, this checkout counts (review of 838b445, R1):"
+# There `git worktree list` names the git directory as the main worktree, and a folder
+# in this checkout was in none: no restore line, no git add, no --conf line.
+for layout in separate-git-dir submodule; do
+  X=$(tmpd); mkdir -p "$X/fakehome"
+  case "$layout" in
+    separate-git-dir) git init -q --separate-git-dir "$X/gd" "$X/r" || die "git init failed in $X"; D="$X/r" ;;
+    submodule) git init -q "$X/src" && git -C "$X/src" -c user.name=t -c user.email=t@t.t commit -q --allow-empty -m one \
+                 && git init -q "$X/super" && git -C "$X/super" -c protocol.file.allow=always submodule add -q "$X/src" sm >/dev/null 2>&1 \
+                 || die "could not build the submodule in $X"; D="$X/super/sm" ;;
+  esac
+  git -C "$D" config user.email t@t.t; git -C "$D" config user.name t
+  mkdir -p "$D/.flight-rules/hooks" "$D/sub"; for h in $FILES; do cp "$H/$h" "$D/.flight-rules/hooks/" || die "could not copy $h"; done
+  chmod +x "$D"/.flight-rules/hooks/*; commit_hooks "$D"; git -C "$D" config core.hooksPath .flight-rules/hooks
+  rm "$D/.flight-rules/hooks/$CHAIN"
+  OUT=$(cd "$D/sub" && HOME="$X/fakehome" bash ../.flight-rules/hooks/install.sh 2>&1); RC=$?
+  CMD=$(grep -A1 "From this project's history" <<<"$OUT" | tail -1 | sed 's/^   //')
+  say "$RC/$CMD" "0/git checkout $(git -C "$D" rev-parse HEAD) -- ':(top).flight-rules/hooks/$CHAIN'" "$layout: the chain file missing, exit 0, and the line that restores it"
+  P=$(withtpl); echo "# a newer release's line" >> "$P/hooks/git/post-commit"
+  OUT=$(cd "$D" && HOME="$X/fakehome" bash "$P/hooks/git/install.sh" --from "$P/hooks/git" 2>&1); RC=$?
+  ADD=$(grep -E '^   git add -- ' <<<"$OUT" | sed 's/^   //')
+  say "$RC/$ADD" "0/git add -- ':(top).flight-rules/hooks'" "…an update: exit 0, and the git add"
+  (cd "$D/sub" && eval "$ADD") >/dev/null 2>&1
+  say "$(git -C "$D" diff --cached --name-only | grep -c "$CHAIN\|post-commit")" "2" "…which, pasted from a subfolder, stages the chain file and the updated hook"
+  git -C "$D" rm -rq --cached .flight-rules/hooks || die "could not unstage the hooks in $D"
+  echo "# a second newer line" >> "$P/hooks/git/post-commit"
+  OUT=$(cd "$D" && HOME="$X/fakehome" bash "$P/hooks/git/install.sh" --from "$P/hooks/git" 2>&1); RC=$?
+  say "$RC/$(grep -c '^   No .flight-rules/conf, and none written' <<<"$OUT")" "0/1" "…and, the hooks not in git's index and no conf, the --conf line"
+  rm -rf "$X" "$P"
+done
+
+echo "The hooks folder at a checkout's top (review of 838b445, R2):"
+# core.hooksPath=. names the top itself: `:(top)` alone, since `:(top).` matches nothing.
+D=$(mkempty); for h in $FILES; do cp "$H/$h" "$D/" || die "could not copy $h"; done; chmod +x "$D"/*
+git -C "$D" config user.email t@t.t; git -C "$D" config user.name t
+git -C "$D" add -A && git -C "$D" -c core.hooksPath=/dev/null commit -qm "chore: hooks" || die "could not commit the hooks in $D"
+git -C "$D" config core.hooksPath .; mkdir -p "$D/sub"; rm "$D/$CHAIN"
+OUT=$(cd "$D/sub" && HOME="$D/fakehome" bash ../install.sh 2>&1); RC=$?
+CMD=$(grep -A1 "From this project's history" <<<"$OUT" | tail -1 | sed 's/^   //')
+say "$RC/$CMD" "0/git checkout $(git -C "$D" rev-parse HEAD) -- ':(top)$CHAIN'" "core.hooksPath=., the chain file missing: exit 0, and the line that restores it"
+(cd "$D/sub" && eval "$CMD") >/dev/null 2>&1
+say "$(same "$D/$CHAIN" "$H/$CHAIN")" "same" "…which, run from a subfolder, puts it back"
+P=$(withtpl); echo "# a newer release's line" >> "$P/hooks/git/post-commit"
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+ADD=$(grep -E '^   git add -- ' <<<"$OUT" | sed 's/^   //')
+say "$(head -1 <<<"$OUT")/$ADD" "0/git add -- ':(top)'" "…an update: exit 0, and the git add names the top"
+(cd "$D/sub" && eval "$ADD") >/dev/null 2>&1
+say "$(git -C "$D" diff --cached --name-only)" "post-commit" "…which, pasted from a subfolder, stages the updated hook"
+git -C "$D" -c core.hooksPath=/dev/null commit -qam "chore: update" || die "could not commit the update in $D"
+# A linked worktree's top, inside the main checkout, named from the main checkout.
+git -C "$D" -c core.hooksPath=/dev/null worktree add -q "$D/wt" -b w || die "could not add the worktree"
+git -C "$D" config core.hooksPath "$D/wt"; echo "# a second newer line" >> "$P/hooks/git/post-commit"
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+ADD=$(grep -E '^   (cd .* && )?git add -- ' <<<"$OUT" | sed 's/^   //')
+say "$(head -1 <<<"$OUT")/$ADD" "0/cd $D/wt && git add -- ':(top)'" "core.hooksPath a linked worktree's top: exit 0, and the git add run there, naming its top"
+(cd "$D" && eval "$ADD") >/dev/null 2>&1
+say "$(git -C "$D/wt" diff --cached --name-only)" "post-commit" "…which, pasted in the main checkout, stages the updated hook in the worktree"
+rm -rf "$D" "$P"
+
+echo "Entries of git worktree list that are no checkout (review of 838b445, R6):"
+# A bare repository's own entry: a folder inside it is in no checkout, so the update
+# says to commit it in that folder's own repository, with no git add.
+X=$(tmpd); mkdir -p "$X/fakehome"; git init -q "$X/src" && git -C "$X/src" -c user.name=t -c user.email=t@t.t commit -q --allow-empty -m one \
+  && git clone -q --bare "$X/src" "$X/b.git" && git -C "$X/b.git" worktree add -q "$X/wt" -b w >/dev/null 2>&1 || die "could not build the bare repository in $X"
+mkdir -p "$X/b.git/fr-hooks"; for h in $FILES; do cp "$H/$h" "$X/b.git/fr-hooks/" || die "could not copy $h"; done; chmod +x "$X"/b.git/fr-hooks/*
+git -C "$X/b.git" config core.hooksPath "$X/b.git/fr-hooks"
+P=$(withtpl); echo "# a newer release's line" >> "$P/hooks/git/post-commit"
+OUT=$(cd "$X/wt" && HOME="$X/fakehome" bash "$P/hooks/git/install.sh" --from "$P/hooks/git" 2>&1); RC=$?
+say "$RC/$(grep -c "commit them all in that folder's own repository" <<<"$OUT")/$(grep -cE 'checkout that holds them|git add' <<<"$OUT")" "0/1/0" "a folder in a bare repository, from its linked worktree: exit 0, commit it in that folder's own repository, no git add"
+rm -rf "$X" "$P"
+# A worktree whose folder is gone, still listed: the folder in this checkout is named as
+# before.
+D=$(mkrepo); commit_hooks "$D"; mkdir -p "$D/sub"; G=$(tmpd)
+git -C "$D" worktree add -q "$G/gone" -b gone || die "could not add the worktree"; rm -rf "$G"
+say "$(git -C "$D" worktree list --porcelain | grep -c '^prunable')" "1" "(fixture: the worktree whose folder is gone is still listed)"
+rm "$D/.flight-rules/hooks/$CHAIN"
+OUT=$(cd "$D/sub" && HOME="$D/fakehome" bash ../.flight-rules/hooks/install.sh 2>&1); RC=$?
+CMD=$(grep -A1 "From this project's history" <<<"$OUT" | tail -1 | sed 's/^   //')
+say "$RC/$CMD" "0/git checkout $(git -C "$D" rev-parse HEAD) -- ':(top).flight-rules/hooks/$CHAIN'" "a worktree whose folder is gone, listed: exit 0, and the restore line from this checkout's top"
+rm -rf "$D"
 
 finish
