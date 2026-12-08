@@ -37,9 +37,10 @@
 # that is not flight-rules', which is left as it was) in flight-rules.projectHooks, and
 # names the hooks there that keep running after flight-rules' own checks (#111).
 # A first install, one (not --stale-only) that finds no pre-merge-commit in the folder it
-# installs into (installing from nothing, for one), also writes the conf from ../conf.example
-# (beside --from's directory, else this script's) when there is none and that template
-# is there. A project without one (it installed before that, chose no conf then, or
+# installs into (installing from nothing, for one), also writes the conf from the
+# conf.example beside --from's directory when there is none and that template is there:
+# a first install needs --from, as without it a folder with no pre-merge-commit stops at
+# the missing-hook check below. A project without one (it installed before that, chose no conf then, or
 # installed from a copy with no template) writes it with --conf, which does that and
 # nothing else.
 

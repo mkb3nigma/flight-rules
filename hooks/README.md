@@ -65,13 +65,13 @@ PROTECTED_BRANCHES=^(main|release/.*)$
 WORKTREE_DIR=.worktrees
 ```
 
-A first `install.sh` (not the daily `--stale-only` sync) writes it from
-`hooks/conf.example` when the project has none and that template is there: every key
-commented out at its default, with what it does and the opt-in rules there are, so the
-settings are in view where they are set. Uncomment a key to change it. A key left
-commented keeps tracking flight-rules' default. A project installed before that, or with
-no conf, writes it with `bash <plugin>/hooks/git/install.sh --conf`, which does nothing
-else. The daily sync never writes it, and nothing overwrites a conf;
+A first `install.sh` (not `--stale-only`) writes it from `hooks/conf.example` when the
+project has none and that template is there: every key commented out at its default,
+with what it does and the opt-in rules there are, so the settings are in view where they
+are set. Uncomment a key to change it. A key left commented keeps tracking flight-rules'
+default. A project installed before that, or with no conf, writes it with `bash
+<plugin>/hooks/git/install.sh --conf`, which does nothing else. A `--stale-only` run,
+the daily sync's, never writes it, and nothing overwrites a conf;
 `docs-consistency.test.sh` keeps the template listing every key doctor knows and every
 opt-in rule.
 
@@ -491,12 +491,12 @@ the same checks in that tool's hook protocol; the point of keeping them in
   git refuses it every command.
   A first install — one, not `--stale-only`, that finds no `pre-merge-commit` in the
   folder it installs into, as installing from nothing does — in a project with no conf
-  also gets `.flight-rules/conf`, written from `../conf.example` where there is one
-  (beside `--from`'s directory, else the script's own). Nothing else writes one unasked:
-  a conf is what tells
-  `session-start.sh` a project uses flight-rules, and switches on the open-branch
-  limit, so a clone, an update or a re-run that wrote one changed a project that had
-  chosen none. Any run but `--stale-only` that writes none but copies files in or sets
+  also gets `.flight-rules/conf`, written from the `conf.example` beside `--from`'s
+  directory where there is one (a first install copies from `--from`; without it, a
+  folder with no `pre-merge-commit` stops at the missing-hook ❌). Nothing else writes one
+  unasked: a conf is what tells `session-start.sh` a project uses flight-rules, and
+  switches on the open-branch limit, so a clone, an update or a re-run that wrote one
+  changed a project that had chosen none. Any run but `--stale-only` that writes none but copies files in or sets
   `core.hooksPath`, and finds no conf, the hooks there inside the repository, and their
   `pre-merge-commit` not yet added to git prints a `--conf` line instead (a first
   install that stopped part-way, run again, for one). `--conf` writes it
