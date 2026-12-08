@@ -30,22 +30,23 @@ From Gestalt psychology (Wertheimer 1923, and later work):
 ## Fitting a phone's screen
 
 - **UX-V10** [rule of thumb] On a phone, nothing essential sits under the browser's
-  toolbar. Browsers size `vh` as the height with the toolbar hidden (`lvh`), so while it
-  shows, a `100vh` layout's bottom is out of sight (MDN, `<length>`; web.dev, *The large,
-  small, and dynamic viewports*). Where something essential sits there, a page that
-  scrolls takes `min-height: 100svh`, the stable height with the toolbar shown; a shell
-  fixed to the screen, scrolling inside, takes `height: 100dvh`, which follows the
-  toolbar but resizes content as it moves, so never on a page that scrolls (MDN). A fixed
-  height on a page lets text zoomed taller spill over what follows, or with `overflow:
-  hidden` cuts it off (UX-A11, UX-A12). A control pinned to the bottom pads by
-  `env(safe-area-inset-bottom)`, clear of what the phone draws at its edge (MDN,
-  `env()`). By default the on-screen keyboard resizes only the visual viewport, not the
-  layout, so it can cover that control; `interactive-widget=resizes-content` in the
-  viewport `<meta>` makes the layout adapt to it (MDN, viewport `<meta>`). Checked in the
-  code — a full-height block in `vh` with something essential at its bottom, a pinned
-  control without the safe-area padding, or one that must stay above the keyboard with
-  nothing to move it, is a finding — or on a phone or its simulator, toolbar shown and
-  keyboard open; device emulation draws no toolbar.
+  toolbar. Browsers size `vh` as the toolbar-hidden height (`lvh`), so while it shows, a
+  `100vh` layout's bottom is hidden (MDN, `<length>`; web.dev, *The large, small, and
+  dynamic viewports*). Where something essential sits there, a page that scrolls takes
+  `min-height: 100svh`, the stable height with the toolbar shown; a shell fixed to the
+  screen, scrolling inside, takes `height: 100dvh`, which follows the toolbar but resizes
+  content as it moves, never on a page that scrolls (MDN). A fixed height on a page lets
+  zoomed text spill over what follows, or with `overflow: hidden` cuts it off (UX-A11,
+  UX-A12). A control pinned to the bottom pads by `env(safe-area-inset-bottom)`, clear of
+  what the phone draws there (MDN, `env()`). By default the on-screen keyboard resizes
+  only the visual viewport, not the layout, so it can cover that control;
+  `interactive-widget=resizes-content` in the viewport `<meta>` adapts the layout (MDN),
+  in Chrome for Android 108+, Firefox for Android 133+ and Safari 27.3+; earlier versions
+  ignore it (MDN's compat data). Checked in the code — a full-height `vh` block with
+  something essential at its bottom, a pinned control without safe-area padding, or one
+  that must stay above the keyboard with nothing to move it, is a finding — and on a
+  phone or simulator of each engine the product supports, toolbar shown and keyboard
+  open, never on the tag alone; device emulation draws no toolbar.
 
 ## Pointing
 
@@ -117,8 +118,7 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   phone number, a postcode, a year — align as text. Place values line up only with the
   same unit and decimal places: give them the same. A font with no tabular figures
   ignores the property: checked on the rendered column, digits lined up. Only the look
-  changes: a screen reader reads them as before, and a data table's headers stay
-  UX-A21's.
+  changes: a screen reader reads them as before; table headers stay UX-A21's.
 - **UX-V12** [rule of thumb] Interface text — a label, a button, a heading, a menu item —
   is in sentence case: capitals only for the first word, proper names and abbreviations
   (ID, CSV, API, OK); no Title Case, and no ALL CAPS, hard to read at length (GOV.UK
@@ -133,18 +133,18 @@ From Gestalt psychology (Wertheimer 1923, and later work):
 
 - **UX-V11** [rule of thumb] A transition — something entering, leaving, moving or
   changing state — is as short as it can be without jarring, longer only for a larger
-  move: a small one — a toggle, a menu, a tooltip — about 100–250 ms, a toggle's feedback
-  about 100 ms; a large one — a drawer, a panel, a sheet — up to about 350 ms, and 400 ms
-  only for a big move across a large screen. Most fall within 100–500 ms, and too long is
-  far more common than too short (NN/g, *Executing UX Animations*, guidance rather than a
-  study). The ranges are this guide's, from a before-and-after demo (2026-12-08), within
-  NN/g's. What enters eases out — fast, then settling; what stays on screen throughout —
-  moving, or changing in place, as a switch does — eases in and out (IBM Carbon's
-  standard easing, for an element visible throughout); what leaves may ease in (NN/g).
+  move: a small one — a toggle, a menu, a tooltip — about 100–250 ms, and simple
+  feedback, such as a toggle's, about 100 ms; a large one — a drawer, a panel, a sheet —
+  up to about 350 ms, and 400 ms only for a big move across a large screen. Most fall
+  within 100–500 ms, and too long is far more common than too short (NN/g, *Executing UX
+  Animations*, guidance rather than a study). The ranges are this guide's, from a
+  before-and-after demo (2026-12-08), within NN/g's. What enters eases out, fast then
+  settling; what stays on screen throughout — moving, or changing in place, as a switch
+  does — eases in and out (IBM Carbon's standard easing); what leaves may ease in (NN/g).
   None runs at a constant speed, which looks unnatural (NN/g). The more often something
   is used, the shorter and subtler its motion (NN/g; Carbon keeps expressive motion for
-  occasional moments). Motion that carries feedback — a press, a save confirmed — is
-  kept; decoration goes first. A loop — a spinner, an indeterminate progress bar, a
-  skeleton's shimmer — is outside it. Checked on the computed duration and timing
-  function, `transition-*` and `animation-*` with keyframes, or in the browser's
-  animation tools, never by eye. Under reduced motion, UX-A32 decides: a fade or nothing.
+  occasional moments). Feedback motion — a press, a save confirmed — stays; decoration
+  goes first. A loop — a spinner, an indeterminate progress bar, a skeleton's shimmer —
+  is outside it. Checked on the computed duration and easing of `transition-*` and
+  `animation-*`, keyframes included, or in the browser's animation tools, never by eye.
+  Under reduced motion, UX-A32 decides, whatever the duration: a fade or nothing.

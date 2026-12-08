@@ -70,6 +70,7 @@ was held, or what it showed.
 | MDN, the viewport `<meta>` (`interactive-widget`: by default the on-screen keyboard resizes only the visual viewport; `resizes-content` makes the layout adapt) — https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meta/name/viewport | living | UX-V10 |
 | GOV.UK style guide, *A to Z style guide*, Capitalisation and abbreviations — https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/style-guides/a-to-z-style-guide/ | living | UX-V12 |
 | Microsoft Writing Style Guide, *Capitalization* — https://learn.microsoft.com/en-us/style-guide/capitalization | living | UX-V12 |
+| MDN browser compatibility data, `interactive-widget` (`mdn/browser-compat-data`, `html/elements/meta/name/viewport/interactive-widget.json`) — https://github.com/mdn/browser-compat-data | living | UX-V10 |
 | Nielsen Norman Group, Laubheimer, *Executing UX Animations: Duration and Motion Characteristics* (2020) — https://www.nngroup.com/articles/animation-duration/ | living | UX-V11 |
 | IBM Carbon Design System, *Motion* (productive and expressive motion; duration by distance and size; standard easing for what stays on screen) — https://carbondesignsystem.com/elements/motion/overview/ | living | UX-V11 |
 | GDPR (Regulation (EU) 2016/679), recital 32 — https://gdpr-info.eu/recitals/no-32/ | fixed | UX-F07 |

@@ -189,7 +189,8 @@ the rule it backs.
 `perception.md`'s numbers in a column rest on the **[GOV.UK Design
 System](https://design-system.service.gov.uk/)**'s *Table* and its stylesheet in
 `alphagov/govuk-frontend` (read at `619e1675`), and MDN's `font-variant-numeric`; its
-full-height layout on MDN's viewport-percentage lengths, `env()` and viewport `<meta>`,
+full-height layout on MDN's viewport-percentage lengths, `env()`, viewport `<meta>`
+and its compatibility data (`mdn/browser-compat-data`, read at `a008d7a6`),
 and web.dev's *The large, small, and dynamic viewports*; its motion on Nielsen Norman
 Group's *Executing UX Animations* (Laubheimer, 2020) and IBM's **[Carbon Design
 System](https://carbondesignsystem.com/elements/motion/overview/)**, *Motion*; its
