@@ -194,7 +194,9 @@ with the `SessionStart` entry in README → Consuming). A project that copied a 
 and added a pointer line to it can drop both once the conf names it there. An assistant
 the hook does not reach keeps the pointer route the rule's file gives.
 
-**A first install writes `.flight-rules/conf`**, commented, setting nothing. An
+**A first install writes `.flight-rules/conf`**, commented, setting nothing, where the
+template is there: a first install is one that finds no `pre-merge-commit` in the hooks
+folder. An
 existing project never gets one unasked; a run that finds none and writes none, but
 copies files in or sets `core.hooksPath`, with the hooks inside the repository and their
 `pre-merge-commit` not yet added to git, prints how to write one (a first install that

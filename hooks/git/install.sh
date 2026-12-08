@@ -36,8 +36,9 @@
 # read hooks before (.git/hooks, a global or system core.hooksPath, or a local one naming a folder
 # that is not flight-rules', which is left as it was) in flight-rules.projectHooks, and
 # names the hooks there that keep running after flight-rules' own checks (#111).
-# A first install, one that puts the hooks in from nothing, also writes the conf from
-# ../conf.example (the template beside hooks/git/) when there is none. A project that
+# A first install, one that finds no pre-merge-commit in the hooks folder (installing
+# from nothing, for one), also writes the conf from ../conf.example (beside --from's
+# directory, else this script's) when there is none and that template is there. A project that
 # installed before that, or chose no conf then, writes it with --conf, which does that
 # and nothing else.
 
@@ -184,6 +185,7 @@ if [ -n "$HOOKS_PATH" ]; then
     case "$HOOKS_PATH" in /*) HOOKS_DIR="$HOOKS_PATH" ;; *) HOOKS_DIR="$REPO_ROOT/$HOOKS_PATH" ;; esac
 fi
 # Read before anything is copied: is this run installing flight-rules' hooks from nothing?
+# Its test is pre-merge-commit's absence, so a folder that lost that one file counts too.
 # Only then does it write a conf (below). A clone wiring committed hooks, an update, or a
 # re-run after the owner deleted the conf all find the hooks there (review, 2026-11-17).
 FIRST_INSTALL=0; [ -e "$HOOKS_DIR/pre-merge-commit" ] || FIRST_INSTALL=1
@@ -768,12 +770,12 @@ fi
 # Disable fast-forward merges so pre-merge-commit always fires on merge
 git config merge.ff false
 
-# A first install gets flight-rules' template, hooks/conf.example, as the conf: every key
-# is commented out at its default and described, and the opt-in rules are listed, so a
-# person sees what can be set where it is set (owner, 2026-11-17). Commented out, a
-# default keeps tracking flight-rules' when a release changes it. Only when this run put
-# the hooks in from nothing (FIRST_INSTALL, above): a conf switches on the open-branch
-# limit, so writing one on a clone, an update or a re-run changed a project that had
+# A first install gets flight-rules' template, hooks/conf.example, as the conf where TPL
+# finds one: every key is commented out at its default and described, and the opt-in
+# rules are listed, so a person sees what can be set where it is set (owner,
+# 2026-11-17). Commented out, a default keeps tracking flight-rules' when a release
+# changes it. Only on a first install (FIRST_INSTALL, above: no pre-merge-commit in the
+# hooks folder): a conf switches on the open-branch limit, so writing one on a clone, an update or a re-run changed a project that had
 # chosen none (review, 2026-11-17). Never from the daily sync (--stale-only), which can
 # copy in a missing hook; never over a conf.
 CONF_TO_WRITE=0
