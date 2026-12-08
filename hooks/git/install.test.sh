@@ -1456,4 +1456,21 @@ CMD=$(grep -A1 "From this project's history" <<<"$OUT" | tail -1 | sed 's/^   //
 say "$RC/$CMD" "0/git checkout $(git -C "$D" rev-parse HEAD) -- ':(top).flight-rules/hooks/$CHAIN'" "a worktree whose folder is gone, listed: exit 0, and the restore line from this checkout's top"
 rm -rf "$D"
 
+echo "--this-checkout from a linked worktree reads a first install from the copy it writes to (docs review round 17, R1):"
+# core.hooksPath an absolute path into the main checkout; the run updates the worktree's
+# own copy. Read from the main checkout's folder alone, a complete worktree copy got a
+# conf, and one that had lost pre-merge-commit none.
+for c in worktree main; do
+  D=$(mkrepo); commit_hooks "$D"; W="$D/.flight-rules/worktrees/wt"
+  git -C "$D" -c core.hooksPath=/dev/null worktree add -q "$W" -b feature/wt || die "could not add the worktree"
+  git -C "$D" config core.hooksPath "$D/.flight-rules/hooks"; P=$(withtpl)
+  case "$c" in
+    worktree) rm "$W/.flight-rules/hooks/pre-merge-commit"; want=written; what="the worktree's copy without pre-merge-commit, the main checkout's complete: exit 0, pre-merge-commit copied in, and the conf written, a first install there" ;;
+    main) rm "$D/.flight-rules/hooks/pre-merge-commit"; want=none; what="the main checkout's copy without pre-merge-commit, the worktree's complete: exit 0, pre-merge-commit there, and no conf written" ;;
+  esac
+  OUT=$(cd "$W" && HOME="$D/fakehome" bash "$P/hooks/git/install.sh" --from "$P/hooks/git" --this-checkout 2>&1); RC=$?
+  say "$RC/$([ -e "$W/.flight-rules/hooks/pre-merge-commit" ] && echo there)/$(has_conf "$W")" "0/there/$want" "$what"
+  rm -rf "$D" "$P"
+done
+
 finish

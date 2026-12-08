@@ -186,7 +186,12 @@ fi
 # Read before anything is copied: is this run installing flight-rules' hooks from nothing?
 # Only then does it write a conf (below). A clone wiring committed hooks, an update, or a
 # re-run after the owner deleted the conf all find the hooks there (review, 2026-11-17).
-FIRST_INSTALL=0; [ -e "$HOOKS_DIR/pre-merge-commit" ] || FIRST_INSTALL=1
+# Read again wherever HOOKS_DIR changes (a displaced folder, --this-checkout): read from
+# the main checkout's folder alone, --this-checkout from a linked worktree wrote a conf
+# there over a complete copy, and none into a copy that had lost pre-merge-commit (docs
+# review round 17, R1).
+read_first_install() { FIRST_INSTALL=0; [ -e "$HOOKS_DIR/pre-merge-commit" ] || FIRST_INSTALL=1; }
+read_first_install
 # Every cd here that judges a path is `cd -P`: plain cd reads `lnk/..` by name, not
 # through the link as the kernel does, so wt/lnk/../x passed for inside the worktree
 # while the write went into the main checkout (second fix review).
@@ -343,7 +348,7 @@ if [ "$PATH_IS_SET" -eq 1 ] && [ "$CONF_ONLY" -eq 0 ] && ! ours_folder "$HOOKS_D
     DISPLACED=$(git config --local core.hooksPath)
     HOOKS_DIR="$REPO_ROOT/.flight-rules/hooks"
     PATH_IS_SET=0
-    FIRST_INSTALL=0; [ -e "$HOOKS_DIR/pre-merge-commit" ] || FIRST_INSTALL=1
+    read_first_install
 fi
 
 # MAIN here, not only on the --stale-only path: it is read on every path below, and one
@@ -407,6 +412,7 @@ if [ -n "$FROM" ]; then
                     exit 1
                 }
                 HOOKS_DIR="$REPO_ROOT/$_rel"; MAIN=""; ACTIVE="This checkout's copy (git runs the main checkout's until it is merged there)"
+                read_first_install
                 echo "   updating this checkout's copy, $_rel — git runs the main checkout's until this is merged there"
             fi
         fi
