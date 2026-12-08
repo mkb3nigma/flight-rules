@@ -1813,6 +1813,19 @@ say "$(head -1 <<<"$OUT")/$CMD" "1/bash $Q/hooks/git/install.sh --from $Q/hooks/
 rm -rf "$D/.flight-rules/hooks/pre-rebase"; mkdir -p "$D/sub"; (cd "$D/sub" && HOME="$D/fakehome" eval "$CMD") >/dev/null 2>&1; RC=$?
 say "$RC/$(same "$D/.flight-rules/hooks/pre-rebase" "$H/pre-rebase")" "0/same" "…which, the directory removed, puts pre-rebase back, run as printed from a subfolder"
 rm -rf "$D" "$Q"
+# From a linked worktree, the hooks folder in the main checkout: the line, printed bare,
+# hit the refusal to write into the main checkout from a worktree (review of 92106c7,
+# Gemini F1). It runs there, after a cd, with the branch caveat, as the restore lines do.
+D=$(mkrepo); commit_hooks "$D"; G=$(tmpd); Q=$(withtpl)
+git -C "$D" -c core.hooksPath=/dev/null worktree add -q "$G/wt" -b w || die "could not add the worktree"
+mkdir -p "$G/wt/sub"; git -C "$D" config core.hooksPath "$D/.flight-rules/hooks"
+rm "$D/.flight-rules/hooks/pre-rebase"; mkdir "$D/.flight-rules/hooks/pre-rebase"
+OUT=$(cd "$G/wt/sub" && HOME="$D/fakehome" bash "$Q/hooks/git/install.sh" 2>&1); RC=$?
+CMD=$(grep -A1 "remove it, then put the file back" <<<"$OUT" | tail -1 | sed 's/^   //')
+say "$RC/$CMD/$(grep -cxF "   Run there on a branch you can commit to, not a protected one." <<<"$OUT")" "1/cd $D && bash $Q/hooks/git/install.sh --from $Q/hooks/git/1" "…from a linked worktree, the folder in the main checkout: exit 1, the line after a cd there, and the branch caveat"
+rm -rf "$D/.flight-rules/hooks/pre-rebase"; (cd "$G/wt/sub" && HOME="$D/fakehome" eval "$CMD") >/dev/null 2>&1; RC=$?
+say "$RC/$(same "$D/.flight-rules/hooks/pre-rebase" "$H/pre-rebase")" "0/same" "…which, the directory removed, puts pre-rebase back in the main checkout, run as printed from the worktree's subfolder"
+rm -rf "$D" "$G" "$Q"
 # --stale-only puts no missing install.sh back, so "run this again" over a directory
 # there restored nothing (review of 1a5cf53, Gemini F4): the cp that does.
 D=$(mkrepo); rm "$D/.flight-rules/hooks/install.sh"; mkdir "$D/.flight-rules/hooks/install.sh" "$D/sub"
