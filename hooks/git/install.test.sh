@@ -1280,10 +1280,22 @@ say "$(same "$E/.flight-rules/conf" "$TPL")" "same" "…which writes the templat
 rm "$E/.flight-rules/conf"
 # The same run with --from a folder that has no template, by an install.sh that has one:
 # it was said to be "this install.sh" that had none (D2 of #224, Q3).
+# The running script's own template then writes the conf, by its real command, not a
+# placeholder (review of D2, F7). Paths with a space, so the quoting is tested.
 E2=$(mkempty); Q=$(mkplugin); mkdir -p "$E2/.flight-rules/hooks"; cp "$Q"/hooks/git/* "$E2/.flight-rules/hooks/" || die "could not copy the hooks into $E2"
-OUT=$(run "$E2" "$P/hooks/git/install.sh" --from "$Q/hooks/git")
-say "$(head -1 <<<"$OUT"):$(has_conf "$E2"):$(grep -c "this install.sh has no template" <<<"$OUT"):$(grep -cF "none written: no conf template at $Q/hooks/git/../conf.example." <<<"$OUT")" "0:none:0:1" "…and with --from a folder with no template: exit 0, no conf, and the template's path under --from named, not this install.sh"
-rm -rf "$E2" "$Q"
+PS="$(tmpd)/fr plugin"; mkdir -p "$PS" && cp -R "$P"/. "$PS"/ || die "could not copy the plugin to $PS"
+QS="$(tmpd)/fr bare"; mkdir -p "$QS" && cp -R "$Q"/. "$QS"/ || die "could not copy the plugin to $QS"
+OUT=$(run "$E2" "$PS/hooks/git/install.sh" --from "$QS/hooks/git")
+CMD=$(grep -A1 '^   This install.sh has one beside it' <<<"$OUT" | tail -1)
+say "$(head -1 <<<"$OUT"):$(has_conf "$E2"):$(grep -c "this install.sh has no template" <<<"$OUT"):$(grep -cxF "   No .flight-rules/conf, and none written: no conf template at '$QS/hooks/git/../conf.example'." <<<"$OUT"):$(grep -c '<flight-rules>' <<<"$OUT")" "0:none:0:1:0" "…and with --from a folder with no template: exit 0, no conf, the path under --from named, and no placeholder"
+say "$CMD" "   bash '$PS/hooks/git/install.sh' --conf" "…but this install.sh's own --conf, quoted"
+(cd "$E2" && HOME="$E2/fakehome" eval "$CMD") >/dev/null 2>&1
+say "$(same "$E2/.flight-rules/conf" "$TPL")" "same" "…which writes the template"
+# Neither the running script nor --from has one: the placeholder.
+E3=$(mkempty); mkdir -p "$E3/.flight-rules/hooks"; cp "$Q"/hooks/git/* "$E3/.flight-rules/hooks/" || die "could not copy the hooks into $E3"
+OUT=$(run "$E3" "$QS/hooks/git/install.sh" --from "$QS/hooks/git")
+say "$(head -1 <<<"$OUT"):$(has_conf "$E3"):$(grep -cxF "   No .flight-rules/conf, and none written: no conf template at '$QS/hooks/git/../conf.example'." <<<"$OUT"):$(grep -cxF "   The plugin's install.sh writes one: bash <flight-rules>/hooks/git/install.sh --conf" <<<"$OUT"):$(grep -c 'This install.sh has one' <<<"$OUT")" "0:none:1:1:0" "…and where neither has a template: exit 0, no conf, the path named, and the placeholder"
+rm -rf "$E2" "$E3" "$Q" "${PS%/*}" "${QS%/*}"
 # A project that keeps its hooks uncommitted and chose no conf: a run that finds them in
 # place, wired, copies nothing and says nothing of it (review of K8, F5).
 OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")

@@ -812,8 +812,15 @@ if [ "$CONF_HINT" -eq 1 ] && [ -f "$TPL" ]; then
 elif [ "$CONF_HINT" -eq 1 ]; then
     # Where the template was looked for, not "this install.sh": --from's folder is read
     # first, and with none there a plugin's own install.sh was said to have none (D2 of
-    # #224, Q3).
-    echo "   No .flight-rules/conf, and none written: no conf template at $(shq "$TPL"). The plugin's install.sh writes one: bash <flight-rules>/hooks/git/install.sh --conf"
+    # #224, Q3). Where this script has one beside it, its own --conf, without --from,
+    # writes it; the placeholder only where neither has one (review of D2, F7).
+    echo "   No .flight-rules/conf, and none written: no conf template at $(shq "$TPL")."
+    if [ -f "$SELF_DIR/../conf.example" ]; then
+        echo "   This install.sh has one beside it. To write the conf from it, every setting at its default:"
+        printf '   bash %s --conf\n' "$(shq "$SELF_DIR/install.sh")"
+    else
+        echo "   The plugin's install.sh writes one: bash <flight-rules>/hooks/git/install.sh --conf"
+    fi
 fi
 echo ""
 echo "   $ACTIVE:"
