@@ -436,7 +436,12 @@ else
       ''|off|default)
         # Where git looks with no local core.hooksPath: a global or system one, else
         # the repository's own hooks/. Each scope by name: --show-scope is git 2.26+.
-        _pt=$(git config --global --path core.hooksPath 2>/dev/null || git config --system --path core.hooksPath 2>/dev/null || true)
+        # The system one not under GIT_CONFIG_NOSYSTEM, which a scope asked by name does
+        # not heed: read as the chain and install read it, the same line (doctor's suite
+        # compares). Asked by name, it named a folder the chain never reads (D2 of #224, U1).
+        _pt=$(git config --global --path core.hooksPath 2>/dev/null || true)
+        case "$(git -c flight-rules.nosystem="${GIT_CONFIG_NOSYSTEM:-}" config --bool flight-rules.nosystem 2>/dev/null)" in true) ;; *)
+          [[ -n "$_pt" ]] || _pt=$(git config --system --path core.hooksPath 2>/dev/null || true) ;; esac
         [[ -n "$_pt" ]] || _pt="$(cd -P "$(git rev-parse --git-common-dir)" 2>/dev/null && pwd -P)/hooks" ;;
       *) _pt="$_key" ;;
     esac

@@ -18,7 +18,7 @@ eval "$(sed -n '/^shq() {/,/^}/p' "$HOOK")"
 # fake HOME's .gitconfig, which several cases below write, so GIT_CONFIG_GLOBAL, which
 # would override it, is unset, and XDG_CONFIG_HOME, whose git/config git reads as global
 # beside it wherever HOME points (review 1, F1). GIT_CONFIG_SYSTEM as well as NOSYSTEM:
-# doctor asks `git config --system` by name, which reads the file whatever NOSYSTEM says.
+# git asked for `--system` by name reads that file whatever NOSYSTEM says.
 unset GIT_CONFIG_GLOBAL XDG_CONFIG_HOME; export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null
 
 command -v jq >/dev/null 2>&1 || { echo "  ❌ harness: jq is required to read the hook's JSON" >&2; exit 2; }

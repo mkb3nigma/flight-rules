@@ -5,10 +5,10 @@ set -uo pipefail
 H="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOCTOR="$H/flight-rules-doctor.sh"
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/test-lib.sh" || exit 2
-# The machine's own git config is not under test, and no case here sets one: a system
-# or global core.hooksPath made doctor read 36 cases wrong (Fable's review of the CI
-# fixes, 2026-12-06). GIT_CONFIG_SYSTEM as well as NOSYSTEM: doctor asks
-# `git config --system` by name, which reads the file whatever NOSYSTEM says.
+# The machine's own git config is not under test, and one case here sets one, in a
+# system file of its own (U1, at the end): a system or global core.hooksPath made doctor
+# read 36 cases wrong (Fable's review of the CI fixes, 2026-12-06). GIT_CONFIG_SYSTEM as
+# well as NOSYSTEM: git asked for `--system` by name reads that file whatever NOSYSTEM says.
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_GLOBAL=/dev/null
 
 # A repo with the hooks copied in and installed the documented way.
@@ -1315,5 +1315,19 @@ for mode in run runp; do
   say "$(grep -c "⚠️  commit-msg in .* is not run: flight-rules' commit-msg in .flight-rules/hooks has no flight-rules-chain.sh line" <<<"$OUT")/$(grep -c '✅ project hooks:.* commit-msg' <<<"$OUT")" "1/0" "$mode: an adapted commit-msg without the chain line, the key on: a ⚠️ that the project's is not run, no ✅"
 done
 rm -rf "$D"
+# A system core.hooksPath under GIT_CONFIG_NOSYSTEM: the chain and install skip it, and
+# doctor, asking the scope by name, named it, a folder the chain never reads (D2 of
+# #224, U1). Not under NOSYSTEM, it is the folder.
+D=$(mkrepo); own "$D/.git/hooks/commit-msg"; git -C "$D" config flight-rules.projectHooks default
+mkdir -p "$D/sysh"; own "$D/sysh/commit-msg"; printf '[core]\n\thooksPath = %s\n' "$D/sysh" > "$D/sys.cfg"
+for ns in 1 0; do
+  case $ns in 1) want="$(cd -P "$D/.git" && pwd -P)/hooks" ;; 0) want="$D/sysh" ;; esac
+  OUT=$(cd "$D" && GIT_CONFIG_SYSTEM="$D/sys.cfg" GIT_CONFIG_NOSYSTEM=$ns HOME="$D/fakehome" bash "$DOCTOR" 2>&1); RC=$?
+  say "$RC/$(grep -cF "✅ project hooks: $want — run after flight-rules' own checks: commit-msg" <<<"$OUT")" "0/1" "GIT_CONFIG_NOSYSTEM=$ns, a system core.hooksPath: exit 0, and the folder the chain reads named, $want"
+done
+rm -rf "$D"
+# …read by the line the chain and install use, verbatim.
+nosys_line() { grep -F 'flight-rules.nosystem="${GIT_CONFIG_NOSYSTEM:-}"' "$1" | sed 's/^[[:space:]]*//'; }
+say "$(nosys_line "$DOCTOR")/$(nosys_line "$DOCTOR" | grep -c .)" "$(nosys_line "$H/git/install.sh")/1" "doctor reads GIT_CONFIG_NOSYSTEM as install.sh does, verbatim, in one place"
 
 finish
