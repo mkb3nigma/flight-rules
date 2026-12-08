@@ -540,7 +540,8 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   fails when a tracked file other than this one names the old folder again, checks conf keys against the code that reads them, in files git
   tracks only, and runs the CI scan's choice of range; `catalogue.test.sh` checks the
   `code-design` IDs, the `/mission-ready` items' sources and the three copies of the key
-  patterns. The suites share one UTF-8 locale picker.
+  patterns, and counts a guide file's last line when no newline ends it. The suites
+  share one UTF-8 locale picker.
 - `UPSTREAMS.md` and `ATTRIBUTIONS.md` pin and credit the sources of `/mission-ready`,
   the new `/ux` rules, `code-design`'s CD13 and UX-S01's worst-case content, and record
   a warrant for `/pre-merge-check` items 7, 11 and 14 (#150). `/upstream-check` judges a
