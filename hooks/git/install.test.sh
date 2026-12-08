@@ -1278,6 +1278,12 @@ say "$(head -1 <<<"$OUT"):$(has_conf "$E"):$(grep -c -- ' --conf$' <<<"$CMD")" "
 (cd "$E" && HOME="$E/fakehome" eval "$CMD") >/dev/null 2>&1
 say "$(same "$E/.flight-rules/conf" "$TPL")" "same" "…which writes the template"
 rm "$E/.flight-rules/conf"
+# The same run with --from a folder that has no template, by an install.sh that has one:
+# it was said to be "this install.sh" that had none (D2 of #224, Q3).
+E2=$(mkempty); Q=$(mkplugin); mkdir -p "$E2/.flight-rules/hooks"; cp "$Q"/hooks/git/* "$E2/.flight-rules/hooks/" || die "could not copy the hooks into $E2"
+OUT=$(run "$E2" "$P/hooks/git/install.sh" --from "$Q/hooks/git")
+say "$(head -1 <<<"$OUT"):$(has_conf "$E2"):$(grep -c "this install.sh has no template" <<<"$OUT"):$(grep -cF "none written: no conf template at $Q/hooks/git/../conf.example." <<<"$OUT")" "0:none:0:1" "…and with --from a folder with no template: exit 0, no conf, and the template's path under --from named, not this install.sh"
+rm -rf "$E2" "$Q"
 # A project that keeps its hooks uncommitted and chose no conf: a run that finds them in
 # place, wired, copies nothing and says nothing of it (review of K8, F5).
 OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")

@@ -810,7 +810,10 @@ if [ "$CONF_HINT" -eq 1 ] && [ -f "$TPL" ]; then
     echo "   No .flight-rules/conf, and none written: the hooks were here before this run (a first install that stopped part-way?). To write one, every setting at its default:"
     printf '   bash %s%s --conf\n' "$(shq "$SELF_DIR/install.sh")" "${FROM:+ --from $(shq "$FROM")}"
 elif [ "$CONF_HINT" -eq 1 ]; then
-    echo "   No .flight-rules/conf, and none written: this install.sh has no template beside it. The plugin's writes one: bash <flight-rules>/hooks/git/install.sh --conf"
+    # Where the template was looked for, not "this install.sh": --from's folder is read
+    # first, and with none there a plugin's own install.sh was said to have none (D2 of
+    # #224, Q3).
+    echo "   No .flight-rules/conf, and none written: no conf template at $(shq "$TPL"). The plugin's install.sh writes one: bash <flight-rules>/hooks/git/install.sh --conf"
 fi
 echo ""
 echo "   $ACTIVE:"
