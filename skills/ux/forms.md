@@ -85,6 +85,13 @@ failures sit. WCAG numbers in brackets: https://www.w3.org/TR/WCAG22/
 - **UX-F22** [rule of thumb] A destructive action is never the default button, does not
   sit where the safe action usually is, and is kept away from the control used most
   often: distance prevents the slip that a large target invites.
+- **UX-F28** [rule of thumb] A button's text says what it does — "Save changes",
+  "Delete project", "Pay" — not "OK" or "Submit", so it is understood out of context
+  (GOV.UK Design System, *Button*: text "describing the action it performs"). A screen
+  reader reaches a button out of its context, by Tab or from a list of the page's
+  buttons (NVDA's elements list). WCAG asks less: a label describes its purpose (2.4.6,
+  UX-A22), and a control's accessible name contains its visible text (2.5.3, UX-A19);
+  2.4.4 (UX-A24) is for links and covers no button.
 - **UX-F23** [rule of thumb] Leaving a form with unsaved changes warns the person, or the
   form saves a draft as it goes.
 

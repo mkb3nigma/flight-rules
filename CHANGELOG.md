@@ -21,8 +21,9 @@ code-design rules, the second with a skill that checks code against them,
 is deployed. A merge of a stamped branch that lacks the destination's newest commits is
 now warned of. `/dg` says what holds up a merge, and when a run of fix reviews ends.
 `/ux` splits its principles into perception and cognition, renames those rule IDs, and
-gains rules for readable text and load time. flight-rules is now marked beta: its rules,
-skills and rule IDs can change in any release.
+gains rules for readable text, load time, numbers in a column, a phone's full-height
+layout, motion and button text. flight-rules is now marked beta: its rules, skills and
+rule IDs can change in any release.
 
 ### Upgrading
 
@@ -444,15 +445,22 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   check is the person's choice. Warrant: an assistant went round a failing probe on a
   guessed cause, with a restore that would have discarded its own uncommitted work
   (2026-11-27).
-- **`/ux` gains six rules** (the guide goes from 101 rules to 107): show the common
+- **`/ux` gains ten rules** (the guide goes from 101 rules to 111): show the common
   options first and the rest by a visible route, at most one level behind the first
   screen (UX-C06); the main task works without a tour (UX-C11); show rather than make
   people remember (UX-C13); on the web, running text keeps lines to about 80 characters,
   line spacing of at least 1.5, and is not justified (UX-V07, WCAG 1.4.8's values, never
   a conformance failure); text meant to be read is not set below the platform's
-  published minimum, 12 px on the web by this guide's own floor (UX-V08); and on the web
-  the main content appears within 2.5 s (UX-S20, Largest Contentful Paint). Each is a
-  rule of thumb.
+  published minimum, 12 px on the web by this guide's own floor (UX-V08); on the web
+  the main content appears within 2.5 s (UX-S20, Largest Contentful Paint); numbers
+  compared down a column are right-aligned and in tabular figures (UX-V09); on a phone,
+  nothing essential sits under the browser's toolbar: a full-height layout in `dvh` or
+  `svh`, not `vh` (UX-V10); motion lasts as long as its move needs, about 100–250 ms for
+  a small one and up to about 350–400 ms for a large one, eases out, and under reduced
+  motion is a fade or nothing (UX-V11, from Nielsen Norman Group's durations); and a
+  button's text says what it does (UX-F28). UX-V11 is a finding; the rest are rules of
+  thumb. The last four were judged from a before-and-after demo, as `sources.md` now
+  asks of a rule that rests on taste.
 - **A `/ux` audit report names the flight-rules version its rules came from**, and, from
   a checkout, its commit. Two audits on different versions compare only with the `/ux`
   rules changed between them named, from this file's entries; a score that moved with a
@@ -478,17 +486,18 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
 - **`/pre-merge-check`**: item 6 runs `secret-scan-range.sh` and states which copy ran,
   the project's own first; item 0 judges by exit status (*Fixed*); item 18 names
   `.flight-rules/rules/`.
-- **`/ux`**: `principles.md` is split into `perception.md` (grouping and layout,
-  pointing, reading text) and `cognition.md` (choice, familiarity, memory and
-  attention, judging your own work), each loaded on its own triggers, and an ID's letter
-  now names its file: a rule that moves takes a new ID, mapped in *Upgrading*, and an ID
-  is never reused. The design record defaults to `.flight-rules/docs/design-record.md`,
-  in its own folder so it never lands on a project's `docs/design.md`; `DOCS_DIR` moves
-  the folder. UX-S01's worst-case content now includes the short and odd — a one-letter
-  name, a count of exactly 1, a missing optional value, translated text — entered where
-  the real data enters, never typed into the page. Build mode's passes may use browser
-  automation. Visual taste stays the project's, above the readable floor UX-V07 and
-  UX-V08 set.
+- **`/ux`**: `principles.md` is split into `perception.md` (grouping and layout, a
+  phone's screen, pointing, reading text, motion) and `cognition.md` (choice,
+  familiarity, memory and attention, judging your own work), each loaded on its own
+  triggers, and an ID's letter now names its file: a rule that moves takes a new ID,
+  mapped in *Upgrading*, and an ID is never reused. The design record defaults to
+  `.flight-rules/docs/design-record.md`, in its own folder so it never lands on a
+  project's `docs/design.md`; `DOCS_DIR` moves the folder. UX-S01's worst-case content
+  now includes the short and odd — a one-letter name, a count of exactly 1, a missing
+  optional value, translated text — entered where the real data enters, never typed into
+  the page. Build mode's passes may use browser automation, and the 320 px pass is made
+  on a phone too, for UX-V10. Visual taste stays the project's, above the readable floor
+  UX-V07 and UX-V08 set.
 - **A full install replaces a file that is not flight-rules' under one of its hook
   names, and keeps it** as `<hook>.orig`, the first free name, saying so; 0.29.0
   refused the install. The sync (`--stale-only`) still leaves such a file alone and

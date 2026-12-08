@@ -1,12 +1,12 @@
 # Perception
 
 How a person takes in a screen before they think about it: which things the eye sees as
-belonging together, how hard a button or link is to hit, and whether text can be read
-at all. Get these wrong and a screen looks cluttered, a target is missed, or text is
-skimmed or squinted at, however good the rest of the design. The rules come from
-research on how people see and point, and from published guidance on text size and
-spacing. Several are popularly called "laws" (Fitts's law); they are measured
-tendencies, each with its limit, not laws.
+belonging together, how hard a button or link is to hit, whether text can be read at
+all, and whether motion helps them follow a change. Get these wrong and a screen looks
+cluttered, a target is missed, or text is skimmed or squinted at, however good the rest
+of the design. The rules come from research on how people see and point, and from
+published guidance on text, layout and motion. Several are popularly called "laws"
+(Fitts's law); they are measured tendencies, each with its limit, not laws.
 
 ## Grouping and layout
 
@@ -26,6 +26,21 @@ From Gestalt psychology (Wertheimer 1923, and later work):
 - **UX-V05** [finding] People read a layout in the simplest shape it can have
   (Prägnanz): aligned edges, a few consistent sizes and a clear grid read as order;
   near-misses — 13 px here, 15 px there — read as mistakes.
+
+## Fitting a phone's screen
+
+- **UX-V10** [rule of thumb] On a phone, nothing essential sits under the browser's
+  toolbar. A full-height layout is sized to the visible height — `dvh`, which follows
+  the toolbar as it shows and hides, though it can resize content while the person
+  scrolls; or `svh`, the height with the toolbar shown — never `vh`, which browsers size
+  as the height with it hidden (`lvh`), so while the toolbar shows, the bottom of the
+  layout and the control there are out of sight (MDN, `<length>`; web.dev, *The large,
+  small, and dynamic viewports*). The height is a `min-height`, or the block scrolls
+  inside itself (`overflow: auto`): a fixed height lets content made taller by zoomed
+  text spill over what follows, or with `overflow: hidden` cuts it off (UX-A11, UX-A12).
+  Checked in the code — a full-height block in `vh` with something essential at its
+  bottom is a finding — or on a phone or its simulator with the toolbar shown; a desktop
+  browser's device emulation, which draws no toolbar, cannot show it.
 
 ## Pointing
 
@@ -89,3 +104,28 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   the text checked decides it, and any text not checked is named, with its screen; with
   no text checked, **not checked**. Any other platform that publishes no minimum: **does
   not apply**, naming it. Above the floor, sizes and type are the project's.
+- **UX-V09** [rule of thumb] Numbers a person compares down a column — amounts, counts,
+  durations in a table — are right-aligned, their header with them, and set in tabular
+  figures (`font-variant-numeric: tabular-nums`), every digit the same width, so units
+  sit under units and tens under tens (GOV.UK Design System, *Table*, and its
+  stylesheet; MDN, `font-variant-numeric`). A font with no tabular figures ignores the
+  property: checked on the rendered column, its digits lined up. Only how the numbers
+  look changes: a screen reader reads them as before, and a data table's headers are
+  still UX-A21's.
+
+## Motion
+
+- **UX-V11** [finding] Motion is as short as it can be without jarring, and lasts as
+  long as the size of the move needs: a small one — a toggle, a menu, a tooltip — about
+  100–250 ms, simple feedback such as a toggle about 100 ms; a large one — a drawer, a
+  panel, a sheet — up to about 350–400 ms, 400 ms being very slow and only for big moves
+  across a large screen. Most fall within 100–500 ms, and too long is far more common
+  than too short (NN/g, *Executing UX Animations*). The ranges are this guide's, set
+  from a before-and-after demo (2026-12-08) within NN/g's. Motion eases out — fast, then
+  settling — and never runs at a constant speed, which looks unnatural (NN/g, which also
+  allows easing in for what leaves the screen). The more often something is used, the
+  shorter and subtler its motion (NN/g; IBM Carbon keeps expressive motion for
+  occasional moments). Motion that carries feedback — a press, a save confirmed — is
+  kept; motion that is only decoration is the first to go. Checked on the computed
+  `transition-duration` and timing function, or in the browser's animation tools, not
+  by eye. Under reduced motion UX-A32 decides, whatever the duration: a fade or nothing.
