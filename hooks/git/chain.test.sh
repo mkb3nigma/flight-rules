@@ -20,7 +20,7 @@ trap 'rm -rf "$T"' EXIT
 # NOSYSTEM (Fable's review of the CI fixes, 2026-12-06): each `git config --system` the
 # hooks and doctor ask by name sits behind a check of NOSYSTEM, and git asked by name
 # reads the file whatever NOSYSTEM says, so /dev/null keeps the machine's file out should
-# a read ever lose that check (git 2.32 and later, which the suites need, as for
+# a read ever lose that check (git 2.32 and later, as for
 # GIT_CONFIG_GLOBAL: an older git ignores both). A case that clears NOSYSTEM names a
 # system file of its own.
 export HOME="$T/home" GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null

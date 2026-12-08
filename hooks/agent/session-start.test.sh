@@ -21,7 +21,7 @@ eval "$(sed -n '/^shq() {/,/^}/p' "$HOOK")"
 # NOSYSTEM: each `git config --system` the hooks and doctor ask by name sits behind a
 # check of NOSYSTEM, and git asked by name reads the file whatever NOSYSTEM says, so
 # /dev/null keeps the machine's file out should a read ever lose that check (git 2.32 and
-# later, which the suites need: an older git ignores GIT_CONFIG_SYSTEM).
+# later: an older git ignores GIT_CONFIG_SYSTEM).
 unset GIT_CONFIG_GLOBAL XDG_CONFIG_HOME; export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null
 
 command -v jq >/dev/null 2>&1 || { echo "  ❌ harness: jq is required to read the hook's JSON" >&2; exit 2; }

@@ -607,9 +607,9 @@ run that sets `core.hooksPath` (not one that takes it back from a hook manager a
   wires the hooks all the same, and prints the commands that restore it: from the
   plugin, and, where the history of HEAD holds it and the hooks folder is inside the
   checkout install runs in, from the last commit `git log` shows for it there, or that
-  commit's parent where it deleted the file. At a merge that kept one side's version, or
-  its deletion, `git log` follows that side alone, so a newer change on the other side
-  is not the one named.
+  commit's first parent where it deleted the file. At a merge that kept one side's
+  version, or its deletion, `git log` follows that side alone, so a newer change on the
+  other side is not the one named.
 - **Moved or gone**: a folder or hook that is not there, or not executable, runs
   nothing and says nothing, as git does with a `core.hooksPath` that names nothing;
   doctor names a recorded folder that is gone (not from a linked worktree whose main

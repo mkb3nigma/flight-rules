@@ -112,8 +112,8 @@ project hooks `flight-rules.projectHooks` points it at do not;
 `install.sh` still wires the hooks, and prints how to restore the file: from the plugin,
 and, where the history of HEAD holds it and the hooks folder is inside the checkout
 install runs in, from the last commit `git log` shows for it there (at a merge that kept
-one side's version, or its deletion, it follows that side alone), or that commit's parent
-where it deleted the file.
+one side's version, or its deletion, it follows that side alone), or that commit's first
+parent where it deleted the file.
 The agent guard, the session-start hooks and the doctor arrive with the plugin; a hand-wired copy of
 `session-start-rules.sh` in `.flight-rules/hooks/` takes this release's too.
 
