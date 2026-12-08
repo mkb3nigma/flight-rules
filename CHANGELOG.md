@@ -192,9 +192,10 @@ and added a pointer line to it can drop both once the conf names it there. An as
 the hook does not reach keeps the pointer route the rule's file gives.
 
 **A first install writes `.flight-rules/conf`**, commented, setting nothing. An
-existing project never gets one unasked; a first install that stopped after copying
-the hooks in, before it set `core.hooksPath`, prints the line that writes one when run
-again while the hooks are not yet added to git. **`install.sh --conf`** writes that commented
+existing project never gets one unasked; a run that finds none and writes none, but
+copies hooks in or sets `core.hooksPath`, with the hooks inside the repository and not
+yet added to git (a first install that stopped part-way, run again), prints the line
+that writes one; `--stale-only` never does. **`install.sh --conf`** writes that commented
 default conf into a project already installed, never over an existing one, and does
 nothing else. A conf turns on the open-branch warning in the day's first
 session.

@@ -1088,7 +1088,7 @@ say "$(same "$D/.flight-rules/hooks/flight-rules-chain.sh" "$H/flight-rules-chai
 git -C "$D" add .flight-rules/hooks && git -C "$D" -c core.hooksPath=/dev/null commit -qm "chore: hooks" || die "could not commit the hooks in $D"
 rm "$D/.flight-rules/hooks/flight-rules-chain.sh"; mkdir -p "$D/sub"
 OUT=$(cd "$D/sub" && HOME="$D/fakehome" bash ../.flight-rules/hooks/install.sh 2>&1)
-CMD=$(grep -A1 "From this project's history" <<<"$OUT" | tail -1)
+CMD=$(grep -A1 "From this branch's history" <<<"$OUT" | tail -1)
 say "$(grep -c '^   git checkout [0-9a-f]* -- ' <<<"$CMD")" "1" "…committed once: the line that restores it from the history"
 (cd "$D/sub" && eval "$CMD") >/dev/null 2>&1
 say "$(same "$D/.flight-rules/hooks/flight-rules-chain.sh" "$H/flight-rules-chain.sh")" "same" "…which, run from a subfolder, puts it back"

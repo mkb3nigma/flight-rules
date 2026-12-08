@@ -155,7 +155,7 @@ h="$(git rev-parse --git-path hooks)/commit-msg"
 if [ -x "$h" ] && ! [ "$h" -ef "$0" ]; then exec "$h" "$@"; fi
 EOS
 chmod +x "$T/g11d/commit-msg"; git config --global core.hooksPath "$T/g11d"; commit_in "$D"
-say "$RC/$(grep -c '^GLOBAL' "$LOG")/$(nown commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/2/1" "a global dispatcher by --git-path hooks: it ran once, flight-rules' check twice, one line, exit 0"
+say "$RC/$(grep -c '^GLOBAL' "$LOG")/$(nown commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/2/1" "a global dispatcher by --git-path hooks: where ps reads the processes it ran once, flight-rules' check twice, one line, exit 0"
 git config --global --unset core.hooksPath
 # A nested git command in another clone with flight-rules still chains there: what is
 # stopped is this hook coming back to itself, not every hook of its name.

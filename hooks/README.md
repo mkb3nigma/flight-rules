@@ -490,7 +490,7 @@ the same checks in that tool's hook protocol; the point of keeping them in
   git refuses it every command.
   A first install — one that puts the hooks in from
   nothing — in a project with no conf also gets `.flight-rules/conf`,
-  written from `../conf.example`. Nothing else writes one unasked: a conf is what tells
+  written from `../conf.example` where that template is beside the install. Nothing else writes one unasked: a conf is what tells
   `session-start.sh` a project uses flight-rules, and switches on the open-branch
   limit, so a clone, an update or a re-run that wrote one changed a project that had
   chosen none. Any run but `--stale-only` that writes none, copies hooks in or sets
