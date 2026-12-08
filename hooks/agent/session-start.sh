@@ -498,7 +498,10 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     # and told to review the diff, an adopter committed the hooks without the chain file,
     # so every new clone's install stopped on it (0.30.0 release review, 2026-12-06).
     echo "🔁 flight-rules HOOK_SYNC=auto updated git hooks in this project — commit them all:"
-    echo "$SYNC_OUT" | grep -E '^   (synced |[a-z.-]+: |[0-9]+ file\(s\) updated |git add )' | sed 's/^  //'
+    # The git add with its cd, where the hooks folder is in another checkout: filtered on
+    # `git add` alone, the notice ended on "commit them all in the checkout that holds
+    # them" with no command (review of 45f69fa..4c6b627, V1).
+    echo "$SYNC_OUT" | grep -E '^   (synced |[a-z.-]+: |[0-9]+ file\(s\) updated |(cd .* && )?git add )' | sed 's/^  //'
     echo ""
   elif [ "${CLAUDE_CODE_SESSION_ATTENDED-}" != "0" ]; then
     # Asked from the directory that holds the hooks, not this checkout's top: from a

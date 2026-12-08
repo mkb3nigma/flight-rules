@@ -287,6 +287,17 @@ printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$D/.flight-rules/conf"
 J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
 say "$(usr <<<"$J" | grep -c 'new: secret-scan-range.sh')$(usr <<<"$J" | grep -c '^ *git add -- ')$(usr <<<"$J" | grep -c 'review the diff')" "110" "a sync that adds a file: the notice names it and prints the git add, not \"review the diff\""
 rm -rf "$D"
+# From the main checkout, core.hooksPath a folder in a linked worktree: install's git add
+# starts with a cd to that checkout, and the notice passes it on. Filtered on `git add`
+# alone, it ended on "commit them all in the checkout that holds them" with no command
+# (review of 45f69fa..4c6b627, V1).
+D=$(mkrepo); printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$D/.flight-rules/conf"
+WT="$D/.flight-rules/worktrees/wt"; git -C "$D" -c core.hooksPath=/dev/null worktree add -q "$WT" -b feature/wt || die "could not add the worktree in $D"
+git -C "$D" config core.hooksPath "$WT/.flight-rules/hooks"
+stale "$D" pre-rebase; cp "$D/.flight-rules/hooks/pre-rebase" "$WT/.flight-rules/hooks/pre-rebase" && cp "$H/../git/pre-rebase" "$D/.flight-rules/hooks/pre-rebase" || die "could not make the worktree's pre-rebase stale"
+J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(ctx <<<"$J" | grep -c '^rc=0$')/$(usr <<<"$J" | grep -c "commit them all in the checkout that holds them, $WT,")/$(usr <<<"$J" | grep -cxF " cd $WT && git add -- ':(top).flight-rules/hooks'")" "1/1/1" "a sync of a folder in a linked worktree, from the main checkout: exit 0, commit in that checkout, and the notice prints the git add with its cd"
+rm -rf "$D"
 # Quoted, as doctor accepts it: doctor said ✅ auto and the hook only reported (0.27.0
 # release review).
 T2=$(mkplugin); D2=$(mkrepo); stale "$D2" commit-msg
