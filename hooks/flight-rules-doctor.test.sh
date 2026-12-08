@@ -262,7 +262,7 @@ D=$(mkrepo); rm -rf "$D/.flight-rules/hooks"; git -C "$D" config core.hooksPath 
 CMD=$(sed -n "s/.*does not exist — git runs NO hooks\. To install flight-rules' hooks there: \(bash .*\)$/\1/p" <<<"$OUT")
 say "$(head -1 <<<"$OUT")/$CMD" "1/bash $H/git/install.sh --from $H/git" "…no flight-rules folder: a ❌ with the plugin's install"
 (cd "$D" && HOME="$D/fakehome" eval "$CMD") >/dev/null 2>&1; OUT=$(run "$D")
-say "$(grep -c 'does not exist' <<<"$OUT")/$(git -C "$D" config core.hooksPath)/$([ -x "$D/.gone/pre-merge-commit" ] && echo x)" "0/.gone/x" "…which, run, puts the hooks in the folder named"
+say "$(grep -c 'does not exist' <<<"$OUT")/$(grep -c '✅ core.hooksPath=.gone$' <<<"$OUT")/$(git -C "$D" config core.hooksPath)/$([ -x "$D/.gone/pre-merge-commit" ] && echo x)" "0/1/.gone/x" "…which, run, puts the hooks in the folder named, and the doctor, run again, says the path is fine"
 rm -rf "$D"
 
 # 2b. …but a ${CLAUDE_PLUGIN_ROOT} path points into the installed plugin, not into this
@@ -860,6 +860,11 @@ D=$(mkrepo); rm "$D/.flight-rules/conf"
 say "$(rc "$D")" "0" "no conf at all is a warning only"
 say "$(has "$D" "⚠️  .flight-rules/conf absent")" "0" "…named as one"
 say "$(has "$D" "bash $H/git/install.sh --conf")" "0" "…with the command that writes the template in"
+# A doctor copied in by hand, no git/ beside it: the line printed a path from there, which
+# names nothing (review of b64803e, B-F3). The placeholder, as the other lines give.
+mkdir -p "$D/lone"; cp "$DOCTOR" "$D/lone/flight-rules-doctor.sh"
+LONE=$(cd "$D" && HOME="$D/fakehome" bash "$D/lone/flight-rules-doctor.sh" 2>&1)
+say "$(grep -c "absent" <<<"$LONE")/$(grep -c "$D/lone/git" <<<"$LONE")/$(grep -c 'to write it now, and nothing else: bash <flight-rules>/hooks/git/install.sh --conf$' <<<"$LONE")" "1/0/1" "…and from a doctor with no git/ beside it, the placeholder, no path from there"
 rm -rf "$D"
 # …and that command runs, as printed, where it is printed: a project with no .flight-rules/
 # yet. A cp alone failed there; the fixture's folder hid it (review, 2026-11-17). It
