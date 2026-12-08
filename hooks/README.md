@@ -496,8 +496,8 @@ the same checks in that tool's hook protocol; the point of keeping them in
   limit, so a clone, an update or a re-run that wrote one changed a project that had
   chosen none. Any run but `--stale-only` that writes none but copies files in or sets
   `core.hooksPath`, and finds no conf, the hooks there inside the repository, and their
-  `pre-merge-commit` not yet added to git — a first install that stopped part-way, run
-  again, or one with no template there — prints a `--conf` line instead. `--conf` writes it
+  `pre-merge-commit` not yet added to git prints a `--conf` line instead (a first
+  install that stopped part-way, run again, for one). `--conf` writes it
   and does nothing else: never over a conf, where it names the template instead, and
   from the template beside `--from`'s directory or its own, failing when there is none
   there (a project's own copy).

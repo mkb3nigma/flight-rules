@@ -1240,8 +1240,9 @@ say "$(rc "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$D")
 E=$(mkempty); P=$(withtpl); mkdir -p "$E/.flight-rules"; printf 'INTEGRATION_BRANCH=dev\n' > "$E/.flight-rules/conf"; OWN=$(cksum < "$E/.flight-rules/conf")
 say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")" 0 "a first install where the project already wrote a conf: exit 0"
 say "$(cksum < "$E/.flight-rules/conf")" "$OWN" "…and the conf is left exactly as it was"
-E=$(mkempty); P=$(mkplugin)
-say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$E")" "0:none" "a first install from a source with no template beside it: exit 0, and no conf"
+E=$(mkempty); P=$(mkplugin); OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+say "$(head -1 <<<"$OUT"):$(has_conf "$E")" "0:none" "a first install from a source with no template beside it: exit 0, and no conf"
+say "$(grep -cF "No .flight-rules/conf, and none written: this install.sh has no template beside it. The plugin's writes one: bash <flight-rules>/hooks/git/install.sh --conf" <<<"$OUT")" "1" "…and it prints how to write one, with the plugin's command"
 # A first install that stopped after copying the hooks, run again, finds them there and
 # wrote no conf, with nothing said (0.30.0 code-design check, K8): it now prints the line
 # that writes one, and writes nothing unasked.

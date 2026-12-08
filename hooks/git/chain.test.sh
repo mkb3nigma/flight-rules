@@ -4,9 +4,8 @@
 # git would have read it: .git/hooks, a global or system core.hooksPath, or the local one install
 # took over. In T1/T3, T8 and the L × H matrix, where the chain runs the project's hook,
 # a real git command runs a hook that logs what it was given, and the log is compared
-# with what the same hook got with flight-rules not installed; the other cases assert
-# what ran and what did not, or what the files hold. A system core.hooksPath is checked
-# with commit-msg alone (T16, K3).
+# with what the same hook got with flight-rules not installed; no other case makes that
+# comparison. A system core.hooksPath is checked with commit-msg alone (T16, K3).
 # An assertion that the project's hook did NOT run is paired, on the same run, with the
 # command's exit status and the flight-rules hook's own log line: a hook that died before
 # deciding also runs nothing.
