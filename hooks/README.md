@@ -598,7 +598,8 @@ for `default` a global or system `core.hooksPath`, else `.git/hooks/`) does not;
   instead, which stopped every commit in every other clone with no way through printed,
   and `prepare-commit-msg` has no `--no-verify`. Doctor names it, with the `cp`. Install
   wires the hooks all the same, and prints the commands that restore it: from the
-  plugin, and from the history of HEAD, where it was last committed.
+  plugin, and, where the history of HEAD holds it, from the commit that last added or
+  changed it.
 - **Moved or gone**: a folder or hook that is not there, or not executable, runs
   nothing and says nothing, as git does with a `core.hooksPath` that names nothing;
   doctor names a recorded folder that is gone (not from a linked worktree whose main
@@ -619,7 +620,7 @@ for `default` a global or system `core.hooksPath`, else `.git/hooks/`) does not;
   `"prepare": "husky && bash .flight-rules/hooks/install.sh"`; run so, it says one line
   when the setting was taken back, and exits 0 outside a git work tree. Managers that write
   into `.git/hooks/` (lefthook, the `pre-commit` framework, `git lfs install`) are found
-  by `default`; none of them was tested with flight-rules here. If one refuses to
+  by `default` where no global or system `core.hooksPath` is set; none of them was tested with flight-rules here. If one refuses to
   install, or installs into flight-rules' folder, while `core.hooksPath` is set: run
   `git config --unset core.hooksPath`, its install, then flight-rules' install again.
   A manager whose own hooks call flight-rules' (the manager in front) is not a

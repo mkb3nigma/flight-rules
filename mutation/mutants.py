@@ -1102,7 +1102,7 @@ mut('D300', DOC, '      bad_if_behind "$_rs"', '      :', 'flight-rules-doctor',
 mut('CH01', CHN, '  th="$t/$name"', '  return 0; th="$t/$name"', 'chain', what='chain: the project\'s hook never runs')
 mut('CH02', CHN, '[ "$name" = post-merge ] || [ "$rc" -eq 0 ] || exit "$rc"', ':', 'chain', what='chain: the project\'s hook runs after flight-rules\' check refused')
 mut('CH03', CHN, '[ "$name" != pre-push ] || { IN=$(cat); fed=1; }', ':', 'chain', what='chain: pre-push\'s lines reach only flight-rules\' check')
-mut('CH04', CHN, '[ "$n" -lt 5 ]', '[ "$n" -lt 9 ]', 'chain', what='chain: a chain more than five hops deep is not stopped')
+mut('CH04', CHN, '[ "$n" -lt 5 ]', '[ "$n" -lt 9 ]', 'chain', what='chain: a chain five to eight hops deep is not stopped')
 mut('CH05', CHN, "  case \"$want\" in ''|off) return 0 ;; esac\n  me=", "  case \"$want\" in '') return 0 ;; esac\n  me=", 'chain', what='chain: off is read as a folder')
 mut('CH06', CHN, '    case "$me" in */"$rel") top=${me%/"$rel"} ;; *) return 0 ;; esac', '    top=""', 'chain', what='chain: a manager in front, calling flight-rules\' hook, is chained back to')
 mut('CH07', CHN, '  ! [ "$th" -ef "$hook" ] || return 0', '  :', 'chain', what='chain: flight-rules\' own folder, or a link to its hook, is chained to')
