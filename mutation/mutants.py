@@ -708,7 +708,7 @@ mut('M37', PM, 'if [[ -n "$PRINT" ]]; then\n  echo "✅ post-merge', 'if true; t
 # ---- hooks/git/pre-commit
 mut('S01', PC, 'export LC_ALL=C', ':', 'secret-scan merge-gate')
 mut('S02', PC, 'run_local() { [ -x "$LOCAL_HOOK" ] && exec "$LOCAL_HOOK" "$@"; exit 0; }', 'run_local() { exit 0; }', 'secret-scan merge-gate')
-mut('S03', PC, '[ $? -eq 1 ] && { MERGED=$m; return 0; }', '[ $? -ne 0 ] && { MERGED=$m; return 0; }', 'secret-scan merge-gate', expect='survives: not held — merge-base failing (no such object) counts as a merge')
+mut('S03', PC, '[ $? -eq 1 ] && { MERGED=$m; return 0; }', '[ $? -ne 0 ] && { MERGED=$m; return 0; }', 'secret-scan merge-gate', what='merge-base failing (no such object) counts as a merge')
 mut('S04', PC, 'if [ -n "$MERGE_MARKER" ] && [ -f "$MERGE_MARKER" ] && merges_something; then', 'if [ -n "$MERGE_MARKER" ] && git rev-parse -q --verify MERGE_HEAD >/dev/null && { [ -f "$MERGE_MARKER" ] || { MERGED=$(git rev-parse MERGE_HEAD); true; }; } && { [ ! -f "$MERGE_MARKER" ] || merges_something; }; then', 'secret-scan merge-gate', expect='survives: not held — a branch named MERGE_HEAD is taken for a merge in progress')
 mut('S06', PC, '    elif [ "$(git rev-parse --symbolic-full-name AUTO_MERGE 2>/dev/null)" = AUTO_MERGE ]; then', '    elif false; then', 'secret-scan merge-gate')
 mut('S07', PC, '    elif [ "$(git rev-parse --symbolic-full-name AUTO_MERGE 2>/dev/null)" = AUTO_MERGE ]; then', '    elif true; then', 'secret-scan merge-gate')

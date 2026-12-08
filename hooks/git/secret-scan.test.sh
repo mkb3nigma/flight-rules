@@ -327,6 +327,16 @@ for at in HEAD HEAD~1 missing; do
   say "$(landed "$R" "$h")" no "MERGE_HEAD file = $at: a staged key is refused"
   say "$(grep -c 'commit refused' <<<"$OUT")" 1 "…and the hook said why"
 done
+# The same missing sha beside a leftover AUTO_MERGE whose tree is what is staged, key
+# included: read as a merge, the scan narrows to the staged diff against that tree,
+# which is empty. Only exit 1 of --is-ancestor is "not an ancestor"; the missing
+# object's 128 must scan in full (0.30.0 pre-review). git itself refuses to commit
+# with a MERGE_HEAD naming no object, so the hook is run directly, as git runs it.
+R=$(make_repo armed); G=$(git -C "$R" rev-parse --absolute-git-dir)
+(cd "$R" && echo "k=$AWS" > g && git add g && git write-tree > "$G/AUTO_MERGE") || die "could not stage the key and its AUTO_MERGE"
+echo 0123456789abcdef0123456789abcdef01234567 > "$G/MERGE_HEAD"
+OUT=$(cd "$R" && ./.hooks/pre-commit 2>&1); RC=$?
+say "$RC$(grep -c 'commit refused' <<<"$OUT")" 11 "MERGE_HEAD naming no object, AUTO_MERGE holding the staged key: refused, saying why, not read as a merge"
 
 # A branch with no commits yet: --is-ancestor errors, and git ignores MERGE_HEAD and
 # makes a root commit — the case where an error read as "a merge" landed a key.
