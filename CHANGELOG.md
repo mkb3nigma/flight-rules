@@ -123,7 +123,10 @@ alone), or that commit's first parent where it deleted the file. When the hooks 
 is in another checkout that `git worktree list` names (from a linked worktree, the main
 checkout, for one), each command starts with a `cd` there, the plugin's whether or not a
 history line is printed, and a line says to run them on a branch that can be committed
-to.
+to. These lines, and the `git add`, name the folder as the file system spells it (a
+`core.hooksPath` typed in another case on a case-insensitive volume finds it), in
+`literal` pathspecs (a folder name holding `*`, `?` or `[` is not read as a glob), and
+`HOOK_SYNC=auto`'s notice keeps them for a path that is not UTF-8.
 The agent guard, the session-start hooks and the doctor arrive with the plugin; a hand-wired copy of
 `session-start-rules.sh` in `.flight-rules/hooks/` takes this release's too.
 
@@ -208,11 +211,14 @@ and added a pointer line to it can drop both once the conf names it there. An as
 the hook does not reach keeps the pointer route the rule's file gives.
 
 **A first install writes `.flight-rules/conf`**, commented, setting nothing, where there
-is none and the template is there: a first install is one, not `--stale-only`, that
+is none (a link to a missing file counts as one: nothing is written through it) and the
+template is there: a first install is one, not `--stale-only`, that
 finds no `pre-merge-commit` in the folder it installs into. An existing project gets one
 unasked only that way; a run that finds none and writes none, but
 copies files in or sets `core.hooksPath`, with the hooks folder in the checkout it runs in
-and their `pre-merge-commit` not yet added to git, prints how to write one (a first install that
+and their `pre-merge-commit` not yet added to git (asked of the index git finds from
+where it runs, so a relative `GIT_DIR` exported from a subfolder does not hide them),
+prints how to write one (a first install that
 stopped part-way, run again, for one); `--stale-only` never does.
 **`install.sh --conf`** writes that commented
 default conf into a project already installed, never over an existing one (a link to
@@ -355,19 +361,14 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   the clone's. The doctor reads it first now, as git ranks it, and so does session start
   when it decides whether a project uses flight-rules; its `HOOK_SYNC=auto` and
   uncommitted-changes checks, and `install.sh`, still read the clone's (#207).
-- **`install.sh` and the hooks folder's path** (#226). `core.hooksPath=.` (the
-  checkout's top) was called "outside this repository" by `--stale-only`, the daily
-  sync, and by `--this-checkout`, and from a linked worktree the main checkout's top
-  went past the refusal that keeps the plain form from writing there. On a
-  case-insensitive volume (macOS), a spelling in another case (`.Flight-Rules/hooks`)
-  lost the restore line, printed the `--conf` line over committed hooks and printed a
-  `git add` that staged nothing; it is now read as the folder spells itself. A folder
-  name holding `*`, `?` or `[` was read as a glob in the pathspecs install builds, so a
-  file under `hk[1]/` matched the same file under `hk1/`; each is `literal` now. A relative `GIT_DIR` and `GIT_WORK_TREE` exported from a subfolder
-  printed the `--conf` line over committed hooks. A directory, or a link to one, at the
-  path of a file install copies took the new file inside it, said "synced", and the
-  file was still not there; it is left alone and named. And a path that is not UTF-8
-  (Linux) dropped lines from the `HOOK_SYNC=auto` notice.
+- **`install.sh`: a hooks folder at the checkout's top, and a directory at a file's
+  path** (#226). With
+  `core.hooksPath` naming the top, `--stale-only` (the daily sync) and `--this-checkout`
+  called it "outside this repository" and stopped. Name the top by its absolute path:
+  set relative, as `.`, git runs no hook at all (git 2.56 fails the commit with "cannot
+  run pre-commit"). And a directory, or a link to one, at the path of a file the sync
+  copies took the new file inside it, reported as synced, the file still not there; it
+  is left alone now, and named.
 
 ### Added
 

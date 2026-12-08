@@ -32,7 +32,9 @@
 # as a downgrade), one that is not flight-rules' at all (a linter's pre-commit, the
 # project's own commit-msg) included: it is moved aside to <hook>.orig and named, with
 # how to run it from a folder of its own. A project's own install.sh is left alone. The sync writes
-# nothing while flight-rules-chain.sh cannot be put in place; a full install replaces it. Where this run sets core.hooksPath, it records where git
+# nothing while flight-rules-chain.sh is unreadable; a full install replaces it. A
+# directory, or a link to one, at its path or any other file's is left alone by both and
+# named, for the person to remove. Where this run sets core.hooksPath, it records where git
 # read hooks before (.git/hooks, a global or system core.hooksPath, or a local one naming a folder
 # that is not flight-rules', which is left as it was) in flight-rules.projectHooks, and
 # names the hooks there that keep running after flight-rules' own checks (#111).
