@@ -1186,7 +1186,7 @@ mut('D181', DOC, 'displaced() { [[ -n "$(local_hp)" ]] && ! ours_folder "$HOOKS_
 mut('D174', DOC, '        if [[ -n "$_run$_unw$_own$_none$_rt" ]]; then\n          _tw=""', '        if false; then\n          _tw=""', 'flight-rules-doctor', what='doctor: hooks unrun since the install, unnamed')
 mut('D175', DOC, '          if [[ "$_key" == /* || -z "$_mc"', '          if true || [[ "$_key" == /* || -z "$_mc"', 'flight-rules-doctor', what='doctor: a worktree without husky\'s folder warned daily')
 mut('D176', DOC, '    if [[ -n "$_src" && ! -f "$HOOKS_DIR/$CHAIN" ]]; then', '    if false; then', 'flight-rules-doctor', what='doctor: a missing chain file, which fails every hook, unsaid')
-mut('D177', DOC, '[[ -x "$HOOKS_DIR/$h.local" ]] && _twice="$_twice $h"', ':', 'flight-rules-doctor', what='doctor: a hook run twice, unsaid')
+mut('D177', DOC, '[[ ( "$h" == pre-commit || "$h" == pre-push ) && -x "$HOOKS_DIR/$h.local" ]] && _twice="$_twice $h"', ':', 'flight-rules-doctor', what='doctor: a hook run twice, unsaid')
 mut('D178', DOC, '    if [[ -n "$_miss" ]]; then', '    if false; then', 'flight-rules-doctor', what='doctor: missing pass-throughs unsaid')
 mut('D179', DOC, '|| _nochain="; it has no', '|| :; : _nochain="; it has no', 'flight-rules-doctor', what='doctor: an adapted hook without the chain line is not said to run no project hook')
 mut('D180', DOC, '      bad "$1 is the flight-rules $v copy — this flight-rules is ${SRC_VERSION:-newer}, so the copy here is behind the one you installed"', '      :', 'flight-rules-doctor', what='doctor: a behind pass-through unsaid')
