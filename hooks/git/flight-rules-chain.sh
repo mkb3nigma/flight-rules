@@ -58,8 +58,9 @@
 # that pushes to a mirror, a post-checkout that runs `git checkout -- f` or `git worktree
 # add`) has git between, and chains as it did before; keyed on the path alone, each of
 # those was taken for a loop and its project hook skipped (review of A3, F1). Where the
-# processes cannot be read (no ps), it chains: FLIGHT_RULES_CHAIN_DEPTH stops any chain
-# at 5 hops all the same. The two are the variables a project's hook sees that git did
+# processes cannot be read (no ps), only this process is checked: a call back that execs
+# flight-rules' hook, keeping the recorded process, is still caught, and any other chains
+# until FLIGHT_RULES_CHAIN_DEPTH stops it at 5 hops, as it stops any chain. The two are the variables a project's hook sees that git did
 # not set.
 _frc() {
   local hook="$0" name="${0##*/}" dir="${0%/*}" own=0 want="" eff="" outer="" sc=0 out scope kv key val t rel top th me n seen loop nl=$'\n' pids e p i pp cm rc=0 rc2=0 IN="" fed=0

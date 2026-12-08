@@ -493,12 +493,13 @@ the same checks in that tool's hook protocol; the point of keeping them in
   written from `../conf.example`. Nothing else writes one unasked: a conf is what tells
   `session-start.sh` a project uses flight-rules, and switches on the open-branch
   limit, so a clone, an update or a re-run that wrote one changed a project that had
-  chosen none. Any other run but `--stale-only` that copies hooks in or sets
+  chosen none. Any run but `--stale-only` that writes none, copies hooks in or sets
   `core.hooksPath`, and finds no conf and the hooks there, inside the repository, not
-  yet added to git (a first install that stopped part-way, run again), prints the
-  `--conf` line instead of writing one. `--conf` writes it and does nothing else: never
-  over a conf, where it names the template instead, and from the template beside
-  `--from`'s directory or its own, failing when there is none there (a project's own copy).
+  yet added to git — a first install that stopped part-way, run again, or one from a
+  copy with no template beside it — prints a `--conf` line instead. `--conf` writes it
+  and does nothing else: never over a conf, where it names the template instead, and
+  from the template beside `--from`'s directory or its own, failing when there is none
+  there (a project's own copy).
   **After a plugin update**, `bash <plugin>/hooks/git/install.sh --from <plugin>/hooks/git`
   copies the seven hooks, `flight-rules-chain.sh`, the eight pass-throughs,
   `secret-scan-range.sh` and itself into the project first, then installs as usual —

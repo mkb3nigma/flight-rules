@@ -143,7 +143,7 @@ say "$RC/$(nown commit-msg)/${ERR:-quiet}" "0/1/quiet" ".git/hooks/commit-msg is
 D=$(mk t11c); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks default
 printf '#!/bin/sh\necho "WRAP $FLIGHT_RULES_CHAIN_DEPTH" >> "$LOG"\nexec .flight-rules/hooks/commit-msg "$@"\n' > "$D/.git/hooks/commit-msg"; chmod +x "$D/.git/hooks/commit-msg"
 commit_in "$D"
-say "$RC/$(grep -c '^WRAP' "$LOG")/$(nown commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/2/1" "a project hook that calls flight-rules' back: stopped the first time, one line on stderr, exit 0 (0.30.0 release review, A3)"
+say "$RC/$(grep -c '^WRAP' "$LOG")/$(nown commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/2/1" "a project hook that calls flight-rules' back: stopped the first time where ps reads the processes, one line on stderr, exit 0 (0.30.0 release review, A3)"
 say "$(grep -c "git config flight-rules.projectHooks off" <<<"$ERR")" "1" "…and the line says how to stop it"
 # A global hook that runs the repository's own by `git rev-parse --git-path hooks`, which
 # names core.hooksPath: it ran 5 times a commit, and flight-rules' check 6 (A3).

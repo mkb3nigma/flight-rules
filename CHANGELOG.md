@@ -8,8 +8,8 @@ this one does; every verdict below was run against both, not reasoned about.
 
 **Breaking change:** flight-rules' folder in a project is now `.flight-rules/`, and
 `.ai/` is no longer read: a project that used flight-rules before re-installs it, as
-*Upgrading* says. A project's own git hooks — in `.git/hooks`, a global folder, or a
-hook manager's such as husky's — run again after flight-rules' checks, once a clone
+*Upgrading* says. A project's own git hooks — in `.git/hooks`, a global or system
+folder, or a hook manager's such as husky's — run again after flight-rules' checks, once a clone
 turns that on; 0.29.0's install named them once, and then they stopped running with
 nothing said again. A new script reads
 every commit in a range for keys, so `/pre-merge-check` now finds a key a branch added
@@ -338,8 +338,8 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
 ### Added
 
 - **Your project's own git hooks keep running** (#111). Installing flight-rules points
-  `core.hooksPath` at its own folder, and a project's hooks in `.git/hooks`, a global
-  folder, or a folder a hook manager set stopped running: 0.29.0's install named them
+  `core.hooksPath` at its own folder, and a project's hooks in `.git/hooks`, a global or
+  system folder, or a folder a hook manager set stopped running: 0.29.0's install named them
   once, with a way to keep each, and nothing said so after. Six of flight-rules' hooks
   now load `flight-rules-chain.sh` on line 2: once a clone sets
   `flight-rules.projectHooks`, each runs flight-rules' check, then the project's hook of
@@ -361,9 +361,9 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   nothing to chain, the key on or off; each project hook chained adds its own start
   (`hooks/README.md` measures it). Where a project hook calls flight-rules' hook back
   (a global dispatcher running the repository's hooks), the chain stops within five
-  rounds, with one line naming the loop; a git command a hook runs still chains. lefthook, the pre-commit framework
-  and git-lfs were not tried with it, nor Windows; `hooks/README.md` → *Your project's own hooks* has the
-  rest.
+  rounds, with one line naming the loop; a git command a hook runs still chains, within
+  the same five. lefthook, the pre-commit framework and git-lfs were not tried with it,
+  nor Windows; `hooks/README.md` → *Your project's own hooks* has the rest.
 - **`secret-scan-range.sh`, the secret scan over a range of commits** (#114). The
   agent guard and `pre-commit` judge one commit as it is made; neither reads a commit
   made before the hooks were installed, in a clone that never ran `install.sh`, with

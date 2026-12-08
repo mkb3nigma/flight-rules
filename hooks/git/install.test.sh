@@ -857,8 +857,8 @@ say "$(grep -c 'synced post-merge (flight-rules 0.0.5)' <<<"$OUT")" "1" "…whil
 rm -rf "$D" "$P"
 
 echo "T20, T28 — a fresh install records where git read hooks before, and names what keeps running (#111):"
-# Setting core.hooksPath moved git off .git/hooks or a global hooks folder; a project's
-# commit-msg there ran before the install and not after, with nothing said (probe,
+# Setting core.hooksPath moved git off .git/hooks or a global or system hooks folder; a
+# project's commit-msg there ran before the install and not after, with nothing said (probe,
 # 2026-10-24). Now the install sets flight-rules.projectHooks=default and flight-rules'
 # hooks run those after their own checks. Config isolated: no system file, a fixture
 # global one.
