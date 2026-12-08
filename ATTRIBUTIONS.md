@@ -194,7 +194,7 @@ and web.dev's *The large, small, and dynamic viewports*; its motion on Nielsen N
 Group's *Executing UX Animations* (Laubheimer, 2020) and IBM's **[Carbon Design
 System](https://carbondesignsystem.com/elements/motion/overview/)**, *Motion*; its
 sentence case on the **[GOV.UK style
-guide](https://www.gov.uk/guidance/style-guide/a-to-z-of-gov-uk-style)**
+guide](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/style-guides/a-to-z-style-guide/)**
 (*Capitalisation*), the GOV.UK Design System's *Button* and the **[Microsoft Writing
 Style Guide](https://learn.microsoft.com/en-us/style-guide/capitalization)**
 (*Capitalization*). `forms.md`'s button text rests on the GOV.UK Design System's

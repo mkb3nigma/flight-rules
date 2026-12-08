@@ -460,8 +460,9 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   400 ms only across a large screen, is never at a constant speed, and under reduced
   motion is a fade or nothing (UX-V11: the ranges are this guide's, from a demo, within
   Nielsen Norman Group's 100–500 ms); a button's visible text says what it does
-  (UX-F28); and interface text is in sentence case, not Title Case or ALL CAPS, a word
-  or two in capitals as a design element aside (UX-V12). Each is a rule of thumb. The
+  (UX-F28); and interface text is in sentence case, abbreviations keeping their
+  capitals, not Title Case or ALL CAPS, a word or two in capitals as a design element
+  aside (UX-V12). Each is a rule of thumb. The
   last five were judged from a before-and-after demo, as `sources.md` now asks of a rule
   that rests on taste.
 - **A `/ux` audit report names the flight-rules version its rules came from**, and, from
