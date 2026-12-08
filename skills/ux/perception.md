@@ -14,7 +14,7 @@ From Gestalt psychology (Wertheimer 1923, and later work):
 
 - **UX-V01** [finding] Things close together are seen as related (proximity): space
   between groups larger than space within them. Spacing is the cheapest grouping there
-  is.
+  is. A heading sits closer to what it introduces than to what came before it.
 - **UX-V02** [finding] Things that look alike are taken to work alike (similarity): give
   things that behave the same the same look, and things that behave differently a
   different one. A link styled like a heading is a finding.

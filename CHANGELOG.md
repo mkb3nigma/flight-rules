@@ -502,8 +502,9 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   from the code, which emulation cannot show, and the passes check motion's computed
   durations and easing (UX-V11). A task that puts a button anywhere loads `forms.md`,
   for UX-F28, and one that words a label, button, heading or menu item loads
-  `perception.md`, for UX-V12. Visual taste stays the project's, above the readable
-  floor UX-V07 and UX-V08 set.
+  `perception.md`, for UX-V12. UX-V01, proximity, adds that a heading sits closer to
+  what it introduces than to what came before it. Visual taste stays the project's,
+  above the readable floor UX-V07 and UX-V08 set.
 - **A full install replaces a file that is not flight-rules' under one of its hook
   names, and keeps it** as `<hook>.orig`, the first free name, saying so; 0.29.0
   refused the install. The sync (`--stale-only`) still leaves such a file alone and
