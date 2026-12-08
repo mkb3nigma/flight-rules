@@ -493,12 +493,12 @@ the same checks in that tool's hook protocol; the point of keeping them in
   written from `../conf.example`. Nothing else writes one unasked: a conf is what tells
   `session-start.sh` a project uses flight-rules, and switches on the open-branch
   limit, so a clone, an update or a re-run that wrote one changed a project that had
-  chosen none. A full run (not `--stale-only`) that copies hooks in or sets
-  `core.hooksPath`, and finds no conf and the hooks there not yet added to git (a first
-  install that stopped part-way, run again), prints the `--conf` line instead of
-  writing one. `--conf` writes it and does nothing else: never over a conf, where it
-  names the template instead, and from the template beside `--from`'s
-  directory or its own, failing when there is none there (a project's own copy).
+  chosen none. Any other run but `--stale-only` that copies hooks in or sets
+  `core.hooksPath`, and finds no conf and the hooks there, inside the repository, not
+  yet added to git (a first install that stopped part-way, run again), prints the
+  `--conf` line instead of writing one. `--conf` writes it and does nothing else: never
+  over a conf, where it names the template instead, and from the template beside
+  `--from`'s directory or its own, failing when there is none there (a project's own copy).
   **After a plugin update**, `bash <plugin>/hooks/git/install.sh --from <plugin>/hooks/git`
   copies the seven hooks, `flight-rules-chain.sh`, the eight pass-throughs,
   `secret-scan-range.sh` and itself into the project first, then installs as usual —
@@ -551,7 +551,7 @@ the same checks in that tool's hook protocol; the point of keeping them in
 
 git reads hooks from one folder, `core.hooksPath`, and installing flight-rules points it
 at flight-rules' folder. Before 0.30.0 that meant a project's own hooks — in
-`.git/hooks/`, in a global `core.hooksPath`, or in a local one such as `.githooks/` —
+`.git/hooks/`, in a global or system `core.hooksPath`, or in a local one such as `.githooks/` —
 stopped running, with nothing said (probed 2026-10-24 and 2026-11-25). Now
 flight-rules **adds, never displaces**: each hook, after its own check passes, runs the
 hook git would have run had flight-rules not been installed — same name, same
@@ -604,7 +604,8 @@ run).
 - **No loops**: nothing runs when the folder is flight-rules' own, or the hook is a link
   to flight-rules', or flight-rules' hook was called by another tool's rather than by
   git. A project hook that calls flight-rules' back is stopped within five rounds, with
-  one line naming the loop. A nested git command still chains. The two variables
+  one line naming the loop, and any chain five hops deep is stopped the same way. A
+  nested git command still chains, within those five hops. The two variables
   flight-rules adds to a project hook's environment are `FLIGHT_RULES_CHAIN_DEPTH` and
   `FLIGHT_RULES_CHAIN_SEEN`.
 - **Hook managers** that set `core.hooksPath` themselves (husky, on every

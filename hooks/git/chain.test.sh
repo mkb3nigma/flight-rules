@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for flight-rules-chain.sh — install adds, never displaces (#111). After its own
 # check passes, a flight-rules hook runs the project's hook of the same name from where
-# git would have read it: .git/hooks, a global core.hooksPath, or the local one install
+# git would have read it: .git/hooks, a global or system core.hooksPath, or the local one install
 # took over. Each case runs a real git command against a hook that logs what it was given,
 # and compares it with what the same hook got with flight-rules not installed.
 # An assertion that the project's hook did NOT run is paired, on the same run, with the
