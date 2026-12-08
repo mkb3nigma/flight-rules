@@ -1575,4 +1575,31 @@ for c in worktree main; do
   rm -rf "$D" "$P"
 done
 
+echo "From a linked worktree, the main checkout's history chosen as Q4 chooses it (Z1 of #224 crossed with D2's Q4, V2):"
+# The folder in the main checkout, whose history has a change made in a merge (differing
+# from both parents), then a deletion; the worktree's HEAD is older than both. The line
+# names the main checkout's commit, read there, and pasted in the worktree puts back the
+# file as that history has it.
+D=$(mkrepo); commit_hooks "$D"; W="$D/.flight-rules/worktrees/wt"; G="git -C $D -c core.hooksPath=/dev/null"
+$G worktree add -q "$W" -b feature/wt || die "could not add the worktree"
+$G checkout -qb side && echo "# side" >> "$D/.flight-rules/hooks/$CHAIN" && $G commit -qam side || die "could not commit side in $D"
+$G checkout -q main && echo "# main" >> "$D/.flight-rules/hooks/$CHAIN" && $G commit -qam main || die "could not commit main in $D"
+$G merge -q side >/dev/null 2>&1; { cat "$H/$CHAIN"; echo "# resolved"; } > "$D/.flight-rules/hooks/$CHAIN"
+$G add ".flight-rules/hooks/$CHAIN" && $G commit -qm "merge side" || die "could not commit the merge in $D"
+cp "$D/.flight-rules/hooks/$CHAIN" "$D/fakehome/want-merge"
+git -C "$D" config core.hooksPath "$D/.flight-rules/hooks"; rm "$D/.flight-rules/hooks/$CHAIN"
+OUT=$(cd "$W" && HOME="$D/fakehome" bash .flight-rules/hooks/install.sh 2>&1); RC=$?
+CMD=$(grep -A1 "From the history of HEAD in the checkout that holds the hooks folder" <<<"$OUT" | tail -1 | sed 's/^   //')
+say "$RC/$CMD" "0/cd $D && git checkout $(git -C "$D" rev-parse HEAD) -- ':(top).flight-rules/hooks/$CHAIN'" "the last change made in a merge in the main checkout: exit 0, and the line names the merge, after a cd there"
+(cd "$W" && eval "$CMD") >/dev/null 2>&1
+say "$(same "$D/.flight-rules/hooks/$CHAIN" "$D/fakehome/want-merge")" "same" "…which, pasted in the worktree, puts the merge's file back in the main checkout"
+echo "# last" >> "$D/.flight-rules/hooks/$CHAIN"; cp "$D/.flight-rules/hooks/$CHAIN" "$D/fakehome/want-last"
+$G commit -qam last && LAST=$($G rev-parse HEAD) && $G rm -q ".flight-rules/hooks/$CHAIN" && $G commit -qm deleted || die "could not commit the deletion in $D"
+OUT=$(cd "$W" && HOME="$D/fakehome" bash .flight-rules/hooks/install.sh 2>&1); RC=$?
+CMD=$(grep -A1 "From the history of HEAD in the checkout that holds the hooks folder" <<<"$OUT" | tail -1 | sed 's/^   //')
+say "$RC/$CMD" "0/cd $D && git checkout $LAST -- ':(top).flight-rules/hooks/$CHAIN'" "…then committed and deleted there: exit 0, and the line names the deletion's first parent"
+(cd "$W" && eval "$CMD") >/dev/null 2>&1
+say "$(same "$D/.flight-rules/hooks/$CHAIN" "$D/fakehome/want-last")" "same" "…which, pasted in the worktree, puts the file as last committed back in the main checkout"
+rm -rf "$D"
+
 finish
