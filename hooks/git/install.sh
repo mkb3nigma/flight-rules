@@ -33,13 +33,16 @@
 # project's own commit-msg) included: it is moved aside to <hook>.orig and named, with
 # how to run it from a folder of its own. A project's own install.sh is left alone. The sync writes
 # nothing while flight-rules-chain.sh cannot be put in place; a full install replaces it. Where this run sets core.hooksPath, it records where git
-# read hooks before (.git/hooks, a global core.hooksPath, or a local one naming a folder
+# read hooks before (.git/hooks, a global or system core.hooksPath, or a local one naming a folder
 # that is not flight-rules', which is left as it was) in flight-rules.projectHooks, and
 # names the hooks there that keep running after flight-rules' own checks (#111).
-# A first install, one that puts the hooks in from nothing, also writes the conf from
-# ../conf.example (the template beside hooks/git/) when there is none. A project that
-# installed before that, or chose no conf then, writes it with --conf, which does that
-# and nothing else.
+# A first install, one (not --stale-only) that finds no pre-merge-commit in the folder it
+# installs into (installing from nothing, for one), also writes the conf from the
+# conf.example beside --from's directory when there is none and that template is there:
+# a first install needs --from, as without it a folder with no pre-merge-commit stops at
+# the missing-hook check below. A project without one (it installed before that, chose no conf then, or
+# installed from a copy with no template) writes it with --conf, which does that and
+# nothing else.
 
 set -euo pipefail
 # An exported CDPATH holding `.` makes cd print where it went, so a $(cd … && pwd -P)
@@ -147,7 +150,7 @@ write_conf() {
 
 # run_conf_only: --conf, a job of its own, and the whole run: the template as the conf,
 # for a project a first install did not give one (it installed before first installs
-# wrote one, or deleted it). Only a first install writes one unasked, since a conf
+# wrote one, from a copy with no template, or deleted it). Only a first install writes one unasked, since a conf
 # switches on the open-branch limit (below); here the person asked for it. Never over a
 # conf: doctor's hand-run cp, which this replaces, overwrote one. Kept in this script
 # behind this one function, not a script of its own: a new file would be one more for
@@ -184,6 +187,7 @@ if [ -n "$HOOKS_PATH" ]; then
     case "$HOOKS_PATH" in /*) HOOKS_DIR="$HOOKS_PATH" ;; *) HOOKS_DIR="$REPO_ROOT/$HOOKS_PATH" ;; esac
 fi
 # Read before anything is copied: is this run installing flight-rules' hooks from nothing?
+# Its test is pre-merge-commit's absence, so a folder that lost that one file counts too.
 # Only then does it write a conf (below). A clone wiring committed hooks, an update, or a
 # re-run after the owner deleted the conf all find the hooks there (review, 2026-11-17).
 # Read again wherever HOOKS_DIR changes (a displaced folder, --this-checkout): read from
@@ -255,6 +259,20 @@ EOF
 # from_top <checkout> <path>: <path> from <checkout>'s top, both as `pwd -P` spells them;
 # nothing for the top itself, which `:(top)` names alone (`:(top).` matches nothing).
 from_top() { local p; p=$(resolved "$2"); [ "$p" = "$1" ] || printf '%s' "${p#"$1"/}"; }
+# restore_commit <path>: the commit to restore <path> from, in the history of HEAD of the
+# repository git finds from here. The last commit `git log` shows for it (at a merge
+# that kept one side's version, or its deletion, it follows that side alone, so a newer
+# change on the other side is not named), if the file is there; else, a deletion, its
+# first parent, which has it; nothing where it was never committed. Filtered to adds
+# and modifications, an older commit was named where the last change was a merge's own
+# (a log shows a merge no diff) or a file-to-symlink change (D2 of #224, Q4, V2). One
+# function, so that another checkout's history is read the same way, in its own place.
+restore_commit() {
+    local c
+    c=$(git log -1 --format=%H -- ":(top)$1" 2>/dev/null) || c=""
+    [ -z "$c" ] || git cat-file -e "$c:$1" 2>/dev/null || c=$(git rev-parse -q --verify "$c^1" 2>/dev/null) || c=""
+    printf '%s' "$c"
+}
 
 # Which flight-rules release shipped this exact file? Searches the plugin cache and
 # prints the newest release's version directory, or nothing. The same function sits in
@@ -674,21 +692,22 @@ HOOKS_PFX=${HOOKS_REL:+$HOOKS_REL/}
 CHAIN_GONE=""
 if [ ! -f "$HOOKS_DIR/$CHAIN" ] && (cd "$HOOKS_DIR" && grep -qF "$CHAIN" $HOOKS); then
     CHAIN_GONE="⚠️  $HOOKS_DIR/$CHAIN is missing, and the hooks here source it as their first line: each says so and runs its own check, but no project hook runs after flight-rules' own. Restore it, then commit it with the hooks."
-    # From the history of the checkout that holds the folder, run there: from a linked
-    # worktree, a folder in the main checkout got no line at all (Z1 of #224). Read there
-    # with GIT_DIR and GIT_WORK_TREE cleared: exported, as in a git hook or alias, they
-    # outrank -C, and the line named a commit from this checkout's history (review of
-    # 838b445, R9). Not for this checkout, where they may be what finds the repository.
+    # From the history of HEAD in the checkout that holds the folder, run there: from a
+    # linked worktree, a folder in the main checkout got no line at all (Z1 of #224).
+    # Read there with GIT_DIR and GIT_WORK_TREE cleared: exported, as in a git hook or
+    # alias, they outrank the cd, and the line named a commit from this checkout's history
+    # (review of 838b445, R9). Not for this checkout, where they may be what finds the
+    # repository.
     if [ -n "$HOOKS_HOME" ]; then
         _cf="$HOOKS_PFX$CHAIN"; _cd=""
         if [ "$HOOKS_HOME" = "$ROOT_P" ]; then
-            _cs=$(git log -1 --format=%H --diff-filter=AM -- ":(top)$_cf" 2>/dev/null || true)
+            _cs=$(restore_commit "$_cf")
         else
-            _cs=$(unset GIT_DIR GIT_WORK_TREE; git -C "$HOOKS_HOME" log -1 --format=%H --diff-filter=AM -- ":(top)$_cf" 2>/dev/null || true)
+            _cs=$(unset GIT_DIR GIT_WORK_TREE; cd "$HOOKS_HOME" && restore_commit "$_cf")
             _cd="cd $(shq "$HOOKS_HOME") && "
         fi
         [ -z "$_cs" ] || CHAIN_GONE="$CHAIN_GONE
-   From this project's history, where it was last committed:
+   From the history of HEAD in the checkout that holds the hooks folder:
    ${_cd}git checkout $_cs -- $(shq ":(top)$_cf")"
     fi
     # The plugin's hooks/git where this run knows it: --from, or this script's own folder
@@ -834,14 +853,15 @@ fi
 # Disable fast-forward merges so pre-merge-commit always fires on merge
 git config merge.ff false
 
-# A first install gets flight-rules' template, hooks/conf.example, as the conf: every key
-# is commented out at its default and described, and the opt-in rules are listed, so a
-# person sees what can be set where it is set (owner, 2026-11-17). Commented out, a
-# default keeps tracking flight-rules' when a release changes it. Only when this run put
-# the hooks in from nothing (FIRST_INSTALL, above): a conf switches on the open-branch
+# A first install gets flight-rules' template, hooks/conf.example, as the conf where TPL
+# finds one and there is no conf: every key is commented out at its default and
+# described, and the opt-in rules are listed, so a person sees what can be set where it
+# is set (owner, 2026-11-17). Commented out, a default keeps tracking flight-rules' when
+# a release changes it. Only on a first install (FIRST_INSTALL, above: no
+# pre-merge-commit in the folder it installs into): a conf switches on the open-branch
 # limit, so writing one on a clone, an update or a re-run changed a project that had
-# chosen none (review, 2026-11-17). Never from the daily sync (--stale-only), which can
-# copy in a missing hook; never over a conf.
+# chosen none (review, 2026-11-17). Never from a --stale-only run (the daily sync's, or
+# one by hand), which can copy in a missing hook; never over a conf.
 CONF_TO_WRITE=0
 if [ "$STALE_ONLY" -eq 0 ] && [ "$FIRST_INSTALL" -eq 1 ] && [ ! -e "$REPO_ROOT/.flight-rules/conf" ] && [ -f "$TPL" ]; then
     CONF_TO_WRITE=1
@@ -849,12 +869,13 @@ fi
 
 # A first install that stopped after copying the hooks, run again, finds them there and
 # is no first install by the test above, so it wrote no conf (0.30.0 code-design check,
-# K8). Where this run ends with no conf, and the hooks here not
-# yet in git's index (no clone's, and no install already committed), the line that
-# writes one is printed; nothing is written unasked. Not where they are committed: a
-# project that chose no conf would hear it on every install. And only on a run that
-# copied hooks in or set core.hooksPath itself: a project that keeps its hooks
-# uncommitted (a git-ignored .flight-rules) heard it on every run (review of K8, F5).
+# K8). Where this run (not --stale-only) ends with no conf, and the hooks here inside the
+# repository with their pre-merge-commit not yet in git's index (no clone's, and no
+# install already committed), the line that writes one is printed; nothing is written
+# unasked. Not where they are committed: a project that chose no conf would hear it on
+# every install. And only on a run that copied files in (SYNCED: a hook, the chain file,
+# install.sh, secret-scan-range.sh) or set core.hooksPath itself: a project that keeps its
+# hooks uncommitted (a git-ignored .flight-rules) heard it on every run (review of K8, F5).
 CONF_HINT=0
 if [ "$STALE_ONLY" -eq 0 ] && [ "$CONF_TO_WRITE" -eq 0 ] \
     && { [ "$SYNCED" -gt 0 ] || [ "$PATH_IS_SET" -eq 0 ]; } \
@@ -871,7 +892,17 @@ if [ "$CONF_HINT" -eq 1 ] && [ -f "$TPL" ]; then
     echo "   No .flight-rules/conf, and none written: the hooks were here before this run (a first install that stopped part-way?). To write one, every setting at its default:"
     printf '   bash %s%s --conf\n' "$(shq "$SELF_DIR/install.sh")" "${FROM:+ --from $(shq "$FROM")}"
 elif [ "$CONF_HINT" -eq 1 ]; then
-    echo "   No .flight-rules/conf, and none written: this install.sh has no template beside it. The plugin's writes one: bash <flight-rules>/hooks/git/install.sh --conf"
+    # Where the template was looked for, not "this install.sh": --from's folder is read
+    # first, and with none there a plugin's own install.sh was said to have none (D2 of
+    # #224, Q3). Where this script has one beside it, its own --conf, without --from,
+    # writes it; the placeholder only where neither has one (review of D2, F7).
+    echo "   No .flight-rules/conf, and none written: no conf template at $(shq "$TPL")."
+    if [ -f "$SELF_DIR/../conf.example" ]; then
+        echo "   This install.sh has one beside it. To write the conf from it, every setting at its default:"
+        printf '   bash %s --conf\n' "$(shq "$SELF_DIR/install.sh")"
+    else
+        echo "   The plugin's install.sh writes one: bash <flight-rules>/hooks/git/install.sh --conf"
+    fi
 fi
 echo ""
 echo "   $ACTIVE:"

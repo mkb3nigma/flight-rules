@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Tests for flight-rules-chain.sh — install adds, never displaces (#111). After its own
 # check passes, a flight-rules hook runs the project's hook of the same name from where
-# git would have read it: .git/hooks, a global core.hooksPath, or the local one install
-# took over. Each case runs a real git command against a hook that logs what it was given,
-# and compares it with what the same hook got with flight-rules not installed.
+# git would have read it: .git/hooks, a global or system core.hooksPath, or the local one install
+# took over. In T1/T3, T8 and the L × H matrix, where the chain runs the project's hook,
+# a real git command runs a hook that logs what it was given, and the log is compared
+# with what the same hook got with flight-rules not installed; no other case makes that
+# comparison. A system core.hooksPath is checked with commit-msg alone (T16, K3).
 # An assertion that the project's hook did NOT run is paired, on the same run, with the
 # command's exit status and the flight-rules hook's own log line: a hook that died before
 # deciding also runs nothing.
@@ -14,9 +16,13 @@ H="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 T=$(tmpd) || exit 2
 trap 'rm -rf "$T"' EXIT
 # The machine's own git config would decide where a project's hooks are: a global
-# core.hooksPath is one of the places under test. GIT_CONFIG_SYSTEM as well as NOSYSTEM:
-# the chain asks `git config --system` by name where git has no --show-scope, which
-# reads the file whatever NOSYSTEM says (Fable's review of the CI fixes, 2026-12-06).
+# core.hooksPath is one of the places under test. GIT_CONFIG_SYSTEM=/dev/null as well as
+# NOSYSTEM (Fable's review of the CI fixes, 2026-12-06): each `git config --system` the
+# hooks and doctor ask by name sits behind a check of NOSYSTEM, and git asked by name
+# reads the file whatever NOSYSTEM says, so /dev/null keeps the machine's file out should
+# a read ever lose that check (git 2.32 and later, as for
+# GIT_CONFIG_GLOBAL: an older git ignores both). A case that clears NOSYSTEM names a
+# system file of its own.
 export HOME="$T/home" GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null
 unset FLIGHT_RULES_CHAIN_DEPTH FLIGHT_RULES_CHAIN_SEEN FLIGHT_RULES_OWN_CHECK FLIGHT_RULES_GO_AHEAD LC_ALL
 mkdir -p "$HOME"; : > "$GIT_CONFIG_GLOBAL"
@@ -143,7 +149,7 @@ say "$RC/$(nown commit-msg)/${ERR:-quiet}" "0/1/quiet" ".git/hooks/commit-msg is
 D=$(mk t11c); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks default
 printf '#!/bin/sh\necho "WRAP $FLIGHT_RULES_CHAIN_DEPTH" >> "$LOG"\nexec .flight-rules/hooks/commit-msg "$@"\n' > "$D/.git/hooks/commit-msg"; chmod +x "$D/.git/hooks/commit-msg"
 commit_in "$D"
-say "$RC/$(grep -c '^WRAP' "$LOG")/$(nown commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/2/1" "a project hook that calls flight-rules' back: stopped the first time, one line on stderr, exit 0 (0.30.0 release review, A3)"
+say "$RC/$(grep -c '^WRAP' "$LOG")/$(nown commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/2/1" "a project hook that calls flight-rules' back: stopped the first time where ps reads the processes, one line on stderr, exit 0 (0.30.0 release review, A3)"
 say "$(grep -c "git config flight-rules.projectHooks off" <<<"$ERR")" "1" "…and the line says how to stop it"
 # A global hook that runs the repository's own by `git rev-parse --git-path hooks`, which
 # names core.hooksPath: it ran 5 times a commit, and flight-rules' check 6 (A3).
@@ -155,7 +161,7 @@ h="$(git rev-parse --git-path hooks)/commit-msg"
 if [ -x "$h" ] && ! [ "$h" -ef "$0" ]; then exec "$h" "$@"; fi
 EOS
 chmod +x "$T/g11d/commit-msg"; git config --global core.hooksPath "$T/g11d"; commit_in "$D"
-say "$RC/$(grep -c '^GLOBAL' "$LOG")/$(nown commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/2/1" "a global dispatcher by --git-path hooks: it ran once, flight-rules' check twice, one line, exit 0"
+say "$RC/$(grep -c '^GLOBAL' "$LOG")/$(nown commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/2/1" "a global dispatcher by --git-path hooks: where ps reads the processes it ran once, flight-rules' check twice, one line, exit 0"
 git config --global --unset core.hooksPath
 # A nested git command in another clone with flight-rules still chains there: what is
 # stopped is this hook coming back to itself, not every hook of its name.
@@ -165,10 +171,16 @@ proj_hook "$D2/.git/hooks/commit-msg" inner
 printf '#!/bin/sh\necho "RAN outer commit-msg" >> "$LOG"\nunset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX\necho n >> %s/a && git -C %s commit -qam "feat: nested" >/dev/null\n' "$D2" "$D2" > "$D/.git/hooks/commit-msg"
 chmod +x "$D/.git/hooks/commit-msg"; commit_in "$D"
 say "$RC/$(grep -c '^RAN outer' "$LOG")/$(nran inner commit-msg)/$(nown commit-msg)/${ERR:-quiet}" "0/1/1/2/quiet" "a project hook committing in another clone: both clones' checks and project hooks ran once, nothing said"
-# The depth stops a chain all the same, at five hops.
+# The depth stops a chain all the same, at five hops, with a line of its own: no loop
+# was seen, and it was called one (D2 of #224, S3).
+# A depth too long for bash to compare is stopped too, without bash's error. Asked "5 or
+# more?" (958b82f, until F4), the failed test read as "not 5 or more", and it ran the
+# project's hook and passed on a wrapped depth (review of D2, F4).
 D=$(mk t11g); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks default; proj_hook "$D/.git/hooks/commit-msg" p
-: > "$LOG"; echo "x$RANDOM" >> "$D/a"; ERR=$(cd "$D" && FLIGHT_RULES_CHAIN_DEPTH=5 git commit -qam "feat: c" 2>&1 >/dev/null); RC=$?
-say "$RC/$(nown commit-msg)/$(nran p commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/0/1" "a chain already five hops deep: flight-rules' check ran, the project's did not, one line"
+for dp in 5 99999999999999999999; do
+  : > "$LOG"; echo "x$RANDOM" >> "$D/a"; ERR=$(cd "$D" && FLIGHT_RULES_CHAIN_DEPTH=$dp git commit -qam "feat: c" 2>&1 >/dev/null); RC=$?
+  say "$RC/$(nown commit-msg)/$(nran p commit-msg)/$(grep -c "not run — the chain is already $dp hops deep, where flight-rules stops it" <<<"$ERR")/$(grep -c 'a loop' <<<"$ERR")/$(grep -c . <<<"$ERR")" "0/1/0/1/0/1" "a chain already $dp hops deep: flight-rules' check ran, the project's did not, one line naming the depth, not a loop, and nothing else"
+done
 
 echo "T12 — run by a manager in front (its hook calls flight-rules' by path): own check only, no chain back:"
 D=$(mk t12); arm "$D" commit-msg; mkdir -p "$D/mgr"
@@ -346,7 +358,7 @@ fire "$D" pre-commit
 say "$RC/$(grep '^RAN' "$LOG" | cut -d' ' -f2 | tr '\n' ' ')" "0/local p " "exit 0; pre-commit.local ran, then the project's"
 say "$(grep '^RAN p ' "$LOG" | grep -c 'LC_ALL=unset')" "1" "…and the project's did not see the scan's LC_ALL=C (pre-commit.local runs inside the scan, as before)"
 
-# ── every hook name git runs, in each place a project's hook can live ───────────────
+# ── the fifteen names flight-rules ships a file for, in each place but a system one ──
 PASSTHRU='applypatch-msg pre-applypatch post-applypatch prepare-commit-msg post-commit post-checkout post-rewrite pre-auto-gc'
 ALLH="$SIX reference-transaction $PASSTHRU"
 # arm_full <repo>: every file install.sh puts in flight-rules' folder that git runs, as shipped.
@@ -412,7 +424,7 @@ printf '#!/bin/sh\necho "RAN p post-checkout flag=$3" >> "$LOG"\n[ -n "$F1_IN" ]
 run_in "$D" git checkout -q -b f1c
 say "$RC/$(nran p post-checkout)/$(grep -c 'leads back' <<<"$ERR")/$([ -d "$T/f1c-wt" ] && echo added)" "0/2/0/added" "a post-checkout that runs git worktree add: the project's post-checkout ran for both, no loop line"
 
-echo "T1-T3 — every name git runs, in every place a project's hook lives (L × H):"
+echo "T1-T3 — the fifteen names flight-rules ships a file for, in each place a project's hook lives but a system core.hooksPath (L × H):"
 # L1 .git/hooks; L2 a global core.hooksPath; L3 a recorded folder, relative; L4 the same,
 # absolute; L5 L3 from a linked worktree; L6 key unset; L7 key off.
 for L in L1 L2 L3 L4 L5 L6 L7; do

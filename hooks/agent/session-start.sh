@@ -19,7 +19,7 @@
 # repo root, flight-rules' gate where git runs hooks from, or its gate committed in
 # .flight-rules/hooks/ where this clone runs no hooks: core.hooksPath unset at every
 # scope, or a local one naming a folder that is gone (#201, runs 4 and 5). Beside a
-# hooks folder that is there, or another tool's global hooksPath, the committed folder
+# hooks folder that is there, or another tool's global or system hooksPath, the committed folder
 # is not adoption: it put a daily `cp` into that tool's directory on screen (fix review,
 # 2026-10-13; #111 V4). A plugin
 # enabled for the whole account opens every repo, and a daily ❌ there, or in a

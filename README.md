@@ -119,8 +119,9 @@ changes to fold in. It lives in this repo's `.claude/skills/` and does not ship.
 
 Then start a new session in the project. The first one shows a `flight-rules doctor`
 message with the command that installs the git hooks (the merge gate and the secret
-scan) into `.flight-rules/hooks/`, and, in a project with no conf, writes
-`.flight-rules/conf` with every setting commented out at its default; run it and commit
+scan) into `.flight-rules/hooks/`, and, on a first install in a project with no conf
+(`hooks/README.md` → *Git hooks* says when), writes `.flight-rules/conf` with every
+setting commented out at its default; run it and commit
 both. A plugin cannot do this step
 itself: the hooks are the project's own committed files, and Claude Code has no install
 event for a plugin to act on. Every other clone needs them wired once, because git config is
@@ -128,7 +129,7 @@ per clone: its first session's doctor message prints the command (the plugin's
 `install.sh`, which wires the committed hooks without replacing them). (The message needs `jq` or
 `python3`; without either, doctor's findings reach only the assistant.) **Your
 project's own git hooks keep running**, after flight-rules' checks: the install records
-where git read them — `.git/hooks/`, a global `core.hooksPath`, or a folder of your own
+where git read them — `.git/hooks/`, a global or system `core.hooksPath`, or a folder of your own
 such as `.githooks/` or husky's `.husky/_`, which it leaves as it is — in
 `git config flight-rules.projectHooks`, and names the ones that keep running — and the
 few that do not: `reference-transaction`, and a name flight-rules has no file for. A clone

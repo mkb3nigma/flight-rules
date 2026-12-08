@@ -5,10 +5,14 @@ set -uo pipefail
 H="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOCTOR="$H/flight-rules-doctor.sh"
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/test-lib.sh" || exit 2
-# The machine's own git config is not under test, and no case here sets one: a system
-# or global core.hooksPath made doctor read 36 cases wrong (Fable's review of the CI
-# fixes, 2026-12-06). GIT_CONFIG_SYSTEM as well as NOSYSTEM: doctor asks
-# `git config --system` by name, which reads the file whatever NOSYSTEM says.
+# The machine's own git config is not under test, and one case here sets one, in a
+# system file of its own (U1, at the end): a system or global core.hooksPath made doctor
+# read 36 cases wrong (Fable's review of the CI fixes, 2026-12-06). GIT_CONFIG_SYSTEM=/dev/null
+# as well as NOSYSTEM: each `git config --system` the hooks and doctor ask by name sits
+# behind a check of NOSYSTEM, and git asked by name reads the file whatever NOSYSTEM
+# says, so /dev/null keeps the machine's file out should a read ever lose that check
+# (git 2.32 and later, as for GIT_CONFIG_GLOBAL: an older git
+# ignores both).
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_GLOBAL=/dev/null
 
 # A repo with the hooks copied in and installed the documented way.
@@ -799,14 +803,14 @@ D=$(mkrepo); printf 'PROTECTED_BRANCHES=main\n' > "$D/.flight-rules/conf"
 say "$(has "$D" "⚠️  PROTECTED_BRANCHES='main' is unanchored")" "0" "unanchored pattern → warning"
 rm -rf "$D"
 
-# A Perl-style escape compiles, but bash and grep read it two ways (on macOS bash takes
+# A Perl-style escape compiles, but bash and grep can read it two ways (on macOS bash takes
 # \d for the letter d, grep for a digit), and on Linux a gate it sets can match none of
 # the branches it was written for (0.30.0 release review, A2). A ⚠️ naming the escape and
 # its POSIX form, never a ❌; an escaped dot or backslash is POSIX, and not named.
 D=$(mkrepo); printf 'PROTECTED_BRANCHES=^(main|release/\\d+)$\nPR_ONLY_BRANCHES=^\\bmain\\b$\nNOTE_GATED_BRANCHES=^dev\\.\\w+$\n' > "$D/.flight-rules/conf"
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")$(grep -c '❌' <<<"$OUT")" "00" "Perl-style escapes in the branch patterns: exit 0, no ❌"
-say "$(grep -cF "⚠️  PROTECTED_BRANCHES='^(main|release/\d+)\$' has a Perl-style escape, which POSIX regular expressions do not define: \d (POSIX: [0-9]). bash and grep read it two ways" <<<"$OUT")" "1" "…a ⚠️ for \\d, with [0-9]"
+say "$(grep -cF "⚠️  PROTECTED_BRANCHES='^(main|release/\d+)\$' has a Perl-style escape, which POSIX regular expressions do not define: \d (POSIX: [0-9]). bash and grep can read it two ways" <<<"$OUT")" "1" "…a ⚠️ for \\d, with [0-9]"
 say "$(grep -cF "⚠️  PR_ONLY_BRANCHES='^\bmain\b\$' has a Perl-style escape, which POSIX regular expressions do not define: \b (a word boundary: POSIX has no form for it" <<<"$OUT")" "1" "…for \\b, saying POSIX has none"
 say "$(grep -cF "⚠️  NOTE_GATED_BRANCHES='^dev\.\w+\$' has a Perl-style escape, which POSIX regular expressions do not define: \w (POSIX: [[:alnum:]_])." <<<"$OUT")" "1" "…for \\w, past an escaped dot it does not name"
 printf 'PROTECTED_BRANCHES=^(main|rel\\.x|a\\\\d)$\n' > "$D/.flight-rules/conf"
@@ -1110,12 +1114,18 @@ say "$(head -1 <<<"$OUT")/$(grep -c "✅ project hooks: $(cd -P "$D/.git" && pwd
 OUT=$(runp "$D")
 say "$(head -1 <<<"$OUT")/$(grep -c "project hooks\|no longer runs\|not run\|projectHooks" <<<"$OUT")/$(grep -c '^enforcement installed' <<<"$OUT")" "0/0/1" "…and --problems-only, having run, says nothing of it"
 git -C "$D" config --unset flight-rules.projectHooks; own "$D/.git/hooks/pre-commit"; own "$D/.flight-rules/hooks/pre-commit.local"
+own "$D/.git/hooks/reference-transaction"   # one the key on names as not run
 for mode in run runp; do
   OUT=$($mode "$D"); W=$(grep 'git no longer runs these since flight-rules was installed' <<<"$OUT")
   say "$(head -1 <<<"$OUT")/$(grep -c '⚠️' <<<"$W")" "0/1" "$mode: the key unset, hooks in .git/hooks: exit 0, a ⚠️ (owner, 2026-11-25, D1)"
   say "$(grep -c ' commit-msg' <<<"$W")$(grep -c ' pre-commit' <<<"$W")" "11" "$mode: …naming each"
   say "$(grep -c 'git config flight-rules.projectHooks default' <<<"$W")$(grep -c 'git config flight-rules.projectHooks off' <<<"$W")" "11" "$mode: …with the line that runs them and the line that says no"
   say "$(grep -c "Already copied in as .local beside flight-rules': pre-commit" <<<"$W")" "1" "$mode: …and that pre-commit, copied in as pre-commit.local too, would run twice"
+  # Unset, the chain runs nothing: no line says one runs, runs twice, or is not run, as
+  # with the key on; each is said as what setting it would do, in the one line (D2 of
+  # #224, D5). The fixture holds one of each, so a doctor reading unset as set fails
+  # here in both modes (review of D2, F5).
+  say "$(grep -c '✅ project hooks' <<<"$OUT")/$(grep -c ' is not run: ' <<<"$OUT")/$(grep -c ' runs twice: ' <<<"$OUT")/$(grep -c 'Not run even then: reference-transaction' <<<"$W")" "0/0/0/1" "$mode: …and no line that reads as what runs now, reference-transaction among those not run even then"
 done
 git -C "$D" config flight-rules.projectHooks off
 OUT=$(runp "$D")
@@ -1127,6 +1137,17 @@ for mode in run runp; do
   OUT=$($mode "$D")
   say "$(grep -c '⚠️  pre-commit runs twice: from .*, and as pre-commit.local' <<<"$OUT")" "1" "$mode: the key on, a hook also in .local: a ⚠️ that it runs twice"
 done
+# Only pre-commit and pre-push run a .local: a commit-msg.local runs nowhere, and was said
+# to run twice (D2 of #224, T4).
+own "$D/.git/hooks/commit-msg"; own "$D/.flight-rules/hooks/commit-msg.local"
+for mode in run runp; do
+  OUT=$($mode "$D")
+  say "$(grep -c '⚠️  pre-commit runs twice' <<<"$OUT")/$(grep -c 'commit-msg runs twice' <<<"$OUT")" "1/0" "$mode: …and an executable commit-msg.local, which nothing runs: no ⚠️ that commit-msg runs twice"
+done
+git -C "$D" config --unset flight-rules.projectHooks
+OUT=$(run "$D"); W=$(grep 'git no longer runs these since flight-rules was installed' <<<"$OUT")
+say "$(grep -c "Already copied in as .local beside flight-rules': pre-commit —" <<<"$W")" "1" "…and, the key unset, pre-commit alone named as one that would run twice"
+git -C "$D" config flight-rules.projectHooks default; rm -f "$D/.flight-rules/hooks/commit-msg.local"
 rm -f "$D/.flight-rules/hooks/pre-commit.local"
 own "$D/.git/hooks/post-index-change"; own "$D/.git/hooks/reference-transaction"; printf '#!/bin/sh\n' > "$D/.git/hooks/post-checkout"
 for mode in run runp; do
@@ -1304,5 +1325,19 @@ for mode in run runp; do
   say "$(grep -c "⚠️  commit-msg in .* is not run: flight-rules' commit-msg in .flight-rules/hooks has no flight-rules-chain.sh line" <<<"$OUT")/$(grep -c '✅ project hooks:.* commit-msg' <<<"$OUT")" "1/0" "$mode: an adapted commit-msg without the chain line, the key on: a ⚠️ that the project's is not run, no ✅"
 done
 rm -rf "$D"
+# A system core.hooksPath under GIT_CONFIG_NOSYSTEM: the chain and install skip it, and
+# doctor, asking the scope by name, named it, a folder the chain never reads (D2 of
+# #224, U1). Not under NOSYSTEM, it is the folder.
+D=$(mkrepo); own "$D/.git/hooks/commit-msg"; git -C "$D" config flight-rules.projectHooks default
+mkdir -p "$D/sysh"; own "$D/sysh/commit-msg"; printf '[core]\n\thooksPath = %s\n' "$D/sysh" > "$D/sys.cfg"
+for ns in 1 0; do
+  case $ns in 1) want="$(cd -P "$D/.git" && pwd -P)/hooks" ;; 0) want="$D/sysh" ;; esac
+  OUT=$(cd "$D" && GIT_CONFIG_SYSTEM="$D/sys.cfg" GIT_CONFIG_NOSYSTEM=$ns HOME="$D/fakehome" bash "$DOCTOR" 2>&1); RC=$?
+  say "$RC/$(grep -cF "✅ project hooks: $want — run after flight-rules' own checks: commit-msg" <<<"$OUT")" "0/1" "GIT_CONFIG_NOSYSTEM=$ns, a system core.hooksPath: exit 0, and the folder the chain reads named, $want"
+done
+rm -rf "$D"
+# …read by the line the chain and install use, verbatim.
+nosys_line() { grep -F 'flight-rules.nosystem="${GIT_CONFIG_NOSYSTEM:-}"' "$1" | sed 's/^[[:space:]]*//'; }
+say "$(nosys_line "$DOCTOR")/$(nosys_line "$DOCTOR" | grep -c .)" "$(nosys_line "$H/git/install.sh")/1" "doctor reads GIT_CONFIG_NOSYSTEM as install.sh does, verbatim, in one place"
 
 finish

@@ -2,7 +2,7 @@
 # same name after flight-rules' own check: install adds, never displaces (#111).
 #
 # git reads hooks from one folder, core.hooksPath, and installing flight-rules points it
-# at flight-rules' folder. A project's own hooks — in .git/hooks, in a global
+# at flight-rules' folder. A project's own hooks — in .git/hooks, in a global or system
 # core.hooksPath, or in a local one flight-rules took the place of (.githooks, husky's
 # .husky/_) — then stopped running, with exit 0 and nothing said (probe 2026-10-24,
 # repeated 2026-11-25). So each hook that sources this, after its own check passes, runs
@@ -48,19 +48,22 @@
 # No loops: nothing is chained when the folder is flight-rules' own, when the project's
 # hook is flight-rules' (a link), or when this hook is not the one git ran (a hook
 # manager in front, calling flight-rules' by path). A project hook that calls back into
-# flight-rules' is stopped the first time it does, with one line on stderr. Stopped at
-# depth 5 instead, a global hook that runs the repository's hooks by `git rev-parse
-# --git-path hooks` ran 5 times a commit and flight-rules' check 6 (0.30.0 release
-# review, A3). Each hop adds this hook's path and its process id to
+# flight-rules' is stopped with one line on stderr: the first time where the process
+# check below finds it, else at depth 5. Stopped at depth 5 alone, a global hook that
+# runs the repository's hooks by `git rev-parse --git-path hooks` ran 5 times a commit
+# and flight-rules' check 6 (0.30.0 release review, A3). Each hop adds this hook's path and its process id to
 # FLIGHT_RULES_CHAIN_SEEN. A hook that finds its own path there is a loop only when that
 # process is its own or an ancestor with no git process between: called back by path,
 # the project's hook is all that stands between them. A nested git command (a pre-push
 # that pushes to a mirror, a post-checkout that runs `git checkout -- f` or `git worktree
 # add`) has git between, and chains as it did before; keyed on the path alone, each of
-# those was taken for a loop and its project hook skipped (review of A3, F1). Where the
-# processes cannot be read (no ps), it chains: FLIGHT_RULES_CHAIN_DEPTH stops any chain
-# at 5 hops all the same. The two are the variables a project's hook sees that git did
-# not set.
+# those was taken for a loop and its project hook skipped (review of A3, F1). Where ps
+# gives no parent (no ps, or one that refuses these options or cannot run), only this
+# process is checked: a pass-through's project hook, exec'd, that execs flight-rules'
+# back keeps the recorded process and is still caught; any other call back (an
+# own-check hook's project hook is a child) chains until FLIGHT_RULES_CHAIN_DEPTH stops
+# it at 5 hops, as it stops any chain. The two are the variables a project's hook sees
+# that git did not set.
 _frc() {
   local hook="$0" name="${0##*/}" dir="${0%/*}" own=0 want="" eff="" outer="" sc=0 out scope kv key val t rel top th me n seen loop nl=$'\n' pids e p i pp cm rc=0 rc2=0 IN="" fed=0
   [ "$dir" != "$0" ] || dir=.
@@ -134,11 +137,18 @@ _frc() {
       p=$pp; i=$((i + 1))
     done
   fi
-  [ "$n" -lt 5 ] || loop=1
   if [ "$loop" -eq 1 ]; then
     echo "flight-rules: $th not run — it leads back to flight-rules' own $name (a loop). \`git config flight-rules.projectHooks off\` stops chaining in this clone." >&2
     return 0
   fi
+  # Five hops with no loop seen: stopped, and not called a loop, which it may not be
+  # (D2 of #224, S3). Asked as "under 5?", so a depth bash cannot compare (more digits
+  # than it holds) is stopped too: asked the other way, it ran the project's hook and
+  # passed on a wrapped depth (review of D2, F4).
+  [ "$n" -lt 5 ] 2>/dev/null || {
+    echo "flight-rules: $th not run — the chain is already $n hops deep, where flight-rules stops it. \`git config flight-rules.projectHooks off\` stops chaining in this clone." >&2
+    return 0
+  }
   seen="${seen:+$seen$nl}$me/$name $$"
   if [ "$own" -eq 0 ]; then export FLIGHT_RULES_CHAIN_DEPTH=$((n + 1)) FLIGHT_RULES_CHAIN_SEEN="$seen"; exec "$th" "$@"; fi
   [ "$name" != pre-push ] || { IN=$(cat); fed=1; }

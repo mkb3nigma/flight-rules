@@ -857,8 +857,8 @@ say "$(grep -c 'synced post-merge (flight-rules 0.0.5)' <<<"$OUT")" "1" "…whil
 rm -rf "$D" "$P"
 
 echo "T20, T28 — a fresh install records where git read hooks before, and names what keeps running (#111):"
-# Setting core.hooksPath moved git off .git/hooks or a global hooks folder; a project's
-# commit-msg there ran before the install and not after, with nothing said (probe,
+# Setting core.hooksPath moved git off .git/hooks or a global or system hooks folder; a
+# project's commit-msg there ran before the install and not after, with nothing said (probe,
 # 2026-10-24). Now the install sets flight-rules.projectHooks=default and flight-rules'
 # hooks run those after their own checks. Config isolated: no system file, a fixture
 # global one.
@@ -1088,11 +1088,38 @@ say "$(same "$D/.flight-rules/hooks/flight-rules-chain.sh" "$H/flight-rules-chai
 git -C "$D" add .flight-rules/hooks && git -C "$D" -c core.hooksPath=/dev/null commit -qm "chore: hooks" || die "could not commit the hooks in $D"
 rm "$D/.flight-rules/hooks/flight-rules-chain.sh"; mkdir -p "$D/sub"
 OUT=$(cd "$D/sub" && HOME="$D/fakehome" bash ../.flight-rules/hooks/install.sh 2>&1)
-CMD=$(grep -A1 "From this project's history" <<<"$OUT" | tail -1)
+CMD=$(grep -A1 "From the history of HEAD in the checkout that holds the hooks folder" <<<"$OUT" | tail -1)
 say "$(grep -c '^   git checkout [0-9a-f]* -- ' <<<"$CMD")" "1" "…committed once: the line that restores it from the history"
 (cd "$D/sub" && eval "$CMD") >/dev/null 2>&1
 say "$(same "$D/.flight-rules/hooks/flight-rules-chain.sh" "$H/flight-rules-chain.sh")" "same" "…which, run from a subfolder, puts it back"
 rm -rf "$P"
+# The history line names the last commit `git log` shows for the file, as it was there
+# (its parent where that commit deleted it). Filtered to
+# adds and modifications, it named an older commit where the last change was a merge's
+# own, or a file-to-symlink change (D2 of #224, Q4, V2). restored <repo> <file to compare>:
+# the chain file removed, the printed line run, and whether it put back what is wanted.
+restored() {
+  local out cmd; rm -f "$1/.flight-rules/hooks/flight-rules-chain.sh"
+  out=$(run "$1" .flight-rules/hooks/install.sh); cmd=$(grep -A1 "From the history of HEAD in the checkout that holds the hooks folder" <<<"$out" | tail -1)
+  case "$cmd" in "   git checkout "*) (cd "$1" && eval "$cmd") >/dev/null 2>&1 ;; *) echo "no line"; return ;; esac
+  if [ -L "$2" ]; then [ -L "$1/.flight-rules/hooks/flight-rules-chain.sh" ] && [ "$(readlink "$1/.flight-rules/hooks/flight-rules-chain.sh")" = "$(readlink "$2")" ] && echo same || echo differs
+  else [ -L "$1/.flight-rules/hooks/flight-rules-chain.sh" ] && echo differs || same "$1/.flight-rules/hooks/flight-rules-chain.sh" "$2"; fi
+}
+R=$(mkrepo); G="git -C $R -c core.hooksPath=/dev/null"
+$G add -A && $G commit -qm base && $G checkout -qb side || die "could not build the merge fixture in $R"
+echo "# side" >> "$R/.flight-rules/hooks/flight-rules-chain.sh"; $G commit -qam side || die "could not commit side in $R"
+$G checkout -q main && echo "# main" >> "$R/.flight-rules/hooks/flight-rules-chain.sh" && $G commit -qam main || die "could not commit main in $R"
+$G merge -q side >/dev/null 2>&1; { cat "$H/flight-rules-chain.sh"; echo "# resolved"; } > "$R/.flight-rules/hooks/flight-rules-chain.sh"
+$G add -A && $G commit -qm "merge side" || die "could not commit the merge in $R"
+cp "$R/.flight-rules/hooks/flight-rules-chain.sh" "$R/want"
+say "$(restored "$R" "$R/want")" "same" "…the last change made in a merge, differing from both parents: the merge's file put back"
+mkdir -p "$R/vendor" && mv "$R/.flight-rules/hooks/flight-rules-chain.sh" "$R/vendor/" && ln -s ../../vendor/flight-rules-chain.sh "$R/.flight-rules/hooks/flight-rules-chain.sh" \
+  && $G add -A && $G commit -qm symlink && cp -P "$R/.flight-rules/hooks/flight-rules-chain.sh" "$R/want-link" || die "could not commit the symlink in $R"
+say "$(restored "$R" "$R/want-link")" "same" "…the last change a file-to-symlink one: the link put back"
+rm "$R/.flight-rules/hooks/flight-rules-chain.sh" "$R/vendor/flight-rules-chain.sh"; cp "$R/want" "$R/.flight-rules/hooks/flight-rules-chain.sh"; echo "# last" >> "$R/.flight-rules/hooks/flight-rules-chain.sh"
+cp "$R/.flight-rules/hooks/flight-rules-chain.sh" "$R/want-last"; $G add -A && $G commit -qm "back to a file" && $G rm -q .flight-rules/hooks/flight-rules-chain.sh && $G commit -qm deleted || die "could not commit the deletion in $R"
+say "$(restored "$R" "$R/want-last")" "same" "…committed, then the deletion committed: the file as it was last committed put back"
+rm -rf "$R"
 mkdir -p "$D/.flight-rules/hooks/agent"; touch "$D/.flight-rules/hooks/README.md"
 OUT=$(run "$D" .flight-rules/hooks/install.sh)
 say "$(head -1 <<<"$OUT")" "0" "install.sh exits 0 with an agent/ subdirectory and a README beside the hooks"
@@ -1233,15 +1260,18 @@ say "$(head -1 <<<"$OUT"):$(grep -c 'wrote .flight-rules/conf' <<<"$OUT")" "0:0"
 rm "$E/.flight-rules/conf"
 say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$E")" "0:none" "a re-run after the owner deleted the conf: exit 0, and it stays deleted"
 rm "$E/.flight-rules/hooks/pre-merge-commit"
-say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only):$(has_conf "$E")" "0:none" "the daily sync, copying a missing hook in, no conf: exit 0, and no conf — it writes hooks only"
+say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only):$(has_conf "$E")" "0:none" "--stale-only, copying a missing hook in, no conf: exit 0, and no conf — it writes hooks only"
+rm "$E/.flight-rules/hooks/pre-merge-commit"
+say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$E")" "0:written" "a full update into a folder that lost pre-merge-commit, no conf: a first install by its test, so it writes the conf"
 D=$(mkrepo); P=$(withtpl)
 say "$(rc "$D" "$P/hooks/git/install.sh"):$(has_conf "$D")" "0:none" "a clone wiring committed hooks, no conf: exit 0, and no conf — that one clone would differ"
 say "$(rc "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$D")" "0:none" "an update over installed hooks, no conf: exit 0, and no conf — it would switch on the open-branch limit"
 E=$(mkempty); P=$(withtpl); mkdir -p "$E/.flight-rules"; printf 'INTEGRATION_BRANCH=dev\n' > "$E/.flight-rules/conf"; OWN=$(cksum < "$E/.flight-rules/conf")
 say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")" 0 "a first install where the project already wrote a conf: exit 0"
 say "$(cksum < "$E/.flight-rules/conf")" "$OWN" "…and the conf is left exactly as it was"
-E=$(mkempty); P=$(mkplugin)
-say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$E")" "0:none" "a first install from a source with no template beside it: exit 0, and no conf"
+E=$(mkempty); P=$(mkplugin); OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+say "$(head -1 <<<"$OUT"):$(has_conf "$E")" "0:none" "a first install from a source with no template beside it: exit 0, and no conf"
+say "$(grep -cxF "   No .flight-rules/conf, and none written: no conf template at $P/hooks/git/../conf.example." <<<"$OUT"):$(grep -cxF "   The plugin's install.sh writes one: bash <flight-rules>/hooks/git/install.sh --conf" <<<"$OUT")" "1:1" "…and it names where it looked, and prints how to write one, with the plugin's command"
 # A first install that stopped after copying the hooks, run again, finds them there and
 # wrote no conf, with nothing said (0.30.0 code-design check, K8): it now prints the line
 # that writes one, and writes nothing unasked.
@@ -1252,6 +1282,24 @@ say "$(head -1 <<<"$OUT"):$(has_conf "$E"):$(grep -c -- ' --conf$' <<<"$CMD")" "
 (cd "$E" && HOME="$E/fakehome" eval "$CMD") >/dev/null 2>&1
 say "$(same "$E/.flight-rules/conf" "$TPL")" "same" "…which writes the template"
 rm "$E/.flight-rules/conf"
+# The same run with --from a folder that has no template, by an install.sh that has one:
+# it was said to be "this install.sh" that had none (D2 of #224, Q3).
+# The running script's own template then writes the conf, by its real command, not a
+# placeholder (review of D2, F7). Paths with a space, so the quoting is tested.
+E2=$(mkempty); Q=$(mkplugin); mkdir -p "$E2/.flight-rules/hooks"; cp "$Q"/hooks/git/* "$E2/.flight-rules/hooks/" || die "could not copy the hooks into $E2"
+PS="$(tmpd)/fr plugin"; mkdir -p "$PS" && cp -R "$P"/. "$PS"/ || die "could not copy the plugin to $PS"
+QS="$(tmpd)/fr bare"; mkdir -p "$QS" && cp -R "$Q"/. "$QS"/ || die "could not copy the plugin to $QS"
+OUT=$(run "$E2" "$PS/hooks/git/install.sh" --from "$QS/hooks/git")
+CMD=$(grep -A1 '^   This install.sh has one beside it' <<<"$OUT" | tail -1)
+say "$(head -1 <<<"$OUT"):$(has_conf "$E2"):$(grep -c "this install.sh has no template" <<<"$OUT"):$(grep -cxF "   No .flight-rules/conf, and none written: no conf template at '$QS/hooks/git/../conf.example'." <<<"$OUT"):$(grep -c '<flight-rules>' <<<"$OUT")" "0:none:0:1:0" "…and with --from a folder with no template: exit 0, no conf, the path under --from named, and no placeholder"
+say "$CMD" "   bash '$PS/hooks/git/install.sh' --conf" "…but this install.sh's own --conf, quoted"
+(cd "$E2" && HOME="$E2/fakehome" eval "$CMD") >/dev/null 2>&1
+say "$(same "$E2/.flight-rules/conf" "$TPL")" "same" "…which writes the template"
+# Neither the running script nor --from has one: the placeholder.
+E3=$(mkempty); mkdir -p "$E3/.flight-rules/hooks"; cp "$Q"/hooks/git/* "$E3/.flight-rules/hooks/" || die "could not copy the hooks into $E3"
+OUT=$(run "$E3" "$QS/hooks/git/install.sh" --from "$QS/hooks/git")
+say "$(head -1 <<<"$OUT"):$(has_conf "$E3"):$(grep -cxF "   No .flight-rules/conf, and none written: no conf template at '$QS/hooks/git/../conf.example'." <<<"$OUT"):$(grep -cxF "   The plugin's install.sh writes one: bash <flight-rules>/hooks/git/install.sh --conf" <<<"$OUT"):$(grep -c 'This install.sh has one' <<<"$OUT")" "0:none:1:1:0" "…and where neither has a template: exit 0, no conf, the path named, and the placeholder"
+rm -rf "$E2" "$E3" "$Q" "${PS%/*}" "${QS%/*}"
 # A project that keeps its hooks uncommitted and chose no conf: a run that finds them in
 # place, wired, copies nothing and says nothing of it (review of K8, F5).
 OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")
@@ -1301,7 +1349,7 @@ for sp in .flight-rules/hooks/ ./.flight-rules/hooks sub/../.flight-rules/hooks 
   esac
   git -C "$D" config core.hooksPath "$v"; rm "$D/.flight-rules/hooks/$CHAIN"
   OUT=$(cd "$D/sub" && HOME="$D/fakehome" bash ../.flight-rules/hooks/install.sh 2>&1); RC=$?
-  CMD=$(grep -A1 "From this project's history" <<<"$OUT" | tail -1 | sed 's/^   //')
+  CMD=$(grep -A1 "From the history of HEAD in the checkout that holds the hooks folder" <<<"$OUT" | tail -1 | sed 's/^   //')
   say "$RC/$(grep -c '^git checkout [0-9a-f]* -- ' <<<"$CMD")" "0/1" "$sp: the chain file missing, exit 0, and the line that restores it from the history"
   (cd "$D/sub" && eval "$CMD") >/dev/null 2>&1
   say "$(same "$D/.flight-rules/hooks/$CHAIN" "$H/$CHAIN")" "same" "…which, run from a subfolder, puts it back"
@@ -1336,7 +1384,7 @@ say "$([ "$MAIN_SHA" != "$(git -C "$W" rev-parse HEAD)" ] && echo apart)" "apart
 git -C "$D" config core.hooksPath "$D/.flight-rules/hooks"; rm "$D/.flight-rules/hooks/$CHAIN"
 WANT="cd $(shqx "$D") && git checkout $MAIN_SHA -- ':(top).flight-rules/hooks/$CHAIN'"
 OUT=$(cd "$W" && HOME="$D/fakehome" bash .flight-rules/hooks/install.sh 2>&1); RC=$?
-CMD=$(grep -A1 "From this project's history" <<<"$OUT" | tail -1 | sed 's/^   //')
+CMD=$(grep -A1 "From the history of HEAD in the checkout that holds the hooks folder" <<<"$OUT" | tail -1 | sed 's/^   //')
 say "$RC/$CMD" "0/$WANT" "the chain file missing there: exit 0, and the history line names the main checkout's last commit to it, after a quoted cd there"
 (cd "$W" && eval "$CMD") >/dev/null 2>&1
 say "$(same "$D/.flight-rules/hooks/$CHAIN" "$D/fakehome/chain.main")" "same" "…which, pasted in the worktree, puts the main checkout's committed copy back there"
@@ -1345,14 +1393,14 @@ say "$(grep -A1 'From the plugin' <<<"$OUT" | tail -1)" "   bash <flight-rules>/
 # is still the main checkout's (review of 838b445, R9).
 rm "$D/.flight-rules/hooks/$CHAIN"
 OUT=$(cd "$W" && HOME="$D/fakehome" GIT_DIR="$(git -C "$W" rev-parse --absolute-git-dir)" GIT_WORK_TREE="$W" bash .flight-rules/hooks/install.sh 2>&1); RC=$?
-CMD=$(grep -A1 "From this project's history" <<<"$OUT" | tail -1 | sed 's/^   //')
+CMD=$(grep -A1 "From the history of HEAD in the checkout that holds the hooks folder" <<<"$OUT" | tail -1 | sed 's/^   //')
 say "$RC/$CMD" "0/$WANT" "…with GIT_DIR and GIT_WORK_TREE exported: exit 0, and the same line"
 git -C "$D" checkout -q -- .flight-rules/hooks
 # By a relative core.hooksPath, the worktree's own copy: inside the main checkout too, it
 # is named from the worktree's top, the checkout that holds it.
 git -C "$D" config core.hooksPath .flight-rules/hooks; rm "$W/.flight-rules/hooks/$CHAIN"
 OUT=$(cd "$W" && HOME="$D/fakehome" bash .flight-rules/hooks/install.sh 2>&1); RC=$?
-CMD=$(grep -A1 "From this project's history" <<<"$OUT" | tail -1 | sed 's/^   //')
+CMD=$(grep -A1 "From the history of HEAD in the checkout that holds the hooks folder" <<<"$OUT" | tail -1 | sed 's/^   //')
 say "$RC/$CMD" "0/git checkout $(git -C "$W" rev-parse HEAD) -- ':(top).flight-rules/hooks/$CHAIN'" "a worktree's own copy, by a relative core.hooksPath: exit 0, and the history line from the worktree's top, with no cd"
 P=$(withtpl); echo "# a newer release's line" >> "$P/hooks/git/post-commit"
 OUT=$(cd "$W" && HOME="$D/fakehome" bash "$P/hooks/git/install.sh" --from "$P/hooks/git" 2>&1); RC=$?
@@ -1410,7 +1458,7 @@ for layout in separate-git-dir submodule; do
   chmod +x "$D"/.flight-rules/hooks/*; commit_hooks "$D"; git -C "$D" config core.hooksPath .flight-rules/hooks
   rm "$D/.flight-rules/hooks/$CHAIN"
   OUT=$(cd "$D/sub" && HOME="$X/fakehome" bash ../.flight-rules/hooks/install.sh 2>&1); RC=$?
-  CMD=$(grep -A1 "From this project's history" <<<"$OUT" | tail -1 | sed 's/^   //')
+  CMD=$(grep -A1 "From the history of HEAD in the checkout that holds the hooks folder" <<<"$OUT" | tail -1 | sed 's/^   //')
   say "$RC/$CMD" "0/git checkout $(git -C "$D" rev-parse HEAD) -- ':(top).flight-rules/hooks/$CHAIN'" "$layout: the chain file missing, exit 0, and the line that restores it"
   P=$(withtpl); echo "# a newer release's line" >> "$P/hooks/git/post-commit"
   OUT=$(cd "$D" && HOME="$X/fakehome" bash "$P/hooks/git/install.sh" --from "$P/hooks/git" 2>&1); RC=$?
@@ -1435,7 +1483,7 @@ git -C "$D" config user.email t@t.t; git -C "$D" config user.name t
 git -C "$D" add -A && git -C "$D" -c core.hooksPath=/dev/null commit -qm "chore: hooks" || die "could not commit the hooks in $D"
 git -C "$D" config core.hooksPath .; mkdir -p "$D/sub"; rm "$D/$CHAIN"
 OUT=$(cd "$D/sub" && HOME="$D/fakehome" bash ../install.sh 2>&1); RC=$?
-CMD=$(grep -A1 "From this project's history" <<<"$OUT" | tail -1 | sed 's/^   //')
+CMD=$(grep -A1 "From the history of HEAD in the checkout that holds the hooks folder" <<<"$OUT" | tail -1 | sed 's/^   //')
 say "$RC/$CMD" "0/git checkout $(git -C "$D" rev-parse HEAD) -- ':(top)$CHAIN'" "core.hooksPath=., the chain file missing: exit 0, and the line that restores it"
 (cd "$D/sub" && eval "$CMD") >/dev/null 2>&1
 say "$(same "$D/$CHAIN" "$H/$CHAIN")" "same" "…which, run from a subfolder, puts it back"
@@ -1480,7 +1528,7 @@ rm "$D/.flight-rules/hooks/$CHAIN"
 # exit 1 and nothing said (second review of fe2aa94, F1).
 for pc in "" POSIXLY_CORRECT=1; do
   OUT=$(cd "$D/sub" && env HOME="$D/fakehome" $pc bash ../.flight-rules/hooks/install.sh 2>&1); RC=$?
-  CMD=$(grep -A1 "From this project's history" <<<"$OUT" | tail -1 | sed 's/^   //')
+  CMD=$(grep -A1 "From the history of HEAD in the checkout that holds the hooks folder" <<<"$OUT" | tail -1 | sed 's/^   //')
   say "$RC/$CMD" "0/git checkout $(git -C "$D" rev-parse HEAD) -- ':(top).flight-rules/hooks/$CHAIN'" "a worktree whose folder is gone, listed${pc:+, under $pc}: exit 0, and the restore line from this checkout's top"
 done
 rm -rf "$D"
@@ -1494,7 +1542,7 @@ gx config core.bare false; mkdir -p "$R/wt/.flight-rules/hooks"; for h in $FILES
 gx add .flight-rules/hooks && gx commit -qm "chore: hooks" || die "could not commit the hooks in $R"
 gx config core.hooksPath .flight-rules/hooks; rm "$R/wt/.flight-rules/hooks/$CHAIN"
 OUT=$(cd "$R/wt" && HOME="$R/fakehome" GIT_DIR="$R/repo.git" GIT_WORK_TREE="$R/wt" bash .flight-rules/hooks/install.sh 2>&1); RC=$?
-CMD=$(grep -A1 "From this project's history" <<<"$OUT" | tail -1 | sed 's/^   //')
+CMD=$(grep -A1 "From the history of HEAD in the checkout that holds the hooks folder" <<<"$OUT" | tail -1 | sed 's/^   //')
 say "$RC/$CMD" "0/git checkout $(gx rev-parse HEAD) -- ':(top).flight-rules/hooks/$CHAIN'" "a repository found through GIT_DIR alone: exit 0, and the restore line"
 rm -rf "$R"
 
