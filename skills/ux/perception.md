@@ -30,17 +30,20 @@ From Gestalt psychology (Wertheimer 1923, and later work):
 ## Fitting a phone's screen
 
 - **UX-V10** [rule of thumb] On a phone, nothing essential sits under the browser's
-  toolbar. A full-height layout is sized to the visible height — `dvh`, which follows
-  the toolbar as it shows and hides, though it can resize content while the person
-  scrolls; or `svh`, the height with the toolbar shown — never `vh`, which browsers size
-  as the height with it hidden (`lvh`), so while the toolbar shows, the bottom of the
-  layout and the control there are out of sight (MDN, `<length>`; web.dev, *The large,
-  small, and dynamic viewports*). The height is a `min-height`, or the block scrolls
-  inside itself (`overflow: auto`): a fixed height lets content made taller by zoomed
+  toolbar. Browsers size `vh` as the height with the toolbar hidden (`lvh`), so while it
+  shows, the bottom of a `100vh` layout is out of sight (MDN, `<length>`; web.dev, *The
+  large, small, and dynamic viewports*). Where something essential sits at that bottom:
+  a page that scrolls takes `min-height: 100svh`, the height with the toolbar shown,
+  which stays put; a shell fixed to the screen, its content scrolling inside it, takes
+  `height: 100dvh`, which follows the toolbar but resizes content as it moves, so not on
+  a page that scrolls (MDN). A fixed height on a page lets content made taller by zoomed
   text spill over what follows, or with `overflow: hidden` cuts it off (UX-A11, UX-A12).
-  Checked in the code — a full-height block in `vh` with something essential at its
-  bottom is a finding — or on a phone or its simulator with the toolbar shown; a desktop
-  browser's device emulation, which draws no toolbar, cannot show it.
+  A control pinned to the bottom pads by `env(safe-area-inset-bottom)`, clear of what
+  the phone draws at its edge (MDN, `env()`); viewport units ignore the on-screen
+  keyboard by default, so it can cover that control (MDN, viewport `<meta>`). Checked in
+  the code — a full-height block in `vh` with something essential at its bottom is a
+  finding — or on a phone or its simulator with the toolbar shown; a desktop browser's
+  device emulation, which draws no toolbar, cannot show it.
 
 ## Pointing
 
@@ -104,28 +107,34 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   the text checked decides it, and any text not checked is named, with its screen; with
   no text checked, **not checked**. Any other platform that publishes no minimum: **does
   not apply**, naming it. Above the floor, sizes and type are the project's.
-- **UX-V09** [rule of thumb] Numbers a person compares down a column — amounts, counts,
-  durations in a table — are right-aligned, their header with them, and set in tabular
-  figures (`font-variant-numeric: tabular-nums`), every digit the same width, so units
-  sit under units and tens under tens (GOV.UK Design System, *Table*, and its
-  stylesheet; MDN, `font-variant-numeric`). A font with no tabular figures ignores the
-  property: checked on the rendered column, its digits lined up. Only how the numbers
-  look changes: a screen reader reads them as before, and a data table's headers are
-  still UX-A21's.
+- **UX-V09** [rule of thumb] Quantities a person compares down a column — amounts,
+  counts, durations in a table — are right-aligned, their header with them, and set in
+  tabular figures (`font-variant-numeric: tabular-nums`), every digit the same width, so
+  units sit under units and tens under tens (GOV.UK Design System, *Table*, and its
+  stylesheet; MDN, `font-variant-numeric`). Digits that name rather than count — an ID,
+  a phone number, a postcode, a year — are not quantities, and align as text. Place
+  values line up only where the numbers share a unit and a number of decimal places:
+  give them the same. A font with no tabular figures ignores the property: checked on
+  the rendered column, its digits lined up. Only how the numbers look changes: a screen
+  reader reads them as before, and a data table's headers are still UX-A21's.
 
 ## Motion
 
-- **UX-V11** [finding] Motion is as short as it can be without jarring, and lasts as
-  long as the size of the move needs: a small one — a toggle, a menu, a tooltip — about
-  100–250 ms, simple feedback such as a toggle about 100 ms; a large one — a drawer, a
-  panel, a sheet — up to about 350–400 ms, 400 ms being very slow and only for big moves
-  across a large screen. Most fall within 100–500 ms, and too long is far more common
-  than too short (NN/g, *Executing UX Animations*). The ranges are this guide's, set
-  from a before-and-after demo (2026-12-08) within NN/g's. Motion eases out — fast, then
-  settling — and never runs at a constant speed, which looks unnatural (NN/g, which also
-  allows easing in for what leaves the screen). The more often something is used, the
-  shorter and subtler its motion (NN/g; IBM Carbon keeps expressive motion for
-  occasional moments). Motion that carries feedback — a press, a save confirmed — is
-  kept; motion that is only decoration is the first to go. Checked on the computed
-  `transition-duration` and timing function, or in the browser's animation tools, not
-  by eye. Under reduced motion UX-A32 decides, whatever the duration: a fade or nothing.
+- **UX-V11** [rule of thumb] A transition — something entering, leaving, moving or
+  changing state — is as short as it can be without jarring, and lasts as long as the
+  size of the move needs: a small one — a toggle, a menu, a tooltip — about 100–250 ms,
+  simple feedback such as a toggle about 100 ms; a large one — a drawer, a panel, a
+  sheet — up to about 350 ms, and 400 ms only for a big move across a large screen. Most
+  fall within 100–500 ms, and too long is far more common than too short (NN/g,
+  *Executing UX Animations*, guidance rather than a study). The ranges are this guide's,
+  set from a before-and-after demo (2026-12-08) within NN/g's. What enters eases out —
+  fast, then settling; what moves within the screen eases in and out (IBM Carbon's
+  standard easing); what leaves may ease in (NN/g). None runs at a constant speed, which
+  looks unnatural (NN/g). The more often something is used, the shorter and subtler its
+  motion (NN/g; Carbon keeps expressive motion for occasional moments). Motion that
+  carries feedback — a press, a save confirmed — is kept; motion that is only decoration
+  is the first to go. A loop — a spinner, an indeterminate progress bar, a skeleton's
+  shimmer — is outside this rule. Checked on the computed duration and timing function,
+  `transition-*` and `animation-*` with its keyframes, or in the browser's animation
+  tools, not by eye. Under reduced motion UX-A32 decides, whatever the duration: a fade
+  or nothing.

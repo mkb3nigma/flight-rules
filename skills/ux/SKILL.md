@@ -27,13 +27,13 @@ floor this guide sets (UX-V07, UX-V08); this guide covers whether the interface 
 Load the ones the task needs, and only those. Each rule has an ID (`UX-A01`: the guide,
 the topic's letter, a number), a kind — `[standard]` (a published standard),
 `[finding]` (measured research), `[rule of thumb]` (practice, not measurement) — and,
-where it has one, its source.
+where it has one, its source. `sources.md` says how a rule is added.
 
 | Read | When the work |
 |---|---|
 | `accessibility.md` beside this file | puts anything on a screen. Always, for interface work. |
 | `states.md` beside this file | loads, saves, submits or waits on anything; shows a list or data that can be empty. |
-| `forms.md` beside this file | takes input: a form, a field, a search box, a settings page, a destructive action; names a button. |
+| `forms.md` beside this file | takes input: a form, a field, a search box, a settings page, a destructive action; puts a button anywhere, in a form or not. |
 | `perception.md` beside this file | lays out a screen; places or sizes what a person reads, taps or clicks; puts running text, a column of numbers, a chart or small print on screen; sets text's size, line length, spacing or alignment; or animates anything. |
 | `cognition.md` beside this file | lays out a screen, a menu or a flow; moves between views; adds choices; decides what is primary. |
 
@@ -52,18 +52,18 @@ where it has one, its source.
    tree for names, roles and announcements. Where the project runs, make these passes, by
    hand or with browser automation, each reported done or **not checked**: Tab through the
    main task — what most people come to do — with the mouse untouched, focus visible
-   throughout; Back and reload on the main task; no hover (touch emulation); 320 px wide,
-   on a phone too (UX-V10); text zoomed to 200% by hand; the UX-S01 states that can be
-   forced — no data, slow, failed, part-failed — and UX-S01's worst cases, each named;
-   reduced motion on. Where only the code was read, list as **not checked** what it could
-   not show: contrast, focus order, timing, layout. Never pass a rule silently.
+   throughout; Back and reload on the main task; no hover (touch emulation); 320 px wide
+   (UX-V10 from the code: emulation has no toolbar); text zoomed to 200% by hand; the
+   UX-S01 states that can be forced — no data, slow, failed, part-failed — and UX-S01's
+   worst cases, each named; reduced motion on; computed durations and easing (UX-V11).
+   Where only the code was read, list as **not checked** what it could not show: contrast,
+   focus order, timing, layout. Never pass a rule silently.
 6. Report (below).
 7. If a token, component or pattern was added or changed, update the record in the same
    change — or start it, where this is the project's first interface — and say so.
 
-To review an interface that already exists, follow `audit.md` beside this file: it
-walks the interface, scores each area from the findings, and changes nothing unless
-asked.
+To review an interface that already exists, follow `audit.md` beside this file: it walks
+the interface, scores each area from the findings, and changes nothing unless asked.
 
 ## When rules pull against each other
 

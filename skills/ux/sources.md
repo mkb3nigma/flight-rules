@@ -19,7 +19,9 @@ that file's letter and a new number, and the CHANGELOG's *Upgrading* maps old to
 A rule that rests on taste — how a screen looks, how it moves — is judged from a
 before-and-after demo, the same screen with and without it, before it goes in; argued
 only on paper, it is not decided (owner, 2026-12-08). Its row names the published
-source; the demo decides whether, and at what values, the guide takes it.
+source; the demo decides whether, and at what values, the guide takes it, and the issue
+that proposed the rule records the outcome. Advisory: no check can tell whether a demo
+was held, or what it showed.
 
 | Source | Kind | Rules |
 |---|---|---|
@@ -57,14 +59,17 @@ source; the demo decides whether, and at what values, the guide takes it.
 | Understanding WCAG 2.2, 2.5.3 Label in Name (buttons; the name contains the visible text) — https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html | living | UX-F28 |
 | Understanding WCAG 2.2, 2.4.4 Link Purpose (In Context) (links only) — https://www.w3.org/WAI/WCAG22/Understanding/link-purpose-in-context.html | living | UX-F28 |
 | NVDA User Guide, the elements list (links, headings, form fields, buttons, landmarks) — https://download.nvaccess.org/documentation/userGuide.html | living | UX-F28 |
+| MDN, `Window.alert()` and `Window.confirm()` (a message is the only parameter) — https://developer.mozilla.org/en-US/docs/Web/API/Window/alert, https://developer.mozilla.org/en-US/docs/Web/API/Window/confirm | living | UX-F28 |
 | HTML Living Standard, form submission and interactive constraint validation — https://html.spec.whatwg.org/multipage/form-control-infrastructure.html | living | UX-F16 |
 | GOV.UK Design System, Table (right-align numbers compared down a column) — https://design-system.service.gov.uk/components/table/ | living | UX-V09 |
 | GOV.UK Frontend, the table's stylesheet (`alphagov/govuk-frontend`, `packages/govuk-frontend/src/govuk/components/table/_mixin.scss`: a numeric header and cell right-aligned, the cell in tabular numbers) — https://github.com/alphagov/govuk-frontend | living | UX-V09 |
 | MDN, `font-variant-numeric` (`tabular-nums`) — https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/font-variant-numeric | living | UX-V09 |
 | MDN, `<length>`, viewport-percentage lengths (`vh` is `lvh`; small, large and dynamic viewports) — https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/length | living | UX-V10 |
 | web.dev, *The large, small, and dynamic viewports* — https://web.dev/blog/viewport-units | living | UX-V10 |
+| MDN, `env()` (`safe-area-inset-bottom`) — https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/env | living | UX-V10 |
+| MDN, the viewport `<meta>` (`interactive-widget`: by default the on-screen keyboard resizes only the visual viewport) — https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meta/name/viewport | living | UX-V10 |
 | Nielsen Norman Group, Laubheimer, *Executing UX Animations: Duration and Motion Characteristics* (2020) — https://www.nngroup.com/articles/animation-duration/ | living | UX-V11 |
-| IBM Carbon Design System, *Motion* (productive and expressive motion; duration by distance and size) — https://carbondesignsystem.com/elements/motion/overview/ | living | UX-V11 |
+| IBM Carbon Design System, *Motion* (productive and expressive motion; duration by distance and size; standard easing for what stays on screen) — https://carbondesignsystem.com/elements/motion/overview/ | living | UX-V11 |
 | GDPR (Regulation (EU) 2016/679), recital 32 — https://gdpr-info.eu/recitals/no-32/ | fixed | UX-F07 |
 | web.dev, *Optimize Cumulative Layout Shift* — https://web.dev/articles/optimize-cls | living | UX-S06 |
 | Nielsen Norman Group, *10 Usability Heuristics for User Interface Design*, heuristics 2, 6 and 8 — https://www.nngroup.com/articles/ten-usability-heuristics/ | living | UX-C02 UX-C10 UX-C13 |

@@ -81,15 +81,20 @@ failures sit. WCAG numbers in brackets: https://www.w3.org/TR/WCAG22/
 - **UX-F21** [rule of thumb] Prefer undo to confirmation for a destructive action: delete,
   then offer "Undo" until dismissed, or keep the item recoverable elsewhere. Where undo
   is not possible, the confirmation names what will be lost ("Delete project Atlas and
-  its 12 files?") and its button repeats the action ("Delete project"), not "OK".
+  its 12 files?") and its button names the action (UX-F28).
 - **UX-F22** [rule of thumb] A destructive action is never the default button, does not
   sit where the safe action usually is, and is kept away from the control used most
   often: distance prevents the slip that a large target invites.
-- **UX-F28** [rule of thumb] A button's text says what it does — "Save changes",
+- **UX-F28** [rule of thumb] A button's visible text says what it does — "Save changes",
   "Delete project", "Pay" — not "OK" or "Submit", so it is understood out of context
   (GOV.UK Design System, *Button*: text "describing the action it performs"). A screen
   reader reaches a button out of its context, by Tab or from a list of the page's
-  buttons (NVDA's elements list). WCAG asks less: a label describes its purpose (2.4.6,
+  buttons (NVDA's elements list). A button repeated on each row keeps its short visible
+  text ("Edit") and names its row in its accessible name ("Edit invoice 42"), the
+  visible text first (UX-A19; Understanding 2.5.3); an icon-only button needs no visible
+  text, and its name is UX-A18's. A message that only asks to be acknowledged may say
+  "OK", and the browser's own `alert()` and `confirm()` take only a message, so their
+  buttons cannot be renamed (MDN). WCAG asks less: a label describes its purpose (2.4.6,
   UX-A22), and a control's accessible name contains its visible text (2.5.3, UX-A19);
   2.4.4 (UX-A24) is for links and covers no button.
 - **UX-F23** [rule of thumb] Leaving a form with unsaved changes warns the person, or the

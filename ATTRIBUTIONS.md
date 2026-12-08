@@ -189,14 +189,15 @@ the rule it backs.
 `perception.md`'s numbers in a column rest on the **[GOV.UK Design
 System](https://design-system.service.gov.uk/)**'s *Table* and its stylesheet in
 `alphagov/govuk-frontend` (read at `619e1675`), and MDN's `font-variant-numeric`; its
-full-height layout on MDN's viewport-percentage lengths and web.dev's *The large, small,
-and dynamic viewports*; its motion on Nielsen Norman Group's *Executing UX Animations*
-(Laubheimer, 2020) and IBM's **[Carbon Design
+full-height layout on MDN's viewport-percentage lengths, `env()` and viewport `<meta>`,
+and web.dev's *The large, small, and dynamic viewports*; its motion on Nielsen Norman
+Group's *Executing UX Animations* (Laubheimer, 2020) and IBM's **[Carbon Design
 System](https://carbondesignsystem.com/elements/motion/overview/)**, *Motion*.
 `forms.md`'s button text rests on the GOV.UK Design System's *Button*, *Understanding
-WCAG 2.2* for 2.4.4, 2.4.6 and 2.5.3, and the NVDA User Guide's elements list. No text
-is taken beyond the short quotations `UPSTREAMS.md` records; each is summarised in this
-skill's own words and named beside its rule.
+WCAG 2.2* for 2.4.4, 2.4.6 and 2.5.3, the NVDA User Guide's elements list, and MDN's
+`Window.alert()` and `Window.confirm()`. No text is taken beyond the short quotations
+`UPSTREAMS.md` records; each is summarised in this skill's own words and named beside
+its rule.
 
 `perception.md`, `cognition.md`, `states.md` and `forms.md` restate published findings in their own
 words, each named with its source: Hick (1952) and Hyman (1953); Fitts (1954); the
