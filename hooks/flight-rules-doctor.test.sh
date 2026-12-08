@@ -1127,6 +1127,17 @@ for mode in run runp; do
   OUT=$($mode "$D")
   say "$(grep -c '⚠️  pre-commit runs twice: from .*, and as pre-commit.local' <<<"$OUT")" "1" "$mode: the key on, a hook also in .local: a ⚠️ that it runs twice"
 done
+# Only pre-commit and pre-push run a .local: a commit-msg.local runs nowhere, and was said
+# to run twice (D2 of #224, T4).
+own "$D/.git/hooks/commit-msg"; own "$D/.flight-rules/hooks/commit-msg.local"
+for mode in run runp; do
+  OUT=$($mode "$D")
+  say "$(grep -c '⚠️  pre-commit runs twice' <<<"$OUT")/$(grep -c 'commit-msg runs twice' <<<"$OUT")" "1/0" "$mode: …and an executable commit-msg.local, which nothing runs: no ⚠️ that commit-msg runs twice"
+done
+git -C "$D" config --unset flight-rules.projectHooks
+OUT=$(run "$D"); W=$(grep 'git no longer runs these since flight-rules was installed' <<<"$OUT")
+say "$(grep -c "Already copied in as .local beside flight-rules': pre-commit —" <<<"$W")" "1" "…and, the key unset, pre-commit alone named as one that would run twice"
+git -C "$D" config flight-rules.projectHooks default; rm -f "$D/.flight-rules/hooks/commit-msg.local"
 rm -f "$D/.flight-rules/hooks/pre-commit.local"
 own "$D/.git/hooks/post-index-change"; own "$D/.git/hooks/reference-transaction"; printf '#!/bin/sh\n' > "$D/.git/hooks/post-checkout"
 for mode in run runp; do

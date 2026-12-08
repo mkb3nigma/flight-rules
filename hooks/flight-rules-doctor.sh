@@ -457,7 +457,9 @@ else
                     # flight-rules' (fix review run 2, W5).
                     elif [[ " $PASSTHRU " == *" $h "* && -f "$HOOKS_DIR/$h" ]] && ! grep -qF "$(hook_marker "$h")" "$HOOKS_DIR/$h" 2>/dev/null; then _own="$_own $h"
                     elif ! grep -qF "$CHAIN" "$HOOKS_DIR/$h" 2>/dev/null; then _unw="$_unw $h"
-                    else _run="$_run $h"; [[ -x "$HOOKS_DIR/$h.local" ]] && _twice="$_twice $h"; fi ;;
+                    # Only pre-commit and pre-push run a .local: a commit-msg.local, run
+                    # by nothing, was said to run twice (D2 of #224, T4).
+                    else _run="$_run $h"; [[ ( "$h" == pre-commit || "$h" == pre-push ) && -x "$HOOKS_DIR/$h.local" ]] && _twice="$_twice $h"; fi ;;
           *) [[ -x "$f" ]] || continue
              if [[ "$h" == reference-transaction ]]; then _rt=1; else _none="$_none $h"; fi ;;
         esac
