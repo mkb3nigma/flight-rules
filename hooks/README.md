@@ -621,9 +621,13 @@ run that sets `core.hooksPath` (not one that takes it back from a hook manager a
   hops. The two variables flight-rules adds to a project hook's environment are
   `FLIGHT_RULES_CHAIN_DEPTH` and `FLIGHT_RULES_CHAIN_SEEN`. The stops rely on them
   reaching the call back, the first on `…_SEEN`, the depth on `…_DEPTH`: a project hook
-  that clears both before it calls flight-rules' hook is not stopped. The first also
-  needs `ps`, to walk up from the hook to the process that called it: where `ps` cannot
-  be run, only the depth stops it, at five.
+  that clears both before it calls flight-rules' hook is not stopped. The first walks up
+  from the hook with `ps` to the process that called it. Where `ps` gives no parent (there
+  is none, or it refuses `-o ppid=,ucomm= -p`, as BusyBox's does, or cannot run), only
+  the hook's own process is checked: a pass-through's project hook, exec'd, that execs
+  flight-rules' back keeps that process and is still caught the first time; any other
+  call back (behind the six hooks with a check of their own, the project's hook runs as
+  a child) runs until the depth stops it, at five.
 - **Hook managers** that set `core.hooksPath` themselves (husky, on every
   `npm install`): flight-rules stays in front and runs the manager's folder by path.
   When the manager takes the setting back, flight-rules' hooks stop running until its
