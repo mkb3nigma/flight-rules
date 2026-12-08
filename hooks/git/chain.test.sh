@@ -16,9 +16,13 @@ H="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 T=$(tmpd) || exit 2
 trap 'rm -rf "$T"' EXIT
 # The machine's own git config would decide where a project's hooks are: a global
-# core.hooksPath is one of the places under test. GIT_CONFIG_SYSTEM as well as NOSYSTEM:
-# the chain asks `git config --system` by name where git has no --show-scope, which
-# reads the file whatever NOSYSTEM says (Fable's review of the CI fixes, 2026-12-06).
+# core.hooksPath is one of the places under test. GIT_CONFIG_SYSTEM=/dev/null as well as
+# NOSYSTEM (Fable's review of the CI fixes, 2026-12-06): each `git config --system` the
+# hooks and doctor ask by name sits behind a check of NOSYSTEM, and git asked by name
+# reads the file whatever NOSYSTEM says, so /dev/null keeps the machine's file out should
+# a read ever lose that check (git 2.32 and later, as for
+# GIT_CONFIG_GLOBAL: an older git ignores both). A case that clears NOSYSTEM names a
+# system file of its own.
 export HOME="$T/home" GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null
 unset FLIGHT_RULES_CHAIN_DEPTH FLIGHT_RULES_CHAIN_SEEN FLIGHT_RULES_OWN_CHECK FLIGHT_RULES_GO_AHEAD LC_ALL
 mkdir -p "$HOME"; : > "$GIT_CONFIG_GLOBAL"
@@ -167,10 +171,16 @@ proj_hook "$D2/.git/hooks/commit-msg" inner
 printf '#!/bin/sh\necho "RAN outer commit-msg" >> "$LOG"\nunset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX\necho n >> %s/a && git -C %s commit -qam "feat: nested" >/dev/null\n' "$D2" "$D2" > "$D/.git/hooks/commit-msg"
 chmod +x "$D/.git/hooks/commit-msg"; commit_in "$D"
 say "$RC/$(grep -c '^RAN outer' "$LOG")/$(nran inner commit-msg)/$(nown commit-msg)/${ERR:-quiet}" "0/1/1/2/quiet" "a project hook committing in another clone: both clones' checks and project hooks ran once, nothing said"
-# The depth stops a chain all the same, at five hops.
+# The depth stops a chain all the same, at five hops, with a line of its own: no loop
+# was seen, and it was called one (D2 of #224, S3).
+# A depth too long for bash to compare is stopped too, without bash's error. Asked "5 or
+# more?" (958b82f, until F4), the failed test read as "not 5 or more", and it ran the
+# project's hook and passed on a wrapped depth (review of D2, F4).
 D=$(mk t11g); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks default; proj_hook "$D/.git/hooks/commit-msg" p
-: > "$LOG"; echo "x$RANDOM" >> "$D/a"; ERR=$(cd "$D" && FLIGHT_RULES_CHAIN_DEPTH=5 git commit -qam "feat: c" 2>&1 >/dev/null); RC=$?
-say "$RC/$(nown commit-msg)/$(nran p commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/0/1" "a chain already five hops deep: flight-rules' check ran, the project's did not, one line"
+for dp in 5 99999999999999999999; do
+  : > "$LOG"; echo "x$RANDOM" >> "$D/a"; ERR=$(cd "$D" && FLIGHT_RULES_CHAIN_DEPTH=$dp git commit -qam "feat: c" 2>&1 >/dev/null); RC=$?
+  say "$RC/$(nown commit-msg)/$(nran p commit-msg)/$(grep -c "not run — the chain is already $dp hops deep, where flight-rules stops it" <<<"$ERR")/$(grep -c 'a loop' <<<"$ERR")/$(grep -c . <<<"$ERR")" "0/1/0/1/0/1" "a chain already $dp hops deep: flight-rules' check ran, the project's did not, one line naming the depth, not a loop, and nothing else"
+done
 
 echo "T12 — run by a manager in front (its hook calls flight-rules' by path): own check only, no chain back:"
 D=$(mk t12); arm "$D" commit-msg; mkdir -p "$D/mgr"

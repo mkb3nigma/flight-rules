@@ -631,7 +631,14 @@ if [ ! -f "$HOOKS_DIR/$CHAIN" ] && (cd "$HOOKS_DIR" && grep -qF "$CHAIN" $HOOKS)
     CHAIN_GONE="⚠️  $HOOKS_DIR/$CHAIN is missing, and the hooks here source it as their first line: each says so and runs its own check, but no project hook runs after flight-rules' own. Restore it, then commit it with the hooks."
     if inside_repo "$HOOKS_DIR"; then
         _cf="${HOOKS_DIR#"$REPO_ROOT"/}/$CHAIN"
-        _cs=$(git log -1 --format=%H --diff-filter=AM -- ":(top)$_cf" 2>/dev/null || true)
+        # The last commit `git log` shows for it in HEAD's history (at a merge that kept
+        # one side's version, or its deletion, it follows that side alone, so a newer
+        # change on the other side is not named), if the file is there; else, a
+        # deletion, its first parent, which has it. Filtered to adds and modifications, an
+        # older commit was named where the last change was a merge's own (a log shows a
+        # merge no diff) or a file-to-symlink change (D2 of #224, Q4, V2).
+        _cs=$(git log -1 --format=%H -- ":(top)$_cf" 2>/dev/null || true)
+        [ -z "$_cs" ] || git cat-file -e "$_cs:$_cf" 2>/dev/null || _cs=$(git rev-parse -q --verify "$_cs^1" 2>/dev/null || true)
         [ -z "$_cs" ] || CHAIN_GONE="$CHAIN_GONE
    From the history of HEAD, where it was last committed:
    git checkout $_cs -- $(shq ":(top)$_cf")"
@@ -811,7 +818,17 @@ if [ "$CONF_HINT" -eq 1 ] && [ -f "$TPL" ]; then
     echo "   No .flight-rules/conf, and none written: the hooks were here before this run (a first install that stopped part-way?). To write one, every setting at its default:"
     printf '   bash %s%s --conf\n' "$(shq "$SELF_DIR/install.sh")" "${FROM:+ --from $(shq "$FROM")}"
 elif [ "$CONF_HINT" -eq 1 ]; then
-    echo "   No .flight-rules/conf, and none written: this install.sh has no template beside it. The plugin's writes one: bash <flight-rules>/hooks/git/install.sh --conf"
+    # Where the template was looked for, not "this install.sh": --from's folder is read
+    # first, and with none there a plugin's own install.sh was said to have none (D2 of
+    # #224, Q3). Where this script has one beside it, its own --conf, without --from,
+    # writes it; the placeholder only where neither has one (review of D2, F7).
+    echo "   No .flight-rules/conf, and none written: no conf template at $(shq "$TPL")."
+    if [ -f "$SELF_DIR/../conf.example" ]; then
+        echo "   This install.sh has one beside it. To write the conf from it, every setting at its default:"
+        printf '   bash %s --conf\n' "$(shq "$SELF_DIR/install.sh")"
+    else
+        echo "   The plugin's install.sh writes one: bash <flight-rules>/hooks/git/install.sh --conf"
+    fi
 fi
 echo ""
 echo "   $ACTIVE:"

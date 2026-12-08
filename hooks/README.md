@@ -586,34 +586,50 @@ line, so it runs no project hook of its name until it gets line 2 of this releas
 copy; doctor names it. A project's own hook under a pass-through's name, kept in
 flight-rules' folder as 0.29.0 advised, runs in the pass-through's place, so one of that
 name among the project's own hooks (in the folder `flight-rules.projectHooks` names, or
-for `default` a global or system `core.hooksPath`, else `.git/hooks/`) does not; install and doctor say so (merge the two if both should run).
+for `default` a global or system `core.hooksPath`, else `.git/hooks/`) does not (merge
+the two if both should run). Doctor says so unless the setting is `off`; install, on a
+run that sets `core.hooksPath` (not one that takes it back from a hook manager again).
 
 - **Names flight-rules has no check for** run through eight identical pass-through
   files installed beside the hooks: `applypatch-msg`, `pre-applypatch`,
   `post-applypatch`, `prepare-commit-msg`, `post-commit`, `post-checkout`,
   `post-rewrite`, `pre-auto-gc` (husky's list, less the six flight-rules checks). For
-  another name, copy one under it and commit it; install and doctor print the `cp`.
+  another name, copy one under it and commit it. Doctor prints the `cp` while the setting
+  is `default` or a folder; install, on such a run, unless it is `off`.
 - **`reference-transaction` runs no project hook** (owner, 2026-11-25): it fires
   several times for every ref a command moves, and chained it took a 30-commit rebase
-  from 3.4 s to 10.5 s. Install and doctor name a project's own as not run.
+  from 3.4 s to 10.5 s. Doctor names a project's own as not run unless the setting
+  is `off`; install, on such a run.
 - **The chain file missing** (the hooks committed without it): each hook says so in
   one line and goes on with its own check; the project's hook is not run. It once failed
   instead, which stopped every commit in every other clone with no way through printed,
   and `prepare-commit-msg` has no `--no-verify`. Doctor names it, with the `cp`. Install
   wires the hooks all the same, and prints the commands that restore it: from the
   plugin, and, where the history of HEAD holds it and the hooks folder is inside the
-  checkout install runs in, from the commit that last added or changed it.
+  checkout install runs in, from the last commit `git log` shows for it there, or that
+  commit's first parent where it deleted the file. At a merge that kept one side's
+  version, or its deletion, `git log` follows that side alone, so a newer change on the
+  other side is not the one named.
 - **Moved or gone**: a folder or hook that is not there, or not executable, runs
   nothing and says nothing, as git does with a `core.hooksPath` that names nothing;
   doctor names a recorded folder that is gone (not from a linked worktree whose main
   checkout has it, as husky's `.husky/_` is only where `node_modules` is).
 - **No loops**: nothing runs when the folder is flight-rules' own, or the hook is a link
   to flight-rules', or flight-rules' hook was called by another tool's rather than by
-  git. A project hook that calls flight-rules' back is stopped within five rounds, with
-  one line naming the loop, and any chain five hops deep is stopped the same way. A
-  nested git command still chains, within those five hops. The two variables
-  flight-rules adds to a project hook's environment are `FLIGHT_RULES_CHAIN_DEPTH` and
-  `FLIGHT_RULES_CHAIN_SEEN`.
+  git. A project hook that calls flight-rules' back is stopped within five rounds: the
+  first time, with one line naming the loop, where the process check finds it; else at
+  five hops deep, where any chain is stopped, with a line naming the depth (no loop was
+  seen, and there may be none). A nested git command still chains, within those five
+  hops. The two variables flight-rules adds to a project hook's environment are
+  `FLIGHT_RULES_CHAIN_DEPTH` and `FLIGHT_RULES_CHAIN_SEEN`. The stops rely on them
+  reaching the call back, the first on `…_SEEN`, the depth on `…_DEPTH`: a project hook
+  that clears both before it calls flight-rules' hook is not stopped. The first walks up
+  from the hook with `ps` to the process that called it. Where `ps` gives no parent (no
+  `ps`, or one that refuses `-o ppid=,ucomm= -p`, as BusyBox's does, or cannot run), only
+  the hook's own process is checked: a pass-through's project hook, exec'd, that execs
+  flight-rules' back keeps that process and is still caught the first time; any other
+  call back (behind the six hooks with a check of their own, the project's hook runs as
+  a child) runs until the depth stops it, at five.
 - **Hook managers** that set `core.hooksPath` themselves (husky, on every
   `npm install`): flight-rules stays in front and runs the manager's folder by path.
   When the manager takes the setting back, flight-rules' hooks stop running until its

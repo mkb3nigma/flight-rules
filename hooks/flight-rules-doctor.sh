@@ -430,13 +430,20 @@ else
     done
     # The project's own hooks (#111): flight-rules' hooks run them after their own
     # checks from where flight-rules.projectHooks says, read as flight-rules-chain.sh
-    # reads it when a hook runs. Quiet when there is nothing to run.
+    # reads it when a hook runs, but for unset: the chain runs nothing, and doctor reads
+    # the folder `default` would, to say what setting the key would run — never as what
+    # runs now (D2 of #224, D5). Quiet when there is nothing to run.
     _key=$(git config --path flight-rules.projectHooks 2>/dev/null || true)
     case "$_key" in
       ''|off|default)
         # Where git looks with no local core.hooksPath: a global or system one, else
         # the repository's own hooks/. Each scope by name: --show-scope is git 2.26+.
-        _pt=$(git config --global --path core.hooksPath 2>/dev/null || git config --system --path core.hooksPath 2>/dev/null || true)
+        # The system one not under GIT_CONFIG_NOSYSTEM, which a scope asked by name does
+        # not heed: read as the chain and install read it, the same line (doctor's suite
+        # compares). Asked by name, it named a folder the chain never reads (D2 of #224, U1).
+        _pt=$(git config --global --path core.hooksPath 2>/dev/null || true)
+        case "$(git -c flight-rules.nosystem="${GIT_CONFIG_NOSYSTEM:-}" config --bool flight-rules.nosystem 2>/dev/null)" in true) ;; *)
+          [[ -n "$_pt" ]] || _pt=$(git config --system --path core.hooksPath 2>/dev/null || true) ;; esac
         [[ -n "$_pt" ]] || _pt="$(cd -P "$(git rev-parse --git-common-dir)" 2>/dev/null && pwd -P)/hooks" ;;
       *) _pt="$_key" ;;
     esac
@@ -457,7 +464,9 @@ else
                     # flight-rules' (fix review run 2, W5).
                     elif [[ " $PASSTHRU " == *" $h "* && -f "$HOOKS_DIR/$h" ]] && ! grep -qF "$(hook_marker "$h")" "$HOOKS_DIR/$h" 2>/dev/null; then _own="$_own $h"
                     elif ! grep -qF "$CHAIN" "$HOOKS_DIR/$h" 2>/dev/null; then _unw="$_unw $h"
-                    else _run="$_run $h"; [[ -x "$HOOKS_DIR/$h.local" ]] && _twice="$_twice $h"; fi ;;
+                    # Only pre-commit and pre-push run a .local: a commit-msg.local, run
+                    # by nothing, was said to run twice (D2 of #224, T4).
+                    else _run="$_run $h"; [[ ( "$h" == pre-commit || "$h" == pre-push ) && -x "$HOOKS_DIR/$h.local" ]] && _twice="$_twice $h"; fi ;;
           *) [[ -x "$f" ]] || continue
              if [[ "$h" == reference-transaction ]]; then _rt=1; else _none="$_none $h"; fi ;;
         esac

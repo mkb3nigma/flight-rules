@@ -10,8 +10,12 @@ H="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"   # hooks/git dir under 
 # The machine's own git config is not the fixture's: a global or system
 # flight-rules.projectHooks=default beside a core.hooksPath that holds hooks chained
 # those hooks into the merges and pulls here, and three cases that read a hook's output
-# for silence read theirs (0.30.0 release review, T5). GIT_CONFIG_SYSTEM as well as
-# NOSYSTEM: the chain asks `git config --system` by name where git has no --show-scope.
+# for silence read theirs (0.30.0 release review, T5). GIT_CONFIG_SYSTEM=/dev/null as
+# well as NOSYSTEM: each `git config --system` the hooks and doctor ask by name sits
+# behind a check of NOSYSTEM, and git asked by name reads the file whatever NOSYSTEM
+# says, so /dev/null keeps the machine's file out should a read ever lose that check
+# (git 2.32 and later, as for GIT_CONFIG_GLOBAL: an older git
+# ignores both).
 # Every repository here sets its own identity.
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_GLOBAL=/dev/null
 

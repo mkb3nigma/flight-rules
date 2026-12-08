@@ -1093,6 +1093,33 @@ say "$(grep -c '^   git checkout [0-9a-f]* -- ' <<<"$CMD")" "1" "…committed on
 (cd "$D/sub" && eval "$CMD") >/dev/null 2>&1
 say "$(same "$D/.flight-rules/hooks/flight-rules-chain.sh" "$H/flight-rules-chain.sh")" "same" "…which, run from a subfolder, puts it back"
 rm -rf "$P"
+# The history line names the last commit `git log` shows for the file, as it was there
+# (its parent where that commit deleted it). Filtered to
+# adds and modifications, it named an older commit where the last change was a merge's
+# own, or a file-to-symlink change (D2 of #224, Q4, V2). restored <repo> <file to compare>:
+# the chain file removed, the printed line run, and whether it put back what is wanted.
+restored() {
+  local out cmd; rm -f "$1/.flight-rules/hooks/flight-rules-chain.sh"
+  out=$(run "$1" .flight-rules/hooks/install.sh); cmd=$(grep -A1 "From the history of HEAD" <<<"$out" | tail -1)
+  case "$cmd" in "   git checkout "*) (cd "$1" && eval "$cmd") >/dev/null 2>&1 ;; *) echo "no line"; return ;; esac
+  if [ -L "$2" ]; then [ -L "$1/.flight-rules/hooks/flight-rules-chain.sh" ] && [ "$(readlink "$1/.flight-rules/hooks/flight-rules-chain.sh")" = "$(readlink "$2")" ] && echo same || echo differs
+  else [ -L "$1/.flight-rules/hooks/flight-rules-chain.sh" ] && echo differs || same "$1/.flight-rules/hooks/flight-rules-chain.sh" "$2"; fi
+}
+R=$(mkrepo); G="git -C $R -c core.hooksPath=/dev/null"
+$G add -A && $G commit -qm base && $G checkout -qb side || die "could not build the merge fixture in $R"
+echo "# side" >> "$R/.flight-rules/hooks/flight-rules-chain.sh"; $G commit -qam side || die "could not commit side in $R"
+$G checkout -q main && echo "# main" >> "$R/.flight-rules/hooks/flight-rules-chain.sh" && $G commit -qam main || die "could not commit main in $R"
+$G merge -q side >/dev/null 2>&1; { cat "$H/flight-rules-chain.sh"; echo "# resolved"; } > "$R/.flight-rules/hooks/flight-rules-chain.sh"
+$G add -A && $G commit -qm "merge side" || die "could not commit the merge in $R"
+cp "$R/.flight-rules/hooks/flight-rules-chain.sh" "$R/want"
+say "$(restored "$R" "$R/want")" "same" "…the last change made in a merge, differing from both parents: the merge's file put back"
+mkdir -p "$R/vendor" && mv "$R/.flight-rules/hooks/flight-rules-chain.sh" "$R/vendor/" && ln -s ../../vendor/flight-rules-chain.sh "$R/.flight-rules/hooks/flight-rules-chain.sh" \
+  && $G add -A && $G commit -qm symlink && cp -P "$R/.flight-rules/hooks/flight-rules-chain.sh" "$R/want-link" || die "could not commit the symlink in $R"
+say "$(restored "$R" "$R/want-link")" "same" "…the last change a file-to-symlink one: the link put back"
+rm "$R/.flight-rules/hooks/flight-rules-chain.sh" "$R/vendor/flight-rules-chain.sh"; cp "$R/want" "$R/.flight-rules/hooks/flight-rules-chain.sh"; echo "# last" >> "$R/.flight-rules/hooks/flight-rules-chain.sh"
+cp "$R/.flight-rules/hooks/flight-rules-chain.sh" "$R/want-last"; $G add -A && $G commit -qm "back to a file" && $G rm -q .flight-rules/hooks/flight-rules-chain.sh && $G commit -qm deleted || die "could not commit the deletion in $R"
+say "$(restored "$R" "$R/want-last")" "same" "…committed, then the deletion committed: the file as it was last committed put back"
+rm -rf "$R"
 mkdir -p "$D/.flight-rules/hooks/agent"; touch "$D/.flight-rules/hooks/README.md"
 OUT=$(run "$D" .flight-rules/hooks/install.sh)
 say "$(head -1 <<<"$OUT")" "0" "install.sh exits 0 with an agent/ subdirectory and a README beside the hooks"
@@ -1244,7 +1271,7 @@ say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")" 0 "a first inst
 say "$(cksum < "$E/.flight-rules/conf")" "$OWN" "…and the conf is left exactly as it was"
 E=$(mkempty); P=$(mkplugin); OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")
 say "$(head -1 <<<"$OUT"):$(has_conf "$E")" "0:none" "a first install from a source with no template beside it: exit 0, and no conf"
-say "$(grep -cF "No .flight-rules/conf, and none written: this install.sh has no template beside it. The plugin's writes one: bash <flight-rules>/hooks/git/install.sh --conf" <<<"$OUT")" "1" "…and it prints how to write one, with the plugin's command"
+say "$(grep -cxF "   No .flight-rules/conf, and none written: no conf template at $P/hooks/git/../conf.example." <<<"$OUT"):$(grep -cxF "   The plugin's install.sh writes one: bash <flight-rules>/hooks/git/install.sh --conf" <<<"$OUT")" "1:1" "…and it names where it looked, and prints how to write one, with the plugin's command"
 # A first install that stopped after copying the hooks, run again, finds them there and
 # wrote no conf, with nothing said (0.30.0 code-design check, K8): it now prints the line
 # that writes one, and writes nothing unasked.
@@ -1255,6 +1282,24 @@ say "$(head -1 <<<"$OUT"):$(has_conf "$E"):$(grep -c -- ' --conf$' <<<"$CMD")" "
 (cd "$E" && HOME="$E/fakehome" eval "$CMD") >/dev/null 2>&1
 say "$(same "$E/.flight-rules/conf" "$TPL")" "same" "…which writes the template"
 rm "$E/.flight-rules/conf"
+# The same run with --from a folder that has no template, by an install.sh that has one:
+# it was said to be "this install.sh" that had none (D2 of #224, Q3).
+# The running script's own template then writes the conf, by its real command, not a
+# placeholder (review of D2, F7). Paths with a space, so the quoting is tested.
+E2=$(mkempty); Q=$(mkplugin); mkdir -p "$E2/.flight-rules/hooks"; cp "$Q"/hooks/git/* "$E2/.flight-rules/hooks/" || die "could not copy the hooks into $E2"
+PS="$(tmpd)/fr plugin"; mkdir -p "$PS" && cp -R "$P"/. "$PS"/ || die "could not copy the plugin to $PS"
+QS="$(tmpd)/fr bare"; mkdir -p "$QS" && cp -R "$Q"/. "$QS"/ || die "could not copy the plugin to $QS"
+OUT=$(run "$E2" "$PS/hooks/git/install.sh" --from "$QS/hooks/git")
+CMD=$(grep -A1 '^   This install.sh has one beside it' <<<"$OUT" | tail -1)
+say "$(head -1 <<<"$OUT"):$(has_conf "$E2"):$(grep -c "this install.sh has no template" <<<"$OUT"):$(grep -cxF "   No .flight-rules/conf, and none written: no conf template at '$QS/hooks/git/../conf.example'." <<<"$OUT"):$(grep -c '<flight-rules>' <<<"$OUT")" "0:none:0:1:0" "…and with --from a folder with no template: exit 0, no conf, the path under --from named, and no placeholder"
+say "$CMD" "   bash '$PS/hooks/git/install.sh' --conf" "…but this install.sh's own --conf, quoted"
+(cd "$E2" && HOME="$E2/fakehome" eval "$CMD") >/dev/null 2>&1
+say "$(same "$E2/.flight-rules/conf" "$TPL")" "same" "…which writes the template"
+# Neither the running script nor --from has one: the placeholder.
+E3=$(mkempty); mkdir -p "$E3/.flight-rules/hooks"; cp "$Q"/hooks/git/* "$E3/.flight-rules/hooks/" || die "could not copy the hooks into $E3"
+OUT=$(run "$E3" "$QS/hooks/git/install.sh" --from "$QS/hooks/git")
+say "$(head -1 <<<"$OUT"):$(has_conf "$E3"):$(grep -cxF "   No .flight-rules/conf, and none written: no conf template at '$QS/hooks/git/../conf.example'." <<<"$OUT"):$(grep -cxF "   The plugin's install.sh writes one: bash <flight-rules>/hooks/git/install.sh --conf" <<<"$OUT"):$(grep -c 'This install.sh has one' <<<"$OUT")" "0:none:1:1:0" "…and where neither has a template: exit 0, no conf, the path named, and the placeholder"
+rm -rf "$E2" "$E3" "$Q" "${PS%/*}" "${QS%/*}"
 # A project that keeps its hooks uncommitted and chose no conf: a run that finds them in
 # place, wired, copies nothing and says nothing of it (review of K8, F5).
 OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")

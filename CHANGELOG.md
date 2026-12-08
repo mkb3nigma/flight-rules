@@ -111,7 +111,9 @@ the hooks that load it say so in one line, flight-rules' own checks still run, a
 project hooks `flight-rules.projectHooks` points it at do not;
 `install.sh` still wires the hooks, and prints how to restore the file: from the plugin,
 and, where the history of HEAD holds it and the hooks folder is inside the checkout
-install runs in, from the commit that last added or changed it.
+install runs in, from the last commit `git log` shows for it there (at a merge that kept
+one side's version, or its deletion, it follows that side alone), or that commit's first
+parent where it deleted the file.
 The agent guard, the session-start hooks and the doctor arrive with the plugin; a hand-wired copy of
 `session-start-rules.sh` in `.flight-rules/hooks/` takes this release's too.
 
@@ -368,9 +370,10 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   nothing to chain, the key on or off; each project hook chained adds its own start
   (`hooks/README.md` measures it). Where a project hook calls flight-rules' hook back
   (a global dispatcher running the repository's hooks), the chain stops within five
-  rounds, with one line naming the loop; a git command a hook runs still chains, within
-  the same five. lefthook, the pre-commit framework and git-lfs were not tried with it,
-  nor Windows; `hooks/README.md` → *Your project's own hooks* has the rest.
+  rounds, with one line naming the loop, or, stopped at five with no loop seen, the
+  depth; a git command a hook runs still chains, within the same five. lefthook, the
+  pre-commit framework and git-lfs were not tried with it, nor Windows;
+  `hooks/README.md` → *Your project's own hooks* has the rest.
 - **`secret-scan-range.sh`, the secret scan over a range of commits** (#114). The
   agent guard and `pre-commit` judge one commit as it is made; neither reads a commit
   made before the hooks were installed, in a clone that never ran `install.sh`, with
