@@ -235,12 +235,12 @@ read_first_install
 # Every cd here that judges a path is `cd -P`: plain cd reads `lnk/..` by name, not
 # through the link as the kernel does, so wt/lnk/../x passed for inside the worktree
 # while the write went into the main checkout (second fix review).
-# A path as `pwd -P` spells it, resolved through its nearest existing ancestor: a
+# A path as phys (below) spells it, resolved through its nearest existing ancestor: a
 # directory not made yet resolved to nothing, so the worktree refusal below missed a
 # missing hooks directory in the main checkout and mkdir -p made it there (group A fix
 # review round 3, 2026-10-22, V2). Past it, the rest is walked a component at a time:
 # `.` and `..` by name, and wherever the walk is back in a directory that exists, that
-# directory as `pwd -P` spells it. Taken as written, wt/missing/../../../x passed for
+# directory as phys spells it. Taken as written, wt/missing/../../../x passed for
 # inside the worktree while it named a directory in the main checkout (0.27.0 release
 # review), and resolved by name alone, wt/missing/../lnk/x did too, lnk a link into the
 # main checkout (fix review). A dangling link fails mkdir -p loudly on BSD and GNU
@@ -249,7 +249,10 @@ read_first_install
 # keeps the case typed, so on a case-insensitive volume (macOS) core.hooksPath spelled
 # .Flight-Rules/hooks made pathspecs git matched to nothing — no restore line, the --conf
 # line over committed hooks, a git add that staged nothing (#226, P6). The builtin where
-# there is no external one.
+# there is no external one. Every path this script compares with another is read
+# through it, so both sides have one spelling: read by the builtin, a top spelled in
+# another case (GIT_WORK_TREE, for one) set against a resolved path took this checkout
+# for another, and the sync refused it as the main checkout (review of f2ed612, F1).
 phys() {
     cd -P "$1" && { env pwd -P 2>/dev/null || pwd -P; }
 }
@@ -269,17 +272,17 @@ resolved() {
 # inside <path> <dir>: <path> is <dir> or beneath it. The top itself counts: with
 # core.hooksPath=., the sync and --this-checkout called the hooks "outside this
 # repository", and the linked-worktree guard missed the main checkout's top (#226, P5).
-inside() { local r; r=$(cd -P "$2" && pwd -P); case "$(resolved "$1")" in "$r"|"$r"/*) return 0 ;; esac; return 1; }
+inside() { local r; r=$(phys "$2"); case "$(resolved "$1")" in "$r"|"$r"/*) return 0 ;; esac; return 1; }
 inside_repo() { inside "$1" "$REPO_ROOT"; }
 # The main worktree's path, from a linked worktree; nothing in the main one itself, or
 # when the main one is bare. It is the first entry `git worktree list` prints.
 main_checkout() {
     local m; m=$(git worktree list --porcelain 2>/dev/null \
         | awk 'NR==1 && /^worktree /{w=substr($0,10)} /^$/{exit} $0=="bare"{b=1} END{if (w!="" && !b) print w}')
-    [ -n "$m" ] && [ "$(cd -P "$m" 2>/dev/null && pwd -P)" != "$(cd -P "$REPO_ROOT" && pwd -P)" ] && printf '%s' "$m"
+    [ -n "$m" ] && [ "$(phys "$m" 2>/dev/null)" != "$(phys "$REPO_ROOT")" ] && printf '%s' "$m"
 }
 # checkout_of <path>: the top of the checkout of this repository that holds <path>, or is
-# <path>, as `pwd -P` spells it, or nothing. The deepest one: a linked worktree may sit
+# <path>, as phys spells it, or nothing. The deepest one: a linked worktree may sit
 # inside the main checkout (.flight-rules/worktrees/). This checkout is one whatever
 # `git worktree list` says: in a submodule, or a repository made with
 # --separate-git-dir, it lists the git directory as the main worktree, and a folder in
@@ -294,7 +297,7 @@ checkout_of() {
     local p w r best=""
     p=$(resolved "$1")
     while IFS= read -r w; do
-        r=$(cd -P "$w" 2>/dev/null && pwd -P) || continue
+        r=$(phys "$w" 2>/dev/null) || continue
         case "$p" in "$r"|"$r"/*) [ "${#r}" -le "${#best}" ] || best=$r ;; esac
     done <<EOF
 $REPO_ROOT
@@ -303,7 +306,7 @@ $(git worktree list --porcelain 2>/dev/null \
 EOF
     printf '%s' "$best"
 }
-# from_top <checkout> <path>: <path> from <checkout>'s top, both as `pwd -P` spells them;
+# from_top <checkout> <path>: <path> from <checkout>'s top, both as phys spells them;
 # nothing for the top itself, which `:(top)` names alone (`:(top).` matches nothing).
 # Every pathspec built from it is `literal` too: a folder name holding *, ? or [ was read
 # as a glob, and the restore lookup, the index check and the printed `git add` matched
@@ -429,7 +432,7 @@ fi
 SYNCED=0; LEFT=0; NEW=""; KEPT=""; MAIN=""; ACTIVE="Active hooks"
 if [ -n "$FROM" ]; then
     [ -d "$FROM" ] || { echo "❌ --from $FROM is not a directory"; exit 1; }
-    FROM=$(cd -P "$FROM" && pwd -P)
+    FROM=$(phys "$FROM")
     for h in $FILES; do
         [ -f "$FROM/$h" ] || { echo "❌ $FROM/$h is missing — not a complete flight-rules hooks/git/"; exit 1; }
     done
@@ -466,7 +469,7 @@ if [ -n "$FROM" ]; then
             # committed on (#99, 2026-10-21). Git runs the main checkout's copy meanwhile.
             if [ "$THIS_CHECKOUT" -eq 1 ]; then
                 # Empty for the main checkout's top, which this checkout's top stands for.
-                _rel=$(from_top "$(cd -P "$MAIN" && pwd -P)" "$HOOKS_DIR")
+                _rel=$(from_top "$(phys "$MAIN")" "$HOOKS_DIR")
                 [ -d "$REPO_ROOT/$_rel" ] || { echo "❌ $_rel is not in this checkout — nothing here to update (is it committed in the main checkout?)"; exit 1; }
                 # Resolved, not only present: a link there to the main checkout's copy
                 # took the write back into it (group A fix review round 2, F0).
@@ -475,7 +478,7 @@ if [ -n "$FROM" ]; then
                 # The command to paste on a line of its own, shq-quoted (round 4, W2), and
                 # only when $_rel itself is the link: a linked parent is not its to remove.
                 inside_repo "$REPO_ROOT/$_rel" || {
-                    echo "❌ $_rel in this checkout leads to $(cd -P "$REPO_ROOT/$_rel" && pwd -P), outside it — not touched."
+                    echo "❌ $_rel in this checkout leads to $(phys "$REPO_ROOT/$_rel"), outside it — not touched."
                     if [ -L "$REPO_ROOT/$_rel" ]; then
                         echo "   Replace the link with the committed directory, then re-run:"
                         printf '   rm %s && git checkout -- %s\n' "$(shq "$REPO_ROOT/$_rel")" "$(shq "$_rel")"
@@ -507,7 +510,7 @@ if [ -n "$FROM" ]; then
         exit 1
     fi
     mkdir -p "$HOOKS_DIR"
-    if [ "$FROM" = "$(cd -P "$HOOKS_DIR" && pwd -P)" ]; then
+    if [ "$FROM" = "$(phys "$HOOKS_DIR")" ]; then
         echo "✅ $HOOKS_DIR is the source itself — nothing to sync"
         exit 0
     fi
@@ -739,7 +742,7 @@ done
 # #224). Where this run sets core.hooksPath (PATH_IS_SET=0), the folder is
 # $REPO_ROOT/.flight-rules/hooks as this script spells it, so the two lines there that
 # strip $REPO_ROOT/ from it are exact, and name it as core.hooksPath is written.
-ROOT_P=$(cd -P "$REPO_ROOT" && pwd -P)
+ROOT_P=$(phys "$REPO_ROOT")
 HOOKS_HOME=$(checkout_of "$HOOKS_DIR"); HOOKS_REL=""
 [ -z "$HOOKS_HOME" ] || HOOKS_REL=$(from_top "$HOOKS_HOME" "$HOOKS_DIR")
 HOOKS_PFX=${HOOKS_REL:+$HOOKS_REL/}
@@ -864,12 +867,12 @@ if [ "$PATH_IS_SET" -eq 0 ]; then
                 case "$(git -c flight-rules.nosystem="${GIT_CONFIG_NOSYSTEM:-}" config --bool flight-rules.nosystem 2>/dev/null)" in true) ;; *)
                     [ -n "$_old" ] || _old=$(git config --system --path core.hooksPath 2>/dev/null || true) ;; esac
             fi
-            if [ -z "$_old" ]; then _old=$(cd -P "$(git rev-parse --git-common-dir)" && pwd -P) && _old="$_old/hooks" || _old=""; fi ;;
+            if [ -z "$_old" ]; then _old=$(phys "$(git rev-parse --git-common-dir)") && _old="$_old/hooks" || _old=""; fi ;;
         *)  _old=$(git config --local --path flight-rules.projectHooks 2>/dev/null || true) ;;
     esac
     case "$_old" in ''|/*) ;; *) _old="$REPO_ROOT/$_old" ;; esac
     _run=""; _none=""; _rt=""; _unw=""; _own=""
-    if [ "$_again" -eq 0 ] && [ -n "$_old" ] && [ -d "$_old" ] && [ "$(cd -P "$_old" && pwd -P)" != "$(resolved "$HOOKS_DIR")" ]; then
+    if [ "$_again" -eq 0 ] && [ -n "$_old" ] && [ -d "$_old" ] && [ "$(phys "$_old")" != "$(resolved "$HOOKS_DIR")" ]; then
         for f in "$_old"/*; do
             [ -f "$f" ] && [ -x "$f" ] || continue
             case "${f##*/}" in *.sample) continue ;; reference-transaction) _rt=1; continue ;; esac

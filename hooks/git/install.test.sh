@@ -1696,6 +1696,35 @@ else
 fi
 rm -rf "$D"
 
+echo "The checkout's top spelled in another case, on a case-insensitive volume (review of f2ed612, F1):"
+# Each compared path is read one way (phys). Read by bash's builtin, a top spelled in
+# another case (here through GIT_WORK_TREE) against a resolved path: a first install wrote
+# core.hooksPath as an absolute path in that spelling into the shared config, the restore
+# line took this checkout for another and led with a cd, and the sync refused the hooks
+# as the main checkout's.
+X=$(tmpd); mkdir -p "$X/Work Tree" "$X/fakehome"
+if [ ! -d "$X/WORK TREE" ]; then
+  echo "  ⏭️  skipped — this volume is case-sensitive, so no other spelling names the top"
+else
+  W="$X/Work Tree"; git -C "$W" init -q -b main || die "git init failed in $W"
+  git -C "$W" config user.email t@t.t; git -C "$W" config user.name t
+  cased() { (cd "$X" && HOME="$X/fakehome" GIT_DIR="$W/.git" GIT_WORK_TREE="$X/WORK TREE" bash "$@" 2>&1); }
+  P=$(mkplugin)
+  OUT=$(cased "$P/hooks/git/install.sh" --from "$P/hooks/git"); RC=$?
+  say "$RC/$(git -C "$W" config core.hooksPath)" "0/.flight-rules/hooks" "a first install: exit 0, and core.hooksPath stored relative, not as an absolute path in the typed spelling"
+  git -C "$W" add -A && git -C "$W" -c core.hooksPath=/dev/null commit -qm "chore: hooks" || die "could not commit the hooks in $W"
+  rm "$W/.flight-rules/hooks/$CHAIN"
+  OUT=$(cased "$W/.flight-rules/hooks/install.sh"); RC=$?
+  CMD=$(grep -A1 "From the history of HEAD in the checkout that holds the hooks folder" <<<"$OUT" | tail -1 | sed 's/^   //')
+  say "$RC/$CMD" "0/git checkout $(git -C "$W" rev-parse HEAD) -- ':(top,literal).flight-rules/hooks/$CHAIN'" "…the chain file missing: exit 0, and the restore line for this checkout, no cd"
+  git -C "$W" checkout -q -- .flight-rules/hooks || die "could not restore the hooks in $W"
+  rm "$W/.flight-rules/hooks/pre-rebase"
+  OUT=$(cased "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only); RC=$?
+  say "$RC/$(grep -c 'is in the main checkout' <<<"$OUT")/$(grep -c '^   synced pre-rebase' <<<"$OUT")/$(grep -cxF "   git add -- ':(top,literal).flight-rules/hooks'" <<<"$OUT")" "0/0/1/1" "…--stale-only: exit 0, not taken for the main checkout, the missing hook synced, with its git add"
+  rm -rf "$P"
+fi
+rm -rf "$X"
+
 echo "A hooks folder whose name holds glob characters is named literally (#226):"
 # Without `literal`, a file's pathspec under hk[1]/ matched the same file under hk1/ as a
 # glob: the index check found hk1/pre-merge-commit and left out the --conf line for hooks
