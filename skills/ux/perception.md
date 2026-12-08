@@ -32,21 +32,21 @@ From Gestalt psychology (Wertheimer 1923, and later work):
 - **UX-V10** [rule of thumb] On a phone, nothing essential sits under the browser's
   toolbar. Browsers size `vh` as the toolbar-hidden height (`lvh`), so while it shows, a
   `100vh` layout's bottom is hidden (MDN, `<length>`; web.dev, *The large, small, and
-  dynamic viewports*). Where something essential sits there, a page that scrolls takes
-  `min-height: 100svh`, the stable height with the toolbar shown; a shell fixed to the
+  dynamic viewports*). Where something essential sits there, a scrolling page takes
+  `min-height: 100svh`, stable, the height with the toolbar shown; a shell fixed to the
   screen, scrolling inside, takes `height: 100dvh`, which follows the toolbar but resizes
-  content as it moves, never on a page that scrolls (MDN). A fixed height on a page lets
+  content as it moves, never on a scrolling page (MDN). A fixed height on a page lets
   zoomed text spill over what follows, or with `overflow: hidden` cuts it off (UX-A11,
   UX-A12). A control pinned to the bottom pads by `env(safe-area-inset-bottom)`, clear of
   what the phone draws there (MDN, `env()`). By default the on-screen keyboard resizes
-  only the visual viewport, not the layout, so it can cover that control;
-  `interactive-widget=resizes-content` in the viewport `<meta>` adapts the layout (MDN),
-  in Chrome for Android 108+, Firefox for Android 133+ and Safari 27.3+; earlier versions
-  ignore it (MDN's compat data). Checked in the code — a full-height `vh` block with
-  something essential at its bottom, a pinned control without safe-area padding, or one
-  that must stay above the keyboard with nothing to move it, is a finding — and on a
-  phone or simulator of each engine the product supports, toolbar shown and keyboard
-  open, never on the tag alone; device emulation draws no toolbar.
+  the visual viewport, not the layout, so it can cover that control; in the viewport
+  `<meta>`, `interactive-widget=resizes-content` adapts the layout (MDN), in Chrome for
+  Android 108+, Firefox for Android 133+ and Safari 27.3+, a beta on 2026-12-09, so
+  released Safari ignores it (MDN's compat data). Checked in the code — a full-height
+  `vh` block with something essential at its bottom, a pinned control without safe-area
+  padding, or one that must stay above the keyboard with nothing to move it, is a finding
+  — and on a phone or simulator of each engine the product supports, toolbar shown and
+  keyboard open, never on the tag alone; device emulation draws no toolbar.
 
 ## Pointing
 
