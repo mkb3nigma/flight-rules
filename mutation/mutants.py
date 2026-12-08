@@ -983,7 +983,7 @@ mut('misc-R20', RR, '          if ! out=$(python3 -I mutation/mutants.py ' 'veri
 mut('misc-R21', RR, '          if ! git fetch -q origin ' 'refs/notes/mutation:refs/notes/mutation; then', '          if false; then', 'docs-consistency', what='stamp step: the stamps are not fetched from origin')
 
 # ---- #153: a first install's conf, and the default worktree folder.
-mut('I117', INS, 'if [ "$STALE_ONLY" -eq 0 ] && [ "$FIRST_INSTALL" -eq 1 ]', 'if [ "$FIRST_INSTALL" -eq 1 ]', 'install', what='install: the daily sync writes a conf')
+mut('I117', INS, 'if [ "$STALE_ONLY" -eq 0 ] && [ "$FIRST_INSTALL" -eq 1 ]', 'if [ "$FIRST_INSTALL" -eq 1 ]', 'install', what='install: a --stale-only run writes a conf')
 mut('I120', INS, ' && [ "$FIRST_INSTALL" -eq 1 ] && ', ' && ', 'install', what='install: a conf written on a clone, an update or a re-run')
 mut('I119', INS, '[ "$FIRST_INSTALL" -eq 1 ] && [ ! -e "$REPO_ROOT/.flight-rules/conf" ] && [ -f "$TPL" ]; then', '[ "$FIRST_INSTALL" -eq 1 ] && [ -f "$TPL" ]; then', 'install', what='install: a project\'s conf overwritten')
 mut('I121', INS, '    if [ -e "$REPO_ROOT/.flight-rules/conf" ]; then\n        echo "✅ .flight-rules/conf is already there', '    if false; then\n        echo "✅ .flight-rules/conf is already there', 'install', what='install --conf: a project\'s conf overwritten')
@@ -1102,7 +1102,7 @@ mut('D300', DOC, '      bad_if_behind "$_rs"', '      :', 'flight-rules-doctor',
 mut('CH01', CHN, '  th="$t/$name"', '  return 0; th="$t/$name"', 'chain', what='chain: the project\'s hook never runs')
 mut('CH02', CHN, '[ "$name" = post-merge ] || [ "$rc" -eq 0 ] || exit "$rc"', ':', 'chain', what='chain: the project\'s hook runs after flight-rules\' check refused')
 mut('CH03', CHN, '[ "$name" != pre-push ] || { IN=$(cat); fed=1; }', ':', 'chain', what='chain: pre-push\'s lines reach only flight-rules\' check')
-mut('CH04', CHN, '[ "$n" -lt 5 ]', '[ "$n" -lt 9 ]', 'chain', what='chain: a chain more than five hops deep is not stopped')
+mut('CH04', CHN, '[ "$n" -lt 5 ]', '[ "$n" -lt 9 ]', 'chain', what='chain: a chain five to eight hops deep is not stopped')
 mut('CH05', CHN, "  case \"$want\" in ''|off) return 0 ;; esac\n  me=", "  case \"$want\" in '') return 0 ;; esac\n  me=", 'chain', what='chain: off is read as a folder')
 mut('CH06', CHN, '    case "$me" in */"$rel") top=${me%/"$rel"} ;; *) return 0 ;; esac', '    top=""', 'chain', what='chain: a manager in front, calling flight-rules\' hook, is chained back to')
 mut('CH07', CHN, '  ! [ "$th" -ef "$hook" ] || return 0', '  :', 'chain', what='chain: flight-rules\' own folder, or a link to its hook, is chained to')
@@ -1146,7 +1146,7 @@ mut('I400', INS, '2>/dev/null)" in true) ;; *)', '2>/dev/null)" in never) ;; *)'
 mut('I412', INS, '                case "$(git -c flight-rules.nosystem="${GIT_CONFIG_NOSYSTEM:-}" config --bool flight-rules.nosystem 2>/dev/null)" in true) ;; *)', '                case "${GIT_CONFIG_NOSYSTEM:-}" in \'\'|0|[Ff][Aa][Ll][Ss][Ee]|[Nn][Oo]|[Oo][Ff][Ff])', 'install', what='install: GIT_CONFIG_NOSYSTEM=0x0, false to git, read as true, so a system core.hooksPath is not named (Codex C2)')
 mut('I401', INS, '    CHAIN_GONE="⚠️  $HOOKS_DIR/$CHAIN is missing', '    exit 1; CHAIN_GONE="⚠️  $HOOKS_DIR/$CHAIN is missing', 'install', what='install: the chain file missing, the clone is left with no gate at all (0.30.0 release review, A5)')
 mut('I402', INS, '[ -z "$CHAIN_GONE" ] || printf \'%s\\n\' "$CHAIN_GONE"\n', '', 'install', what='install: the chain file missing goes unsaid (A5)')
-mut('I403', INS, '[ -z "$_cs" ] || CHAIN_GONE=', 'true || CHAIN_GONE=', 'install', what='install: the chain file missing, its line in the project\'s history not printed (A5)')
+mut('I403', INS, '[ -z "$_cs" ] || CHAIN_GONE=', 'true || CHAIN_GONE=', 'install', what='install: the chain file missing, its line from the history of HEAD not printed (A5)')
 mut('I404', INS, '    elif [ -f "$SELF_DIR/$CHAIN" ] && [ "$SELF_DIR" != "$(resolved "$HOOKS_DIR")" ]; then _src=$SELF_DIR; fi', '    fi', 'install', what='install: the chain file missing, the plugin\'s own folder named as a placeholder (A5)')
 mut('M400', PM, '    r=0; printf \'%s\' "$1" | grep -qiE -e "$2" 2>/dev/null || r=$?', '    r=0; printf \'%s\' "$1" | grep -qE -e "$2" 2>/dev/null || r=$?', 'install', what="post-merge: its copy of match_rc drifts from pre-push's (0.30.0 code-design check, K1)")
 mut('SR402', SRS, '  [ "${FLIGHT_RULES_GO_AHEAD:-}" = 1 ] || return 1\n', '  [ -n "${FLIGHT_RULES_GO_AHEAD:-}" ] || return 1\n', 'install', what="range scan: its copy of go_ahead drifts from pre-commit's (K1)")

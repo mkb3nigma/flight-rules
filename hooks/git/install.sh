@@ -33,13 +33,16 @@
 # project's own commit-msg) included: it is moved aside to <hook>.orig and named, with
 # how to run it from a folder of its own. A project's own install.sh is left alone. The sync writes
 # nothing while flight-rules-chain.sh cannot be put in place; a full install replaces it. Where this run sets core.hooksPath, it records where git
-# read hooks before (.git/hooks, a global core.hooksPath, or a local one naming a folder
+# read hooks before (.git/hooks, a global or system core.hooksPath, or a local one naming a folder
 # that is not flight-rules', which is left as it was) in flight-rules.projectHooks, and
 # names the hooks there that keep running after flight-rules' own checks (#111).
-# A first install, one that puts the hooks in from nothing, also writes the conf from
-# ../conf.example (the template beside hooks/git/) when there is none. A project that
-# installed before that, or chose no conf then, writes it with --conf, which does that
-# and nothing else.
+# A first install, one (not --stale-only) that finds no pre-merge-commit in the folder it
+# installs into (installing from nothing, for one), also writes the conf from the
+# conf.example beside --from's directory when there is none and that template is there:
+# a first install needs --from, as without it a folder with no pre-merge-commit stops at
+# the missing-hook check below. A project without one (it installed before that, chose no conf then, or
+# installed from a copy with no template) writes it with --conf, which does that and
+# nothing else.
 
 set -euo pipefail
 # An exported CDPATH holding `.` makes cd print where it went, so a $(cd … && pwd -P)
@@ -147,7 +150,7 @@ write_conf() {
 
 # run_conf_only: --conf, a job of its own, and the whole run: the template as the conf,
 # for a project a first install did not give one (it installed before first installs
-# wrote one, or deleted it). Only a first install writes one unasked, since a conf
+# wrote one, from a copy with no template, or deleted it). Only a first install writes one unasked, since a conf
 # switches on the open-branch limit (below); here the person asked for it. Never over a
 # conf: doctor's hand-run cp, which this replaces, overwrote one. Kept in this script
 # behind this one function, not a script of its own: a new file would be one more for
@@ -184,6 +187,7 @@ if [ -n "$HOOKS_PATH" ]; then
     case "$HOOKS_PATH" in /*) HOOKS_DIR="$HOOKS_PATH" ;; *) HOOKS_DIR="$REPO_ROOT/$HOOKS_PATH" ;; esac
 fi
 # Read before anything is copied: is this run installing flight-rules' hooks from nothing?
+# Its test is pre-merge-commit's absence, so a folder that lost that one file counts too.
 # Only then does it write a conf (below). A clone wiring committed hooks, an update, or a
 # re-run after the owner deleted the conf all find the hooks there (review, 2026-11-17).
 FIRST_INSTALL=0; [ -e "$HOOKS_DIR/pre-merge-commit" ] || FIRST_INSTALL=1
@@ -629,7 +633,7 @@ if [ ! -f "$HOOKS_DIR/$CHAIN" ] && (cd "$HOOKS_DIR" && grep -qF "$CHAIN" $HOOKS)
         _cf="${HOOKS_DIR#"$REPO_ROOT"/}/$CHAIN"
         _cs=$(git log -1 --format=%H --diff-filter=AM -- ":(top)$_cf" 2>/dev/null || true)
         [ -z "$_cs" ] || CHAIN_GONE="$CHAIN_GONE
-   From this project's history, where it was last committed:
+   From the history of HEAD, where it was last committed:
    git checkout $_cs -- $(shq ":(top)$_cf")"
     fi
     # The plugin's hooks/git where this run knows it: --from, or this script's own folder
@@ -768,14 +772,15 @@ fi
 # Disable fast-forward merges so pre-merge-commit always fires on merge
 git config merge.ff false
 
-# A first install gets flight-rules' template, hooks/conf.example, as the conf: every key
-# is commented out at its default and described, and the opt-in rules are listed, so a
-# person sees what can be set where it is set (owner, 2026-11-17). Commented out, a
-# default keeps tracking flight-rules' when a release changes it. Only when this run put
-# the hooks in from nothing (FIRST_INSTALL, above): a conf switches on the open-branch
+# A first install gets flight-rules' template, hooks/conf.example, as the conf where TPL
+# finds one and there is no conf: every key is commented out at its default and
+# described, and the opt-in rules are listed, so a person sees what can be set where it
+# is set (owner, 2026-11-17). Commented out, a default keeps tracking flight-rules' when
+# a release changes it. Only on a first install (FIRST_INSTALL, above: no
+# pre-merge-commit in the folder it installs into): a conf switches on the open-branch
 # limit, so writing one on a clone, an update or a re-run changed a project that had
-# chosen none (review, 2026-11-17). Never from the daily sync (--stale-only), which can
-# copy in a missing hook; never over a conf.
+# chosen none (review, 2026-11-17). Never from a --stale-only run (the daily sync's, or
+# one by hand), which can copy in a missing hook; never over a conf.
 CONF_TO_WRITE=0
 if [ "$STALE_ONLY" -eq 0 ] && [ "$FIRST_INSTALL" -eq 1 ] && [ ! -e "$REPO_ROOT/.flight-rules/conf" ] && [ -f "$TPL" ]; then
     CONF_TO_WRITE=1
@@ -783,12 +788,13 @@ fi
 
 # A first install that stopped after copying the hooks, run again, finds them there and
 # is no first install by the test above, so it wrote no conf (0.30.0 code-design check,
-# K8). Where this run ends with no conf, and the hooks here not
-# yet in git's index (no clone's, and no install already committed), the line that
-# writes one is printed; nothing is written unasked. Not where they are committed: a
-# project that chose no conf would hear it on every install. And only on a run that
-# copied hooks in or set core.hooksPath itself: a project that keeps its hooks
-# uncommitted (a git-ignored .flight-rules) heard it on every run (review of K8, F5).
+# K8). Where this run (not --stale-only) ends with no conf, and the hooks here inside the
+# repository with their pre-merge-commit not yet in git's index (no clone's, and no
+# install already committed), the line that writes one is printed; nothing is written
+# unasked. Not where they are committed: a project that chose no conf would hear it on
+# every install. And only on a run that copied files in (SYNCED: a hook, the chain file,
+# install.sh, secret-scan-range.sh) or set core.hooksPath itself: a project that keeps its
+# hooks uncommitted (a git-ignored .flight-rules) heard it on every run (review of K8, F5).
 CONF_HINT=0
 if [ "$STALE_ONLY" -eq 0 ] && [ "$CONF_TO_WRITE" -eq 0 ] \
     && { [ "$SYNCED" -gt 0 ] || [ "$PATH_IS_SET" -eq 0 ]; } \

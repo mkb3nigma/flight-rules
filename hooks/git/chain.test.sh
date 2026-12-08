@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Tests for flight-rules-chain.sh — install adds, never displaces (#111). After its own
 # check passes, a flight-rules hook runs the project's hook of the same name from where
-# git would have read it: .git/hooks, a global core.hooksPath, or the local one install
-# took over. Each case runs a real git command against a hook that logs what it was given,
-# and compares it with what the same hook got with flight-rules not installed.
+# git would have read it: .git/hooks, a global or system core.hooksPath, or the local one install
+# took over. In T1/T3, T8 and the L × H matrix, where the chain runs the project's hook,
+# a real git command runs a hook that logs what it was given, and the log is compared
+# with what the same hook got with flight-rules not installed; no other case makes that
+# comparison. A system core.hooksPath is checked with commit-msg alone (T16, K3).
 # An assertion that the project's hook did NOT run is paired, on the same run, with the
 # command's exit status and the flight-rules hook's own log line: a hook that died before
 # deciding also runs nothing.
@@ -143,7 +145,7 @@ say "$RC/$(nown commit-msg)/${ERR:-quiet}" "0/1/quiet" ".git/hooks/commit-msg is
 D=$(mk t11c); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks default
 printf '#!/bin/sh\necho "WRAP $FLIGHT_RULES_CHAIN_DEPTH" >> "$LOG"\nexec .flight-rules/hooks/commit-msg "$@"\n' > "$D/.git/hooks/commit-msg"; chmod +x "$D/.git/hooks/commit-msg"
 commit_in "$D"
-say "$RC/$(grep -c '^WRAP' "$LOG")/$(nown commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/2/1" "a project hook that calls flight-rules' back: stopped the first time, one line on stderr, exit 0 (0.30.0 release review, A3)"
+say "$RC/$(grep -c '^WRAP' "$LOG")/$(nown commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/2/1" "a project hook that calls flight-rules' back: stopped the first time where ps reads the processes, one line on stderr, exit 0 (0.30.0 release review, A3)"
 say "$(grep -c "git config flight-rules.projectHooks off" <<<"$ERR")" "1" "…and the line says how to stop it"
 # A global hook that runs the repository's own by `git rev-parse --git-path hooks`, which
 # names core.hooksPath: it ran 5 times a commit, and flight-rules' check 6 (A3).
@@ -155,7 +157,7 @@ h="$(git rev-parse --git-path hooks)/commit-msg"
 if [ -x "$h" ] && ! [ "$h" -ef "$0" ]; then exec "$h" "$@"; fi
 EOS
 chmod +x "$T/g11d/commit-msg"; git config --global core.hooksPath "$T/g11d"; commit_in "$D"
-say "$RC/$(grep -c '^GLOBAL' "$LOG")/$(nown commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/2/1" "a global dispatcher by --git-path hooks: it ran once, flight-rules' check twice, one line, exit 0"
+say "$RC/$(grep -c '^GLOBAL' "$LOG")/$(nown commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/2/1" "a global dispatcher by --git-path hooks: where ps reads the processes it ran once, flight-rules' check twice, one line, exit 0"
 git config --global --unset core.hooksPath
 # A nested git command in another clone with flight-rules still chains there: what is
 # stopped is this hook coming back to itself, not every hook of its name.
@@ -346,7 +348,7 @@ fire "$D" pre-commit
 say "$RC/$(grep '^RAN' "$LOG" | cut -d' ' -f2 | tr '\n' ' ')" "0/local p " "exit 0; pre-commit.local ran, then the project's"
 say "$(grep '^RAN p ' "$LOG" | grep -c 'LC_ALL=unset')" "1" "…and the project's did not see the scan's LC_ALL=C (pre-commit.local runs inside the scan, as before)"
 
-# ── every hook name git runs, in each place a project's hook can live ───────────────
+# ── the fifteen names flight-rules ships a file for, in each place but a system one ──
 PASSTHRU='applypatch-msg pre-applypatch post-applypatch prepare-commit-msg post-commit post-checkout post-rewrite pre-auto-gc'
 ALLH="$SIX reference-transaction $PASSTHRU"
 # arm_full <repo>: every file install.sh puts in flight-rules' folder that git runs, as shipped.
@@ -412,7 +414,7 @@ printf '#!/bin/sh\necho "RAN p post-checkout flag=$3" >> "$LOG"\n[ -n "$F1_IN" ]
 run_in "$D" git checkout -q -b f1c
 say "$RC/$(nran p post-checkout)/$(grep -c 'leads back' <<<"$ERR")/$([ -d "$T/f1c-wt" ] && echo added)" "0/2/0/added" "a post-checkout that runs git worktree add: the project's post-checkout ran for both, no loop line"
 
-echo "T1-T3 — every name git runs, in every place a project's hook lives (L × H):"
+echo "T1-T3 — the fifteen names flight-rules ships a file for, in each place a project's hook lives but a system core.hooksPath (L × H):"
 # L1 .git/hooks; L2 a global core.hooksPath; L3 a recorded folder, relative; L4 the same,
 # absolute; L5 L3 from a linked worktree; L6 key unset; L7 key off.
 for L in L1 L2 L3 L4 L5 L6 L7; do

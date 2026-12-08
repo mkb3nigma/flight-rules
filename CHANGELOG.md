@@ -8,8 +8,8 @@ this one does; every verdict below was run against both, not reasoned about.
 
 **Breaking change:** flight-rules' folder in a project is now `.flight-rules/`, and
 `.ai/` is no longer read: a project that used flight-rules before re-installs it, as
-*Upgrading* says. A project's own git hooks — in `.git/hooks`, a global folder, or a
-hook manager's such as husky's — run again after flight-rules' checks, once a clone
+*Upgrading* says. A project's own git hooks — in `.git/hooks`, a global or system
+folder, or a hook manager's such as husky's — run again after flight-rules' checks, once a clone
 turns that on; 0.29.0's install named them once, and then they stopped running with
 nothing said again. A new script reads
 every commit in a range for keys, so `/pre-merge-check` now finds a key a branch added
@@ -110,8 +110,9 @@ update adds**: new files do not show in `git diff`, so the install's last lines,
 the hooks that load it say so in one line, flight-rules' own checks still run, and the
 project hooks `flight-rules.projectHooks` points it at do not;
 `install.sh` still wires the hooks, and prints how to restore the file: from the plugin,
-and from the current branch's history where the file was committed on it. The agent guard, the
-session-start hooks and the doctor arrive with the plugin; a hand-wired copy of
+and, where the history of HEAD holds it and the hooks folder is inside the checkout
+install runs in, from the commit that last added or changed it.
+The agent guard, the session-start hooks and the doctor arrive with the plugin; a hand-wired copy of
 `session-start-rules.sh` in `.flight-rules/hooks/` takes this release's too.
 
 **Your project's own hooks** (#111), for the chain that runs them after flight-rules'
@@ -138,8 +139,10 @@ checks:
 - A hook copy adapted before 0.30.0 (`# flight-rules: adapted`) has no chain line and
   runs no project hook until it gets line 2 of this release's copy; the doctor names
   it.
-- An existing `pre-commit.local` or `pre-push.local` that is also in `.git/hooks` would
-  run twice once the chain is on; the doctor says so.
+- An existing `pre-commit.local` or `pre-push.local` that is also among the project hooks
+  the chain runs (in the folder `flight-rules.projectHooks` names, or for `default` a
+  global or system `core.hooksPath`, else `.git/hooks`) would run twice once the chain
+  is on; the doctor says so.
 
 **`secret-scan-range.sh`** (#114) is copied into `.flight-rules/hooks/` with the rest
 by the sync above; commit it. Nothing runs it by itself. `/pre-merge-check` item 6 now
@@ -191,10 +194,14 @@ with the `SessionStart` entry in README → Consuming). A project that copied a 
 and added a pointer line to it can drop both once the conf names it there. An assistant
 the hook does not reach keeps the pointer route the rule's file gives.
 
-**A first install writes `.flight-rules/conf`**, commented, setting nothing. An
-existing project never gets one unasked; a first install that stopped after copying
-the hooks in, before it set `core.hooksPath`, prints the line that writes one when run
-again while the hooks are not yet added to git. **`install.sh --conf`** writes that commented
+**A first install writes `.flight-rules/conf`**, commented, setting nothing, where there
+is none and the template is there: a first install is one, not `--stale-only`, that
+finds no `pre-merge-commit` in the folder it installs into. An existing project gets one
+unasked only that way; a run that finds none and writes none, but
+copies files in or sets `core.hooksPath`, with the hooks inside the repository and their
+`pre-merge-commit` not yet added to git, prints how to write one (a first install that
+stopped part-way, run again, for one); `--stale-only` never does.
+**`install.sh --conf`** writes that commented
 default conf into a project already installed, never over an existing one, and does
 nothing else. A conf turns on the open-branch warning in the day's first
 session.
@@ -338,8 +345,8 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
 ### Added
 
 - **Your project's own git hooks keep running** (#111). Installing flight-rules points
-  `core.hooksPath` at its own folder, and a project's hooks in `.git/hooks`, a global
-  folder, or a folder a hook manager set stopped running: 0.29.0's install named them
+  `core.hooksPath` at its own folder, and a project's hooks in `.git/hooks`, a global or
+  system folder, or a folder a hook manager set stopped running: 0.29.0's install named them
   once, with a way to keep each, and nothing said so after. Six of flight-rules' hooks
   now load `flight-rules-chain.sh` on line 2: once a clone sets
   `flight-rules.projectHooks`, each runs flight-rules' check, then the project's hook of
@@ -361,9 +368,9 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   nothing to chain, the key on or off; each project hook chained adds its own start
   (`hooks/README.md` measures it). Where a project hook calls flight-rules' hook back
   (a global dispatcher running the repository's hooks), the chain stops within five
-  rounds, with one line naming the loop; a git command a hook runs still chains. lefthook, the pre-commit framework
-  and git-lfs were not tried with it, nor Windows; `hooks/README.md` → *Your project's own hooks* has the
-  rest.
+  rounds, with one line naming the loop; a git command a hook runs still chains, within
+  the same five. lefthook, the pre-commit framework and git-lfs were not tried with it,
+  nor Windows; `hooks/README.md` → *Your project's own hooks* has the rest.
 - **`secret-scan-range.sh`, the secret scan over a range of commits** (#114). The
   agent guard and `pre-commit` judge one commit as it is made; neither reads a commit
   made before the hooks were installed, in a clone that never ran `install.sh`, with

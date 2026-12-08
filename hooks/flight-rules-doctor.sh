@@ -344,7 +344,7 @@ else
     fi
     # One line for all of them: a 0.29.0 folder lacks all eight.
     if [[ -n "$_miss" ]]; then
-      warn "not in $HOOKS_PATH:$_miss — git runs a project's own hook of these names (in .git/hooks, or the folder flight-rules.projectHooks names) only through flight-rules' file of that name. The update line below copies them in"
+      warn "not in $HOOKS_PATH:$_miss — git runs a project's own hook of these names (in the folder flight-rules.projectHooks names, or for default a global or system core.hooksPath, else .git/hooks) only through flight-rules' file of that name. The update line below copies them in"
       NEEDS_SYNC=1
     fi
     # The sync updates install.sh with the hooks, so a stale copy is named too: 0.26.0
@@ -577,7 +577,7 @@ perl_escapes() {
 }
 KNOWN='PROTECTED_BRANCHES PR_ONLY_BRANCHES NOTE_GATED_BRANCHES INTEGRATION_BRANCH WORKTREE_DIR MERGE_NEEDS_INSTRUCTION HOOK_SYNC OPEN_BRANCH_LIMIT DG_COMIC DG_COMIC_PR DG_WAIT_MINUTES DOCS_DIR OPT_IN_RULES'
 if [[ ! -f "$CONF" ]]; then
-  warn "$CONF absent — every hook and skill is on its built-in default (fine for main-only trunk; otherwise create it). A first install writes it from flight-rules' template, every setting commented out at its default; to write it now, and nothing else: bash $(shq "$GIT_HOOKS_SRC/install.sh") --conf"
+  warn "$CONF absent — every hook and skill is on its built-in default (fine for main-only trunk; otherwise create it). A first install (not --stale-only; no pre-merge-commit in the folder it installs into) writes it from flight-rules' template where there is one, every setting commented out at its default; to write it now, and nothing else: bash $(shq "$GIT_HOOKS_SRC/install.sh") --conf"
 else
   ok "$CONF present"
   while IFS= read -r line; do
@@ -630,11 +630,11 @@ else
           bad "$key='$val' is not a valid regex — every branch is taken as matching it, so each gate it sets is closed on every branch until it is fixed"
         elif [[ -n "$(perl_escapes "$val")" || "$val" != ^* ]]; then
           # A Perl-style escape compiles, but POSIX does not define it, and bash and grep
-          # read it two ways: on macOS bash takes \d for the letter d and grep for a
+          # can read it two ways: on macOS bash takes \d for the letter d and grep for a
           # digit, so the agent guard and the git hooks protect different branches; on
           # Linux a gate it sets can match none of them, with nothing said (0.30.0 release
           # review, A2). A ⚠️, not a ❌: a stop here would be new, and the owner's call.
-          [[ -z "$(perl_escapes "$val")" ]] || warn "$key='$val' has a Perl-style escape, which POSIX regular expressions do not define:$(perl_escapes "$val"). bash and grep read it two ways (on macOS, bash takes \\d for the letter d and grep for a digit), so the agent guard and the git hooks can disagree on the branches it names, and on Linux it can match none of them. Write the POSIX form"
+          [[ -z "$(perl_escapes "$val")" ]] || warn "$key='$val' has a Perl-style escape, which POSIX regular expressions do not define:$(perl_escapes "$val"). bash and grep can read it two ways (on macOS, bash takes \\d for the letter d and grep for a digit), so the agent guard and the git hooks can disagree on the branches it names, and on Linux it can match none of them. Write the POSIX form"
           [[ "$val" == ^* ]] || warn "$key='$val' is unanchored — 'main' also matches 'maintenance'; use ^main\$"
         else ok "$key=$val"; fi ;;
       MERGE_NEEDS_INSTRUCTION)

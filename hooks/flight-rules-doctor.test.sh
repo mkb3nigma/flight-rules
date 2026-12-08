@@ -799,14 +799,14 @@ D=$(mkrepo); printf 'PROTECTED_BRANCHES=main\n' > "$D/.flight-rules/conf"
 say "$(has "$D" "⚠️  PROTECTED_BRANCHES='main' is unanchored")" "0" "unanchored pattern → warning"
 rm -rf "$D"
 
-# A Perl-style escape compiles, but bash and grep read it two ways (on macOS bash takes
+# A Perl-style escape compiles, but bash and grep can read it two ways (on macOS bash takes
 # \d for the letter d, grep for a digit), and on Linux a gate it sets can match none of
 # the branches it was written for (0.30.0 release review, A2). A ⚠️ naming the escape and
 # its POSIX form, never a ❌; an escaped dot or backslash is POSIX, and not named.
 D=$(mkrepo); printf 'PROTECTED_BRANCHES=^(main|release/\\d+)$\nPR_ONLY_BRANCHES=^\\bmain\\b$\nNOTE_GATED_BRANCHES=^dev\\.\\w+$\n' > "$D/.flight-rules/conf"
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")$(grep -c '❌' <<<"$OUT")" "00" "Perl-style escapes in the branch patterns: exit 0, no ❌"
-say "$(grep -cF "⚠️  PROTECTED_BRANCHES='^(main|release/\d+)\$' has a Perl-style escape, which POSIX regular expressions do not define: \d (POSIX: [0-9]). bash and grep read it two ways" <<<"$OUT")" "1" "…a ⚠️ for \\d, with [0-9]"
+say "$(grep -cF "⚠️  PROTECTED_BRANCHES='^(main|release/\d+)\$' has a Perl-style escape, which POSIX regular expressions do not define: \d (POSIX: [0-9]). bash and grep can read it two ways" <<<"$OUT")" "1" "…a ⚠️ for \\d, with [0-9]"
 say "$(grep -cF "⚠️  PR_ONLY_BRANCHES='^\bmain\b\$' has a Perl-style escape, which POSIX regular expressions do not define: \b (a word boundary: POSIX has no form for it" <<<"$OUT")" "1" "…for \\b, saying POSIX has none"
 say "$(grep -cF "⚠️  NOTE_GATED_BRANCHES='^dev\.\w+\$' has a Perl-style escape, which POSIX regular expressions do not define: \w (POSIX: [[:alnum:]_])." <<<"$OUT")" "1" "…for \\w, past an escaped dot it does not name"
 printf 'PROTECTED_BRANCHES=^(main|rel\\.x|a\\\\d)$\n' > "$D/.flight-rules/conf"
