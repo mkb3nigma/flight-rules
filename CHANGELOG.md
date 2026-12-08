@@ -135,8 +135,9 @@ checks:
   name (`post-checkout`, …), where 0.29.0 told adopters to place it, is left alone.
 - **Hook managers** (husky): add `bash .flight-rules/hooks/install.sh` after the
   manager in the same setup script, for example `"prepare": "husky && bash
-  .flight-rules/hooks/install.sh"`. It exits 0 outside a git work tree, and with one
-  line where git is not installed.
+  .flight-rules/hooks/install.sh"`. It exits 0 outside any git repository, and with one
+  line where git is not installed; in a repository with no work tree (a bare one, or a
+  folder inside `.git`) it says so and exits 1.
 - In a repository git refuses as of **dubious ownership** (a repo mounted into a
   container or a CI job), `install.sh` now prints git's own message and its
   `safe.directory` line as a ⚠️, installs nothing and exits 0; 0.29.0 exited 128. So a
@@ -341,8 +342,8 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   `$err` when that check stops the run. Both examples do so, and step 2's summary lists
   the duty.
 - **`install.sh` failed a hook manager's setup script where there is no repository**,
-  such as a Docker build: it exited non-zero outside a git work tree. It now says so in
-  one line and exits 0, and the same where git is not installed. A repository git
+  such as a Docker build: it exited non-zero outside any git repository. It now says so
+  in one line and exits 0, and the same where git is not installed. A repository git
   refuses as of dubious ownership is under *Upgrading*.
 - **A `core.hooksPath` set in a worktree's own config** (`extensions.worktreeConfig`),
   which is what git uses there, was not read by the doctor or session start, which read
@@ -404,7 +405,10 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   the doctor warns of it. `hooks/conf.example` is the template a first install and
   `install.sh --conf` write (`--conf` without `--from`, run from a project's copy with its
   own `conf.example` beside its folder, writes that file instead; such a copy is taken
-  for flight-rules' in the no-conf line and the restore message too): every key the doctor knows, commented out at its default,
+  for flight-rules' in the no-conf line and the restore message too; with the hooks
+  folder in another checkout, the restore line is then a full install from the copy,
+  and each flight-rules hook there that differs from it is replaced, reported only as
+  synced): every key the doctor knows, commented out at its default,
   with what it does and the opt-in rules there are. Two ship:
   - **`communication-style-sbar`**: replies in four parts, Situation, Background,
     Assessment, Recommendation, decisions last, each decidable from its item alone, in

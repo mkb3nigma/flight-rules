@@ -77,8 +77,10 @@ shq() {
 # ownership, a mounted one's usual state, is said in git's words with its
 # safe.directory line, as a warning (owner, 2026-11-26, X3: install is no check, and
 # doctor, run there, fails with "not inside a git repository", as git refuses it every
-# command; session-start shows the person nothing there); anything else (inside .git, a bare repository)
-# fails with git's message (fix review run 2, W1).
+# command; session-start shows the person nothing there); a repository with no work
+# tree (a bare one, or a folder inside .git: git says it "must be run in a work tree")
+# fails, saying so, with git's message; anything else fails with git's message (fix
+# review run 2, W1).
 command -v git >/dev/null 2>&1 || { echo "flight-rules: git is not installed — nothing installed"; exit 0; }
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
     _e=$(LC_ALL=C git rev-parse --show-toplevel 2>&1 >/dev/null) || true
@@ -89,6 +91,11 @@ REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
             printf '%s\n' "$_e" | sed 's/^/   /'
             echo "   Run that, then this install again."
             exit 0 ;;
+        *"must be run in a work tree"*)
+            echo "❌ this repository has no work tree to install into (a bare repository, or a folder inside .git), so nothing was installed — git says:"
+            printf '%s\n' "$_e" | sed 's/^/   /'
+            echo "   Run it from a checkout of the repository."
+            exit 1 ;;
     esac
     echo "❌ git could not read this repository, so nothing was installed:"
     printf '%s\n' "$_e" | sed 's/^/   /'
@@ -133,14 +140,19 @@ SELF_DIR=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 # project's copy counts as flight-rules' where that file is there too
 # (.flight-rules/conf.example for the usual .flight-rules/hooks, tools/conf.example for a
 # copy in tools/hooks). Then, where its folder holds the chain file, it is printed under
-# "From the plugin" as the command to run; the no-conf line names its own --conf; and
+# "From the plugin" as the command to run, and where the hooks folder is in another
+# checkout, that line is a full install from the copy into it: each flight-rules hook
+# there that differs from the copy, a linked worktree's locally changed one for one, is
+# replaced and reported only as synced; the no-conf line names its own --conf; and
 # TPL below falls back to that file, so --conf without --from writes it as the conf, said
 # in flight-rules' words about defaults (a first install needs --from, and reads its
 # template).
 SELF_TPL="$SELF_DIR/../conf.example"
-# The conf template a first install and --conf write the conf from: flight-rules'
-# hooks/conf.example beside --from's directory, else SELF_TPL, which is flight-rules'
-# beside the plugin's install.sh, and a project's own file where its copy has one.
+# The conf template a first install and --conf write the conf from: the conf.example
+# beside --from's directory (flight-rules' hooks/conf.example where --from names the
+# plugin's hooks/git; a project's own file where it names a copy that has one), else
+# SELF_TPL, the one beside this script's. A copy with none beside it has no template,
+# and then no conf is written (--conf fails, saying so).
 TPL="${FROM:+$FROM/../conf.example}"; [ -n "$TPL" ] || TPL=$SELF_TPL
 # What a conf changes, said by both writers: the open-branch warning, which session-start
 # gives only where there is a conf. Not doctor's ❌ lines: those show daily wherever the

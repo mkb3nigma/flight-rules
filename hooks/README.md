@@ -508,7 +508,10 @@ the same checks in that tool's hook protocol; the point of keeping them in
   beside its folder (`<folder>/../conf.example`) is taken for flight-rules': run without
   `--from`, `--conf` names and writes that file instead of flight-rules' template, the
   no-conf line names that copy's own `--conf`, and where its folder holds the chain file,
-  the restore message prints it under "From the plugin".
+  the restore message prints it under "From the plugin"; where the hooks folder is in
+  another checkout, that line is a full install from the copy into it, which replaces
+  each flight-rules hook there that differs from the copy (a linked worktree's locally
+  changed one, for one) and reports it only as synced.
   **After a plugin update**, `bash <plugin>/hooks/git/install.sh --from <plugin>/hooks/git`
   copies the seven hooks, `flight-rules-chain.sh`, the eight pass-throughs,
   `secret-scan-range.sh` and itself into the project first, then installs as usual —
@@ -650,7 +653,8 @@ run that sets `core.hooksPath` (not one that takes it back from a hook manager a
   the setup line below needs this release's `install.sh` in the folder. The lasting fix is
   the project's: run flight-rules' install after the manager's, in the same script —
   `"prepare": "husky && bash .flight-rules/hooks/install.sh"`; run so, it says one line
-  when the setting was taken back, and exits 0 outside a git work tree. Managers that write
+  when the setting was taken back, and exits 0 outside any git repository; in a repository
+  with no work tree (a bare one, or a folder inside `.git`) it says so and exits 1. Managers that write
   into `.git/hooks/` (lefthook, the `pre-commit` framework, `git lfs install`) are found
   by `default` where no global or system `core.hooksPath` is set; none of them was tested with flight-rules here. If one refuses to
   install, or installs into flight-rules' folder, while `core.hooksPath` is set: run

@@ -151,6 +151,17 @@ say "$RC/$OUT" "0/flight-rules: not inside a git repository — nothing installe
 OUT=$(cd "$X" && GIT_CEILING_DIRECTORIES="$X" bash "$H/install.sh" --conf 2>&1); RC=$?
 say "$RC/$OUT" "0/flight-rules: not inside a git repository — nothing installed" "…--conf the same, not a message about hooks"
 rm -rf "$X"
+# A repository with no work tree is not "outside a repository", and git reads it: the
+# message said "git could not read this repository" (0.30.0 pre-review). Exit 1, saying
+# there is no work tree, with git's words.
+X=$(tmpd); git init -q --bare "$X/b.git" && git init -q "$X/w" || die "could not build the bare and .git fixtures"
+for at in b.git w/.git; do
+  OUT=$(cd "$X/$at" && bash "$H/install.sh" 2>&1); RC=$?
+  say "$RC/$(head -1 <<<"$OUT")/$(grep -c '^   fatal: this operation must be run in a work tree$' <<<"$OUT")/$(tail -1 <<<"$OUT")" \
+    "1/❌ this repository has no work tree to install into (a bare repository, or a folder inside .git), so nothing was installed — git says:/1/   Run it from a checkout of the repository." \
+    "run in $at: exit 1, saying there is no work tree, with git's message and where to run it"
+done
+rm -rf "$X"
 # A repository git refuses as of dubious ownership (a mounted one's usual state): git's
 # own words and its safe.directory line, as a warning, exit 0 — install is no check, and
 # doctor, run there, fails with a ❌ (owner, 2026-11-26, X3). Read as "no repository" it said so
