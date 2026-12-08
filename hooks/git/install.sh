@@ -138,8 +138,9 @@ SELF_DIR=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 # in flight-rules' words about defaults (a first install needs --from, and reads its
 # template).
 SELF_TPL="$SELF_DIR/../conf.example"
-# flight-rules' conf template, hooks/conf.example, which a first install and --conf write
-# the conf from: beside --from's directory, else SELF_TPL.
+# The conf template a first install and --conf write the conf from: flight-rules'
+# hooks/conf.example beside --from's directory, else SELF_TPL, which is flight-rules'
+# beside the plugin's install.sh, and a project's own file where its copy has one.
 TPL="${FROM:+$FROM/../conf.example}"; [ -n "$TPL" ] || TPL=$SELF_TPL
 # What a conf changes, said by both writers: the open-branch warning, which session-start
 # gives only where there is a conf. Not doctor's ❌ lines: those show daily wherever the

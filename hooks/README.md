@@ -505,8 +505,10 @@ the same checks in that tool's hook protocol; the point of keeping them in
   and does nothing else: never over a conf, where it names the template, where there is one, and
   from the template beside `--from`'s directory or its own, failing when there is none
   there (a project's own copy, as a rule). A project's copy with its own `conf.example`
-  beside its folder (`<folder>/../conf.example`) names and writes that file instead of
-  flight-rules' template.
+  beside its folder (`<folder>/../conf.example`) is taken for flight-rules': run without
+  `--from`, `--conf` names and writes that file instead of flight-rules' template, the
+  no-conf line names that copy's own `--conf`, and where its folder holds the chain file,
+  the restore message prints it under "From the plugin".
   **After a plugin update**, `bash <plugin>/hooks/git/install.sh --from <plugin>/hooks/git`
   copies the seven hooks, `flight-rules-chain.sh`, the eight pass-throughs,
   `secret-scan-range.sh` and itself into the project first, then installs as usual —

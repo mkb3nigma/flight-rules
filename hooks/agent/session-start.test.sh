@@ -292,22 +292,37 @@ rm -rf "$D"
 # alone, it ended on "commit them all in the checkout that holds them" with no command
 # (review of 45f69fa..4c6b627, V1).
 # The cd as install's shq spells it: bare, and in '…' for a path with a space and a quote
-# (review of 769ae9a and 93ee1ca, F1). And a path holding " && git add ", with a folder
-# where the chain file goes: the sync then prints the restore message too, whose lines
-# start with the same cd, and `(cd .* && )?git add ` passed them into the notice (review
-# of 8be3db7, V1).
-AMP="x && git add y"
+# (review of 769ae9a and 93ee1ca, F1). And a path holding " && git add -- ", with a
+# folder where the chain file goes: the sync then prints the restore message too, whose
+# lines start with the same cd, and a filter taking `cd .* && ` passed them into the
+# notice (review of 8be3db7, V1; aa076a3, V2).
+# This last state is reached only through an install bug (#226): with a folder at a
+# hook's path, the sync's `mv -f` moves the new file into it, says "synced" and exits 0,
+# so the restore message is printed in a sync that reaches the notice. Whoever fixes
+# #226 rebuilds this case another way, or the filter's negative case is lost.
+AMP="x && git add -- y"
+# wt_fixture <name>: a project whose core.hooksPath is the hooks folder of a linked worktree
+# <name> under it, with a stale pre-rebase there (and, for $AMP, a folder at the chain file).
+wt_fixture() {
+  local d w; d=$(mkrepo); printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$d/.flight-rules/conf"
+  w="$d/.flight-rules/worktrees/$1"; git -C "$d" -c core.hooksPath=/dev/null worktree add -q "$w" -b feature/wt || die "could not add the worktree in $d"
+  git -C "$d" config core.hooksPath "$w/.flight-rules/hooks"
+  stale "$d" pre-rebase; cp "$d/.flight-rules/hooks/pre-rebase" "$w/.flight-rules/hooks/pre-rebase" && cp "$H/../git/pre-rebase" "$d/.flight-rules/hooks/pre-rebase" || die "could not make the worktree's pre-rebase stale"
+  if [ "$1" = "$AMP" ]; then rm "$w/.flight-rules/hooks/flight-rules-chain.sh" && mkdir "$w/.flight-rules/hooks/flight-rules-chain.sh" || die "could not put a folder at the chain file in $w"; fi
+  printf '%s' "$d"
+}
 for wn in wt "w t'q" "$AMP"; do
-  D=$(mkrepo); printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$D/.flight-rules/conf"
-  WT="$D/.flight-rules/worktrees/$wn"; git -C "$D" -c core.hooksPath=/dev/null worktree add -q "$WT" -b feature/wt || die "could not add the worktree in $D"
-  git -C "$D" config core.hooksPath "$WT/.flight-rules/hooks"
-  stale "$D" pre-rebase; cp "$D/.flight-rules/hooks/pre-rebase" "$WT/.flight-rules/hooks/pre-rebase" && cp "$H/../git/pre-rebase" "$D/.flight-rules/hooks/pre-rebase" || die "could not make the worktree's pre-rebase stale"
-  if [ "$wn" = "$AMP" ]; then rm "$WT/.flight-rules/hooks/flight-rules-chain.sh" && mkdir "$WT/.flight-rules/hooks/flight-rules-chain.sh" || die "could not put a folder at the chain file in $WT"; fi
-  WQ=$(shq "$WT")
+  D=$(wt_fixture "$wn"); WT="$D/.flight-rules/worktrees/$wn"; WQ=$(shq "$WT")
   J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
   say "$(ctx <<<"$J" | grep -c '^rc=0$')/$(usr <<<"$J" | grep -cF "commit them all in the checkout that holds them, $WT,")/$(usr <<<"$J" | grep -cxF " cd $WQ && git add -- ':(top).flight-rules/hooks'")" "1/1/1" "a sync of a folder in a linked worktree ($wn), from the main checkout: exit 0, commit in that checkout, and the notice prints the git add with its cd"
   if [ "$wn" = "$AMP" ]; then
-    say "$(usr <<<"$J" | grep -cE "^ *cd .* && (git checkout|bash) ")" "0" "…and not the restore message's lines, which start with the same cd"
+    # Not vacuous: the same sync, run by hand on a second fixture built alike, prints
+    # the restore message's cd lines that the notice leaves out.
+    R=$(wt_fixture "$wn"); RQ=$(shq "$R/.flight-rules/worktrees/$wn")
+    RAW=$(cd "$R" && HOME="$R/fakehome" bash "$T/hooks/git/install.sh" --from "$T/hooks/git" --stale-only 2>&1)
+    say "$(grep -cF "   cd $RQ && git checkout " <<<"$RAW")/$(grep -cF "   cd $RQ && bash " <<<"$RAW")" "1/1" "…the same sync, run by hand: install prints the restore message's cd lines"
+    rm -rf "$R"
+    say "$(usr <<<"$J" | grep -cE "^ *cd .* && (git checkout|bash) ")" "0" "…and the notice leaves them out, though they start with the same cd"
   fi
   rm -rf "$D"
 done

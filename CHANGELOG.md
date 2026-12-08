@@ -403,7 +403,8 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   plugin, after the principles; a name it does not have is said to the assistant, and
   the doctor warns of it. `hooks/conf.example` is the template a first install and
   `install.sh --conf` write (`--conf` without `--from`, run from a project's copy with its
-  own `conf.example` beside its folder, writes that file instead): every key the doctor knows, commented out at its default,
+  own `conf.example` beside its folder, writes that file instead; such a copy is taken
+  for flight-rules' in the no-conf line and the restore message too): every key the doctor knows, commented out at its default,
   with what it does and the opt-in rules there are. Two ship:
   - **`communication-style-sbar`**: replies in four parts, Situation, Background,
     Assessment, Recommendation, decisions last, each decidable from its item alone, in
