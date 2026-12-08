@@ -292,15 +292,23 @@ rm -rf "$D"
 # alone, it ended on "commit them all in the checkout that holds them" with no command
 # (review of 45f69fa..4c6b627, V1).
 # The cd as install's shq spells it: bare, and in '…' for a path with a space and a quote
-# (review of 769ae9a and 93ee1ca, F1).
-for wn in wt "w t'q"; do
+# (review of 769ae9a and 93ee1ca, F1). And a path holding " && git add ", with a folder
+# where the chain file goes: the sync then prints the restore message too, whose lines
+# start with the same cd, and `(cd .* && )?git add ` passed them into the notice (review
+# of 8be3db7, V1).
+AMP="x && git add y"
+for wn in wt "w t'q" "$AMP"; do
   D=$(mkrepo); printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$D/.flight-rules/conf"
   WT="$D/.flight-rules/worktrees/$wn"; git -C "$D" -c core.hooksPath=/dev/null worktree add -q "$WT" -b feature/wt || die "could not add the worktree in $D"
   git -C "$D" config core.hooksPath "$WT/.flight-rules/hooks"
   stale "$D" pre-rebase; cp "$D/.flight-rules/hooks/pre-rebase" "$WT/.flight-rules/hooks/pre-rebase" && cp "$H/../git/pre-rebase" "$D/.flight-rules/hooks/pre-rebase" || die "could not make the worktree's pre-rebase stale"
-  case "$wn" in wt) WQ=$WT ;; *) q="'\\''"; WQ="'${WT//\'/$q}'" ;; esac
+  if [ "$wn" = "$AMP" ]; then rm "$WT/.flight-rules/hooks/flight-rules-chain.sh" && mkdir "$WT/.flight-rules/hooks/flight-rules-chain.sh" || die "could not put a folder at the chain file in $WT"; fi
+  WQ=$(shq "$WT")
   J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
   say "$(ctx <<<"$J" | grep -c '^rc=0$')/$(usr <<<"$J" | grep -cF "commit them all in the checkout that holds them, $WT,")/$(usr <<<"$J" | grep -cxF " cd $WQ && git add -- ':(top).flight-rules/hooks'")" "1/1/1" "a sync of a folder in a linked worktree ($wn), from the main checkout: exit 0, commit in that checkout, and the notice prints the git add with its cd"
+  if [ "$wn" = "$AMP" ]; then
+    say "$(usr <<<"$J" | grep -cE "^ *cd .* && (git checkout|bash) ")" "0" "…and not the restore message's lines, which start with the same cd"
+  fi
   rm -rf "$D"
 done
 # Quoted, as doctor accepts it: doctor said ✅ auto and the hook only reported (0.27.0

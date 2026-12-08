@@ -134,8 +134,9 @@ SELF_DIR=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 # (.flight-rules/conf.example for the usual .flight-rules/hooks, tools/conf.example for a
 # copy in tools/hooks). Then, where its folder holds the chain file, it is printed under
 # "From the plugin" as the command to run; the no-conf line names its own --conf; and
-# TPL below falls back to that file, so a first install or --conf without --from writes
-# it as the conf, said in flight-rules' words about defaults.
+# TPL below falls back to that file, so --conf without --from writes it as the conf, said
+# in flight-rules' words about defaults (a first install needs --from, and reads its
+# template).
 SELF_TPL="$SELF_DIR/../conf.example"
 # flight-rules' conf template, hooks/conf.example, which a first install and --conf write
 # the conf from: beside --from's directory, else SELF_TPL.

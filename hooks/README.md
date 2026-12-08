@@ -504,7 +504,9 @@ the same checks in that tool's hook protocol; the point of keeping them in
   install that stopped part-way, run again, for one). `--conf` writes it
   and does nothing else: never over a conf, where it names the template, where there is one, and
   from the template beside `--from`'s directory or its own, failing when there is none
-  there (a project's own copy).
+  there (a project's own copy, as a rule). A project's copy with its own `conf.example`
+  beside its folder (`<folder>/../conf.example`) names and writes that file instead of
+  flight-rules' template.
   **After a plugin update**, `bash <plugin>/hooks/git/install.sh --from <plugin>/hooks/git`
   copies the seven hooks, `flight-rules-chain.sh`, the eight pass-throughs,
   `secret-scan-range.sh` and itself into the project first, then installs as usual —
@@ -612,10 +614,11 @@ run that sets `core.hooksPath` (not one that takes it back from a hook manager a
   wires the hooks all the same, and prints the commands that restore it: from the
   plugin, and, where this checkout, or another that `git worktree list` names, holds the
   hooks folder and the history of its HEAD holds the file, from the last commit `git log`
-  shows for it there, or that commit's first parent where it deleted the file. Where
-  that checkout is not the one install runs in (from a linked worktree, the main
-  checkout, for one), each command, the plugin's included, starts with a `cd` there,
-  and a line says to run them on a branch that can be committed to. At a merge that kept one side's
+  shows for it there, or that commit's first parent where it deleted the file. When
+  the hooks folder is in another checkout that `git worktree list` names (from a linked
+  worktree, the main checkout, for one), each command starts with a `cd` there, the
+  plugin's whether or not a history line is printed, and a line says to run them on a
+  branch that can be committed to. At a merge that kept one side's
   version, or its deletion, `git log` follows that side alone, so a newer change on the
   other side is not the one named.
 - **Moved or gone**: a folder or hook that is not there, or not executable, runs

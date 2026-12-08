@@ -115,10 +115,11 @@ project hooks `flight-rules.projectHooks` points it at do not;
 and, where this checkout, or another that `git worktree list` names, holds the hooks folder
 and the history of its HEAD holds the file, from the last commit `git log` shows for it
 there (at a merge that kept one side's version, or its deletion, it follows that side
-alone), or that commit's first parent where it deleted the file. Where that checkout is
-not the one install runs in (from a linked worktree, the main checkout, for one), each
-command, the plugin's included, starts with a `cd` there, and a line says to run them on
-a branch that can be committed to.
+alone), or that commit's first parent where it deleted the file. When the hooks folder
+is in another checkout that `git worktree list` names (from a linked worktree, the main
+checkout, for one), each command starts with a `cd` there, the plugin's whether or not a
+history line is printed, and a line says to run them on a branch that can be committed
+to.
 The agent guard, the session-start hooks and the doctor arrive with the plugin; a hand-wired copy of
 `session-start-rules.sh` in `.flight-rules/hooks/` takes this release's too.
 
@@ -401,7 +402,8 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   them, and the session-start hook adds each one's body to every session from the
   plugin, after the principles; a name it does not have is said to the assistant, and
   the doctor warns of it. `hooks/conf.example` is the template a first install and
-  `install.sh --conf` write: every key the doctor knows, commented out at its default,
+  `install.sh --conf` write (`--conf` without `--from`, run from a project's copy with its
+  own `conf.example` beside its folder, writes that file instead): every key the doctor knows, commented out at its default,
   with what it does and the opt-in rules there are. Two ship:
   - **`communication-style-sbar`**: replies in four parts, Situation, Background,
     Assessment, Recommendation, decisions last, each decidable from its item alone, in
