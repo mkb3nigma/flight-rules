@@ -1110,15 +1110,18 @@ say "$(head -1 <<<"$OUT")/$(grep -c "✅ project hooks: $(cd -P "$D/.git" && pwd
 OUT=$(runp "$D")
 say "$(head -1 <<<"$OUT")/$(grep -c "project hooks\|no longer runs\|not run\|projectHooks" <<<"$OUT")/$(grep -c '^enforcement installed' <<<"$OUT")" "0/0/1" "…and --problems-only, having run, says nothing of it"
 git -C "$D" config --unset flight-rules.projectHooks; own "$D/.git/hooks/pre-commit"; own "$D/.flight-rules/hooks/pre-commit.local"
+own "$D/.git/hooks/reference-transaction"   # one the key on names as not run
 for mode in run runp; do
   OUT=$($mode "$D"); W=$(grep 'git no longer runs these since flight-rules was installed' <<<"$OUT")
   say "$(head -1 <<<"$OUT")/$(grep -c '⚠️' <<<"$W")" "0/1" "$mode: the key unset, hooks in .git/hooks: exit 0, a ⚠️ (owner, 2026-11-25, D1)"
   say "$(grep -c ' commit-msg' <<<"$W")$(grep -c ' pre-commit' <<<"$W")" "11" "$mode: …naming each"
   say "$(grep -c 'git config flight-rules.projectHooks default' <<<"$W")$(grep -c 'git config flight-rules.projectHooks off' <<<"$W")" "11" "$mode: …with the line that runs them and the line that says no"
   say "$(grep -c "Already copied in as .local beside flight-rules': pre-commit" <<<"$W")" "1" "$mode: …and that pre-commit, copied in as pre-commit.local too, would run twice"
-  # Unset, the chain runs nothing: no line says one runs, or names one as not run as the
-  # key on does (D2 of #224, D5).
-  say "$(grep -c '✅ project hooks' <<<"$OUT")/$(grep -c ' is not run: ' <<<"$OUT")" "0/0" "$mode: …and no line that reads as what runs now"
+  # Unset, the chain runs nothing: no line says one runs, runs twice, or is not run, as
+  # with the key on; each is said as what setting it would do, in the one line (D2 of
+  # #224, D5). The fixture holds one of each, so a doctor reading unset as set fails
+  # here in both modes (review of D2, F5).
+  say "$(grep -c '✅ project hooks' <<<"$OUT")/$(grep -c ' is not run: ' <<<"$OUT")/$(grep -c ' runs twice: ' <<<"$OUT")/$(grep -c 'Not run even then: reference-transaction' <<<"$W")" "0/0/0/1" "$mode: …and no line that reads as what runs now, reference-transaction among those not run even then"
 done
 git -C "$D" config flight-rules.projectHooks off
 OUT=$(runp "$D")
