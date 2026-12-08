@@ -16,10 +16,11 @@ H="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 T=$(tmpd) || exit 2
 trap 'rm -rf "$T"' EXIT
 # The machine's own git config would decide where a project's hooks are: a global
-# core.hooksPath is one of the places under test (Fable's review of the CI fixes,
-# 2026-12-06). The machine's system config must not reach a case: NOSYSTEM keeps git
-# from reading it, and GIT_CONFIG_SYSTEM=/dev/null keeps it out where a case clears
-# NOSYSTEM — each that does names a system file of its own.
+# core.hooksPath is one of the places under test. GIT_CONFIG_SYSTEM=/dev/null as well as
+# NOSYSTEM (Fable's review of the CI fixes, 2026-12-06): each `git config --system` the
+# hooks and doctor ask by name sits behind a check of NOSYSTEM, and git asked by name
+# reads the file whatever NOSYSTEM says, so /dev/null keeps the machine's file out should
+# a read ever lose that check. A case that clears NOSYSTEM names a system file of its own.
 export HOME="$T/home" GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null
 unset FLIGHT_RULES_CHAIN_DEPTH FLIGHT_RULES_CHAIN_SEEN FLIGHT_RULES_OWN_CHECK FLIGHT_RULES_GO_AHEAD LC_ALL
 mkdir -p "$HOME"; : > "$GIT_CONFIG_GLOBAL"
