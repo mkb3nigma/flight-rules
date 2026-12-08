@@ -67,7 +67,7 @@ was held, or what it showed.
 | MDN, `<length>`, viewport-percentage lengths (`vh` is `lvh`; small, large and dynamic viewports) — https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/length | living | UX-V10 |
 | web.dev, *The large, small, and dynamic viewports* — https://web.dev/blog/viewport-units | living | UX-V10 |
 | MDN, `env()` (`safe-area-inset-bottom`) — https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/env | living | UX-V10 |
-| MDN, the viewport `<meta>` (`interactive-widget`: by default the on-screen keyboard resizes only the visual viewport) — https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meta/name/viewport | living | UX-V10 |
+| MDN, the viewport `<meta>` (`interactive-widget`: by default the on-screen keyboard resizes only the visual viewport; `resizes-content` makes the layout adapt) — https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meta/name/viewport | living | UX-V10 |
 | GOV.UK style guide, *A to Z of GOV.UK style*, Capitalisation — https://www.gov.uk/guidance/style-guide/a-to-z-of-gov-uk-style | living | UX-V12 |
 | Microsoft Writing Style Guide, *Capitalization* — https://learn.microsoft.com/en-us/style-guide/capitalization | living | UX-V12 |
 | Nielsen Norman Group, Laubheimer, *Executing UX Animations: Duration and Motion Characteristics* (2020) — https://www.nngroup.com/articles/animation-duration/ | living | UX-V11 |
