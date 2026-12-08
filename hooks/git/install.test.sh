@@ -1081,7 +1081,7 @@ rm -f "$D/.git/hooks/commit-msg"
 say "$(grep -cxF '   bash <flight-rules>/hooks/git/install.sh --from <flight-rules>/hooks/git' <<<"$OUT")/$(grep -c 'git checkout' <<<"$OUT")" "1/0" "…with the plugin's command, and no history line where it was never committed"
 P=$(mkplugin); cp "$H/../conf.example" "$P/hooks/" || die "could not copy the template"; git -C "$D" config --unset core.hooksPath
 OUT=$(run "$D" "$P/hooks/git/install.sh")
-say "$(grep -cxF "   bash $P/hooks/git/install.sh --from $P/hooks/git" <<<"$OUT")" "1" "…run as the plugin's own install.sh, its template beside it, the command names its folder"
+say "$(grep -cxF "   bash $P/hooks/git/install.sh --from $P/hooks/git" <<<"$OUT")/$(grep -c '^   Run there on a branch' <<<"$OUT")" "1/0" "…run as the plugin's own install.sh, its template beside it, the command names its folder, with no cd and no branch caveat"
 CMD=$(grep -A1 'From the plugin' <<<"$OUT" | tail -1)
 (cd "$D" && HOME="$D/fakehome" eval "$CMD") >/dev/null 2>&1
 say "$(same "$D/.flight-rules/hooks/flight-rules-chain.sh" "$H/flight-rules-chain.sh")" "same" "…and that command puts it back"
@@ -1393,6 +1393,10 @@ WANT="cd $(shqx "$D") && git checkout $MAIN_SHA -- ':(top).flight-rules/hooks/$C
 OUT=$(cd "$W" && HOME="$D/fakehome" bash .flight-rules/hooks/install.sh 2>&1); RC=$?
 CMD=$(grep -A1 "From the history of HEAD in the checkout that holds the hooks folder" <<<"$OUT" | tail -1 | sed 's/^   //')
 say "$RC/$CMD" "0/$WANT" "the chain file missing there: exit 0, and the history line names the main checkout's last commit to it, after a quoted cd there"
+# Sent to another checkout, often the main one on a protected branch: said to run there
+# on a branch that can be committed to, as install's own refusal says (review of 769ae9a
+# and 93ee1ca, V3).
+say "$(grep -cxF '   Run there on a branch you can commit to, not a protected one.' <<<"$OUT")" "1" "…and the line that says to run them there on a branch you can commit to"
 (cd "$W" && eval "$CMD") >/dev/null 2>&1
 say "$(same "$D/.flight-rules/hooks/$CHAIN" "$D/fakehome/chain.main")" "same" "…which, pasted in the worktree, puts the main checkout's committed copy back there"
 say "$(grep -A1 'From the plugin' <<<"$OUT" | tail -1)" "   cd $(shqx "$D") && bash <flight-rules>/hooks/git/install.sh --from <flight-rules>/hooks/git" "…and the plugin's line is the placeholder, after the same cd, not the worktree's copy named as the plugin"

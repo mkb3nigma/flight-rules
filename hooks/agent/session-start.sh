@@ -500,8 +500,11 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     echo "🔁 flight-rules HOOK_SYNC=auto updated git hooks in this project — commit them all:"
     # The git add with its cd, where the hooks folder is in another checkout: filtered on
     # `git add` alone, the notice ended on "commit them all in the checkout that holds
-    # them" with no command (review of 45f69fa..4c6b627, V1).
-    echo "$SYNC_OUT" | grep -E '^   (synced |[a-z.-]+: |[0-9]+ file\(s\) updated |(cd .* && )?git add )' | sed 's/^  //'
+    # them" with no command (review of 45f69fa..4c6b627, V1). The cd as install's shq
+    # spells the path, bare or in '…' with each ' as '\'', not `cd .*`, which took any
+    # line whose path held " && git add " (review of 769ae9a and 93ee1ca, F1).
+    _cdq="cd ([[:alnum:]._/@+,:-]+|'([^']|'[\\]'')*') && "
+    echo "$SYNC_OUT" | grep -E "^   (synced |[a-z.-]+: |[0-9]+ file\\(s\\) updated |(${_cdq})?git add -- )" | sed 's/^  //'
     echo ""
   elif [ "${CLAUDE_CODE_SESSION_ATTENDED-}" != "0" ]; then
     # Asked from the directory that holds the hooks, not this checkout's top: from a

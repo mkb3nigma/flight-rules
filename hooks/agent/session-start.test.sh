@@ -291,13 +291,18 @@ rm -rf "$D"
 # starts with a cd to that checkout, and the notice passes it on. Filtered on `git add`
 # alone, it ended on "commit them all in the checkout that holds them" with no command
 # (review of 45f69fa..4c6b627, V1).
-D=$(mkrepo); printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$D/.flight-rules/conf"
-WT="$D/.flight-rules/worktrees/wt"; git -C "$D" -c core.hooksPath=/dev/null worktree add -q "$WT" -b feature/wt || die "could not add the worktree in $D"
-git -C "$D" config core.hooksPath "$WT/.flight-rules/hooks"
-stale "$D" pre-rebase; cp "$D/.flight-rules/hooks/pre-rebase" "$WT/.flight-rules/hooks/pre-rebase" && cp "$H/../git/pre-rebase" "$D/.flight-rules/hooks/pre-rebase" || die "could not make the worktree's pre-rebase stale"
-J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-say "$(ctx <<<"$J" | grep -c '^rc=0$')/$(usr <<<"$J" | grep -c "commit them all in the checkout that holds them, $WT,")/$(usr <<<"$J" | grep -cxF " cd $WT && git add -- ':(top).flight-rules/hooks'")" "1/1/1" "a sync of a folder in a linked worktree, from the main checkout: exit 0, commit in that checkout, and the notice prints the git add with its cd"
-rm -rf "$D"
+# The cd as install's shq spells it: bare, and in '…' for a path with a space and a quote
+# (review of 769ae9a and 93ee1ca, F1).
+for wn in wt "w t'q"; do
+  D=$(mkrepo); printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$D/.flight-rules/conf"
+  WT="$D/.flight-rules/worktrees/$wn"; git -C "$D" -c core.hooksPath=/dev/null worktree add -q "$WT" -b feature/wt || die "could not add the worktree in $D"
+  git -C "$D" config core.hooksPath "$WT/.flight-rules/hooks"
+  stale "$D" pre-rebase; cp "$D/.flight-rules/hooks/pre-rebase" "$WT/.flight-rules/hooks/pre-rebase" && cp "$H/../git/pre-rebase" "$D/.flight-rules/hooks/pre-rebase" || die "could not make the worktree's pre-rebase stale"
+  case "$wn" in wt) WQ=$WT ;; *) q="'\\''"; WQ="'${WT//\'/$q}'" ;; esac
+  J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+  say "$(ctx <<<"$J" | grep -c '^rc=0$')/$(usr <<<"$J" | grep -cF "commit them all in the checkout that holds them, $WT,")/$(usr <<<"$J" | grep -cxF " cd $WQ && git add -- ':(top).flight-rules/hooks'")" "1/1/1" "a sync of a folder in a linked worktree ($wn), from the main checkout: exit 0, commit in that checkout, and the notice prints the git add with its cd"
+  rm -rf "$D"
+done
 # Quoted, as doctor accepts it: doctor said ✅ auto and the hook only reported (0.27.0
 # release review).
 T2=$(mkplugin); D2=$(mkrepo); stale "$D2" commit-msg

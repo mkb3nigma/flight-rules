@@ -132,7 +132,10 @@ SELF_DIR=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 # restore message's plugin line and by the no-conf line (D2 of #224, Q3). Its cost: a
 # project's copy counts as flight-rules' where that file is there too
 # (.flight-rules/conf.example for the usual .flight-rules/hooks, tools/conf.example for a
-# copy in tools/hooks), and TPL below falls back to that same file.
+# copy in tools/hooks). Then, where its folder holds the chain file, it is printed under
+# "From the plugin" as the command to run; the no-conf line names its own --conf; and
+# TPL below falls back to that file, so a first install or --conf without --from writes
+# it as the conf, said in flight-rules' words about defaults.
 SELF_TPL="$SELF_DIR/../conf.example"
 # flight-rules' conf template, hooks/conf.example, which a first install and --conf write
 # the conf from: beside --from's directory, else SELF_TPL.
@@ -738,6 +741,11 @@ if [ ! -f "$HOOKS_DIR/$CHAIN" ] && (cd "$HOOKS_DIR" && grep -qF "$CHAIN" $HOOKS)
     CHAIN_GONE="$CHAIN_GONE
    From the plugin, with the hooks it ships:
    $_cmd"
+    # Run in another checkout, often the main one on a protected branch: install's own
+    # refusal says to update it only on a branch the diff can be committed on (review of
+    # 769ae9a and 93ee1ca, V3).
+    [ -z "$_cd" ] || CHAIN_GONE="$CHAIN_GONE
+   Run there on a branch you can commit to, not a protected one."
 fi
 # Only flight-rules' own: a project's hook under one of these names is left as it was,
 # mode included — made executable, one turned off on purpose ran again (fix review

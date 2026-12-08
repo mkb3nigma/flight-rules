@@ -113,10 +113,12 @@ the hooks that load it say so in one line, flight-rules' own checks still run, a
 project hooks `flight-rules.projectHooks` points it at do not;
 `install.sh` still wires the hooks, and prints how to restore the file: from the plugin,
 and, where this checkout, or another that `git worktree list` names, holds the hooks folder
-and the history of its HEAD holds the file, from the last commit `git log` shows for it there (at a merge that
-kept one side's version, or its deletion, it follows that side alone), or that commit's
-first parent where it deleted the file, with a `cd` to that checkout first when it is not
-the one install runs in (from a linked worktree, the main checkout, for one).
+and the history of its HEAD holds the file, from the last commit `git log` shows for it
+there (at a merge that kept one side's version, or its deletion, it follows that side
+alone), or that commit's first parent where it deleted the file. Where that checkout is
+not the one install runs in (from a linked worktree, the main checkout, for one), each
+command, the plugin's included, starts with a `cd` there, and a line says to run them on
+a branch that can be committed to.
 The agent guard, the session-start hooks and the doctor arrive with the plugin; a hand-wired copy of
 `session-start-rules.sh` in `.flight-rules/hooks/` takes this release's too.
 
