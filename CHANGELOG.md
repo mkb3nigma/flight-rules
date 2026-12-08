@@ -138,8 +138,9 @@ checks:
 - A hook copy adapted before 0.30.0 (`# flight-rules: adapted`) has no chain line and
   runs no project hook until it gets line 2 of this release's copy; the doctor names
   it.
-- An existing `pre-commit.local` or `pre-push.local` that is also in `.git/hooks` would
-  run twice once the chain is on; the doctor says so.
+- An existing `pre-commit.local` or `pre-push.local` that is also among the project hooks
+  the chain runs (in `.git/hooks`, or where `flight-rules.projectHooks` points) would run
+  twice once the chain is on; the doctor says so.
 
 **`secret-scan-range.sh`** (#114) is copied into `.flight-rules/hooks/` with the rest
 by the sync above; commit it. Nothing runs it by itself. `/pre-merge-check` item 6 now
