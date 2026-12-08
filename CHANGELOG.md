@@ -349,6 +349,14 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   the clone's. The doctor reads it first now, as git ranks it, and so does session start
   when it decides whether a project uses flight-rules; its `HOOK_SYNC=auto` and
   uncommitted-changes checks, and `install.sh`, still read the clone's (#207).
+- **In a SHA-256 repository, `pre-push` and the ref gate took git's null object ID for
+  a commit** (#232). They compared IDs with SHA-1's 40 zeros; SHA-256's null ID is 64.
+  On a protected branch, its first push and a push that deletes it on the remote each
+  printed "could not check this push". `git branch -D` of a PR-only branch whose
+  `origin/` copy was fetched was refused as a move off it, and deleting a protected
+  branch that is not PR-only, its `origin/` copy fetched, printed "<branch> moves to ,
+  which no merge brought in". Both hooks now take an ID of all zeros, at any length, as the
+  null one. In a SHA-1 repository nothing changes.
 
 ### Added
 
