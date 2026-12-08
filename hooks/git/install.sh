@@ -256,10 +256,17 @@ read_first_install
 # through it, so both sides have one spelling: read by the builtin, a top spelled in
 # another case (GIT_WORK_TREE, for one) set against a resolved path took this checkout
 # for another, and the sync refused it as the main checkout (review of f2ed612, F1).
+# An empty path fails here, not by cd alone: bash 3.2 and 5.3 refuse `cd -P ""`
+# (probed), but a shell that takes it (BusyBox sh) stays where it is, and phys "" would
+# name the working directory (review of 1a5cf53, Gemini F1). A leading - is a name, not
+# an option.
 phys() {
+    [ -n "$1" ] || return 1
+    case "$1" in -*) set -- "./$1" ;; esac
     cd -P "$1" && { env pwd -P 2>/dev/null || pwd -P; }
 }
 resolved() {
+    [ -n "$1" ] || return 1
     local d="$1" t="" p c
     [ "$d" = / ] || d="${d%/}"
     while [ ! -d "$d" ]; do t="/${d##*/}$t"; d=$(dirname "$d"); done
@@ -308,6 +315,17 @@ $(git worktree list --porcelain 2>/dev/null \
     | awk '/^worktree /{w=substr($0,10)} $0=="bare"{w=""} /^$/{if (w!="") print w; w=""} END{if (w!="") print w}')
 EOF
     printf '%s' "$best"
+}
+# plugin_line: the command that installs from flight-rules' hooks/git where this run
+# knows it: --from, or this script's own folder when it is flight-rules' own (SELF_TPL,
+# above); else a placeholder, left unquoted. The restore message's plugin line and the
+# required-hook refusal print it.
+plugin_line() {
+    local src=""
+    if [ -n "$FROM" ]; then src=$FROM
+    elif [ -f "$SELF_DIR/$CHAIN" ] && [ -f "$SELF_TPL" ]; then src=$SELF_DIR; fi
+    if [ -n "$src" ]; then printf 'bash %s --from %s' "$(shq "$src/install.sh")" "$(shq "$src")"
+    else printf 'bash <flight-rules>/hooks/git/install.sh --from <flight-rules>/hooks/git'; fi
 }
 # kind_of <path>: what is at <path>, there and not a regular file, said plainly: a
 # FIFO or a socket was called "a directory, or a link to one" (review of f2ed612, F7).
@@ -546,8 +564,13 @@ if [ -n "$FROM" ]; then
                 echo "   $h: $(kind_of "$dst") — left alone; this run writes nothing, and no update can put the file there until it is removed"
                 LEFT=$((LEFT+1))
             elif case " $HOOKS " in *" $h "*) true ;; *) false ;; esac; then
-                echo "   $h: $(kind_of "$dst"), and git needs the file to run its check — remove it, then run this again"
+                echo "   $h: $(kind_of "$dst"), in $HOOKS_DIR, and git needs the file to run its check — remove it, then run this again"
                 REFUSED=1
+            # --stale-only puts no missing install.sh back (below), so run again it
+            # would not restore it: the cp that does (review of 1a5cf53, Gemini F4).
+            elif [ "$STALE_ONLY" -eq 1 ] && [ "$h" = install.sh ]; then
+                echo "   $h: $(kind_of "$dst") — left alone, nothing copied into it; remove it, then copy it in (--stale-only puts no missing install.sh back): cp $(shq "$FROM/install.sh") $(shq "$HOOKS_DIR/")"
+                LEFT=$((LEFT+1))
             else
                 echo "   $h: $(kind_of "$dst") — left alone, nothing copied into it; remove it, then run this again"
                 LEFT=$((LEFT+1))
@@ -742,7 +765,9 @@ fi
 # still looks installed. Fail loudly rather than degrade silently.
 for required in $HOOKS; do
     if [ ! -f "$HOOKS_DIR/$required" ]; then
-        if [ -e "$HOOKS_DIR/$required" ]; then echo "❌ $HOOKS_DIR/$required is $(kind_of "$HOOKS_DIR/$required") — remove it, then run this again."
+        # Removed, it is missing, which a plain install does not copy in: the line that
+        # does (review of 1a5cf53, Gemini F2).
+        if [ -e "$HOOKS_DIR/$required" ]; then echo "❌ $HOOKS_DIR/$required is $(kind_of "$HOOKS_DIR/$required") — remove it, then put the file back, from git if it is committed there, or with flight-rules' install:"; echo "   $(plugin_line)"
         else echo "❌ $HOOKS_DIR/$required is missing — copy it in before installing."; fi
         [ "$required" = "commit-msg" ] && echo "   Without it the note gate never runs and merges go unchecked."
         [ "$required" = "pre-rebase" ] && echo "   Without it a protected branch can be rewritten with a local rebase."
@@ -810,11 +835,7 @@ if [ ! -f "$HOOKS_DIR/$CHAIN" ] && (cd "$HOOKS_DIR" && grep -qF "$CHAIN" $HOOKS)
     # Run where the folder is, after the history line's cd: in another checkout, pasted
     # here, a linked worktree's install refused to write into the main checkout (review
     # of 45f69fa..4c6b627, V2).
-    _src=""
-    if [ -n "$FROM" ]; then _src=$FROM
-    elif [ -f "$SELF_DIR/$CHAIN" ] && [ -f "$SELF_TPL" ]; then _src=$SELF_DIR; fi
-    if [ -n "$_src" ]; then _cmd="${_cd}bash $(shq "$_src/install.sh") --from $(shq "$_src")"
-    else _cmd="${_cd}bash <flight-rules>/hooks/git/install.sh --from <flight-rules>/hooks/git"; fi
+    _cmd="${_cd}$(plugin_line)"
     CHAIN_GONE="$CHAIN_GONE
    From the plugin, with the hooks it ships:
    $_cmd"

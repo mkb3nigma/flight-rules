@@ -370,6 +370,12 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   copies took the new file inside it, reported as synced, the file still not there. It
   is named now and nothing is copied into it; at one of the seven hooks, the run writes
   nothing until it is removed.
+- **A linked worktree whose `GIT_DIR` is spelled in another case**, on a
+  case-insensitive volume (macOS): git lists the main checkout in that spelling.
+  `install.sh`'s refusal to write into the main checkout from a linked worktree compared
+  it with the hooks path in the folder's own spelling, saw two places, and the plain
+  form wrote into the main checkout; 0.29.0 did the same. Every path `install.sh`
+  compares is now read in the spelling the file system gives it.
 
 ### Added
 

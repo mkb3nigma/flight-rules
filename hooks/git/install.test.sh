@@ -1721,6 +1721,14 @@ else
   rm "$W/.flight-rules/hooks/pre-rebase"
   OUT=$(cased "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only); RC=$?
   say "$RC/$(grep -c 'is in the main checkout' <<<"$OUT")/$(grep -c '^   synced pre-rebase' <<<"$OUT")/$(grep -cxF "   git add -- ':(top,literal).flight-rules/hooks'" <<<"$OUT")" "0/0/1/1" "…--stale-only: exit 0, not taken for the main checkout, the missing hook synced, with its git add"
+  # A linked worktree whose GIT_DIR is spelled in another case lists the main checkout in
+  # that spelling: the guard compared it with the hooks path in the folder's own and saw
+  # two places, and the plain form wrote into the main checkout. In 0.29.0 too (review
+  # of 1a5cf53, Fable G1/G2; closed by phys, review of f2ed612, F1).
+  git -C "$W" -c core.hooksPath=/dev/null worktree add -q "$X/lw" -b lw || die "could not add the worktree"
+  git -C "$W" config core.hooksPath "$W/.flight-rules/hooks"; echo "# stale" >> "$W/.flight-rules/hooks/pre-rebase"; MAINSUM=$(cksum < "$W/.flight-rules/hooks/pre-rebase")
+  OUT=$(cd "$X/lw" && HOME="$X/fakehome" GIT_DIR="$X/WORK TREE/.git/worktrees/lw" GIT_WORK_TREE="$X/lw" bash "$P/hooks/git/install.sh" --from "$P/hooks/git" 2>&1); RC=$?
+  say "$RC/$(grep -c 'is in the main checkout' <<<"$OUT")/$(cksum < "$W/.flight-rules/hooks/pre-rebase")" "1/1/$MAINSUM" "a linked worktree whose GIT_DIR is spelled in another case, the plain form: refused, the main checkout's hook unchanged"
   rm -rf "$P"
 fi
 rm -rf "$X"
@@ -1793,9 +1801,26 @@ rm -rf "$D"
 # "remove it" and "is missing — copy it in", the other files already copied.
 D=$(mkrepo); rm "$D/.flight-rules/hooks/pre-rebase"; mkdir "$D/.flight-rules/hooks/pre-rebase"; make_stale "$D" post-commit; PC=$(cksum < "$D/.flight-rules/hooks/post-commit")
 OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
-say "$(head -1 <<<"$OUT")/$(grep -cxF "   pre-rebase: a directory, not a file, and git needs the file to run its check — remove it, then run this again" <<<"$OUT")/$(grep -c 'Nothing was written' <<<"$OUT")/$(grep -c 'is missing' <<<"$OUT")/$(cksum < "$D/.flight-rules/hooks/post-commit")" "1/1/1/0/$PC" "a directory at pre-rebase, a full install: refused, one message, nothing written (the stale post-commit kept)"
+say "$(head -1 <<<"$OUT")/$(grep -cxF "   pre-rebase: a directory, not a file, in $D/.flight-rules/hooks, and git needs the file to run its check — remove it, then run this again" <<<"$OUT")/$(grep -c 'Nothing was written' <<<"$OUT")/$(grep -c 'is missing' <<<"$OUT")/$(cksum < "$D/.flight-rules/hooks/post-commit")" "1/1/1/0/$PC" "a directory at pre-rebase, a full install: refused, one message, nothing written (the stale post-commit kept)"
+# The plain install: removed, the file is missing, which a plain install does not copy
+# in, so "run this again" failed with "missing" (review of 1a5cf53, Gemini F2). The way
+# to put it back, run as printed from a subfolder once the directory is gone.
 OUT=$(run "$D" .flight-rules/hooks/install.sh)
-say "$(head -1 <<<"$OUT")/$(grep -cxF "❌ $D/.flight-rules/hooks/pre-rebase is a directory, not a file — remove it, then run this again." <<<"$OUT")/$(grep -c 'is missing' <<<"$OUT")" "1/1/0" "…and the plain install there: exit 1, named as a directory, not as missing"
+say "$(head -1 <<<"$OUT")/$(grep -cxF "❌ $D/.flight-rules/hooks/pre-rebase is a directory, not a file — remove it, then put the file back, from git if it is committed there, or with flight-rules' install:" <<<"$OUT")/$(grep -cxF "   bash <flight-rules>/hooks/git/install.sh --from <flight-rules>/hooks/git" <<<"$OUT")/$(grep -c 'is missing' <<<"$OUT")" "1/1/1/0" "…and the plain install there, from a copy with no template beside it: exit 1, named as a directory, the placeholder install line"
+Q=$(withtpl); OUT=$(run "$D" "$Q/hooks/git/install.sh")
+CMD=$(grep -A1 "remove it, then put the file back" <<<"$OUT" | tail -1 | sed 's/^   //')
+say "$(head -1 <<<"$OUT")/$CMD" "1/bash $Q/hooks/git/install.sh --from $Q/hooks/git" "…from the plugin's install.sh, no --from: exit 1, its own install line"
+rm -rf "$D/.flight-rules/hooks/pre-rebase"; mkdir -p "$D/sub"; (cd "$D/sub" && HOME="$D/fakehome" eval "$CMD") >/dev/null 2>&1; RC=$?
+say "$RC/$(same "$D/.flight-rules/hooks/pre-rebase" "$H/pre-rebase")" "0/same" "…which, the directory removed, puts pre-rebase back, run as printed from a subfolder"
+rm -rf "$D" "$Q"
+# --stale-only puts no missing install.sh back, so "run this again" over a directory
+# there restored nothing (review of 1a5cf53, Gemini F4): the cp that does.
+D=$(mkrepo); rm "$D/.flight-rules/hooks/install.sh"; mkdir "$D/.flight-rules/hooks/install.sh" "$D/sub"
+OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only)
+CP=$(sed -n 's/^   install.sh: a directory, not a file — left alone, nothing copied into it; remove it, then copy it in (--stale-only puts no missing install.sh back): \(cp .*\)$/\1/p' <<<"$OUT")
+say "$(head -1 <<<"$OUT")/$CP" "0/cp $P/hooks/git/install.sh $D/.flight-rules/hooks/" "a directory at install.sh, --stale-only: exit 0, and the cp that puts it back"
+rmdir "$D/.flight-rules/hooks/install.sh"; (cd "$D/sub" && eval "$CP") >/dev/null 2>&1; RC=$?
+say "$RC/$(same "$D/.flight-rules/hooks/install.sh" "$H/install.sh")" "0/same" "…which, the directory removed, puts it back, run as printed from a subfolder"
 rm -rf "$D" "$P"
 
 finish
