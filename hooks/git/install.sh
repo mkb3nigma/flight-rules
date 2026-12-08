@@ -773,13 +773,14 @@ fi
 git config merge.ff false
 
 # A first install gets flight-rules' template, hooks/conf.example, as the conf where TPL
-# finds one and there is no conf: every key is commented out at its default and described, and the opt-in
-# rules are listed, so a person sees what can be set where it is set (owner,
-# 2026-11-17). Commented out, a default keeps tracking flight-rules' when a release
-# changes it. Only on a first install (FIRST_INSTALL, above: no pre-merge-commit in the
-# folder it installs into): a conf switches on the open-branch limit, so writing one on
-# a clone, an update or a re-run changed a project that had chosen none (review, 2026-11-17). Never from the daily sync (--stale-only), which can
-# copy in a missing hook; never over a conf.
+# finds one and there is no conf: every key is commented out at its default and
+# described, and the opt-in rules are listed, so a person sees what can be set where it
+# is set (owner, 2026-11-17). Commented out, a default keeps tracking flight-rules' when
+# a release changes it. Only on a first install (FIRST_INSTALL, above: no
+# pre-merge-commit in the folder it installs into): a conf switches on the open-branch
+# limit, so writing one on a clone, an update or a re-run changed a project that had
+# chosen none (review, 2026-11-17). Never from a --stale-only run (the daily sync's, or
+# one by hand), which can copy in a missing hook; never over a conf.
 CONF_TO_WRITE=0
 if [ "$STALE_ONLY" -eq 0 ] && [ "$FIRST_INSTALL" -eq 1 ] && [ ! -e "$REPO_ROOT/.flight-rules/conf" ] && [ -f "$TPL" ]; then
     CONF_TO_WRITE=1

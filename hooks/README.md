@@ -72,7 +72,7 @@ and the opt-in rules there are, so the settings are in view where they are set.
 Uncomment a key to change it. A key left commented keeps tracking flight-rules' default.
 A project installed before that, or with no conf, writes it with `bash
 <plugin>/hooks/git/install.sh --conf`, which does nothing else. A `--stale-only` run,
-the daily sync's, never writes it, and nothing overwrites a conf;
+the daily sync's or one by hand, never writes it, and nothing overwrites a conf;
 `docs-consistency.test.sh` keeps the template listing every key doctor knows and every
 opt-in rule.
 
