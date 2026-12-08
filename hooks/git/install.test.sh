@@ -1233,7 +1233,7 @@ say "$(head -1 <<<"$OUT"):$(grep -c 'wrote .flight-rules/conf' <<<"$OUT")" "0:0"
 rm "$E/.flight-rules/conf"
 say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$E")" "0:none" "a re-run after the owner deleted the conf: exit 0, and it stays deleted"
 rm "$E/.flight-rules/hooks/pre-merge-commit"
-say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only):$(has_conf "$E")" "0:none" "the daily sync, copying a missing hook in, no conf: exit 0, and no conf — it writes hooks only"
+say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only):$(has_conf "$E")" "0:none" "--stale-only, copying a missing hook in, no conf: exit 0, and no conf — it writes hooks only"
 rm "$E/.flight-rules/hooks/pre-merge-commit"
 say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$E")" "0:written" "a full update into a folder that lost pre-merge-commit, no conf: a first install by its test, so it writes the conf"
 D=$(mkrepo); P=$(withtpl)

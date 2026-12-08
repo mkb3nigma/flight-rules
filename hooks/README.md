@@ -65,11 +65,12 @@ PROTECTED_BRANCHES=^(main|release/.*)$
 WORKTREE_DIR=.worktrees
 ```
 
-A first `install.sh` (not `--stale-only`) writes it from `hooks/conf.example` when the
-project has none and that template is there: every key commented out at its default,
-with what it does and the opt-in rules there are, so the settings are in view where they
-are set. Uncomment a key to change it. A key left commented keeps tracking flight-rules'
-default. A project installed before that, or with no conf, writes it with `bash
+A first `install.sh` (not `--stale-only`; one that finds no `pre-merge-commit` in the
+folder it installs into) writes it from `hooks/conf.example` when the project has none
+and that template is there: every key commented out at its default, with what it does
+and the opt-in rules there are, so the settings are in view where they are set.
+Uncomment a key to change it. A key left commented keeps tracking flight-rules' default.
+A project installed before that, or with no conf, writes it with `bash
 <plugin>/hooks/git/install.sh --conf`, which does nothing else. A `--stale-only` run,
 the daily sync's, never writes it, and nothing overwrites a conf;
 `docs-consistency.test.sh` keeps the template listing every key doctor knows and every
