@@ -579,17 +579,20 @@ twice; doctor says so. A hook of flight-rules' you adapted before 0.30.0 has no 
 line, so it runs no project hook of its name until it gets line 2 of this release's
 copy; doctor names it. A project's own hook under a pass-through's name, kept in
 flight-rules' folder as 0.29.0 advised, runs in the pass-through's place, so one of that
-name in `.git/hooks/` does not; install and doctor say so (merge the two if both should
-run).
+name in `.git/hooks/` does not (merge the two if both should run). Doctor says so
+unless the setting is `off`; install, on a run that sets `core.hooksPath` (not one that
+takes it back from a hook manager again).
 
 - **Names flight-rules has no check for** run through eight identical pass-through
   files installed beside the hooks: `applypatch-msg`, `pre-applypatch`,
   `post-applypatch`, `prepare-commit-msg`, `post-commit`, `post-checkout`,
   `post-rewrite`, `pre-auto-gc` (husky's list, less the six flight-rules checks). For
-  another name, copy one under it and commit it; install and doctor print the `cp`.
+  another name, copy one under it and commit it. Doctor prints the `cp` while the setting
+  is `default` or a folder; install, on such a run, unless it is `off`.
 - **`reference-transaction` runs no project hook** (owner, 2026-11-25): it fires
   several times for every ref a command moves, and chained it took a 30-commit rebase
-  from 3.4 s to 10.5 s. Install and doctor name a project's own as not run.
+  from 3.4 s to 10.5 s. Doctor names a project's own as not run unless the setting
+  is `off`; install, on such a run.
 - **The chain file missing** (the hooks committed without it): each hook says so in
   one line and goes on with its own check; the project's hook is not run. It once failed
   instead, which stopped every commit in every other clone with no way through printed,
