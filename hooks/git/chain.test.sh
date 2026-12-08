@@ -171,8 +171,9 @@ chmod +x "$D/.git/hooks/commit-msg"; commit_in "$D"
 say "$RC/$(grep -c '^RAN outer' "$LOG")/$(nran inner commit-msg)/$(nown commit-msg)/${ERR:-quiet}" "0/1/1/2/quiet" "a project hook committing in another clone: both clones' checks and project hooks ran once, nothing said"
 # The depth stops a chain all the same, at five hops, with a line of its own: no loop
 # was seen, and it was called one (D2 of #224, S3).
-# A depth too long for bash to compare is stopped too, without bash's error: read "not
-# under 5" it ran the project's hook and passed on a wrapped depth (review of D2, F4).
+# A depth too long for bash to compare is stopped too, without bash's error. Asked "5 or
+# more?" (b2c4fba), the failed test read as "not 5 or more", and it ran the project's hook
+# and passed on a wrapped depth (review of D2, F4).
 D=$(mk t11g); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks default; proj_hook "$D/.git/hooks/commit-msg" p
 for dp in 5 99999999999999999999; do
   : > "$LOG"; echo "x$RANDOM" >> "$D/a"; ERR=$(cd "$D" && FLIGHT_RULES_CHAIN_DEPTH=$dp git commit -qam "feat: c" 2>&1 >/dev/null); RC=$?
