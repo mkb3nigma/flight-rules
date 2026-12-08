@@ -11,7 +11,9 @@
 # A key set on two lines takes the last one: a second line does not add to the first.
 # Each key is described in full in flight-rules' hooks/README.md → Configuration.
 # flight-rules-doctor.sh checks each value you set and names a key it does not know.
-# install.sh writes this file when a project has none, and never overwrites one.
+# install.sh writes this file on a first install (no pre-merge-commit in the hooks folder,
+# not --stale-only) when a project has none, and `install.sh --conf` on request; neither
+# overwrites one.
 
 # ── Branches ─────────────────────────────────────────────────────────────────
 # Branches no commit lands on directly. A POSIX regex, matched case-insensitively;

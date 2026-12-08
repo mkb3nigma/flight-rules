@@ -36,11 +36,12 @@
 # read hooks before (.git/hooks, a global or system core.hooksPath, or a local one naming a folder
 # that is not flight-rules', which is left as it was) in flight-rules.projectHooks, and
 # names the hooks there that keep running after flight-rules' own checks (#111).
-# A first install, one that finds no pre-merge-commit in the hooks folder (installing
-# from nothing, for one), also writes the conf from ../conf.example (beside --from's
-# directory, else this script's) when there is none and that template is there. A project that
-# installed before that, or chose no conf then, writes it with --conf, which does that
-# and nothing else.
+# A first install, one (not --stale-only) that finds no pre-merge-commit in the hooks
+# folder (installing from nothing, for one), also writes the conf from ../conf.example
+# (beside --from's directory, else this script's) when there is none and that template
+# is there. A project without one (it installed before that, chose no conf then, or
+# installed from a copy with no template) writes it with --conf, which does that and
+# nothing else.
 
 set -euo pipefail
 # An exported CDPATH holding `.` makes cd print where it went, so a $(cd … && pwd -P)
@@ -148,7 +149,7 @@ write_conf() {
 
 # run_conf_only: --conf, a job of its own, and the whole run: the template as the conf,
 # for a project a first install did not give one (it installed before first installs
-# wrote one, or deleted it). Only a first install writes one unasked, since a conf
+# wrote one, from a copy with no template, or deleted it). Only a first install writes one unasked, since a conf
 # switches on the open-branch limit (below); here the person asked for it. Never over a
 # conf: doctor's hand-run cp, which this replaces, overwrote one. Kept in this script
 # behind this one function, not a script of its own: a new file would be one more for
@@ -771,7 +772,7 @@ fi
 git config merge.ff false
 
 # A first install gets flight-rules' template, hooks/conf.example, as the conf where TPL
-# finds one: every key is commented out at its default and described, and the opt-in
+# finds one and there is no conf: every key is commented out at its default and described, and the opt-in
 # rules are listed, so a person sees what can be set where it is set (owner,
 # 2026-11-17). Commented out, a default keeps tracking flight-rules' when a release
 # changes it. Only on a first install (FIRST_INSTALL, above: no pre-merge-commit in the

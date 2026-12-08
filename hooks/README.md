@@ -488,10 +488,10 @@ the same checks in that tool's hook protocol; the point of keeping them in
   state) gets git's own words and its `safe.directory` line as a ⚠️, installs nothing
   and exits 0 too; doctor, run there, says "not inside a git repository" as its ❌, since
   git refuses it every command.
-  A first install — one that finds no `pre-merge-commit` in the hooks folder, as
-  installing from nothing does — in a project with no conf also gets
-  `.flight-rules/conf`, written from `../conf.example` where there is one (beside `--from`'s directory, else
-  the script's own). Nothing else writes one unasked: a conf is what tells
+  A first install — one, not `--stale-only`, that finds no `pre-merge-commit` in the
+  hooks folder, as installing from nothing does — in a project with no conf also gets
+  `.flight-rules/conf`, written from `../conf.example` where there is one (beside
+  `--from`'s directory, else the script's own). Nothing else writes one unasked: a conf is what tells
   `session-start.sh` a project uses flight-rules, and switches on the open-branch
   limit, so a clone, an update or a re-run that wrote one changed a project that had
   chosen none. Any run but `--stale-only` that writes none but copies files in or sets
