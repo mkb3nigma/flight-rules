@@ -1079,9 +1079,9 @@ say "$(head -1 <<<"$OUT")/$(git -C "$D" config --local core.hooksPath)/$(grep -c
 say "$(grep -c 'These keep running' <<<"$OUT")/$(grep -c '^   Not run until flight-rules-chain.sh is restored (below), from .*: commit-msg' <<<"$OUT")" "0/1" "…and the project's commit-msg is said not to run until it is restored, not to keep running"
 rm -f "$D/.git/hooks/commit-msg"
 say "$(grep -cxF '   bash <flight-rules>/hooks/git/install.sh --from <flight-rules>/hooks/git' <<<"$OUT")/$(grep -c 'git checkout' <<<"$OUT")" "1/0" "…with the plugin's command, and no history line where it was never committed"
-P=$(mkplugin); git -C "$D" config --unset core.hooksPath
+P=$(mkplugin); cp "$H/../conf.example" "$P/hooks/" || die "could not copy the template"; git -C "$D" config --unset core.hooksPath
 OUT=$(run "$D" "$P/hooks/git/install.sh")
-say "$(grep -cxF "   bash $P/hooks/git/install.sh --from $P/hooks/git" <<<"$OUT")" "1" "…run as the plugin's own install.sh, the command names its folder"
+say "$(grep -cxF "   bash $P/hooks/git/install.sh --from $P/hooks/git" <<<"$OUT")" "1" "…run as the plugin's own install.sh, its template beside it, the command names its folder"
 CMD=$(grep -A1 'From the plugin' <<<"$OUT" | tail -1)
 (cd "$D" && HOME="$D/fakehome" eval "$CMD") >/dev/null 2>&1
 say "$(same "$D/.flight-rules/hooks/flight-rules-chain.sh" "$H/flight-rules-chain.sh")" "same" "…and that command puts it back"
@@ -1417,10 +1417,10 @@ say "$(git -C "$W" diff --cached --name-only)|$(git -C "$D" diff --cached --name
 rm -rf "$D" "$P"
 
 echo "A flight-rules copy elsewhere in the checkout is the plugin, not the project's copy (review of 838b445, R7):"
-# flight-rules' own tree is told by its plugin.json, two folders up from hooks/git, as
-# the plugin cache has it; a project's copy has none, wherever the hooks folder is.
-D=$(mkrepo); mkdir -p "$D/vendor/fr/hooks/git" "$D/vendor/fr/.claude-plugin"; for h in $FILES; do cp "$H/$h" "$D/vendor/fr/hooks/git/" || die "could not copy $h"; done
-printf '{ "name": "flight-rules", "version": "9.9.9" }\n' > "$D/vendor/fr/.claude-plugin/plugin.json"
+# flight-rules' own hooks/git is told by the conf template beside it, ../conf.example,
+# as the plugin has it; a project's copy has none, wherever the hooks folder is.
+D=$(mkrepo); mkdir -p "$D/vendor/fr/hooks/git"; for h in $FILES; do cp "$H/$h" "$D/vendor/fr/hooks/git/" || die "could not copy $h"; done
+cp "$H/../conf.example" "$D/vendor/fr/hooks/" || die "could not copy the template"
 rm "$D/.flight-rules/hooks/$CHAIN"
 OUT=$(run "$D" vendor/fr/hooks/git/install.sh)
 say "$(head -1 <<<"$OUT")/$(grep -A1 'From the plugin' <<<"$OUT" | tail -1)" "0/   bash $D/vendor/fr/hooks/git/install.sh --from $D/vendor/fr/hooks/git" "a vendored copy of flight-rules, run with the hooks folder missing its chain file: exit 0, and its own command"

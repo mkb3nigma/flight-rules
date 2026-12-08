@@ -129,6 +129,12 @@ SELF_DIR=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 # flight-rules' conf template, hooks/conf.example: beside --from's directory, else beside
 # this script's. A project's own copy of this script has none beside it.
 TPL="${FROM:-$SELF_DIR}/../conf.example"
+# This script's own template. With one beside it, the script is flight-rules' own
+# hooks/git (the plugin's, or a copy of flight-rules vendored in a project), not a
+# project's copy: the one test of that, read by the restore message's plugin line and
+# by the no-conf line (D2 of #224, Q3). Its known cost: a project that keeps its own
+# .flight-rules/conf.example has its copy taken for flight-rules'.
+SELF_TPL="$SELF_DIR/../conf.example"
 # What a conf changes, said by both writers: the open-branch warning, which session-start
 # gives only where there is a conf. Not doctor's ❌ lines: those show daily wherever the
 # hooks are wired, conf or none, and both writers run there (review, 2026-11-18). No
@@ -672,9 +678,10 @@ done
 # Where the hooks folder is: the checkout that holds it (HOOKS_HOME, nothing when none
 # does), its path from that checkout's top (HOOKS_REL, nothing when it is the top), and
 # that path as a pathspec's prefix (HOOKS_PFX). The restore line, the --conf line's test
-# and the printed `git add` are built from these. Built from core.hooksPath's text, a folder spelled `.flight-rules/hooks/`,
-# `./.flight-rules/hooks`, `sub/../.flight-rules/hooks`, or absolute through a link,
-# made pathspecs that matched no committed file: the restore line went missing, the
+# and the printed `git add` are built from these. Built from core.hooksPath's text, a
+# folder spelled `.flight-rules/hooks/`, `./.flight-rules/hooks`,
+# `sub/../.flight-rules/hooks`, or absolute through a link, made pathspecs that matched
+# no committed file: the restore line went missing, the
 # --conf line was printed over committed hooks, and the printed `git add` was spelled as
 # core.hooksPath was, which staged nothing for `./…`, `sub/../…` or a link (AA1, V1 of
 # #224). Where this run sets core.hooksPath (PATH_IS_SET=0), the folder is
@@ -711,17 +718,14 @@ if [ ! -f "$HOOKS_DIR/$CHAIN" ] && (cd "$HOOKS_DIR" && grep -qF "$CHAIN" $HOOKS)
    ${_cd}git checkout $_cs -- $(shq ":(top)$_cf")"
     fi
     # The plugin's hooks/git where this run knows it: --from, or this script's own folder
-    # when it is flight-rules' own tree, the plugin.json two folders up naming it, as in
-    # the plugin cache or a copy of flight-rules vendored in a project; else a
-    # placeholder, left unquoted. A project's copy has no such file beside it, wherever
-    # the hooks folder is: told apart by where the copy sat, a linked worktree's own copy
-    # was named as the plugin (Z1 of #224), a vendored copy was not (review of 838b445,
+    # when it is flight-rules' own (SELF_TPL, above); else a placeholder, left unquoted.
+    # Told apart by where the copy sat, a linked worktree's own copy was named as the
+    # plugin (Z1 of #224), a vendored copy of flight-rules was not (review of 838b445,
     # R7), and with the hooks folder in no checkout (a bare repository's, one outside
-    # every checkout) the project's copy was named again (second review, F5).
+    # every checkout) the project's copy was named again (second review of fe2aa94, F5).
     _src=""
     if [ -n "$FROM" ]; then _src=$FROM
-    elif [ -f "$SELF_DIR/$CHAIN" ] && grep -qE '"name"[[:space:]]*:[[:space:]]*"flight-rules"' \
-        "$SELF_DIR/../../.claude-plugin/plugin.json" 2>/dev/null; then _src=$SELF_DIR; fi
+    elif [ -f "$SELF_DIR/$CHAIN" ] && [ -f "$SELF_TPL" ]; then _src=$SELF_DIR; fi
     if [ -n "$_src" ]; then _cmd="bash $(shq "$_src/install.sh") --from $(shq "$_src")"
     else _cmd="bash <flight-rules>/hooks/git/install.sh --from <flight-rules>/hooks/git"; fi
     CHAIN_GONE="$CHAIN_GONE
@@ -897,7 +901,7 @@ elif [ "$CONF_HINT" -eq 1 ]; then
     # #224, Q3). Where this script has one beside it, its own --conf, without --from,
     # writes it; the placeholder only where neither has one (review of D2, F7).
     echo "   No .flight-rules/conf, and none written: no conf template at $(shq "$TPL")."
-    if [ -f "$SELF_DIR/../conf.example" ]; then
+    if [ -f "$SELF_TPL" ]; then
         echo "   This install.sh has one beside it. To write the conf from it, every setting at its default:"
         printf '   bash %s --conf\n' "$(shq "$SELF_DIR/install.sh")"
     else
