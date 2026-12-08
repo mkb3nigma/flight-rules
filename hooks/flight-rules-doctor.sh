@@ -630,11 +630,11 @@ else
           bad "$key='$val' is not a valid regex — every branch is taken as matching it, so each gate it sets is closed on every branch until it is fixed"
         elif [[ -n "$(perl_escapes "$val")" || "$val" != ^* ]]; then
           # A Perl-style escape compiles, but POSIX does not define it, and bash and grep
-          # read it two ways: on macOS bash takes \d for the letter d and grep for a
+          # can read it two ways: on macOS bash takes \d for the letter d and grep for a
           # digit, so the agent guard and the git hooks protect different branches; on
           # Linux a gate it sets can match none of them, with nothing said (0.30.0 release
           # review, A2). A ⚠️, not a ❌: a stop here would be new, and the owner's call.
-          [[ -z "$(perl_escapes "$val")" ]] || warn "$key='$val' has a Perl-style escape, which POSIX regular expressions do not define:$(perl_escapes "$val"). bash and grep read it two ways (on macOS, bash takes \\d for the letter d and grep for a digit), so the agent guard and the git hooks can disagree on the branches it names, and on Linux it can match none of them. Write the POSIX form"
+          [[ -z "$(perl_escapes "$val")" ]] || warn "$key='$val' has a Perl-style escape, which POSIX regular expressions do not define:$(perl_escapes "$val"). bash and grep can read it two ways (on macOS, bash takes \\d for the letter d and grep for a digit), so the agent guard and the git hooks can disagree on the branches it names, and on Linux it can match none of them. Write the POSIX form"
           [[ "$val" == ^* ]] || warn "$key='$val' is unanchored — 'main' also matches 'maintenance'; use ^main\$"
         else ok "$key=$val"; fi ;;
       MERGE_NEEDS_INSTRUCTION)

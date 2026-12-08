@@ -33,7 +33,7 @@
 # project's own commit-msg) included: it is moved aside to <hook>.orig and named, with
 # how to run it from a folder of its own. A project's own install.sh is left alone. The sync writes
 # nothing while flight-rules-chain.sh cannot be put in place; a full install replaces it. Where this run sets core.hooksPath, it records where git
-# read hooks before (.git/hooks, a global core.hooksPath, or a local one naming a folder
+# read hooks before (.git/hooks, a global or system core.hooksPath, or a local one naming a folder
 # that is not flight-rules', which is left as it was) in flight-rules.projectHooks, and
 # names the hooks there that keep running after flight-rules' own checks (#111).
 # A first install, one that puts the hooks in from nothing, also writes the conf from

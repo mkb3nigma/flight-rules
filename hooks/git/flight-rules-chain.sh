@@ -48,8 +48,9 @@
 # No loops: nothing is chained when the folder is flight-rules' own, when the project's
 # hook is flight-rules' (a link), or when this hook is not the one git ran (a hook
 # manager in front, calling flight-rules' by path). A project hook that calls back into
-# flight-rules' is stopped the first time it does, with one line on stderr. Stopped at
-# depth 5 instead, a global hook that runs the repository's hooks by `git rev-parse
+# flight-rules' is stopped with one line on stderr: the first time where the processes
+# can be read and no git process stands between (below), else at depth 5. Stopped at
+# depth 5 alone, a global hook that runs the repository's hooks by `git rev-parse
 # --git-path hooks` ran 5 times a commit and flight-rules' check 6 (0.30.0 release
 # review, A3). Each hop adds this hook's path and its process id to
 # FLIGHT_RULES_CHAIN_SEEN. A hook that finds its own path there is a loop only when that
