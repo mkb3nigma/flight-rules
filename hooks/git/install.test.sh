@@ -1327,6 +1327,17 @@ rm "$E/.flight-rules/hooks/post-commit"   # so the update copies one in
 OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")
 say "$(head -1 <<<"$OUT"):$(has_conf "$E"):$(grep -c 'No .flight-rules/conf' <<<"$OUT"):$(grep -c 'new: post-commit' <<<"$OUT")" "0:none:0:1" "…and once the hooks are committed, a project with no conf hears nothing of it, on an update that copies a hook in too"
 
+echo "A conf that is a link to nothing is a conf: nothing is written through it (#225):"
+# `-e` follows the link, so a dangling one read as no conf, and a first install, or
+# --conf, wrote the template at the link's target, outside the repository here.
+for how in first conf; do
+  E=$(mkempty); P=$(withtpl); X=$(tmpd); mkdir -p "$E/.flight-rules" && ln -s "$X/conf" "$E/.flight-rules/conf" || die "could not make the dangling conf link"
+  if [ "$how" = first ]; then OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+  else OUT=$(run "$E" "$P/hooks/git/install.sh" --conf); fi
+  say "$(head -1 <<<"$OUT"):$([ -e "$X/conf" ] && echo written || echo none):$([ -L "$E/.flight-rules/conf" ] && echo link):$(grep -c 'wrote .flight-rules/conf\|already there' <<<"$OUT"):$(grep -cF ".flight-rules/conf is a link to $X/conf, which is not there: no conf written through it" <<<"$OUT")" "0:none:link:0:1" "$how: a dangling .flight-rules/conf: exit 0, nothing written at its target, the link kept, saying so"
+  rm -rf "$E" "$P" "$X"
+done
+
 echo "--conf writes the template as the conf where there is none, and nothing else (owner, 2026-11-18):"
 D=$(mkrepo); P=$(withtpl); git -C "$D" config --unset core.hooksPath; HS=$(sums "$D/.flight-rules/hooks")
 OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git" --conf)

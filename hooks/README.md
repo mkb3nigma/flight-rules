@@ -493,7 +493,8 @@ the same checks in that tool's hook protocol; the point of keeping them in
   A first install — one, not `--stale-only`, that finds no `pre-merge-commit` in the
   folder it installs into, as installing from nothing does — in a project with no conf
   also gets `.flight-rules/conf`, written from the `conf.example` beside `--from`'s
-  directory where there is one (a first install copies from `--from`; without it, a
+  directory where there is one (a `.flight-rules/conf` that is a link to nothing is a
+  conf: nothing is written through it, and the install says so) (a first install copies from `--from`; without it, a
   folder with no `pre-merge-commit` stops at the missing-hook ❌). Nothing else writes one
   unasked: a conf is what tells `session-start.sh` a project uses flight-rules, and
   switches on the open-branch limit, so a clone, an update or a re-run that wrote one
@@ -502,7 +503,7 @@ the same checks in that tool's hook protocol; the point of keeping them in
   in another checkout of the repository), and their `pre-merge-commit` not yet added to
   git prints a `--conf` line instead (a first
   install that stopped part-way, run again, for one). `--conf` writes it
-  and does nothing else: never over a conf, where it names the template, where there is one, and
+  and does nothing else: never over a conf (a link to nothing included, said as one), where it names the template, where there is one, and
   from the template beside `--from`'s directory or its own, failing when there is none
   there (a project's own copy, as a rule). A project's copy with its own `conf.example`
   beside its folder (`<folder>/../conf.example`) is taken for flight-rules': run without

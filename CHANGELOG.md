@@ -215,7 +215,8 @@ copies files in or sets `core.hooksPath`, with the hooks folder in the checkout 
 and their `pre-merge-commit` not yet added to git, prints how to write one (a first install that
 stopped part-way, run again, for one); `--stale-only` never does.
 **`install.sh --conf`** writes that commented
-default conf into a project already installed, never over an existing one, and does
+default conf into a project already installed, never over an existing one (a link to
+a missing file included, which it names), and does
 nothing else. A conf turns on the open-branch warning in the day's first
 session.
 

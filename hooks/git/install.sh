@@ -162,6 +162,16 @@ conf_effect() {
     echo "   A conf turns on the open-branch warning: the day's first session warns at"
     echo "   OPEN_BRANCH_LIMIT open branches (the conf says how many, and how to turn it off)."
 }
+# conf_there: an entry at .flight-rules/conf, a link included whose target is not there.
+# `-e` follows the link, so a dangling one read as no conf, and the template was written
+# through it, to the link's target, outside the repository perhaps (#225).
+CONF_AT="$REPO_ROOT/.flight-rules/conf"
+conf_there() { [ -e "$CONF_AT" ] || [ -L "$CONF_AT" ]; }
+# dangling_conf <lead>: said where the conf is such a link, after <lead>; nothing else.
+dangling_conf() {
+    [ -L "$CONF_AT" ] && [ ! -e "$CONF_AT" ] || return 0
+    echo "$1 .flight-rules/conf is a link to $(shq "$(readlink "$CONF_AT")"), which is not there: no conf written through it. Make the link's target, or remove the link and run this again."
+}
 # write_conf <lead>: the template as .flight-rules/conf, said after <lead> (✅, or the
 # indent under the install's own ✅), with what a conf changes. A failed write stops the
 # run. Both writers' one copy (0.30.0 code-design check, K6).
@@ -181,7 +191,8 @@ write_conf() {
 # behind this one function, not a script of its own: a new file would be one more for
 # every project to sync and commit, and for doctor to list (owner's K9, 0.30.0).
 run_conf_only() {
-    if [ -e "$REPO_ROOT/.flight-rules/conf" ]; then
+    if [ -L "$CONF_AT" ] && [ ! -e "$CONF_AT" ]; then dangling_conf "⚠️"; exit 0; fi
+    if conf_there; then
         echo "✅ .flight-rules/conf is already there: nothing written."
         [ -f "$TPL" ] && echo "   Every key and opt-in rule, each at its default with what it does: $(shq "$TPL")"
         exit 0
@@ -896,7 +907,7 @@ git config merge.ff false
 # chosen none (review, 2026-11-17). Never from a --stale-only run (the daily sync's, or
 # one by hand), which can copy in a missing hook; never over a conf.
 CONF_TO_WRITE=0
-if [ "$STALE_ONLY" -eq 0 ] && [ "$FIRST_INSTALL" -eq 1 ] && [ ! -e "$REPO_ROOT/.flight-rules/conf" ] && [ -f "$TPL" ]; then
+if [ "$STALE_ONLY" -eq 0 ] && [ "$FIRST_INSTALL" -eq 1 ] && ! conf_there && [ -f "$TPL" ]; then
     CONF_TO_WRITE=1
 fi
 
@@ -913,7 +924,7 @@ fi
 CONF_HINT=0
 if [ "$STALE_ONLY" -eq 0 ] && [ "$CONF_TO_WRITE" -eq 0 ] \
     && { [ "$SYNCED" -gt 0 ] || [ "$PATH_IS_SET" -eq 0 ]; } \
-    && [ ! -e "$REPO_ROOT/.flight-rules/conf" ] && [ "$HOOKS_HOME" = "$ROOT_P" ] \
+    && ! conf_there && [ "$HOOKS_HOME" = "$ROOT_P" ] \
     && ! git -C "$REPO_ROOT" ls-files --error-unmatch -- ":(top)${HOOKS_PFX}pre-merge-commit" >/dev/null 2>&1; then
     CONF_HINT=1
 fi
@@ -921,6 +932,7 @@ fi
 echo "✅ git hooks installed"
 echo "   core.hooksPath = $(git config --local core.hooksPath)"
 [ "$CONF_TO_WRITE" -eq 0 ] || write_conf "  "
+[ "$STALE_ONLY" -eq 1 ] || [ "$FIRST_INSTALL" -eq 0 ] || dangling_conf "  "
 [ -z "$CHAIN_GONE" ] || printf '%s\n' "$CHAIN_GONE"
 if [ "$CONF_HINT" -eq 1 ] && [ -f "$TPL" ]; then
     echo "   No .flight-rules/conf, and none written: the hooks were here before this run (a first install that stopped part-way?). To write one, every setting at its default:"
