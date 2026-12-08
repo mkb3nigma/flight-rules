@@ -355,6 +355,19 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   the clone's. The doctor reads it first now, as git ranks it, and so does session start
   when it decides whether a project uses flight-rules; its `HOOK_SYNC=auto` and
   uncommitted-changes checks, and `install.sh`, still read the clone's (#207).
+- **`install.sh` and the hooks folder's path** (#226). `core.hooksPath=.` (the
+  checkout's top) was called "outside this repository" by `--stale-only`, the daily
+  sync, and by `--this-checkout`, and from a linked worktree the main checkout's top
+  went past the refusal that keeps the plain form from writing there. On a
+  case-insensitive volume (macOS), a spelling in another case (`.Flight-Rules/hooks`)
+  lost the restore line, printed the `--conf` line over committed hooks and printed a
+  `git add` that staged nothing; it is now read as the folder spells itself. A folder
+  name holding `*`, `?` or `[` was read as a glob in the pathspecs install builds, so a
+  file under `hk[1]/` matched the same file under `hk1/`; each is `literal` now. A relative `GIT_DIR` and `GIT_WORK_TREE` exported from a subfolder
+  printed the `--conf` line over committed hooks. A directory, or a link to one, at the
+  path of a file install copies took the new file inside it, said "synced", and the
+  file was still not there; it is left alone and named. And a path that is not UTF-8
+  (Linux) dropped lines from the `HOOK_SYNC=auto` notice.
 
 ### Added
 

@@ -245,20 +245,31 @@ read_first_install
 # review), and resolved by name alone, wt/missing/../lnk/x did too, lnk a link into the
 # main checkout (fix review). A dangling link fails mkdir -p loudly on BSD and GNU
 # alike (round 3 review, W3/W4: no refusal added for it).
+# Each existing directory as the file system spells it, by the external pwd: bash's own
+# keeps the case typed, so on a case-insensitive volume (macOS) core.hooksPath spelled
+# .Flight-Rules/hooks made pathspecs git matched to nothing — no restore line, the --conf
+# line over committed hooks, a git add that staged nothing (#226, P6). The builtin where
+# there is no external one.
+phys() {
+    cd -P "$1" && { env pwd -P 2>/dev/null || pwd -P; }
+}
 resolved() {
     local d="$1" t="" p c
     [ "$d" = / ] || d="${d%/}"
     while [ ! -d "$d" ]; do t="/${d##*/}$t"; d=$(dirname "$d"); done
-    p=$(cd -P "$d" && pwd -P)
+    p=$(phys "$d")
     local IFS=/; set -f
     for c in $t; do
         case "$c" in ''|.) ;; ..) p=$(dirname "$p") ;; *) p="${p%/}/$c" ;; esac
-        [ -d "$p" ] && p=$(cd -P "$p" && pwd -P)
+        [ -d "$p" ] && p=$(phys "$p")
     done
     set +f
     printf '%s' "$p"
 }
-inside() { case "$(resolved "$1")" in "$(cd -P "$2" && pwd -P)"/*) return 0 ;; esac; return 1; }
+# inside <path> <dir>: <path> is <dir> or beneath it. The top itself counts: with
+# core.hooksPath=., the sync and --this-checkout called the hooks "outside this
+# repository", and the linked-worktree guard missed the main checkout's top (#226, P5).
+inside() { local r; r=$(cd -P "$2" && pwd -P); case "$(resolved "$1")" in "$r"|"$r"/*) return 0 ;; esac; return 1; }
 inside_repo() { inside "$1" "$REPO_ROOT"; }
 # The main worktree's path, from a linked worktree; nothing in the main one itself, or
 # when the main one is bare. It is the first entry `git worktree list` prints.
@@ -294,6 +305,9 @@ EOF
 }
 # from_top <checkout> <path>: <path> from <checkout>'s top, both as `pwd -P` spells them;
 # nothing for the top itself, which `:(top)` names alone (`:(top).` matches nothing).
+# Every pathspec built from it is `literal` too: a folder name holding *, ? or [ was read
+# as a glob, and the restore lookup, the index check and the printed `git add` matched
+# other files, or none (#226).
 from_top() { local p; p=$(resolved "$2"); [ "$p" = "$1" ] || printf '%s' "${p#"$1"/}"; }
 # restore_commit <path>: the commit to restore <path> from, in the history of HEAD of the
 # repository git finds from here. The last commit `git log` shows for it (at a merge
@@ -305,7 +319,7 @@ from_top() { local p; p=$(resolved "$2"); [ "$p" = "$1" ] || printf '%s' "${p#"$
 # function, so that another checkout's history is read the same way, in its own place.
 restore_commit() {
     local c
-    c=$(git log -1 --format=%H -- ":(top)$1" 2>/dev/null) || c=""
+    c=$(git log -1 --format=%H -- ":(top,literal)$1" 2>/dev/null) || c=""
     [ -z "$c" ] || git cat-file -e "$c:$1" 2>/dev/null || c=$(git rev-parse -q --verify "$c^1" 2>/dev/null) || c=""
     printf '%s' "$c"
 }
@@ -451,7 +465,8 @@ if [ -n "$FROM" ]; then
             # to run there, a worktree session was sent back to the branch nothing can be
             # committed on (#99, 2026-10-21). Git runs the main checkout's copy meanwhile.
             if [ "$THIS_CHECKOUT" -eq 1 ]; then
-                _rel=$(cd -P "$HOOKS_DIR" && pwd -P); _rel=${_rel#"$(cd -P "$MAIN" && pwd -P)"/}
+                # Empty for the main checkout's top, which this checkout's top stands for.
+                _rel=$(from_top "$(cd -P "$MAIN" && pwd -P)" "$HOOKS_DIR")
                 [ -d "$REPO_ROOT/$_rel" ] || { echo "❌ $_rel is not in this checkout — nothing here to update (is it committed in the main checkout?)"; exit 1; }
                 # Resolved, not only present: a link there to the main checkout's copy
                 # took the write back into it (group A fix review round 2, F0).
@@ -470,9 +485,9 @@ if [ -n "$FROM" ]; then
                     echo "   Or update the main checkout's copy there, on a branch the diff can be committed on, not a protected one."
                     exit 1
                 }
-                HOOKS_DIR="$REPO_ROOT/$_rel"; MAIN=""; ACTIVE="This checkout's copy (git runs the main checkout's until it is merged there)"
+                HOOKS_DIR="$REPO_ROOT${_rel:+/$_rel}"; MAIN=""; ACTIVE="This checkout's copy (git runs the main checkout's until it is merged there)"
                 read_first_install
-                echo "   updating this checkout's copy, $_rel — git runs the main checkout's until this is merged there"
+                echo "   updating this checkout's copy, ${_rel:-its top} — git runs the main checkout's until this is merged there"
             fi
         fi
     # The plain form, from a linked worktree whose hooks are in the main checkout, wrote
@@ -505,7 +520,14 @@ if [ -n "$FROM" ]; then
     TO_COPY=""; DOWN=""; FOREIGN=""; REFUSED=0; ACT=updating; [ "$NOWRITE" -eq 1 ] && ACT=stale
     for h in $FILES; do
         src="$FROM/$h"; dst="$HOOKS_DIR/$h"
-        if [ ! -f "$dst" ]; then
+        # There, and not a file: a directory, or a link to one. The copy below moved the
+        # new file into it, said "synced" and exited 0, the hook still not there (#226).
+        # Left alone and named, as a hook that is not flight-rules' is; a link to nothing
+        # is replaced like a missing file, the link and not its target.
+        if [ -e "$dst" ] && [ ! -f "$dst" ]; then
+            echo "   $h: not a file (a directory, or a link to one) — left alone, nothing copied into it; remove it, then run this again"
+            LEFT=$((LEFT+1))
+        elif [ ! -f "$dst" ]; then
             # A missing install.sh is not put back unattended: nothing needs it to run
             # the hooks, a project may have removed it on purpose, and from a worktree it
             # sent everyone to the main checkout every day (second review, C1). Doctor
@@ -728,7 +750,8 @@ HOOKS_PFX=${HOOKS_REL:+$HOOKS_REL/}
 # (0.30.0 release review, A5).
 CHAIN_GONE=""
 if [ ! -f "$HOOKS_DIR/$CHAIN" ] && (cd "$HOOKS_DIR" && grep -qF "$CHAIN" $HOOKS); then
-    CHAIN_GONE="⚠️  $HOOKS_DIR/$CHAIN is missing, and the hooks here source it as their first command: each says so and runs its own check, but no project hook runs after flight-rules' own. Restore it, then commit it with the hooks."
+    _gone=missing; [ ! -e "$HOOKS_DIR/$CHAIN" ] || _gone="not a file"
+    CHAIN_GONE="⚠️  $HOOKS_DIR/$CHAIN is $_gone, and the hooks here source it as their first command: each says so and runs its own check, but no project hook runs after flight-rules' own. Restore it, then commit it with the hooks."
     # From the history of HEAD in the checkout that holds the folder, run there: from a
     # linked worktree, a folder in the main checkout got no line at all (Z1 of #224).
     # Read there with GIT_DIR and GIT_WORK_TREE cleared: exported, as in a git hook or
@@ -747,7 +770,7 @@ if [ ! -f "$HOOKS_DIR/$CHAIN" ] && (cd "$HOOKS_DIR" && grep -qF "$CHAIN" $HOOKS)
         fi
         [ -z "$_cs" ] || CHAIN_GONE="$CHAIN_GONE
    From the history of HEAD in the checkout that holds the hooks folder:
-   ${_cd}git checkout $_cs -- $(shq ":(top)$_cf")"
+   ${_cd}git checkout $_cs -- $(shq ":(top,literal)$_cf")"
     fi
     # The plugin's hooks/git where this run knows it: --from, or this script's own folder
     # when it is flight-rules' own (SELF_TPL, above); else a placeholder, left unquoted.
@@ -925,7 +948,7 @@ CONF_HINT=0
 if [ "$STALE_ONLY" -eq 0 ] && [ "$CONF_TO_WRITE" -eq 0 ] \
     && { [ "$SYNCED" -gt 0 ] || [ "$PATH_IS_SET" -eq 0 ]; } \
     && ! conf_there && [ "$HOOKS_HOME" = "$ROOT_P" ] \
-    && ! git -C "$REPO_ROOT" ls-files --error-unmatch -- ":(top)${HOOKS_PFX}pre-merge-commit" >/dev/null 2>&1; then
+    && ! git ls-files --error-unmatch -- ":(top,literal)${HOOKS_PFX}pre-merge-commit" >/dev/null 2>&1; then
     CONF_HINT=1
 fi
 
@@ -972,11 +995,18 @@ if [ "$SYNCED" -gt 0 ]; then
         echo "   $SYNCED file(s) updated in $HOOKS_DIR${NEW:+, new:$NEW} — commit them all${_cd:+ in the checkout that holds them, $HOOKS_HOME}, so every clone gets them (\`git status\` shows the new ones; \`git diff\` does not):"
         # The folder, but for a checkout's top, where `:(top)` staged the whole working
         # tree: there the files this run copied in, by name, which leaves out any .orig
-        # (second review of fe2aa94, F2, F4).
+        # (second review of fe2aa94, F2, F4). Each .orig there excluded by name, not by
+        # a `*.orig*` beneath the folder's name, which `literal` cannot hold (#226).
         if [ -n "$HOOKS_REL" ]; then
-            _spec="$(shq ":(top)$HOOKS_REL")${KEPT:+ $(shq ":(top,exclude)$HOOKS_REL/*.orig*")}"
+            _spec=$(shq ":(top,literal)$HOOKS_REL")
+            if [ -n "$KEPT" ]; then
+                for k in "$HOOKS_DIR"/*.orig*; do
+                    [ -e "$k" ] || [ -L "$k" ] || continue
+                    _spec="$_spec $(shq ":(top,literal,exclude)$HOOKS_REL/${k##*/}")"
+                done
+            fi
         else
-            _spec=""; for h in $TO_COPY; do _spec="$_spec${_spec:+ }$(shq ":(top)$h")"; done
+            _spec=""; for h in $TO_COPY; do _spec="$_spec${_spec:+ }$(shq ":(top,literal)$h")"; done
         fi
         printf '   %sgit add -- %s\n' "$_cd" "$_spec"
     else

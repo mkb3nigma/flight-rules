@@ -296,10 +296,10 @@ rm -rf "$D"
 # folder where the chain file goes: the sync then prints the restore message too, whose
 # lines start with the same cd, and a filter taking `cd .* && ` passed them into the
 # notice (review of 8be3db7, V1; aa076a3, V2).
-# This last state is reached only through an install bug (#226): with a folder at the
-# chain file's path, the sync's `mv -f` moves the new file into it, says "synced" and exits 0,
-# so the restore message is printed in a sync that reaches the notice. Whoever fixes
-# #226 rebuilds this case another way, or the filter's negative case is lost.
+# A folder at the chain file's path is left alone by the sync, which names it, syncs the
+# stale hook beside it and prints the restore message: a sync that reaches the notice
+# with the restore lines in its output. (#226: it moved the new file into the folder and
+# said "synced"; the case was built on that, and holds without it.)
 AMP="x && git add -- y"
 # wt_fixture <name>: a project whose core.hooksPath is the hooks folder of a linked worktree
 # <name> under it, with a stale pre-rebase there (and, for $AMP, a folder at the chain file).
@@ -314,7 +314,7 @@ wt_fixture() {
 for wn in wt "w t'q" "$AMP"; do
   D=$(wt_fixture "$wn"); WT="$D/.flight-rules/worktrees/$wn"; WQ=$(shq "$WT")
   J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-  say "$(ctx <<<"$J" | grep -c '^rc=0$')/$(usr <<<"$J" | grep -cF "commit them all in the checkout that holds them, $WT,")/$(usr <<<"$J" | grep -cxF " cd $WQ && git add -- ':(top).flight-rules/hooks'")" "1/1/1" "a sync of a folder in a linked worktree ($wn), from the main checkout: exit 0, commit in that checkout, and the notice prints the git add with its cd"
+  say "$(ctx <<<"$J" | grep -c '^rc=0$')/$(usr <<<"$J" | grep -cF "commit them all in the checkout that holds them, $WT,")/$(usr <<<"$J" | grep -cxF " cd $WQ && git add -- ':(top,literal).flight-rules/hooks'")" "1/1/1" "a sync of a folder in a linked worktree ($wn), from the main checkout: exit 0, commit in that checkout, and the notice prints the git add with its cd"
   if [ "$wn" = "$AMP" ]; then
     # Not vacuous: the same sync, run by hand on a second fixture built alike, prints
     # the restore message's cd lines that the notice leaves out. The command is
@@ -331,6 +331,20 @@ for wn in wt "w t'q" "$AMP"; do
   fi
   rm -rf "$D"
 done
+# A worktree path that is not UTF-8 (Linux allows one; APFS refuses it): GNU grep in a
+# UTF-8 locale took the sync's output for binary and dropped the "updated" and git add
+# lines from the notice; BSD grep and BusyBox dropped the quoted git add (#226). The
+# counts match no path byte: jq hands the notice back with the byte replaced.
+BADN=$(printf 'w\377x'); BU8=$(utf8_locale); X=$(tmpd)
+if ! mkdir "$X/$BADN" 2>/dev/null; then
+  echo "  ⏭️  a worktree path that is not UTF-8: skipped — this file system refuses one"
+else
+  D=$(wt_fixture "$BADN")
+  J=$( (cd "$D" && LC_ALL=$BU8 HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+  say "$(ctx <<<"$J" | grep -c '^rc=0$')/$(usr <<<"$J" | grep -c '^ 1 file(s) updated in ')/$(usr <<<"$J" | grep -c "^ cd '.*' && git add -- ':(top,literal).flight-rules/hooks'$")" "1/1/1" "a sync of a folder in a worktree whose path is not UTF-8 ($BU8): exit 0, and the notice keeps the updated line and the git add with its cd"
+  rm -rf "$D"
+fi
+rm -rf "$X"
 # Quoted, as doctor accepts it: doctor said ✅ auto and the hook only reported (0.27.0
 # release review).
 T2=$(mkplugin); D2=$(mkrepo); stale "$D2" commit-msg

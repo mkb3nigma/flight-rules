@@ -505,8 +505,11 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     # them" with no command (review of 45f69fa..4c6b627, V1). The cd as install's shq
     # spells the path, bare or in '…' with each ' as '\'', not `cd .*`, which took any
     # line whose path held " && git add " (review of 769ae9a and 93ee1ca, F1).
+    # Bytes, in the C locale, and text whatever they hold: a path that is not UTF-8 made
+    # GNU grep take the output for binary and drop the "updated" and git add lines, and
+    # BSD grep and BusyBox drop the quoted git add, [^'] matching no such byte (#226).
     _cdq="cd ([[:alnum:]._/@+,:-]+|'([^']|'[\\]'')*') && "
-    echo "$SYNC_OUT" | grep -E "^   (synced |[a-z.-]+: |[0-9]+ file\\(s\\) updated |(${_cdq})?git add -- )" | sed 's/^  //'
+    echo "$SYNC_OUT" | LC_ALL=C grep -aE "^   (synced |[a-z.-]+: |[0-9]+ file\\(s\\) updated |(${_cdq})?git add -- )" | LC_ALL=C sed 's/^  //'
     echo ""
   elif [ "${CLAUDE_CODE_SESSION_ATTENDED-}" != "0" ]; then
     # Asked from the directory that holds the hooks, not this checkout's top: from a
