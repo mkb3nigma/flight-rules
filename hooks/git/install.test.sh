@@ -857,8 +857,8 @@ say "$(grep -c 'synced post-merge (flight-rules 0.0.5)' <<<"$OUT")" "1" "…whil
 rm -rf "$D" "$P"
 
 echo "T20, T28 — a fresh install records where git read hooks before, and names what keeps running (#111):"
-# Setting core.hooksPath moved git off .git/hooks or a global hooks folder; a project's
-# commit-msg there ran before the install and not after, with nothing said (probe,
+# Setting core.hooksPath moved git off .git/hooks or a global or system hooks folder; a
+# project's commit-msg there ran before the install and not after, with nothing said (probe,
 # 2026-10-24). Now the install sets flight-rules.projectHooks=default and flight-rules'
 # hooks run those after their own checks. Config isolated: no system file, a fixture
 # global one.
@@ -1088,7 +1088,7 @@ say "$(same "$D/.flight-rules/hooks/flight-rules-chain.sh" "$H/flight-rules-chai
 git -C "$D" add .flight-rules/hooks && git -C "$D" -c core.hooksPath=/dev/null commit -qm "chore: hooks" || die "could not commit the hooks in $D"
 rm "$D/.flight-rules/hooks/flight-rules-chain.sh"; mkdir -p "$D/sub"
 OUT=$(cd "$D/sub" && HOME="$D/fakehome" bash ../.flight-rules/hooks/install.sh 2>&1)
-CMD=$(grep -A1 "From this project's history" <<<"$OUT" | tail -1)
+CMD=$(grep -A1 "From the history of HEAD" <<<"$OUT" | tail -1)
 say "$(grep -c '^   git checkout [0-9a-f]* -- ' <<<"$CMD")" "1" "…committed once: the line that restores it from the history"
 (cd "$D/sub" && eval "$CMD") >/dev/null 2>&1
 say "$(same "$D/.flight-rules/hooks/flight-rules-chain.sh" "$H/flight-rules-chain.sh")" "same" "…which, run from a subfolder, puts it back"
@@ -1099,7 +1099,7 @@ rm -rf "$P"
 # the chain file removed, the printed line run, and whether it put back what is wanted.
 restored() {
   local out cmd; rm -f "$1/.flight-rules/hooks/flight-rules-chain.sh"
-  out=$(run "$1" .flight-rules/hooks/install.sh); cmd=$(grep -A1 "From this project's history" <<<"$out" | tail -1)
+  out=$(run "$1" .flight-rules/hooks/install.sh); cmd=$(grep -A1 "From the history of HEAD" <<<"$out" | tail -1)
   case "$cmd" in "   git checkout "*) (cd "$1" && eval "$cmd") >/dev/null 2>&1 ;; *) echo "no line"; return ;; esac
   if [ -L "$2" ]; then [ -L "$1/.flight-rules/hooks/flight-rules-chain.sh" ] && [ "$(readlink "$1/.flight-rules/hooks/flight-rules-chain.sh")" = "$(readlink "$2")" ] && echo same || echo differs
   else [ -L "$1/.flight-rules/hooks/flight-rules-chain.sh" ] && echo differs || same "$1/.flight-rules/hooks/flight-rules-chain.sh" "$2"; fi
@@ -1259,15 +1259,18 @@ say "$(head -1 <<<"$OUT"):$(grep -c 'wrote .flight-rules/conf' <<<"$OUT")" "0:0"
 rm "$E/.flight-rules/conf"
 say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$E")" "0:none" "a re-run after the owner deleted the conf: exit 0, and it stays deleted"
 rm "$E/.flight-rules/hooks/pre-merge-commit"
-say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only):$(has_conf "$E")" "0:none" "the daily sync, copying a missing hook in, no conf: exit 0, and no conf — it writes hooks only"
+say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git" --stale-only):$(has_conf "$E")" "0:none" "--stale-only, copying a missing hook in, no conf: exit 0, and no conf — it writes hooks only"
+rm "$E/.flight-rules/hooks/pre-merge-commit"
+say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$E")" "0:written" "a full update into a folder that lost pre-merge-commit, no conf: a first install by its test, so it writes the conf"
 D=$(mkrepo); P=$(withtpl)
 say "$(rc "$D" "$P/hooks/git/install.sh"):$(has_conf "$D")" "0:none" "a clone wiring committed hooks, no conf: exit 0, and no conf — that one clone would differ"
 say "$(rc "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$D")" "0:none" "an update over installed hooks, no conf: exit 0, and no conf — it would switch on the open-branch limit"
 E=$(mkempty); P=$(withtpl); mkdir -p "$E/.flight-rules"; printf 'INTEGRATION_BRANCH=dev\n' > "$E/.flight-rules/conf"; OWN=$(cksum < "$E/.flight-rules/conf")
 say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")" 0 "a first install where the project already wrote a conf: exit 0"
 say "$(cksum < "$E/.flight-rules/conf")" "$OWN" "…and the conf is left exactly as it was"
-E=$(mkempty); P=$(mkplugin)
-say "$(rc "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git"):$(has_conf "$E")" "0:none" "a first install from a source with no template beside it: exit 0, and no conf"
+E=$(mkempty); P=$(mkplugin); OUT=$(run "$E" "$P/hooks/git/install.sh" --from "$P/hooks/git")
+say "$(head -1 <<<"$OUT"):$(has_conf "$E")" "0:none" "a first install from a source with no template beside it: exit 0, and no conf"
+say "$(grep -cxF "   No .flight-rules/conf, and none written: no conf template at $P/hooks/git/../conf.example." <<<"$OUT"):$(grep -cxF "   The plugin's install.sh writes one: bash <flight-rules>/hooks/git/install.sh --conf" <<<"$OUT")" "1:1" "…and it names where it looked, and prints how to write one, with the plugin's command"
 # A first install that stopped after copying the hooks, run again, finds them there and
 # wrote no conf, with nothing said (0.30.0 code-design check, K8): it now prints the line
 # that writes one, and writes nothing unasked.

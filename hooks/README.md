@@ -65,12 +65,14 @@ PROTECTED_BRANCHES=^(main|release/.*)$
 WORKTREE_DIR=.worktrees
 ```
 
-A first `install.sh` writes it from `hooks/conf.example` when the project has none: every
-key commented out at its default, with what it does and the opt-in rules there are, so
-the settings are in view where they are set. Uncomment a key to change it. A key left
-commented keeps tracking flight-rules' default. A project installed before that, or
-with no conf, writes it with `bash <plugin>/hooks/git/install.sh --conf`, which does
-nothing else. The daily sync never writes it, and nothing overwrites a conf;
+A first `install.sh` (not `--stale-only`; one that finds no `pre-merge-commit` in the
+folder it installs into) writes it from `hooks/conf.example` when the project has none
+and that template is there: every key commented out at its default, with what it does
+and the opt-in rules there are, so the settings are in view where they are set.
+Uncomment a key to change it. A key left commented keeps tracking flight-rules' default.
+A project installed before that, or with no conf, writes it with `bash
+<plugin>/hooks/git/install.sh --conf`, which does nothing else. A `--stale-only` run,
+the daily sync's or one by hand, never writes it, and nothing overwrites a conf;
 `docs-consistency.test.sh` keeps the template listing every key doctor knows and every
 opt-in rule.
 
@@ -82,7 +84,7 @@ whitespace, so a `#` inside a value (`^feature#1$`) is kept.
 
 | Setting | conf key | Environment variable | Read by | Controls |
 |---|---|---|---|---|
-| Protected branches | `PROTECTED_BRANCHES` | `FLIGHT_RULES_PROTECTED_BRANCHES` | agent guard, `session-start.sh`, git hooks, doctor | Branches the guard defends. POSIX ERE, matched case-insensitively, as `PR_ONLY_BRANCHES` and `NOTE_GATED_BRANCHES` are, by every hook — anchor it. A Perl-style escape (`\d`, `\w`, `\s`, `\b`) is not POSIX: bash and grep read it two ways, so the doctor warns (⚠️), naming the POSIX form (`[0-9]`, `[[:alnum:]_]`, `[[:space:]]`; a word boundary has none). To the agent guard and the `HOOK_SYNC=auto` sync, a pattern that does not compile protects every branch until it is fixed, and the guard's block names it — except on a mirror push, which any pattern refuses (#103: it used to protect none). The git hooks do the same: to `commit-msg`, every branch but a PR-only one is note-gated while it is broken (with `NOTE_GATED_BRANCHES` unset), and the refusal names it and prints the way past it. `post-merge` keeps every branch and names the pattern on every merge into the integration branch. Every hook that decides whether a branch is protected or PR-only reads a pattern as bash's `[[ =~ ]]` does as well as grep, so one GNU grep takes literally (a glob-shaped `*-prod`, an unclosed `{1`) does not compile, on Linux as on macOS (#176). `off` (or `none`) disables six things at once: the guard's branch policy, the `checkout -b` rule, the ref gate, the warnings of a direct change (the ref gate's and `pre-push`'s), `pre-rebase`'s refusal of a branch that is not PR-only, and — if `NOTE_GATED_BRANCHES` is unset — the note gate, whose default set is derived from this key. The secret scan stays on. |
+| Protected branches | `PROTECTED_BRANCHES` | `FLIGHT_RULES_PROTECTED_BRANCHES` | agent guard, `session-start.sh`, git hooks, doctor | Branches the guard defends. POSIX ERE, matched case-insensitively, as `PR_ONLY_BRANCHES` and `NOTE_GATED_BRANCHES` are, by every hook — anchor it. A Perl-style escape (`\d`, `\w`, `\s`, `\b`) is not POSIX: bash and grep can read it two ways, so the doctor warns (⚠️), naming the POSIX form (`[0-9]`, `[[:alnum:]_]`, `[[:space:]]`; a word boundary has none). To the agent guard and the `HOOK_SYNC=auto` sync, a pattern that does not compile protects every branch until it is fixed, and the guard's block names it — except on a mirror push, which any pattern refuses (#103: it used to protect none). The git hooks do the same: to `commit-msg`, every branch but a PR-only one is note-gated while it is broken (with `NOTE_GATED_BRANCHES` unset), and the refusal names it and prints the way past it. `post-merge` keeps every branch and names the pattern on every merge into the integration branch. Every hook that decides whether a branch is protected or PR-only reads a pattern as bash's `[[ =~ ]]` does as well as grep, so one GNU grep takes literally (a glob-shaped `*-prod`, an unclosed `{1`) does not compile, on Linux as on macOS (#176). `off` (or `none`) disables six things at once: the guard's branch policy, the `checkout -b` rule, the ref gate, the warnings of a direct change (the ref gate's and `pre-push`'s), `pre-rebase`'s refusal of a branch that is not PR-only, and — if `NOTE_GATED_BRANCHES` is unset — the note gate, whose default set is derived from this key. The secret scan stays on. |
 | PR-only branches | `PR_ONLY_BRANCHES` | `FLIGHT_RULES_PR_ONLY_BRANCHES` | git hooks, agent guard | No local merge or rebase; moves only through a PR. Default `^main$`. Protected for deletion too: the guard refuses `git branch -d` of one and `post-merge` never offers one, whatever `PROTECTED_BRANCHES` names (#128) — short of `off`, which stands the guard's branch policy down, this refusal with it. `off` is honoured by every hook that reads it — the ref gate, the local merge gate, the rebase gate and `commit-msg`'s squash guard stand down, and no merge counts as a back-merge — while `PROTECTED_BRANCHES` still applies, so a direct change to a branch it protects is warned of, not refused. A pattern that does not compile makes every branch PR-only until it is fixed (#103: it used to make none): no local merge commit or rebase, and no pushed branch moves off its upstream. The refusal names the pattern and prints the way past it, for a branch the pattern does not mean: the command that finishes or repeats what it refused, with the pattern meant in `FLIGHT_RULES_PR_ONLY_BRANCHES`; and, for one it does, that command with `FLIGHT_RULES_GO_AHEAD=1`, as every stop prints. Where a match grants an exemption — a back-merge needs no note, a PR-only branch is outside the derived note-gated set — it takes the pattern's exact case, so `^MAIN$` gates `main` without exempting it. Where a match only quiets a warning — commits already on `origin/main` are not a direct change to `dev` — it is case-insensitive, as the gating is. |
 | Note-gated branches | `NOTE_GATED_BRANCHES` | `FLIGHT_RULES_NOTE_GATED_BRANCHES` | `commit-msg` | Merging in needs a passing `pre-merge-check` note. **No default names**: unset, the gated set is *protected but not PR-only*, so a project gets the gate on whatever it calls its branches. Set it to override, or to `off`. A pattern that does not compile gates every branch until it is fixed, and the refusal names it and prints the way past it (#103). Because the default is derived, `PROTECTED_BRANCHES=off` empties it — name this key if the note gate should survive that. |
 | Merge needs instruction | `MERGE_NEEDS_INSTRUCTION` | `FLIGHT_RULES_MERGE_AUTHORISED` (per-merge) | `commit-msg` | A merge into a protected branch is refused unless `FLIGHT_RULES_MERGE_AUTHORISED=1` is set on that merge. Default on. Set to `off` to drop the check. Either way the merge commit gets a `Merge-authorisation:` trailer. |
@@ -469,8 +471,8 @@ the same checks in that tool's hook protocol; the point of keeping them in
   every worktree resolves its own copy; a path already set is never rewritten (an
   absolute one written from a worktree outlived the worktree and left every checkout
   running no hooks) — except one naming a folder that is not flight-rules' (below).
-  Setting it moves git off wherever it read hooks before — a global `core.hooksPath`,
-  else `.git/hooks/` — so the same run records that place as
+  Setting it moves git off wherever it read hooks before — a global or system
+  `core.hooksPath`, else `.git/hooks/` — so the same run records that place as
   `flight-rules.projectHooks=default` (a value set by hand is kept, and said), and names
   the hooks there that keep running after flight-rules' own checks, any it cannot run,
   and how to run those: nothing there is moved or changed (*Your project's own hooks*,
@@ -488,16 +490,20 @@ the same checks in that tool's hook protocol; the point of keeping them in
   state) gets git's own words and its `safe.directory` line as a ⚠️, installs nothing
   and exits 0 too; doctor, run there, says "not inside a git repository" as its ❌, since
   git refuses it every command.
-  A first install — one that puts the hooks in from
-  nothing — in a project with no conf also gets `.flight-rules/conf`,
-  written from `../conf.example`. Nothing else writes one unasked: a conf is what tells
-  `session-start.sh` a project uses flight-rules, and switches on the open-branch
-  limit, so a clone, an update or a re-run that wrote one changed a project that had
-  chosen none. A run that finds the hooks there but not yet committed, and no conf (a
-  first install that stopped part-way, run again), prints the `--conf` line instead of
-  writing one. `--conf` writes it and does nothing else: never over a conf, where it
-  names the template instead, and from the template beside `--from`'s
-  directory or its own, failing when there is none there (a project's own copy).
+  A first install — one, not `--stale-only`, that finds no `pre-merge-commit` in the
+  folder it installs into, as installing from nothing does — in a project with no conf
+  also gets `.flight-rules/conf`, written from the `conf.example` beside `--from`'s
+  directory where there is one (a first install copies from `--from`; without it, a
+  folder with no `pre-merge-commit` stops at the missing-hook ❌). Nothing else writes one
+  unasked: a conf is what tells `session-start.sh` a project uses flight-rules, and
+  switches on the open-branch limit, so a clone, an update or a re-run that wrote one
+  changed a project that had chosen none. Any run but `--stale-only` that writes none but copies files in or sets
+  `core.hooksPath`, and finds no conf, the hooks there inside the repository, and their
+  `pre-merge-commit` not yet added to git prints a `--conf` line instead (a first
+  install that stopped part-way, run again, for one). `--conf` writes it
+  and does nothing else: never over a conf, where it names the template instead, and
+  from the template beside `--from`'s directory or its own, failing when there is none
+  there (a project's own copy).
   **After a plugin update**, `bash <plugin>/hooks/git/install.sh --from <plugin>/hooks/git`
   copies the seven hooks, `flight-rules-chain.sh`, the eight pass-throughs,
   `secret-scan-range.sh` and itself into the project first, then installs as usual —
@@ -550,7 +556,7 @@ the same checks in that tool's hook protocol; the point of keeping them in
 
 git reads hooks from one folder, `core.hooksPath`, and installing flight-rules points it
 at flight-rules' folder. Before 0.30.0 that meant a project's own hooks — in
-`.git/hooks/`, in a global `core.hooksPath`, or in a local one such as `.githooks/` —
+`.git/hooks/`, in a global or system `core.hooksPath`, or in a local one such as `.githooks/` —
 stopped running, with nothing said (probed 2026-10-24 and 2026-11-25). Now
 flight-rules **adds, never displaces**: each hook, after its own check passes, runs the
 hook git would have run had flight-rules not been installed — same name, same
@@ -579,9 +585,10 @@ twice; doctor says so. A hook of flight-rules' you adapted before 0.30.0 has no 
 line, so it runs no project hook of its name until it gets line 2 of this release's
 copy; doctor names it. A project's own hook under a pass-through's name, kept in
 flight-rules' folder as 0.29.0 advised, runs in the pass-through's place, so one of that
-name in `.git/hooks/` does not (merge the two if both should run). Doctor says so
-unless the setting is `off`; install, on a run that sets `core.hooksPath` (not one that
-takes it back from a hook manager again).
+name among the project's own hooks (in the folder `flight-rules.projectHooks` names, or
+for `default` a global or system `core.hooksPath`, else `.git/hooks/`) does not (merge
+the two if both should run). Doctor says so unless the setting is `off`; install, on a
+run that sets `core.hooksPath` (not one that takes it back from a hook manager again).
 
 - **Names flight-rules has no check for** run through eight identical pass-through
   files installed beside the hooks: `applypatch-msg`, `pre-applypatch`,
@@ -598,22 +605,25 @@ takes it back from a hook manager again).
   instead, which stopped every commit in every other clone with no way through printed,
   and `prepare-commit-msg` has no `--no-verify`. Doctor names it, with the `cp`. Install
   wires the hooks all the same, and prints the commands that restore it: from the
-  plugin, and from the project's history where it was ever committed.
+  plugin, and, where the history of HEAD holds it and the hooks folder is inside the
+  checkout install runs in, from the last commit there to touch it, or its parent where
+  that one deleted it.
 - **Moved or gone**: a folder or hook that is not there, or not executable, runs
   nothing and says nothing, as git does with a `core.hooksPath` that names nothing;
   doctor names a recorded folder that is gone (not from a linked worktree whose main
   checkout has it, as husky's `.husky/_` is only where `node_modules` is).
 - **No loops**: nothing runs when the folder is flight-rules' own, or the hook is a link
   to flight-rules', or flight-rules' hook was called by another tool's rather than by
-  git. A project hook that calls flight-rules' back is stopped the first time it does,
-  with one line naming it, and a chain five hops deep is stopped all the same, with a
-  line naming the depth: no loop was seen, and there may be none. A nested
-  git command still chains. The two variables flight-rules adds to a project hook's
-  environment are `FLIGHT_RULES_CHAIN_DEPTH` and `FLIGHT_RULES_CHAIN_SEEN`. The stops rely
-  on them reaching the call back, the first on `…_SEEN`, the depth on `…_DEPTH`: a
-  project hook that clears both before it calls flight-rules' hook is not stopped. The
-  first also needs `ps`, to walk up from the hook to the process that called it: where
-  `ps` cannot be run, only the depth stops it, at five.
+  git. A project hook that calls flight-rules' back is stopped within five rounds: the
+  first time, with one line naming the loop, where the process check finds it; else at
+  five hops deep, where any chain is stopped, with a line naming the depth (no loop was
+  seen, and there may be none). A nested git command still chains, within those five
+  hops. The two variables flight-rules adds to a project hook's environment are
+  `FLIGHT_RULES_CHAIN_DEPTH` and `FLIGHT_RULES_CHAIN_SEEN`. The stops rely on them
+  reaching the call back, the first on `…_SEEN`, the depth on `…_DEPTH`: a project hook
+  that clears both before it calls flight-rules' hook is not stopped. The first also
+  needs `ps`, to walk up from the hook to the process that called it: where `ps` cannot
+  be run, only the depth stops it, at five.
 - **Hook managers** that set `core.hooksPath` themselves (husky, on every
   `npm install`): flight-rules stays in front and runs the manager's folder by path.
   When the manager takes the setting back, flight-rules' hooks stop running until its
@@ -623,7 +633,7 @@ takes it back from a hook manager again).
   `"prepare": "husky && bash .flight-rules/hooks/install.sh"`; run so, it says one line
   when the setting was taken back, and exits 0 outside a git work tree. Managers that write
   into `.git/hooks/` (lefthook, the `pre-commit` framework, `git lfs install`) are found
-  by `default`; none of them was tested with flight-rules here. If one refuses to
+  by `default` where no global or system `core.hooksPath` is set; none of them was tested with flight-rules here. If one refuses to
   install, or installs into flight-rules' folder, while `core.hooksPath` is set: run
   `git config --unset core.hooksPath`, its install, then flight-rules' install again.
   A manager whose own hooks call flight-rules' (the manager in front) is not a
@@ -632,9 +642,10 @@ takes it back from a hook manager again).
   start for each pass-through — about 35 ms a commit, measured on macOS arm64 (two
   pass-throughs fire per commit). With hooks to chain, each chained one adds a bash start
   for flight-rules' own check, and `default` a `git rev-parse`: two trivial project hooks
-  added about 30 ms a commit (measured, #111 review). Tests: `chain.test.sh`, which runs every name in every
-  place a project's hook can be, against what the same hook got with flight-rules not
-  installed.
+  added about 30 ms a commit (measured, #111 review). Tests: `chain.test.sh`, which
+  fires the fifteen names flight-rules ships a file for in each place a project's hook
+  can be but a system `core.hooksPath` (checked with `commit-msg` alone), and, where the
+  chain runs the project's hook, compares what it got with flight-rules not installed.
 
 ## Agent hook scripts (`agent/`)
 
