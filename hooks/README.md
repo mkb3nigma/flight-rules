@@ -691,12 +691,11 @@ Guards that fire on the assistant's own events, before git ever runs:
   of a protected branch — local deletion, which `post-merge` was found recommending —
   and of a PR-only one, whatever `PROTECTED_BRANCHES` names (#128).
   A command string is split at `;`, `&`, `|`, `(`, `)` and newlines before any matcher
-  reads it, so a subshell, brace group or loop body hides nothing. Before that, a line
-  ending in `\` is joined to the next, as bash joins it, so `git \⏎ commit` is read as
-  `git commit` (#239); the join also runs inside single quotes and a quoted heredoc,
-  where bash keeps the line break, and not after a `\` that ends a comment — read as bash
-  reads one, quotes carried from line to line; from a line holding `<<` on, such a line
-  is joined too, as a heredoc body is not read as code. A redirect is not a
+  reads it, so a subshell, brace group or loop body hides nothing. A command
+  that continues a line with `\` is read twice, as typed and with every such line
+  joined to the next, and refused if either reading is (#239): `git \⏎ commit` is read
+  as `git commit`, and a comment or single-quoted line ending in `\`, which bash does
+  not join, can cost a refusal bash would not have needed. A redirect is not a
   split point: glued to a word the guard reads — the git verb, a flag or the target
   (`git commit>/dev/null`, `… main>/dev/null`) — it hides that word, and the command gets
   through; `git commit -m x>/dev/null` is still refused. An open gap (#138).

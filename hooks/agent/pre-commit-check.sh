@@ -102,67 +102,35 @@ if ! COMMAND=$(printf '%s' "$INPUT" | json_command); then
   exit 0
 fi
 
-# ── Continued lines are joined first (#239) ──────────────────────────────────
+# ── Continued lines: the command is read twice (#239) ─────────────────────────
 # Bash removes a `\` and the newline after it, so `git \⏎ commit -m x` runs `git commit`;
 # read line by line, it was `git` and then `commit -m x`, no section saw a commit, and an
-# assistant's wrapped commit landed on a protected branch. Every section below reads
-# COMMAND, so it is joined here, once. A `\` ends a line only where the run of
-# backslashes before the newline is odd: `\\⏎` is an escaped backslash and a real line
-# break. The join runs everywhere bash's does — outside quotes, inside double quotes,
-# in a heredoc whose delimiter is unquoted — and also inside single quotes and a quoted
-# heredoc's body, where bash keeps both characters: telling those apart takes a shell
-# lexer, and each mistake one made would leave a real continuation unjoined. There it
-# joins only text bash reads as quoted, so at worst `git \⏎ commit` written in quoted
-# prose reads as a commit: the prose trade hooks/README.md accepts. A comment is the
-# exception, as in bash: a `\` ends a comment, not the line, and joined, the line after
-# it would lose its command position — `# note \⏎cd /x && git commit` would be judged in
-# the repo the shell is in, not in /x. comment() reads the command as bash does, in one
-# pass from its first line, carrying the quote it is in from line to line: a `#` that
-# starts a word (at a line's start, or after an unescaped blank or `;&|()`), outside
-# '…', "…", $'…' and `…`, with `\` escaping the next character. Where it cannot be sure
-# it says no, and the line is joined: inside a quote not yet closed, and on every line
-# from one holding `<<` on, since a heredoc body is not read as code. A join too many
-# costs a refusal on a mention at worst; one too few hides the commit it was asked to
-# see, the failure #239 is about. A regex that gave up on any quote before the `#` erred
-# both ways, and read `a=\ #b` as a comment; a walk that started each line outside
-# quotes read a `#` inside a quote opened on an earlier line as one (security review of
-# this change, twice). awk, in the C locale: bash 3.2's own string replacement runs
-# super-linearly under UTF-8 (command_segments_marked says how far), and the fork is
-# spent only on a command that holds a continuation. A join that fails is refused, as an
-# unread input is.
-JOIN_AWK='
-function comment(s,   i, n, c) {
-  n = length(s)
-  for (i = 1; i <= n; i++) {
-    c = substr(s, i, 1)
-    if (q == "s") { if (c == "\047") { q = ""; w = 0 } continue }
-    if (c == "\\") { if (i < n) w = 0; i++; continue }
-    if (q != "") { if ((q == "d" && c == "\"") || (q == "a" && c == "\047") || (q == "b" && c == "`")) { q = ""; w = 0 } continue }
-    if (c == "#" && w) return 1
-    if (c == "\047") q = "s"
-    else if (c == "\"") q = "d"
-    else if (c == "`") q = "b"
-    else if (c == "$" && substr(s, i + 1, 1) == "\047") { q = "a"; i++ }
-    w = (c ~ /[ \t;&|()]/)
-  }
-  return 0
-}
-{
-  if (!joined) w = 1
-  if (index($0, "<<")) here = 1
-  k = comment($0)
-  b = match($0, /\\+$/) ? RLENGTH : 0
-  joined = b % 2 == 1 && (!k || here)
-  if (joined) printf "%s", substr($0, 1, length($0) - 1); else print
-}'
+# assistant's wrapped commit landed on a protected branch. Where bash joins a line,
+# though, depends on its whole grammar: not in a comment, nor inside single quotes or a
+# quoted heredoc's body, and `${…#…}`, `$((…))`, `$( "…" )` inside "…", a `<<` split by
+# a continuation each decide where a comment starts. Three hand-written walks of it
+# were each beaten by the next shape (security review of this change, three passes). So
+# the guard does not guess: JOINED is the command with every line that ends in `\`
+# joined to the next, wherever it is, and the go-ahead check, the branch policy and the
+# secret scan read both COMMAND, as typed, and JOINED. A command is refused if either
+# reading is. A wrong reading can then cost a
+# refusal bash would not have needed (a comment or a single-quoted line ending in `\`,
+# read joined to the line after it), never a commit let through: MISSION prefers the
+# false positive. Empty when nothing is continued, and then there is one reading. awk,
+# in the C locale: bash 3.2's own string replacement runs super-linearly under UTF-8
+# (command_segments_marked says how far), and the fork is spent only on a command that
+# holds a continuation. A join that fails is refused where the command names git, as an
+# unread input is; elsewhere there is nothing to judge but the go-ahead, read as typed.
+JOINED=""
 case "$COMMAND" in
   *\\$'\n'*)
-    if ! _joined=$(printf '%s\n' "$COMMAND" | LC_ALL=C awk "$JOIN_AWK"); then
-      [[ "$COMMAND" == *git* ]] || exit 0
-      deny "⛔ BLOCKED: the flight-rules guard could not join this command's continued lines (awk failed), so it cannot tell what the command runs. Check that awk runs here (the secret scan needs it too), then run the command again. A person who means the command runs it themselves: this guard reads only an assistant's commands."
-      exit 0
-    fi
-    COMMAND=$_joined ;;
+    if ! JOINED=$(printf '%s\n' "$COMMAND" | LC_ALL=C awk '{ if (sub(/\\$/, "")) printf "%s", $0; else print }'); then
+      JOINED=""
+      if [[ "$COMMAND" == *git* ]]; then
+        deny "⛔ BLOCKED: the flight-rules guard could not join this command's continued lines (awk failed), so it cannot tell what the command runs. Check that awk runs here (the secret scan needs it too), then run the command again. A person who means the command runs it themselves: this guard reads only an assistant's commands."
+        exit 0
+      fi
+    fi ;;
 esac
 
 # ── The way through every stop is the person's (#155) ─────────────────────────
@@ -176,7 +144,7 @@ esac
 # — so text that names it with a value is refused too: the prose trade the guard
 # already accepts (hooks/README.md). A name built at run time is reached only on purpose.
 GO_AHEAD_RE='FLIGHT_RULES_GO_AHEAD[+]?=([^0[:space:];&|)]|0[^[:space:];&|)])'
-if [[ "$COMMAND" =~ $GO_AHEAD_RE ]]; then
+if [[ "$COMMAND" =~ $GO_AHEAD_RE || "$JOINED" =~ $GO_AHEAD_RE ]]; then
   deny "⛔ BLOCKED: this command sets FLIGHT_RULES_GO_AHEAD.
 
 That variable is the way through a flight-rules stop, and going ahead is the person's decision, not an assistant's — even when they tell you to go ahead. Tell them what the stop said and what it would pass, and give them the command to run themselves:
@@ -208,6 +176,7 @@ fi
 # because the run must begin immediately after `git`.
 NORM_SED='s/git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--(git-dir|work-tree|namespace|exec-path|super-prefix|config-env|attr-source)([=][^[:space:]]*|[[:space:]]+[^[:space:]]+)|-[^[:space:]]+))+/git/g'
 NORM=$(printf '%s' "$COMMAND" | sed -E "$NORM_SED")
+NORM_J=""; [[ -n "$JOINED" ]] && NORM_J=$(printf '%s' "$JOINED" | sed -E "$NORM_SED")
 
 # $B is what may precede the `git` word. It is a NEGATED class rather than a list
 # of separators: the first version enumerated space/;/&/| and so missed `(git rm)`
@@ -459,7 +428,7 @@ _any_segment() {
   local fn="$1" seg
   while IFS= read -r seg; do
     "$fn" "$seg" && return 0
-  done < <(command_segments "$NORM")
+  done < <(command_segments "$NORM"; [[ -z "$NORM_J" ]] || command_segments "$NORM_J")
   return 1
 }
 # Is there anything here to judge at all, and is any part of it a commit? The verdict
@@ -794,6 +763,10 @@ also() { local d; for d in "$@"; do
   case "$ALSO_SEEN" in *"|$d|"*) ;; *) ALSO_SEEN="$ALSO_SEEN$d|"; SCAN_ALSO+=("$d") ;; esac
 done; }
 ALSO_SEEN="||"
+# judge_reading <command>: the loop below, over one reading of the command (#239, above).
+# Each reading starts from the shell's own directory; what they find adds up: the
+# directories in SCAN_DIRS and SCAN_ALSO, and the first refusal, which ends the judging.
+judge_reading() {
 while IFS= read -r _raw; do
   case "$_raw" in
     "(") CWD_STACK+=("$CWD_NOW"); continue ;;
@@ -834,7 +807,13 @@ while IFS= read -r _raw; do
     ACTION=""; BLOCKED_BRANCH="$CURRENT_BRANCH"; continue
   fi
   IS_PROTECTED=1; break
-done < <(command_segments_marked "$COMMAND")
+done < <(command_segments_marked "$1")
+}
+judge_reading "$COMMAND"
+if [[ $IS_PROTECTED -eq 0 && -n "$JOINED" ]]; then
+  CWD_NOW=""; CWD_STACK=(); CWD_NAIVE=""
+  judge_reading "$JOINED"
+fi
 
 # A broken pattern's refusal comes first: a branch create is refused only on a branch
 # the pattern matches, and the worktree block it fell to offered PROTECTED_BRANCHES=off

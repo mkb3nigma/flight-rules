@@ -1227,46 +1227,56 @@ while [ $k -lt ${#CONT_NAME[@]} ]; do
   k=$((k+1))
 done
 printf '  ✅ %s continued-line × wrapper × core combinations\n' "$N_CONT"
-echo "A line is continued only where bash continues it:"
-# Lines bash keeps apart, each followed by a `cd` to the main checkout on main and a
-# commit there, typed from a feature worktree. Joined, the `cd` would lose its place as
-# its line's command, the commit would be judged in the worktree, and allowed. Then lines
-# that look like a comment and are not one, which bash joins, so the commit on main is
-# read: from the main checkout itself. Each is denied naming main, so the hook decided.
+echo "Where bash would not join a line, either reading refuses; where it would, the joined one does:"
+# The guard reads a continued command twice, as typed and joined, and refuses it if
+# either reading is refused (#239): it never guesses where bash joins. Each case runs
+# twice, its last line ending in `commit -m x`, which must be denied naming main, then in
+# `status`, which must be allowed: the second proves the deny is the commit's, and both
+# check the hook's exit status. The first four are lines bash keeps apart, each followed
+# by a `cd` to the main checkout and a commit there, typed from a feature worktree: the
+# reading as typed keeps the `cd`. The rest are shapes a hand-written comment-and-quote
+# walk misread (security review of this change, three passes), each hiding a commit on
+# main bash would run: the joined reading sees it.
 CJ=$(make_repo main)
 git -C "$CJ" worktree add -q "$CJ/wt" -b feature/x >/dev/null 2>&1 || die "worktree add failed in $CJ"
-cj() {   # cj <description> <run from> <lines, the last ending in its \> <the line after>
-  guard_run "$2" "$3"$'\n'"$4" CLAUDE_PROJECT_DIR="$CJ"
+cj() {   # cj <description> <run from> <lines, the last ending in its \> <the line after; %s is the verb>
+  guard_run "$2" "$3"$'\n'"$(printf "$4" 'commit -m x')" CLAUDE_PROJECT_DIR="$CJ"
   verdict "$1" deny 'protected branch \"main\"'
+  guard_run "$2" "$3"$'\n'"$(printf "$4" 'status')" CLAUDE_PROJECT_DIR="$CJ"
+  verdict "$1 — with status, allowed" allow
 }
 cj "a \\ that ends a comment does not continue the line" "$CJ/wt" \
-   '# a comment ends at the line break, its \ with it \' "cd $CJ && git commit -m x"
+   '# a comment ends at the line break, its \ with it \' "cd $CJ && git %s"
 cj "an escaped backslash (\\\\) before a line break does not continue the line" "$CJ/wt" \
-   'echo a\\' "cd $CJ && git commit -m x"
-cj "a quoted word before a real comment: still a comment" "$CJ/wt" \
-   'echo "x" # note \' "cd $CJ && git commit -m x"
-cj "an escaped quote before a real comment: still a comment" "$CJ/wt" \
-   'echo \" # note \' "cd $CJ && git commit -m x"
-cj "an escaped blank before a # (a=\\ #b): not a comment, joined" "$CJ" \
-   'echo a=\ #b && git \' 'commit -m x'
-cj "an escaped # (a=\\#b): not a comment, joined" "$CJ" \
-   'echo a=\#b && git \' 'commit -m x'
-cj "a # inside double quotes: not a comment, joined" "$CJ" \
-   'echo "a #b" && git \' 'commit -m x'
-# A quote opened on an earlier line is still open on the line with the `#`: the walk
-# carries it from line to line (security review, second pass: a walk that started each
-# line outside quotes read these as comments, and the commit stayed hidden).
-cj "a # in a double quote opened a line earlier: not a comment, joined" "$CJ" \
-   $'echo "first\nsecond #x" && git \\' 'commit -m x'
-cj "a # in a single quote opened a line earlier: not a comment, joined" "$CJ" \
-   $'echo \'first\nsecond #x\' && git \\' 'commit -m x'
-cj "a # against a quote closed from a line earlier: not a comment, joined" "$CJ" \
-   $'echo "first\nsecond"#x && git \\' 'commit -m x'
-# A heredoc body is not read as code, so from a `<<` on nothing is taken for a comment:
-# here the body's quote would turn the walk inside out, and a `#` inside a real quote
-# would read as a comment.
-cj "after a heredoc, a # is not taken for a comment" "$CJ" \
-   $'x="$(cat <<EOF\na"b\nEOF\n)"\necho "y\n #z" && git \\' 'commit -m x'
+   'echo a\\' "cd $CJ && git %s"
+cj "a quoted word before a real comment" "$CJ/wt" \
+   'echo "x" # note \' "cd $CJ && git %s"
+cj "an escaped quote before a real comment" "$CJ/wt" \
+   'echo \" # note \' "cd $CJ && git %s"
+cj "an escaped blank before a # (a=\\ #b): no comment" "$CJ" \
+   'echo a=\ #b && git \' '%s'
+cj "an escaped # (a=\\#b): no comment" "$CJ" \
+   'echo a=\#b && git \' '%s'
+cj "a # inside double quotes: no comment" "$CJ" \
+   'echo "a #b" && git \' '%s'
+cj "a # in a double quote opened a line earlier" "$CJ" \
+   $'echo "first\nsecond #x" && git \\' '%s'
+cj "a # in a single quote opened a line earlier" "$CJ" \
+   $'echo \'first\nsecond #x\' && git \\' '%s'
+cj "a # against a quote closed a line later" "$CJ" \
+   $'echo "first\nsecond"#x && git \\' '%s'
+cj "a # in \${…#…}" "$CJ" \
+   'echo ${x#y} && git \' '%s'
+cj "a # in \$((…#…))" "$CJ" \
+   'echo $((2#101)) && git \' '%s'
+cj "a # in \$[…#…]" "$CJ" \
+   'echo $[2#101] && git \' '%s'
+cj "a # in \"\$(echo \"#\")\"" "$CJ" \
+   'echo "$(echo " #")" && git \' '%s'
+cj "a heredoc's body quote, then a # in a real quote" "$CJ" \
+   $'x="$(cat <<EOF\na"b\nEOF\n)"\necho "y\n #z" && git \\' '%s'
+cj "a heredoc opened as <\\⏎<, then a # in a real quote" "$CJ" \
+   $'x="$(cat <\\\n<EOF\na"b\nEOF\n)"\necho "y\n #z" && git \\' '%s'
 rm -rf "$CJ"
 
 # The way through a stop is the person's (#155): an assistant's command that sets it is
@@ -1303,6 +1313,8 @@ GO_SIB=$(make_repo main)
 guard_run "$GEN_FEAT" "git -C $GO_SIB status && FLIGHT_RULES_GO_AHEAD=1 git -C $GO_SIB commit -m x"
 verdict "in a sibling repo the project does not police" deny
 rm -rf "$GO_SIB"
+# Read joined too (#239): a name split by a continued line is the variable to bash.
+check "a name split across a continued line" deny feature/x $'FLIGHT_RULES_GO_\\\nAHEAD=1 git status'
 check "a name that merely starts the same is not it" allow feature/x "FLIGHT_RULES_GO_AHEAD_LATER=1 git status"
 
 echo "A merge in progress waives the commit, and nothing else in the same command:"
