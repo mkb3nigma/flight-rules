@@ -574,6 +574,7 @@ resolve_target() {
   # the skills read the list from the conf alone, and a variable would let the hooks and
   # the skills disagree about it (#235).
   CT_RAW=$(read_conf CHANGE_TYPES "$CONF_FILE")
+  TARGET_ROOT=$target_root
   WORKTREE_DIR="${FLIGHT_RULES_WORKTREE_DIR:-$(read_conf WORKTREE_DIR "$CONF_FILE")}"
   WORKTREE_DIR="${WORKTREE_DIR:-$DEFAULT_WORKTREE_DIR}"
   # Escape hatch. Installing the plugin now activates this guard, so a project whose
@@ -754,6 +755,7 @@ CWD_STACK=()                    # CWD_NOW at each open `(`, restored at its `)`
 CWD_NAIVE=""                    # the same, with every `cd` lasting forever (the old reading)
 SCAN_DIRS=()                    # where every commit is aimed, under the scoped reading
 SCAN_ALSO=("")                  # every other directory the command could be committing in
+SUBJECT_SEEN=0; SUBJECT_SKIP=0; SUBJECT_CT=""   # the commit subject check's gates (#235)
 # Each directory once, by its spelling — every entry costs git calls in the scan, and a
 # heredoc'd script can carry hundreds of `cd` lines (/dg security pass, 2026-10-05).
 also() { local d; for d in "$@"; do
@@ -784,6 +786,21 @@ while IFS= read -r _raw; do
   case "$_raw" in *git*) _seg=$(printf '%s' "$_raw" | sed -E "$NORM_SED") ;; *) _seg=$_raw ;; esac
   is_commit "$_seg" && { SCAN_DIRS+=("$_dir"); also "$_ndir"; }
   resolve_target "$_dir"
+  # The commit subject check (#235, section 3 below) reads a commit aimed at this project,
+  # at a repository it resolved, with no merge in progress, under one list. A commit aimed
+  # anywhere else — another repo, a directory it cannot resolve (`cd "$d"`), a merge —
+  # or a second one aimed at a worktree whose conf sets another list, skips the check
+  # for the whole command, since the subject reader cannot tell which commit is which:
+  # commit-msg and item 8 read those. Before the line below: PROTECTED_BRANCHES=off is
+  # no worktree workflow, not no commit words.
+  if is_commit "$_seg"; then
+    if [[ $IN_THIS_PROJECT -eq 1 && -n "$TARGET_ROOT" && $MERGE_IN_PROGRESS -eq 0 ]]; then
+      if [[ $SUBJECT_SEEN -eq 0 ]]; then SUBJECT_SEEN=1; SUBJECT_CT=$CT_RAW
+      elif [[ "$CT_RAW" != "$SUBJECT_CT" ]]; then SUBJECT_SKIP=1; fi
+    else
+      SUBJECT_SKIP=1
+    fi
+  fi
   # Another repo's branches are not ours to police, and a repo that turned the policy off
   # has none — but only for the segment aimed there, not for its neighbours.
   [[ $IN_THIS_PROJECT -eq 0 || $GUARD_OFF -eq 1 ]] && continue
@@ -1178,6 +1195,159 @@ $(echo -e "$ALL_FINDINGS")
 
 ${WHAT_NOW}"
   exit 0
+fi
+
+# ─────────────────────────────────────────────
+# 3. COMMIT SUBJECT CHECK (#235)
+# ─────────────────────────────────────────────
+# An assistant's commit whose message is written in the command, and whose subject does
+# not start with one of the project's change types (CHANGE_TYPES; change_types above) or
+# ci:, is refused here: once it is on the branch, /pre-merge-check item 8 refuses the
+# branch and the remedy is a history rewrite (15 feat subjects reached dev). Last, so
+# the branch policy and the secret scan speak first: the catastrophe before the word. A
+# person's commit is never stopped: git's commit-msg reminds them, and reads what this
+# cannot see (-F, the editor, --amend).
+#
+# command_segments splits inside quotes, so the subject is read from the whole command
+# (NORM), and only where `git commit` is the command of its simple command: at the start,
+# or after ; & | ( ) { } or a newline, behind if/while/until/then/do/else/! and
+# VAR=value assignments. Matched anywhere, it would refuse `grep 'git commit -m x' f` on
+# every feature branch; hooks/README.md records command position as tried and rejected
+# for the destructive matchers, where a miss costs a file — here it costs a commit-msg
+# reminder and an amend. Each matched commit's words are stepped over, a quoted word
+# whole, to the first message option, and the first line of its value is read; only its
+# head matters, so -m "fix: $(date)" is readable. A heredoc message is read past its
+# body, so a body line is never taken for a command. Each limit fails toward "not
+# refused", and commit-msg and item 8 see what this misses: an escaped quote inside a
+# message ends the view of it early; a short-option cluster where C c F t S u comes
+# before m takes the m as that option's value. -m "" reads as unreadable (git refuses
+# an empty message itself). Strings are stripped by pattern, never by index, in the C
+# locale: a ${s:i:1} walk took 188s on a 25KB command under bash 3.2 (#69/#70).
+NL=$'\n'
+COMMIT_CMD_RE="(^|[;&|(){}${NL}])[[:blank:]]*((if|while|until|then|do|else|!)[[:blank:]]+)*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:blank:]]+)*git[[:blank:]]+commit([[:blank:]]|${NL}|\$)"
+HEREDOC_RE="^\"\\\$\\(cat[[:blank:]]*<<-?[[:blank:]]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)['\"]?[[:blank:]]*${NL}"
+# _skip_word: steps _R over one shell word, a quoted part whole; 1 when a quote does not
+# close, or at a backtick.
+_skip_word() {
+  while :; do
+    _R="${_R#"${_R%%[[:blank:]\"\'\;\&\|\)\`$NL]*}"}"
+    case "$_R" in
+      \"*) _R="${_R#\"}"; case "$_R" in *\"*) _R="${_R#*\"}" ;; *) return 1 ;; esac ;;
+      \'*) _R="${_R#\'}"; case "$_R" in *\'*) _R="${_R#*\'}" ;; *) return 1 ;; esac ;;
+      \`*) return 1 ;;
+      *) return 0 ;;
+    esac
+  done
+}
+# read_subject <the text after `git commit`>: 0 with SUBJ, its message's first line; 1
+# for no message in the command; 2 for a message it cannot read (one that starts with
+# $, a backtick or a backslash, or a quote that does not close). REST is the text after
+# that simple command, so a later -m body is not read as a command.
+read_subject() {
+  local LC_ALL=C w pre tag rc=0
+  _R="$1"; SUBJ=""; REST=""
+  while :; do
+    _R="${_R#"${_R%%[![:blank:]]*}"}"
+    case "$_R" in ''|[\;\&\|\)]*|"$NL"*) REST=$_R; return 1 ;; esac
+    w="${_R%%[[:blank:]\"\'\;\&\|\)$NL]*}"
+    case "$w" in
+      --message=*) _R="${_R#--message=}"; break ;;
+      --message)   _R="${_R#--message}"; break ;;
+      --*) ;;
+      -?*) pre="${w%%m*}"   # a short cluster holding m, with no value-taking letter before it
+           if [ "$pre" != "$w" ]; then case "$pre" in *[CcFtSu]*) ;; *) _R="${_R#*m}"; break ;; esac; fi ;;
+    esac
+    _skip_word || return 2
+  done
+  _R="${_R#"${_R%%[![:blank:]]*}"}"
+  if [[ "$_R" =~ $HEREDOC_RE ]]; then
+    tag="${BASH_REMATCH[2]}"; _R="${_R#"${BASH_REMATCH[0]}"}"
+    REST="${_R#*"$NL$tag"}"; [ "$REST" != "$_R" ] || REST=""
+    while :; do case "$_R" in "$NL"*) _R="${_R#"$NL"}" ;; [[:blank:]]*) _R="${_R#[[:blank:]]}" ;; *) break ;; esac; done
+    SUBJ="${_R%%"$NL"*}"
+    [ "$SUBJ" = "$tag" ] && SUBJ=""
+    _R=$REST
+  else
+    case "$_R" in
+      \"*)   _R="${_R#\"}"; while [ "${_R#"$NL"}" != "$_R" ]; do _R="${_R#"$NL"}"; done
+             SUBJ="${_R%%\"*}"; _R="\"$_R"
+             case "$SUBJ" in *\\) SUBJ="${SUBJ%\\}\"" ;; esac; SUBJ="${SUBJ%%"$NL"*}" ;;
+      \$\'*) _R="${_R#\$}"; SUBJ="${_R#\'}"; SUBJ="${SUBJ%%\'*}"; SUBJ="${SUBJ%%\\n*}" ;;
+      \'*)   SUBJ="${_R#\'}"; while [ "${SUBJ#"$NL"}" != "$SUBJ" ]; do SUBJ="${SUBJ#"$NL"}"; done
+             SUBJ="${SUBJ%%\'*}"; SUBJ="${SUBJ%%"$NL"*}" ;;
+      *)     SUBJ="${_R%%[[:blank:]\;\&\|\)$NL]*}" ;;
+    esac
+  fi
+  case "$SUBJ" in ''|\$*|\`*|\\*) rc=2 ;; esac
+  while :; do
+    _R="${_R#"${_R%%[![:blank:]]*}"}"
+    case "$_R" in ''|[\;\&\|\)]*|"$NL"*) break ;; esac
+    _skip_word || { _R=""; break; }
+  done
+  REST=$_R
+  return $rc
+}
+# bad_subject <command>: walks every commit in command position. 0 with BAD_SUBJ, the
+# first subject SUBJECT_OK_RE refuses; 1 when there is none. Either way UNREADABLE is 1
+# if a message could not be read, and MSG_SEEN 1 if any message is in the command.
+bad_subject() {
+  local rest="$1" rc
+  BAD_SUBJ=""; UNREADABLE=0; MSG_SEEN=0
+  while [[ "$rest" =~ $COMMIT_CMD_RE ]]; do
+    rest="${rest#*"${BASH_REMATCH[0]}"}"
+    rc=0; read_subject "$rest" || rc=$?
+    rest=$REST
+    [ "$rc" -eq 1 ] || MSG_SEEN=1
+    [ "$rc" -eq 2 ] && UNREADABLE=1
+    [ "$rc" -eq 0 ] || continue
+    [[ "$SUBJ" =~ $SUBJECT_OK_RE ]] || { BAD_SUBJ=$SUBJ; return 0; }
+  done
+  return 1
+}
+if [[ $SUBJECT_SEEN -eq 1 && $SUBJECT_SKIP -eq 0 ]]; then
+  if ! change_types "$SUBJECT_CT"; then
+    # The list cannot be read, so no subject can be judged: a commit that carries its
+    # message is stopped, naming the value, never checked against a guess (owner, D37 a).
+    SUBJECT_OK_RE='^'                       # every subject passes: only MSG_SEEN is wanted
+    bad_subject "$NORM" || true
+    if [[ $MSG_SEEN -eq 1 ]]; then
+      deny "⛔ BLOCKED: CHANGE_TYPES in $CONF_NAME holds what is not a change type: $CT_BAD. A change type is a word of lowercase letters, digits and hyphens that starts with a letter (CHANGE_TYPES=feature fix feat; or off, alone), so this commit's subject cannot be checked until the value is fixed.
+
+Nothing was committed. Tell the project owner what is wrong with the value; fixing it is their call — do not edit it yourself to get past this block.
+
+A person who means this commit runs it themselves: this guard reads only an assistant's commands, and git's commit-msg hook warns them of the value and stops nothing."
+      exit 0
+    fi
+  elif [[ $CT_OFF -eq 0 ]]; then
+    # The pattern is commit-msg's, byte for byte (merge-gate.test.sh compares).
+    SUBJECT_TYPES="$CT_WORDS ci"
+    SUBJECT_OK_RE="^((${SUBJECT_TYPES// /|})(\\([^()]+\\))?!?:|Merge |Revert \"|Reapply \"|(fixup|squash|amend)! )"
+    _words=""; for _w in $SUBJECT_TYPES; do _words="$_words  $_w:"; done
+    if bad_subject "$NORM"; then
+      _hint=""
+      case "$BAD_SUBJ" in feat:*|feat\(*|feat!*)
+        case " $CT_WORDS " in *" feature "*) case " $CT_WORDS " in *" feat "*) ;; *) _hint=" For feat, write feature." ;; esac ;; esac ;;
+      esac
+      deny "⛔ BLOCKED: this commit's subject starts \"${BAD_SUBJ:0:60}\", and a subject here starts with one of:
+$_words
+A scope and a ! may sit between the word and its colon: fix(hooks):  refactor(hooks)!:  — the ! marks a change that those who use the project must act on when they take it.$_hint
+
+Nothing was committed. Run the command again with the subject's first word changed to the one that fits the change.
+
+It is refused now because, once the commit is on the branch, renaming it means rewriting the branch: /pre-merge-check item 8 refuses a branch that carries it.
+
+A person who means this subject runs the commit themselves: this guard reads only an assistant's commands, and git's commit-msg hook reminds them and stops nothing. If this project uses another word, the project owner can add it to CHANGE_TYPES in $CONF_NAME. That is the owner's call — do not add it yourself to get past this block; ask."
+      exit 0
+    elif [[ $UNREADABLE -eq 1 ]]; then
+      deny "⛔ BLOCKED: this commit's message is in the command, but its first line is not written out there — it starts with a variable or a command substitution — so the guard cannot read the subject's first word, which must be one of:
+$_words
+
+Nothing was committed. Write the first line out — git commit -m \"<type>: <what changed>\" -m \"\$BODY\" — or put the message in a file and commit with -F <file>: git's commit-msg hook reads that one.
+
+A person runs the commit themselves if they mean it as written: this guard reads only an assistant's commands. If this project uses another word, the project owner can add it to CHANGE_TYPES in $CONF_NAME. That is the owner's call — do not add it yourself to get past this block; ask."
+      exit 0
+    fi
+  fi
 fi
 
 exit 0

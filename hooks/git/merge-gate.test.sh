@@ -2227,6 +2227,11 @@ done
 
 echo "commit-msg reminds of a subject whose first word is not on the list, and stops nothing (#235):"
 say "$(sed -n '/^change_types() {/,/^}/p' "$H/commit-msg")" "$(sed -n '/^change_types() {/,/^}/p' "$H/../agent/pre-commit-check.sh")" "change_types is pre-commit-check.sh's, verbatim"
+# The pattern the subject is judged by: the agent guard's two lines, byte for byte, so
+# the guard never refuses what commit-msg passes, or the reverse.
+subject_lines() { grep -E '^[[:space:]]*SUBJECT_(TYPES=|OK_RE=")' "$1" | sed 's/^[[:space:]]*//'; }
+say "$(subject_lines "$H/commit-msg")" "$(subject_lines "$H/../agent/pre-commit-check.sh")" "…and its SUBJECT_TYPES and SUBJECT_OK_RE lines are the guard's, byte for byte"
+say "$(subject_lines "$H/commit-msg" | grep -c .)" "2" "…the two lines, each once"
 # cm <git commit args…>: a change committed in $D, hooks on. $RC, $ERR (its stderr) and
 # $SUBJ (HEAD's subject after). Every case that says nothing is in a fixture where an
 # earlier commit was reminded, so a hook that never ran cannot pass for a silent one.

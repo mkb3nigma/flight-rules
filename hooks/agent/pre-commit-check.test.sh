@@ -1188,6 +1188,57 @@ while [ $i -lt ${#WRAP_NAME[@]} ]; do
   i=$((i+1))
 done
 printf '  ✅ %s go-ahead wrapper × core combinations\n' "$(( ${#WRAP_NAME[@]} * (2 * ${#GO_DENY[@]} + ${#GO_ALLOW[@]}) ))"
+
+# The commit subject (#235), on a feature branch: a subject whose first word is not on
+# the list is refused in every shape, and an allowed one, or no message in the command,
+# in every shape too. The same wrapper carries both, so an allow is never the only
+# evidence the hook ran on that shape.
+SUBJ_DENY=( 'git commit -m "feat: x"'
+            "git commit -m 'feat(ux): x'"
+            'git commit -am "update"'
+            'git commit --message="feat: x"'
+            'git commit --amend -m "typo"'
+            'git commit -m "wip" -m "fix: second"'
+            "git commit -m \"\$(cat <<'EOF'
+feat(ux): x
+
+body
+EOF
+)\""
+            'git commit --author="A B <a@b.c>" -m "feat: x"'
+            'git commit -m "$MSG"' )
+SUBJ_ALLOW=( 'git commit -m "feature(ux)!: x (y); z"'
+             "git commit -m 'fix: x'"
+             'git commit --message "ci: x"'
+             "git commit -m \"\$(cat <<'EOF'
+fix: x
+
+git commit -m wip
+EOF
+)\""
+             'git commit --amend --no-edit'
+             'git commit -F msg.txt'
+             'git commit --fixup HEAD'
+             'git commit -C HEAD'
+             'git commit'
+             "git commit -m 'Revert \"feat: x\"'"
+             "git commit -m 'Reapply \"feat: x\"'"
+             'git commit -m "fix: $(date)"' )
+i=0
+while [ $i -lt ${#WRAP_NAME[@]} ]; do
+  fmt="${WRAP_FMT[$i]}"; wname="${WRAP_NAME[$i]}"
+  for core in "${SUBJ_DENY[@]}"; do gen_check deny feat "subject:$wname" "$(printf "$fmt" "$core")"; done
+  for core in "${SUBJ_ALLOW[@]}"; do gen_check allow feat "subject:$wname" "$(printf "$fmt" "$core")"; done
+  i=$((i+1))
+done
+j=0
+while [ $j -lt ${#PREFIX_NAME[@]} ]; do
+  pfmt="${PREFIX_FMT[$j]}"; pname="${PREFIX_NAME[$j]}"
+  gen_check deny  feat "subject:prefix:$pname" "$(printf "$pfmt" 'commit -m "feat: x"')"
+  gen_check allow feat "subject:prefix:$pname" "$(printf "$pfmt" 'commit -m "fix: x"')"
+  j=$((j+1))
+done
+printf '  ✅ %s commit-subject wrapper × core and prefix combinations\n' "$(( ${#WRAP_NAME[@]} * (${#SUBJ_DENY[@]} + ${#SUBJ_ALLOW[@]}) + 2 * ${#PREFIX_NAME[@]} ))"
 echo "The go-ahead refusal holds where the branch policy does not reach:"
 check "with PROTECTED_BRANCHES=off"  deny feature/x "FLIGHT_RULES_GO_AHEAD=1 git commit -m test:x" FLIGHT_RULES_PROTECTED_BRANCHES=off
 guard_run "$GEN_FEAT" "FLIGHT_RULES_GO_AHEAD=1 git commit -m test:x"
@@ -1841,6 +1892,114 @@ printf '' > "$D/.flight-rules/conf"; guard_run "$D" 'git checkout -b feature/y'
 say "$(reason_of "$GUARD_OUT" | grep -B1 -A1 '^Prefixes: ' | sed -n '1p;3p' | tr -d '\n' | wc -c | tr -d ' ')" "0" "…set off by a blank line either side"
 printf 'CHANGE_TYPES=off\n' > "$D/.flight-rules/conf"; guard_run "$D" 'git checkout -b feature/y'
 say "$(reason_of "$GUARD_OUT" | grep -B2 '^If this project does not use the worktree workflow' | sed -n '1p' | grep -c '<name>$')/$(reason_of "$GUARD_OUT" | grep -B1 '^If this project' | sed -n 1p | wc -c | tr -d ' ')" "1/1" "…and with off, the route, one blank line, then the owner's sentence"
+rm -rf "$D"
+
+echo "The commit subject: each word and each mark (#235):"
+D=$(make_repo feature/x); mkdir -p "$D/.flight-rules"
+sj() { guard_run "$D" "$3"; verdict "$2" "$1"; }   # sj <expect> <desc> <command>
+for w in feature fix refactor test docs chore ci; do sj allow "$w: allowed" "git commit -m \"$w: x\""; done
+for s in 'feat: x' 'Fix: x' 'fix (hooks): x' 'feature(ux) : x' 'feature()): x' 'fix x' 'hotfix: x' 'Reapply x' 'feat(ux)!: x'; do
+  sj deny "$s: refused" "git commit -m \"$s\""
+done
+sj allow 'fix!: allowed' 'git commit -m "fix!: x"'
+sj allow 'fix(a)!: allowed' 'git commit -m "fix(a)!: x"'
+guard_run "$D" 'git commit -m "feat: add x"'
+verdict "the refusal names the subject, the words in force, the hint for feat, CHANGE_TYPES and the person's way" deny \
+  'subject starts \"feat: add x\", and a subject here starts with one of:' \
+  '  feature:  fix:  refactor:  test:  docs:  chore:  ci:' ' For feat, write feature.' 'CHANGE_TYPES in .flight-rules/conf' \
+  'A person who means this subject runs the commit themselves'
+guard_run "$D" 'git commit -m "wip"'
+say "$GUARD_RC/$(grep -c '"permissionDecision": *"deny"' <<<"$GUARD_OUT")/$(reason_of "$GUARD_OUT" | grep -c 'For feat')" "0/1/0" "…and no hint for a subject that is not feat"
+guard_run "$D" 'git commit -m "$MSG"'
+verdict "a message it cannot read: refused, saying why, and the two routes" deny \
+  "this commit's message is in the command, but its first line is not written out there" \
+  'git commit -m \"<type>: <what changed>\" -m \"$BODY\"' 'commit with -F <file>'
+guard_run "$D" 'git commit -m "$MSG" && git commit -m "wip"'
+verdict "…an unlisted subject beside it is reported first" deny 'subject starts \"wip\"'
+guard_run "$D" "git commit -m '$(printf 'x%.0s' $(seq 1 80))'"
+say "$(reason_of "$GUARD_OUT" | sed -n 's/.*subject starts "\([^"]*\)".*/\1/p' | tr -d '\n' | wc -c | tr -d ' ')" "60" "…a long subject is quoted to its first 60 characters"
+
+echo "…against the project's list, each the same command under two confs:"
+ct() { printf '%s\n' "$1" > "$D/.flight-rules/conf"; }
+ct ''; sj deny "no CHANGE_TYPES: feat: x refused" 'git commit -m "feat: x"'
+ct 'CHANGE_TYPES=feature fix refactor test docs chore feat'; sj allow "…feat added: allowed" 'git commit -m "feat: x"'
+guard_run "$D" 'git commit -m "perf: x"'
+verdict "…perf: x refused, feat: among the words, no hint" deny '  feature:  fix:  refactor:  test:  docs:  chore:  feat:  ci:'
+say "$(reason_of "$GUARD_OUT" | grep -c 'For feat')" "0" "…and no hint where feat is on the list"
+ct 'CHANGE_TYPES="feature, fix"   # quoted, commas'
+sj allow 'CHANGE_TYPES="feature, fix": fix: x allowed' 'git commit -m "fix: x"'
+sj deny  '…docs: x refused — the list replaces the default' 'git commit -m "docs: x"'
+sj allow '…ci: x allowed beside it' 'git commit -m "ci: x"'
+ct 'CHANGE_TYPES=feat'
+guard_run "$D" 'git commit -m "fix: x"'
+say "$GUARD_RC/$(grep -c '"permissionDecision": *"deny"' <<<"$GUARD_OUT")/$(reason_of "$GUARD_OUT" | grep -A1 'one of:$' | sed -n 2p)" "0/1/  feat:  ci:" \
+  'CHANGE_TYPES=feat: fix: x refused, the words feat: and ci: alone'
+ct 'CHANGE_TYPES='; sj deny 'CHANGE_TYPES= (empty): the default, feat: x refused' 'git commit -m "feat: x"'
+sj allow '…fix: x allowed' 'git commit -m "fix: x"'
+for v in off none; do
+  ct ''; sj deny "before $v: feat: x refused" 'git commit -m "feat: x"'; sj deny "before $v: \$MSG refused" 'git commit -m "$MSG"'
+  ct "CHANGE_TYPES=$v"; sj allow "$v: feat: x allowed" 'git commit -m "feat: x"'; sj allow "$v: \$MSG allowed" 'git commit -m "$MSG"'
+done
+
+echo "…a value that is not a list of change types: a commit carrying its message is refused, naming exactly the bad words (owner, D37 a):"
+: > "$D/feature.txt"
+for v in 'feat:%feat:' 'feature/ fix%feature/' 'a|b%a|b' 'Feature%Feature' 'fea*%fea*' '2x%2x' 'feature off%off'; do
+  val=${v%%\%*}; want=${v#*%}; ct "CHANGE_TYPES=$val"
+  guard_run "$D" 'git commit -m "fix: x"'
+  verdict "CHANGE_TYPES=$val: fix: x refused, naming $want" deny "CHANGE_TYPES in .flight-rules/conf holds what is not a change type: $want. A change type is" \
+    'A person who means this commit runs it themselves'
+  sj allow "…-F msg.txt allowed: no message in the command" 'git commit -F msg.txt'
+done
+ct 'CHANGE_TYPES=feat:'; sj deny '…an unreadable message too' 'git commit -m "$MSG"'
+sj allow '…a bare commit is allowed' 'git commit'
+rm -rf "$D"
+
+echo "…which commits it reads, each gate the same command refused and then allowed:"
+D=$(make_repo feature/x); O=$(make_repo feature/o)
+sj deny  "in the project: refused" 'git commit -m wip'
+sj allow "…aimed at another repo by cd: allowed (commit-msg reads it there)" "cd $O && git commit -m wip"
+sj allow "…aimed at another repo by -C: allowed" "git -C $O commit -m wip"
+sj allow "…aimed at a directory the guard cannot resolve: allowed" 'cd "$REPO_ROOT" && git commit -m wip'
+sj allow "…beside a commit aimed elsewhere: allowed, the whole command skipped" "git commit -m wip && git -C $O commit -m wip"
+echo s > "$D/s"; git -C "$D" checkout -q -b side; git -C "$D" add s; git -C "$D" commit -qm s || die "could not commit on side in $D"
+git -C "$D" checkout -q feature/x; echo t > "$D/s"; git -C "$D" add s; git -C "$D" commit -qm t || die "could not commit on feature/x in $D"
+git -C "$D" merge -q side >/dev/null 2>&1; [ -f "$D/.git/MERGE_HEAD" ] || die "no merge in progress in $D"
+sj allow "…mid-merge: the merge commit is not read, whatever its message" 'git commit -m "merge feature/x"'
+git -C "$D" merge --abort; rm -rf "$D"
+D=$(make_repo feature/x)
+git -C "$D" worktree add -q "$D/.flight-rules/worktrees/w" -b feature/w >/dev/null 2>&1 || die "could not add a worktree in $D"
+mkdir -p "$D/.flight-rules" "$D/.flight-rules/worktrees/w/.flight-rules"
+printf 'CHANGE_TYPES=feature fix feat\n' > "$D/.flight-rules/conf"; printf 'CHANGE_TYPES=feature fix feat\n' > "$D/.flight-rules/worktrees/w/.flight-rules/conf"
+sj deny  "two commits in two worktrees whose confs agree: refused" "git commit -m wip && git -C $D/.flight-rules/worktrees/w commit -m wip"
+printf 'CHANGE_TYPES=feature fix\n' > "$D/.flight-rules/worktrees/w/.flight-rules/conf"
+sj allow "…whose confs set different lists: allowed (the reader cannot tell the commits apart)" "git commit -m wip && git -C $D/.flight-rules/worktrees/w commit -m wip"
+git -C "$D" worktree remove --force "$D/.flight-rules/worktrees/w"; rm -rf "$D" "$O"
+check_wt "from a worktree: feat: x refused" deny  main feature/x 'git commit -m "feat: x"'
+check_wt "from a worktree: fix: x allowed"  allow main feature/x 'git commit -m "fix: x"'
+D=$(make_repo feature/x); mkdir -p "$D/.flight-rules"; printf 'PROTECTED_BRANCHES=off\n' > "$D/.flight-rules/conf"
+guard_run "$D" 'git commit -m "feat: x"'; verdict "PROTECTED_BRANCHES=off does not turn the subject check off" deny 'subject starts \"feat: x\"'
+sj allow "…an allowed subject there passes" 'git commit -m "fix: x"'
+rm -rf "$D"; D=$(make_repo main)
+guard_run "$D" 'git commit -m "feat: x"'
+say "$GUARD_RC/$(reason_of "$GUARD_OUT" | grep -c '^⛔ BLOCKED: protected branch "main"')/$(reason_of "$GUARD_OUT" | grep -c 'subject starts')" "0/1/0" "on main: the protected-branch refusal, not the subject's"
+rm -rf "$D"
+
+echo "…what it does not read, pinned as the documented boundary, beside a refusal in the same fixture:"
+D=$(make_repo feature/x)
+sj deny  "a commit with an unlisted subject: refused" 'git commit -m x'
+sj allow "a grep for a commit command: allowed" 'grep -n "git commit -m x" f.txt'
+sj allow "an echo of one into notes: allowed" 'echo "never git commit -m wip" >> n.md'
+sj allow "a gh body that names one: allowed" 'gh pr create --title t --body "run git commit -m wip first"'
+sj allow "env in front of the commit: not read" 'env X=1 git commit -m x'
+sj deny  "known false refusal: a heredoc'd script line that starts git commit -m init" "cat > s.sh <<'EOF'
+git add .
+git commit -m init
+EOF"
+BIG=$(for i in $(seq 1 1000); do printf 'echo "line %04d of a long script, some words here"\n' "$i"; done)
+CMD=$(printf '%s\ngit commit -m wip' "$BIG"); [ "${#CMD}" -gt 30000 ] || die "the long command is only ${#CMD} bytes"
+START=$SECONDS; guard_run "$D" "$CMD"; TOOK=$((SECONDS - START))
+verdict "a ${#CMD}-byte command with a commit at its end: refused for its subject" deny 'subject starts \"wip\"'
+say "$([ "$TOOK" -le 8 ] && echo fast || echo "${TOOK}s")" "fast" "…judged within the bound the long-heredoc case uses (8s)"
 rm -rf "$D"
 
 finish
