@@ -544,8 +544,8 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   consistency check. It is not a topic: an audit does not read it.
 - **Build mode offers a before-and-after sample** before a visual change goes to the
   person to approve: once per change, not when the change only applies what the design
-  record already decided. A throwaway sample page is deleted afterwards and never
-  committed.
+  record already decided, as `before-after.md` says. A throwaway sample page is deleted
+  afterwards and never committed.
 - **A `/ux` audit report names the flight-rules version its rules came from**, and, from
   a checkout, its commit. Two audits on different versions compare only with the `/ux`
   rules changed between them named, from this file's entries; a score that moved with a

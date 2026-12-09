@@ -20,7 +20,8 @@ what was chosen ("UX-T08: solid field borders").
 - Before anything is written, measure every colour pair the choices produce — text
   against UX-A08, a control's edge or a meaningful graphic against UX-A09 — and offer no
   pair that fails; a value the person changes is measured again. Then offer a
-  before-and-after of the whole theme (below), and write the record.
+  before-and-after of the whole theme, as `before-after.md` beside this file says, and
+  write the record.
 
 ## What is written
 
@@ -31,20 +32,6 @@ what was chosen ("UX-T08: solid field borders").
   used (UX-T06); the signature moments, each effect and where it appears (UX-T11).
 - Under **Decisions**, one dated line per group, with the IDs chosen and the reason.
   **Components** is left to Build mode step 7, which fills it as components are built.
-
-## A before-and-after sample
-
-Read from Build mode step 4, for any visual change put to the person to approve, a theme
-included. Ask once per proposed change, not per element, whether they would like to see a
-sample of before and after; not where the change only applies what the design record
-already decided, or changes nothing a person sees. If yes: the same screen with the
-project's real content, without the change and with it, nothing else differing, and a
-line each on what to look at. Where the project runs, two screenshots of the real screen;
-where it does not, one throwaway page outside the project's source, deleted afterwards
-and never committed. A "with" that fails a rule, contrast first, is not shown. If no, go
-on. The owner asked for it (2026-12-09), after the edge fade, the muted colours and the
-lead feature, argued on paper, were decided otherwise once seen. Advisory: nothing can
-check it was asked.
 
 ## Colour
 
@@ -117,9 +104,10 @@ check it was asked.
 - **UX-T11** [rule of thumb] The record says how much decoration the product uses: none,
   one or two signature moments, or lively. Decoration is not banned: a product may want
   to catch the eye (this guide's own practice, from a demo). Under **Patterns**, the
-  record lists each signature moment — the effect and where it appears — so they stay
-  rare and the same each time. What any effect must still do is in `visual-craft.md`.
-  Starting point: one or two signature moments, which the person names.
+  record lists each signature moment — the effect and where it appears — so each is used
+  the same way every time, and stays rare where the level says so. What any effect must
+  still do is in `visual-craft.md`. Starting point: one or two signature moments, which
+  the person names.
 - **UX-T12** [rule of thumb] Where a page shows a set of features, one leads and the
   others are smaller but still readable (UX-V08, UX-A08). The record's Patterns names
   which layout the others take, and when: rows, one bordered box per row; or a filled
@@ -145,6 +133,6 @@ on the ground, surface, raised surface. "On it": text on a fill (dark: the groun
 | field border | `oklch(0.58 0.02 255)`; 4.28, 4.10 | `oklch(0.56 0.02 255)`; 4.09, 3.79, 3.44 |
 | divider, never a field's edge | black at 12%; 1.32, 1.31 | white at 12%; 1.38, 1.43, 1.46 |
 | danger | fill `oklch(0.66 0.19 27)`, on it 5.20, alone 3.40; text `oklch(0.52 0.19 27)`; 6.08, 5.82 | fill and text `oklch(0.72 0.16 27)`; 7.20, 6.67, 6.05; on it 7.20 |
-| warning | fill `oklch(0.88 0.17 95)`, on it 12.34, alone 1.43; text `oklch(0.52 0.11 70)`; 5.62, 5.38 | fill and text `oklch(0.86 0.14 95)`; 12.53, 11.60, 10.52; on it 12.53 |
+| warning | fill `oklch(0.88 0.17 95)`, on it 12.34, alone 1.43; text `oklch(0.5 0.1 95)`; 5.99, 5.73 | fill and text `oklch(0.86 0.14 95)`; 12.53, 11.60, 10.52; on it 12.53 |
 | success | fill `oklch(0.66 0.17 150)`, on it 6.11, alone 2.89; text `oklch(0.5 0.13 150)`; 5.64, 5.40 | fill and text `oklch(0.74 0.15 150)`; 8.79, 8.14, 7.38; on it 8.79 |
-| information | fill `oklch(0.78 0.13 215)`, on it 9.21, alone 1.92; text `oklch(0.52 0.11 235)`; 5.37, 5.14 | fill and text `oklch(0.8 0.11 215)`; 10.59, 9.81, 8.89; on it 10.59 |
+| information | fill `oklch(0.78 0.13 215)`, on it 9.21, alone 1.92; text `oklch(0.5 0.08 215)`; 5.78, 5.54 | fill and text `oklch(0.8 0.11 215)`; 10.59, 9.81, 8.89; on it 10.59 |

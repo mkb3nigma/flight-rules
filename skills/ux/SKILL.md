@@ -39,7 +39,7 @@ how a rule is added: it maintains the guide, and is never loaded for a task.
 | `states.md` beside this file | loads, saves, submits or waits on anything; shows a list or data that can be empty. |
 | `forms.md` beside this file | takes input: a form, a field, a search box, a settings page, a destructive action; puts a button anywhere, in a form or not. |
 | `perception.md` beside this file | lays out a screen; places or sizes what a person reads, taps or clicks; puts running text, a column of numbers, a chart or small print on screen; sets text's size, line length, spacing, alignment, wrapping or case; words a label, button, heading or menu item; or animates anything. |
-| `visual-craft.md` beside this file | builds or restyles a page or screen a person sees: a landing or marketing page; a headline, badge, eyebrow label, icon or call to action; a rounded box inside another; a grid of cards; a row that scrolls sideways; a product image. |
+| `visual-craft.md` beside this file | builds or restyles a page or screen a person sees: a landing or marketing page; a headline, badge, eyebrow label, icon or call to action; a rounded box inside another; a grid of cards; a row that scrolls sideways; a product image; an effect or animation that decorates. |
 | `cognition.md` beside this file | lays out a screen, a menu or a flow; moves between views; adds choices; decides what is primary. |
 
 ## Build mode
@@ -49,8 +49,8 @@ how a rule is added: it maintains the guide, and is never loaded for a task.
    `theme-setup.md` beside this file. Do not invent one silently.
 2. Read the topics the task needs, from the table above.
 3. Reuse a component or pattern the record names before making a new one.
-4. Build. Before a visual change goes to the person to approve, ask once whether they
-   would like to see a sample of before and after, made as `theme-setup.md` says.
+4. Build. Before a visual change goes to the person to approve, ask once if they would
+   like to see a sample of before and after, as `before-after.md` beside this file says.
 5. Review the result against the loaded topics and the record. A rule is checked only by
    evidence that can show it: a screenshot for layout; a measured ratio for contrast;
    operating the interface for keyboard, focus and states; the markup or the accessibility
