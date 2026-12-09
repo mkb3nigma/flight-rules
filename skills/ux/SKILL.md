@@ -39,8 +39,8 @@ how a rule is added: it maintains the guide, and is never loaded for a task.
 | `states.md` beside this file | loads, saves, submits or waits on anything; shows a list or data that can be empty. |
 | `forms.md` beside this file | takes input: a form, a field, a search box, a settings page, a destructive action; puts a button anywhere, in a form or not. |
 | `perception.md` beside this file | lays out a screen; places or sizes what a person reads, taps or clicks; puts running text, a column of numbers, a chart or small print on screen; sets text's size, line length, spacing, alignment, wrapping or case; words a label, button, heading or menu item; or animates anything. |
-| `visual-craft.md` beside this file | builds or restyles a page or screen a person sees: a landing or marketing page; a headline, badge, eyebrow label, icon or call to action; a rounded box inside another; a grid of cards; a row that scrolls sideways; a product image; an effect or animation that decorates. |
-| `cognition.md` beside this file | lays out a screen, a menu or a flow; moves between views; adds choices; decides what is primary. |
+| `visual-craft.md` beside this file | builds or restyles a page or screen a person sees: a landing or marketing page; a headline, badge, eyebrow label or icon; a rounded box inside another; a grid of cards; a row that scrolls sideways; a product image; an effect or animation that decorates. |
+| `cognition.md` beside this file | lays out a screen, a menu or a flow; moves between views; adds choices; decides what is primary; places a call to action. |
 
 ## Build mode
 

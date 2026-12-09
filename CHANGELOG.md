@@ -528,7 +528,8 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   motion (UX-V13); and a word that fits whole on a line is never split between letters,
   while a string too long for any line, such as a URL, still breaks (UX-V14). The topic
   also says once what any decorative effect must still do: carry no content on its own,
-  work without a pointer, pause, and stop under reduced motion, each citing the rule
+  work without a pointer, pause where it runs by itself past five seconds, stop under
+  reduced motion, and leave text readable and nothing flashing, each citing the rule
   that asks it. The guide names no particular effect. An audit scores visual craft as an
   area of its own.
 - **`/ux` helps a project set up its theme.** `theme-setup.md`, offered by Build mode

@@ -119,14 +119,21 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   reading of Microsoft, which bars uppercase in text, noting that use, and of GOV.UK,
   which warns of block capitals in bulk. Checked as drawn, `text-transform` included.
 - **UX-V14** [rule of thumb] A word that fits whole on a line is never split between
-  letters; one too long for any line, as a URL, still breaks: nothing overflows at 320 px
-  (UX-A12). So `overflow-wrap: break-word`, not `anywhere`, which lets a flex or grid
-  item shrink until words split, with `min-width: 0` on that item, whose automatic
-  minimum is its longest string; no `word-break: break-all` where words are spaced;
-  `hyphens: auto`, which may break any word, only where long words cannot fit in a
-  language that hyphenates, `lang` set (MDN). Checked at 320 px and 200%: no word that
-  fits split, no sideways scroll, each heading's longest word whole; and on the computed
-  `word-break` and `overflow-wrap`.
+  letters; one too long for any line, as a URL or a long identifier, still breaks:
+  nothing overflows at 320 px (UX-A12). So the element that holds such a string takes
+  `overflow-wrap: break-word`; inside a flex or grid row, that item alone also takes
+  `min-width: 0`, as its automatic minimum is otherwise its longest string (MDN,
+  `min-width`). A row whose items cannot each hold their longest word at 320 px wraps or
+  stacks (`flex-wrap`, fewer columns); it is not shrunk, which either splits words or
+  overflows. Where a box sizes to its content — shrink-to-fit, a `fit-content` or `auto`
+  track, a table cell — `break-word`, not `anywhere`, whose breaks count toward that size
+  and let the box shrink until words split (MDN, `overflow-wrap`). No `word-break:
+  break-all` where words are spaced, nor the deprecated `word-break: break-word`, which
+  acts as `anywhere` (MDN). `hyphens: auto` may break any word (MDN), so it goes only on
+  the element holding long words that cannot fit, in a language that hyphenates, with
+  `lang` set. Checked at 320 px and 200%: no word that fits split, no sideways scroll,
+  each heading's longest word whole; and on the computed `overflow-wrap`, `word-break`
+  and `hyphens`.
 
 ## Motion
 
@@ -148,6 +155,7 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   play to pause — the old one fades out with a slight blur, about 2 px, as the new one
   fades in, so the eye reads one change, not two shapes (Emil Kowalski,
   *emil-design-eng*). It takes UX-V11's time for a small move; under reduced motion, a
-  plain swap, as WCAG 2.2's 2025 errata count blur as motion (UX-A32). The name or state
-  changes with the icon (UX-A18, UX-A20). Checked on the computed `filter`, `opacity` and
-  duration, reduced motion on, and in the accessibility tree.
+  plain swap, as WCAG 2.2's 2025 errata no longer exclude blur from motion animation
+  (UX-A32). The name or state changes with the icon (UX-A18, UX-A20). Checked on the
+  computed `filter`, `opacity` and duration, reduced motion on, and in the accessibility
+  tree.
