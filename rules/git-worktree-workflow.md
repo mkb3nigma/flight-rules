@@ -36,8 +36,8 @@ Each item says how it is enforced — **hook**, **skill**, **advisory**, or **re
    branches `commit-msg` requires its stamp, which proves the skill ran, not that it
    passed honestly); on PR-only branches the host's CI and review are the gate
 5. Force-pushing or rebasing a protected branch, or deleting it — locally or on the
-   remote — hook
-   (agent guard; the `pre-rebase` git hook refuses the rebase)
+   remote — hook (agent guard; the `pre-rebase` git hook refuses the rebase, and
+   `pre-push` stops the remote delete)
 6. Creating branches with `git checkout -b` / `git switch -c` while on a protected
    branch — always `git worktree add` — hook (the guard enforces it there, which is where
    a branch made in place strands feature work in the checkout you meant to keep clean;

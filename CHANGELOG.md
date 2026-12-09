@@ -19,13 +19,16 @@ ship, the Situation, Background, Assessment, Recommendation reply shape and a se
 code-design rules, the second with a skill that checks code against them,
 `/code-design-check`. A second new skill, `/mission-ready`, checks a release before it
 is deployed. A merge of a stamped branch that lacks the destination's newest commits is
-now warned of. `/dg` says what holds up a merge, and when a run of fix reviews ends.
+now warned of. A push that deletes a protected branch on the remote is now stopped, with
+its way through printed. `/dg` says what holds up a merge, and when a run of fix reviews ends.
 A commit subject is checked when the commit is made, against one list of change types a
 project can change.
 `/ux` splits its principles into perception and cognition, renames those rule IDs, and
 gains rules for readable text, load time, numbers in a column, a phone's full-height
-layout, motion, button text and sentence case. flight-rules is now marked beta: its
-rules, skills and rule IDs can change in any release.
+layout, motion, button text and sentence case; a topic on how a finished screen is put
+together; a way to set up a project's theme; and a before-and-after sample offered
+before a visual change is approved. flight-rules is now marked beta: its rules, skills
+and rule IDs can change in any release.
 
 ### Upgrading
 
@@ -248,7 +251,11 @@ cites a UX-P ID finds its rule through this map:
 UX-P22 to UX-P26 were never released: they are new in this release. A `/ux` audit now
 scores perception and cognition as two areas, where 0.29.0 had one, "principles"; an
 audit compared with a 0.29.0 one recomputes that area from the earlier findings under
-the new two, or does not compare it. The design record is now `design-record.md` in
+the new two, or does not compare it. It also scores a new area, visual craft (`UX-K`),
+which no earlier audit has a score for: the first audit after the upgrade is its
+baseline. A project with a design record need do nothing: theme setup is offered only
+where there is none, and a record with no signature moments listed is not wrong. No
+other rule ID changed. The design record is now `design-record.md` in
 the folder a new conf setting, `DOCS_DIR`, names (default `.flight-rules/docs`); the
 move from `.ai/design.md` is in the re-install steps above.
 
@@ -278,9 +285,31 @@ did.
 (#182): a new warning, no new stop; nothing needed. **`/pre-merge-check` item 0** judges
 "behind the destination" by `git merge-base --is-ancestor` (#181); nothing needed.
 
+**`pre-push` now stops a push that deletes a protected branch on the remote** (#234).
+0.29.0 let it through and said nothing. Nothing is needed once the hooks are synced
+(*Git hooks changed*, above). To delete one such branch on purpose — a
+`release/1.0` train that is finished, say — a person runs the command the box prints,
+`FLIGHT_RULES_GO_AHEAD=1 <the same command>`: no pattern can leave out one branch of
+the `release/*` it names. Taking a name out of `PROTECTED_BRANCHES` retires it
+altogether, and counts from a checkout whose HEAD has the change. A script or CI job
+that deletes one (a release job that removes its `release/x` branch) now fails at that
+push until it does one or the other: the default list protects `release/*`, `staging`,
+`qa` and the rest (`hooks/README.md` → Configuration). While `PROTECTED_BRANCHES` or
+`PR_ONLY_BRANCHES` does not compile, no push deletes any branch on the remote unless
+`PROTECTED_BRANCHES` is `off`, and the box names the pattern. No conf value is changed
+or read differently.
+
+**A token 0.29.0's `pre-push` may have printed** (*Fixed*, below): where a push under
+0.29.0 named a URL that carries a token (`git push https://x-access-token:…@host/…`,
+as CI jobs do) and pushed to a protected branch, and `pre-push` printed a warning of
+a direct commit or "could not check this push" (a remote tip not in the clone, as in
+a shallow CI clone, or a `git rev-list` that failed), the terminal or CI job's log of
+that push may hold the token. Rotate it.
+
 **Rules changed**: `rules/engineering-principles.md`, injected into every session, gains
 one bullet in §4 (below); `rules/multi-ai-setup.md` and `rules/git-worktree-workflow.md`
-name `.flight-rules/` for what `.ai/` held; and two opt-in rules are new,
+name `.flight-rules/` for what `.ai/` held, and the second's Forbidden 5 names `pre-push`
+as what stops a remote delete; and two opt-in rules are new,
 `rules/opt-in/communication-style-sbar.md` and `rules/opt-in/code-design.md`. A project
 that copied the rules runs `/rules-sync` to fold the changes in; one that reads the
 plugin's copy needs nothing.
@@ -402,6 +431,14 @@ moves them to `CHANGE_TYPES`, or the hooks and that extension disagree.
   branch that is not PR-only, its `origin/` copy fetched, printed "<branch> moves to ,
   which no merge brought in". Both hooks now take an ID of all zeros, at any length, as the
   null one. In a SHA-1 repository nothing changes.
+- **`pre-push` printed a token in a remote URL whole** (#234 review). 0.29.0's warning
+  of a direct commit on a protected branch, "this push puts N commit(s) on <branch> at
+  <remote>", and its two "could not check this push" lines printed the remote as git
+  gave it; for a push that named a URL carrying a token
+  (`https://x-access-token:TOKEN@host/…`, a CI job's shape) that put the token in the
+  terminal or the CI log (probed against 0.29.0's hook). 0.30.0 prints the remote
+  without a URL's user and password part or its query string, in those lines and in
+  the new stop; a named remote (`origin`) prints as before.
 
 ### Added
 
@@ -500,7 +537,8 @@ moves them to `CHANGE_TYPES`, or the hooks and that extension disagree.
   check is the person's choice. Warrant: an assistant went round a failing probe on a
   guessed cause, with a restore that would have discarded its own uncommitted work
   (2026-11-27).
-- **`/ux` gains eleven rules** (the guide goes from 101 rules to 112): show the common
+- **`/ux` gains eleven rules** (with the sixteen below, the guide goes from 101 rules to
+  128): show the common
   options first and the rest by a visible route, at most one level behind the first
   screen (UX-C06); the main task works without a tour (UX-C11); show rather than make
   people remember (UX-C13); on the web, running text keeps lines to about 80 characters,
@@ -520,6 +558,43 @@ moves them to `CHANGE_TYPES`, or the hooks and that extension disagree.
   aside (UX-V12). Each is a rule of thumb. The
   last five were judged from a before-and-after demo, as `sources.md` now asks of a rule
   that rests on taste.
+- **`/ux` gains a visual-craft topic**, `visual-craft.md` (UX-K), fourteen rules of
+  thumb on how a finished screen is put together, each judged from a before-and-after
+  demo: show the real product, not a chart drawn from no data (UX-K01); a badge says
+  something true (UX-K02); no label repeats what sits beside it (UX-K03); italic and
+  bold used sparingly, never both, and no one word of a headline accented for looks
+  (UX-K04); a headline says what the product is or does (UX-K05); a page that introduces
+  something opens with one heading, plainly the largest text (UX-K06); one icon set, its
+  weight matched to the text beside it (UX-K07); a rounded box inside another keeps its
+  corners concentric (UX-K08); a large heading takes a tighter line height, running text
+  keeping 1.5 (UX-K09); a heading's last line does not hold one word (UX-K10); centred
+  by eye where measuring misleads (UX-K11); a row that scrolls sideways shows that it
+  does, with no fade over its text (UX-K12); a product photo on white blends into a
+  light surface, never a dark one (UX-K13); and a small, fixed set in a grid leaves no
+  lopsided last row, lists that grow excepted (UX-K14). `perception.md` gains two more:
+  an icon that replaces another fades out with a slight blur, a plain swap under reduced
+  motion (UX-V13); and a word narrower than the page's text width is never split between
+  two letters, however narrow its box, while a string too long for any line, such as a
+  URL, still breaks (UX-V14). The topic also says once what any decorative effect must
+  still do: carry no content on its own, work without a pointer, pause where it runs by
+  itself past five seconds, stop under reduced motion, and leave text readable and
+  nothing flashing, each citing the rule that asks it. The guide names no particular
+  effect. An audit scores visual craft as an area of its own.
+- **`/ux` helps a project set up its theme.** `theme-setup.md`, offered by Build mode
+  step 1 where a project has no design record and never required, walks twelve choices,
+  UX-T01 to UX-T12, counted apart from the rules as they are choices, not tests: the
+  palette; colours in `oklch()`, each one's lightness chosen for its hue and job; one
+  accent and one hue per status; greys tinted toward a hue; typefaces; where monospace
+  is used; a radius scale; translucent dividers but solid field borders that meet 3:1;
+  two-layer shadows from one light; a dark theme; how much decoration (none, one or two
+  signature moments, or lively); and how a set of features is laid out. Its starting
+  values, light and dark, are each measured for contrast, and a pair that fails is never
+  offered. What is chosen goes into the design record, which then binds through the
+  consistency check. It is not a topic: an audit does not read it.
+- **Build mode offers a before-and-after sample** before a visual change goes to the
+  person to approve: once per change, not when the change only applies what the design
+  record already decided, as `before-after.md` says. A throwaway sample page is deleted
+  afterwards and never committed.
 - **A `/ux` audit report names the flight-rules version its rules came from**, and, from
   a checkout, its commit. Two audits on different versions compare only with the `/ux`
   rules changed between them named, from this file's entries; a score that moved with a
@@ -543,6 +618,17 @@ moves them to `CHANGE_TYPES`, or the hooks and that extension disagree.
   `/pre-merge-check` and `/pr-create`. `hotfix/` branches and `ci:` subjects are always
   allowed beside it. `off` turns the naming checks off. A value that is not a list of
   words is reported by every reader and never guessed at.
+- **`pre-push` stops a push that deletes a protected branch on the remote** (#234). On
+  2026-12-09 a reviewer's script lost its `cd` and sent `git push origin --delete main`
+  from the real checkout; only the host's branch protection refused it, and a host
+  without it would have lost the branch. The agent guard refuses that command typed,
+  and does not read a script. `pre-push` now stops it whatever asked — `--delete`,
+  `-d`, `origin :main`, `:refs/heads/main`, `--prune` — for every protected branch and
+  every PR-only one, names the repository it came from, and prints
+  `FLIGHT_RULES_GO_AHEAD=1 <the same command>`. Deleting any other branch says nothing.
+  The remote is printed without a URL's user and password part or query string.
+  Not seen, and said in `hooks/README.md`: a `--mirror` push, for whose deletions git
+  gives the hook no line, and a delete through the host's API.
 
 ### Changed
 
@@ -572,8 +658,13 @@ moves them to `CHANGE_TYPES`, or the hooks and that extension disagree.
   durations and easing (UX-V11). A task that puts a button anywhere loads `forms.md`,
   for UX-F28, and one that words a label, button, heading or menu item loads
   `perception.md`, for UX-V12. UX-V01, proximity, adds that a heading sits closer to
-  what it introduces than to what came before it. Visual taste stays the project's,
-  above the readable floor UX-V07 and UX-V08 set.
+  what it introduces than to what came before it. Visual taste is the project's, chosen
+  once into its design record, above the floor UX-A08, UX-V07 and UX-V08 set; the guide
+  no longer leaves it to a design skill. The record's Tokens hold each colour's measured
+  contrast pairs, its borders and shadows; its Patterns, each signature moment and where
+  it appears. A page that sells or signs up has one call to action (UX-C02).
+  `sources.md` says a rule goes in the file its subject belongs to, within the 150- and
+  200-line limits, never placed elsewhere to fit.
 - **A full install replaces a file that is not flight-rules' under one of its hook
   names, and keeps it** as `<hook>.orig`, the first free name, saying so; 0.29.0
   refused the install. The sync (`--stale-only`) still leaves such a file alone and
@@ -617,7 +708,10 @@ moves them to `CHANGE_TYPES`, or the hooks and that extension disagree.
   fails when a tracked file other than this one names the old folder again, checks conf keys against the code that reads them, in files git
   tracks only, and runs the CI scan's choice of range; `catalogue.test.sh` checks the
   `code-design` IDs, the `/mission-ready` items' sources and the three copies of the key
-  patterns, and counts a guide file's last line when no newline ends it. The suites
+  patterns, that a guide's audit scores every topic file's letter, and counts a guide
+  file's last line when no newline ends it. Its guide size limits rise from 0.29.0's
+  120 lines for `SKILL.md` and 150 for a topic file to 150 and 200 (owner, 2026-12-09),
+  when a review fix could not fit without cutting other rules' words. The suites
   share one UTF-8 locale picker.
 - `UPSTREAMS.md` and `ATTRIBUTIONS.md` pin and credit the sources of `/mission-ready`,
   the new `/ux` rules, `code-design`'s CD13 and UX-S01's worst-case content, and record

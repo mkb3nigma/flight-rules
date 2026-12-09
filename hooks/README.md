@@ -84,8 +84,8 @@ whitespace, so a `#` inside a value (`^feature#1$`) is kept.
 
 | Setting | conf key | Environment variable | Read by | Controls |
 |---|---|---|---|---|
-| Protected branches | `PROTECTED_BRANCHES` | `FLIGHT_RULES_PROTECTED_BRANCHES` | agent guard, `session-start.sh`, git hooks, doctor | Branches the guard defends. POSIX ERE, matched case-insensitively, as `PR_ONLY_BRANCHES` and `NOTE_GATED_BRANCHES` are, by every hook — anchor it. A Perl-style escape (`\d`, `\w`, `\s`, `\b`) is not POSIX: bash and grep can read it two ways, so the doctor warns (⚠️), naming the POSIX form (`[0-9]`, `[[:alnum:]_]`, `[[:space:]]`; a word boundary has none). To the agent guard and the `HOOK_SYNC=auto` sync, a pattern that does not compile protects every branch until it is fixed, and the guard's block names it — except on a mirror push, which any pattern refuses (#103: it used to protect none). The git hooks do the same: to `commit-msg`, every branch but a PR-only one is note-gated while it is broken (with `NOTE_GATED_BRANCHES` unset), and the refusal names it and prints the way past it. `post-merge` keeps every branch and names the pattern on every merge into the integration branch. Every hook that decides whether a branch is protected or PR-only reads a pattern as bash's `[[ =~ ]]` does as well as grep, so one GNU grep takes literally (a glob-shaped `*-prod`, an unclosed `{1`) does not compile, on Linux as on macOS (#176). `off` (or `none`) disables six things at once: the guard's branch policy, the `checkout -b` rule, the ref gate, the warnings of a direct change (the ref gate's and `pre-push`'s), `pre-rebase`'s refusal of a branch that is not PR-only, and — if `NOTE_GATED_BRANCHES` is unset — the note gate, whose default set is derived from this key. The secret scan stays on. |
-| PR-only branches | `PR_ONLY_BRANCHES` | `FLIGHT_RULES_PR_ONLY_BRANCHES` | git hooks, agent guard | No local merge or rebase; moves only through a PR. Default `^main$`. Protected for deletion too: the guard refuses `git branch -d` of one and `post-merge` never offers one, whatever `PROTECTED_BRANCHES` names (#128) — short of `off`, which stands the guard's branch policy down, this refusal with it. `off` is honoured by every hook that reads it — the ref gate, the local merge gate, the rebase gate and `commit-msg`'s squash guard stand down, and no merge counts as a back-merge — while `PROTECTED_BRANCHES` still applies, so a direct change to a branch it protects is warned of, not refused. A pattern that does not compile makes every branch PR-only until it is fixed (#103: it used to make none): no local merge commit or rebase, and no pushed branch moves off its upstream. The refusal names the pattern and prints the way past it, for a branch the pattern does not mean: the command that finishes or repeats what it refused, with the pattern meant in `FLIGHT_RULES_PR_ONLY_BRANCHES`; and, for one it does, that command with `FLIGHT_RULES_GO_AHEAD=1`, as every stop prints. Where a match grants an exemption — a back-merge needs no note, a PR-only branch is outside the derived note-gated set — it takes the pattern's exact case, so `^MAIN$` gates `main` without exempting it. Where a match only quiets a warning — commits already on `origin/main` are not a direct change to `dev` — it is case-insensitive, as the gating is. |
+| Protected branches | `PROTECTED_BRANCHES` | `FLIGHT_RULES_PROTECTED_BRANCHES` | agent guard, `session-start.sh`, git hooks, doctor | Branches the guard defends. POSIX ERE, matched case-insensitively, as `PR_ONLY_BRANCHES` and `NOTE_GATED_BRANCHES` are, by every hook — anchor it. A Perl-style escape (`\d`, `\w`, `\s`, `\b`) is not POSIX: bash and grep can read it two ways, so the doctor warns (⚠️), naming the POSIX form (`[0-9]`, `[[:alnum:]_]`, `[[:space:]]`; a word boundary has none). To the agent guard and the `HOOK_SYNC=auto` sync, a pattern that does not compile protects every branch until it is fixed, and the guard's block names it — except on a mirror push, which any pattern refuses (#103: it used to protect none). The git hooks do the same: to `commit-msg`, every branch but a PR-only one is note-gated while it is broken (with `NOTE_GATED_BRANCHES` unset), and the refusal names it and prints the way past it; `pre-push` stops every push that deletes a branch on the remote, and its box names it. `post-merge` keeps every branch and names the pattern on every merge into the integration branch. Every hook that decides whether a branch is protected or PR-only reads a pattern as bash's `[[ =~ ]]` does as well as grep, so one GNU grep takes literally (a glob-shaped `*-prod`, an unclosed `{1`) does not compile, on Linux as on macOS (#176). `off` (or `none`) disables seven things at once: the guard's branch policy, the `checkout -b` rule, the ref gate, the warnings of a direct change (the ref gate's and `pre-push`'s), `pre-push`'s stop of a remote delete, `pre-rebase`'s refusal of a branch that is not PR-only, and — if `NOTE_GATED_BRANCHES` is unset — the note gate, whose default set is derived from this key. The secret scan stays on. |
+| PR-only branches | `PR_ONLY_BRANCHES` | `FLIGHT_RULES_PR_ONLY_BRANCHES` | git hooks, agent guard | No local merge or rebase; moves only through a PR. Default `^main$`. Protected for deletion too: the guard refuses `git branch -d` of one and `post-merge` never offers one, whatever `PROTECTED_BRANCHES` names (#128), and `pre-push` stops a push that deletes one on the remote (#234) — short of `off`, which stands the guard's branch policy down, this refusal with it. `off` is honoured by every hook that reads it — the ref gate, the local merge gate, the rebase gate and `commit-msg`'s squash guard stand down, and no merge counts as a back-merge — while `PROTECTED_BRANCHES` still applies, so a direct change to a branch it protects is warned of, not refused. A pattern that does not compile makes every branch PR-only until it is fixed (#103: it used to make none): no local merge commit or rebase, no pushed branch moves off its upstream, and no push deletes a branch on the remote unless `PROTECTED_BRANCHES` is `off`. The refusal names the pattern and prints the way past it, for a branch the pattern does not mean: the command that finishes or repeats what it refused, with the pattern meant in `FLIGHT_RULES_PR_ONLY_BRANCHES`; and, for one it does, that command with `FLIGHT_RULES_GO_AHEAD=1`, as every stop prints. Where a match grants an exemption — a back-merge needs no note, a PR-only branch is outside the derived note-gated set — it takes the pattern's exact case, so `^MAIN$` gates `main` without exempting it. Where a match only quiets a warning — commits already on `origin/main` are not a direct change to `dev` — it is case-insensitive, as the gating is. |
 | Note-gated branches | `NOTE_GATED_BRANCHES` | `FLIGHT_RULES_NOTE_GATED_BRANCHES` | `commit-msg` | Merging in needs a passing `pre-merge-check` note. **No default names**: unset, the gated set is *protected but not PR-only*, so a project gets the gate on whatever it calls its branches. Set it to override, or to `off`. A pattern that does not compile gates every branch until it is fixed, and the refusal names it and prints the way past it (#103). Because the default is derived, `PROTECTED_BRANCHES=off` empties it — name this key if the note gate should survive that. |
 | Merge needs instruction | `MERGE_NEEDS_INSTRUCTION` | `FLIGHT_RULES_MERGE_AUTHORISED` (per-merge) | `commit-msg` | A merge into a protected branch is refused unless `FLIGHT_RULES_MERGE_AUTHORISED=1` is set on that merge. Default on. Set to `off` to drop the check. Either way the merge commit gets a `Merge-authorisation:` trailer. |
 | Go ahead | — | `FLIGHT_RULES_GO_AHEAD` (per-command) | every git hook that stops | The way through every stop: `FLIGHT_RULES_GO_AHEAD=1` in front of the stopped command passes that stop, and the hook says, on the screen, what was passed. A merge taken past the note gate or the instruction check records it in its `Merge-authorisation:` trailer. Only the value `1` counts. It is the person's decision, and they type it: the agent guard refuses an assistant's command that sets it. Left set in the environment it passes every stop, which the doctor reports as a ❌. |
@@ -453,7 +453,30 @@ the same checks in that tool's hook protocol; the point of keeping them in
   push stays `<before>..<after>`, which stops with exit 2. flight-rules' own CI runs it
   so, advisory: not a required check, and `docs-consistency.test.sh` runs its range
   choice for each case. Tests: `secret-scan-range.test.sh`.
-- **`pre-push`** — **warns, never refuses**, when a push puts commits on a protected
+- **`pre-push`** — two checks. **It stops a push that deletes a protected branch on the
+  remote** (#234): any branch `PROTECTED_BRANCHES` or `PR_ONLY_BRANCHES` names, whatever
+  asked for the delete — `--delete`, `-d`, an empty source (`origin :dev`,
+  `:refs/heads/dev`), or `--prune` once the local branch is gone. git hands the hook the
+  deletion itself, so the shape of the push does not matter, and a command inside a
+  script is seen as one typed is: on 2026-12-09 a script that lost its `cd` sent
+  `git push origin --delete main` from the real checkout, and only the host's own
+  protection refused it. The box names the branches, the repository the push came from
+  (and its git directory, where `GIT_DIR` put that elsewhere) and the address it went
+  to, with a URL's user and password part and its query string left out, here and in
+  the warning below. It prints the way through, `FLIGHT_RULES_GO_AHEAD=1 <the same
+  command>`, which is the route for deleting one finished branch: no pattern can leave
+  out one `release/1.0` of the `release/*` it names. To retire a name altogether, it
+  comes out of the pattern where that is set, as the box says: the conf at HEAD,
+  through review, which counts from a checkout whose HEAD has the change, or the
+  environment; where the built-in list is in force, the owner sets the key in the
+  conf. A name with a byte that is not UTF-8 is matched only where the pattern need
+  not match that byte, nor, on macOS, the character before it: `^release(/|$)` stops
+  `release/caf\351`, `^release/.+$` does not, as in every other hook. git
+  stops the whole push, so a ref named beside the delete is not pushed either, and a
+  `--dry-run` is stopped as the push would be. A tag is never stopped; nor, while both
+  patterns compile, is a branch neither key names. `PROTECTED_BRANCHES=off` stands it
+  down. Not seen: a `--mirror` push, and a delete through the host's API (below).
+  **And it warns, never refuses**, when a push puts commits on a protected
   branch that no merge brought in: those on its first-parent line that the remote lacks
   and that are not merges, up to five named and the rest counted (#144). The push is
   where such a commit does harm; the ref gate's warning came when it landed. A normal
@@ -712,6 +735,11 @@ Guards that fire on the assistant's own events, before git ever runs:
   cleanup from the protected branch is not blocked. It also denies `git branch -d`/`-D`
   of a protected branch — local deletion, which `post-merge` was found recommending —
   and of a PR-only one, whatever `PROTECTED_BRANCHES` names (#128).
+  The push check reads `PROTECTED_BRANCHES` alone: where a PR-only branch is left out
+  of it, the guard refuses its local delete and lets `git push origin --delete` of it
+  through, and it lets a `--prune` push through whatever it would delete (measured
+  2026-12-09). `pre-push` stops both (#234); a gap in the guard is closed by the git
+  hooks, not by another matcher (the layering lesson, below).
   A command string is split at `;`, `&`, `|`, `(`, `)` and newlines before any matcher
   reads it, so a subshell, brace group or loop body hides nothing. A redirect is not a
   split point: glued to a word the guard reads — the git verb, a flag or the target
@@ -951,7 +979,8 @@ no branch or worktree for them (#99) — and it adds no block for a mistake a co
 developer would not make (owner, 2026-10-21).
 
 **A stop is not a block: every one prints its way through** (owner, 2026-11-11, #151).
-The secret scan, the PR-only gates, the rebase gate and the note gate each print
+The secret scan, the PR-only gates, the rebase gate, the note gate and `pre-push`'s
+remote-delete stop each print
 `FLIGHT_RULES_GO_AHEAD=1 <the command>`, and with it in front the command goes ahead —
 said on the screen every time, and written into the merge commit's
 `Merge-authorisation` trailer where the note gate or the instruction check was the stop
@@ -974,6 +1003,21 @@ it concludes. Measured on 2026-11-11 in a repo with no remote (0.29.0 release re
 older than the way through; the box that prints `git commit --no-edit` is newer. A
 PR-only branch with no remote has no PR to go through, so the owner's call
 (2026-11-11) is to record it rather than add a stop.
+
+**Known gap, measured: a mirror push that deletes a protected branch** (#234).
+`git push --mirror`, or a plain push to a remote with `remote.<name>.mirror` set,
+deletes every branch the remote has and the clone does not. git gives `pre-push` no line
+for those deletions (probed 2026-12-09, git 2.56: the hook saw only the refs the push
+created, and on a second mirror push no line at all), so the stop above cannot see
+them. The agent guard refuses an assistant's `git push --mirror`, reading the text
+`--mirror`; an assistant's plain `git push origin` to a remote with
+`remote.origin.mirror` set gets past it (reproduced in review, 2026-12-09), as does one inside a
+script or typed by a person, and nothing here stops them. The host's own branch
+protection is the stop for it. `ref-gate.test.sh` pins the measurement, so a git that
+starts to give the hook the line is noticed. Nor is a delete through the host's API a
+push — `gh pr merge --delete-branch` on a pull request whose head is a protected
+branch, `gh api -X DELETE …/git/refs/heads/<branch>`: no git hook sees it, and it is
+the host's to stop (#237).
 
 ### With the plugin alone, a protected branch is only half guarded
 
