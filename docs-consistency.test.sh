@@ -769,6 +769,21 @@ RL=$(awk 'index($0, "2. Branch names prefixed") { f = 1 } f { printf "%s ", $0 }
   | sed 's/ — .*//' | grep -oE '`[a-z]+/`' | tr -d '`' | sort -u | tr '\n' ' ')
 FL=$(printf '%s\n' "$BL" | grep -oE '`[a-z]+/`' | tr -d '`' | sort -u | tr '\n' ' ')
 [ -n "$RL" ] && [ "$RL" = "$FL" ] && ok "the rule's Required 2 lists feature-start's branch prefixes ($RL)" || bad "Required 2 lists '$RL', feature-start '$FL'"
+# The default CHANGE_TYPES is defined once, the def= line of the guard's change_types,
+# which commit-msg and the doctor carry verbatim (#235). The prose copies of it — the
+# template's line, the Configuration row, feature-start's branch prefixes less hotfix/,
+# to which the commit skill, item 8 and the rule are tied above — are compared with it.
+words() { tr ' ' '\n' | grep . | sort | tr '\n' ' '; }
+CT_DEF=$(sed -n "s/^  local def='\([^']*\)'.*/\1/p" hooks/agent/pre-commit-check.sh | words)
+CT_TPL=$(sed -n 's/^# CHANGE_TYPES=//p' hooks/conf.example | words)
+CT_ROW=$(grep -E '^\|[^|]*\| `CHANGE_TYPES` \|' hooks/README.md | sed -n 's/.*Default `\([^`]*\)`.*/\1/p' | words)
+CT_FS=$(printf '%s' "$FL" | tr ' ' '\n' | grep -vx 'hotfix/' | sed 's|/$||' | words)
+if [ -z "$CT_DEF" ]; then bad "could not read change_types' def= line in hooks/agent/pre-commit-check.sh"
+else
+  for c in "hooks/conf.example's CHANGE_TYPES line|$CT_TPL" "the Configuration row's default|$CT_ROW" "feature-start's branch prefixes less hotfix/|$CT_FS"; do
+    [ "${c#*|}" = "$CT_DEF" ] && ok "${c%%|*} is change_types' default ($CT_DEF)" || bad "${c%%|*} is '${c#*|}', change_types' default '$CT_DEF'"
+  done
+fi
 
 echo "Shipped rules and skills cite no issue of this repo's:"
 # They are read in adopters' projects, where `#125` reads as the adopter's own issue

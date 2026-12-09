@@ -67,7 +67,10 @@ Each item says how it is enforced — **hook**, **skill**, **advisory**, or **re
    `hotfix/` — the prefix is what a pull request is routed by (`hotfix/` to `main`, the
    rest to `{INTEGRATION_BRANCH}`; a `hotfix/` branch only with the person's approval,
    cut from `origin/main` — *Merge flow*); a branch without one is routed only by asking, every
-   time — skill
+   time. The six before `hotfix/` are the project's change types, `{CHANGE_TYPES}`, shown at
+   their default: a project sets `CHANGE_TYPES` in `.flight-rules/conf` to its own words
+   (`feature fix feat`), or to `off` for no check of a branch name or of a commit's first
+   word; `hotfix/` is always a prefix — skill
    (`feature-start` 3; `pr-create` routes on it)
 3. Conventional commit messages using the same prefixes, plus `ci:` for a change to the
    CI (`hotfix/` branches commit as `fix:` — there is no `hotfix:` message prefix, and no

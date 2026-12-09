@@ -29,6 +29,9 @@ The hooks enforce the hard gates; this skill covers what a hook cannot judge.
 - Message starts with `feature:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`, or
   `ci:` (a `hotfix/` branch carries `fix:` commits — there is no `hotfix:` prefix; `ci:`
   is a change to the project's CI, on whichever branch carries it — there is no `ci/`).
+  The six before `ci:` are `{CHANGE_TYPES}` at its default: where `.flight-rules/conf`
+  sets `CHANGE_TYPES`, its words are the list, `ci:` always beside them, and `off`
+  means no first word is checked.
   A prefix may carry a scope, `<type>(<scope>):` (`fix(hooks):`), and a `!` just before
   the colon (`refactor!:`, `refactor(hooks)!:`): it marks a change that those who use
   the project must act on when they take it, and never stands in for the project's own

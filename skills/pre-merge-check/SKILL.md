@@ -19,8 +19,9 @@ Run every automated check before merging a feature branch into its destination
 clean so the `commit-msg` hook can allow the merge. Does NOT merge, push, or run AI
 review (use `/dg` for that).
 
-Destination: `feature/* fix/* refactor/* test/* docs/* chore/*` → `{INTEGRATION_BRANCH}`;
-`hotfix/*` → `main`; anything else → ask. Compare with `git diff <dest>...HEAD`.
+Destination: a `{CHANGE_TYPES}` prefix (default `feature/* fix/* refactor/* test/* docs/*
+chore/*`) → `{INTEGRATION_BRANCH}`; `hotfix/*` → `main`; anything else → ask (with
+`CHANGE_TYPES=off`, every branch but `hotfix/*` → `{INTEGRATION_BRANCH}`). Compare with `git diff <dest>...HEAD`.
 Where an item asks what "the PR" shows, it means the PR body — or, for a branch merged
 locally with no PR, its commit messages.
 
@@ -87,7 +88,10 @@ locally with no PR, its commit messages.
 7. **Debug-logging check** — new `console.log` / stray print/debug lines: ⚠️ warn.
 8. **Conventional commits** — every commit on the branch starts with an allowed prefix
    (`feature:` `fix:` `refactor:` `test:` `docs:` `chore:` `ci:`; `hotfix/` branches use
-   `fix:`; `ci:`, a change to the CI, has no branch prefix of its own). A prefix may
+   `fix:`; `ci:`, a change to the CI, has no branch prefix of its own). The six before
+   `ci:` are `{CHANGE_TYPES}` at its default: the conf's `CHANGE_TYPES` words replace
+   them; a value that is not a list of words is ❌, naming it (the doctor says what is
+   wrong with it); with `off` this item passes, saying the check is off. A prefix may
    carry a scope, `<type>(<scope>):` (`fix(hooks):`), and a `!` before the colon
    (`refactor(hooks)!:`, a change its users must act on); git's own `Revert "<subject>"`,
    which `git revert` writes and the rule's revert route makes, and `Reapply "<subject>"`,

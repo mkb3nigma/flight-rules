@@ -31,6 +31,13 @@
 # Where feature work merges.
 # INTEGRATION_BRANCH=main
 
+# The project's change types: a branch is named <type>/<slug>, and a commit subject
+# starts <type>: (hotfix/ branches and ci: subjects are always allowed as well). Words
+# of lowercase letters, digits and hyphens, separated by spaces or commas. Setting it
+# replaces the list: to add a word, write the whole list (feature fix feat ...).
+# `off`: no branch name or commit subject is checked for its first word.
+# CHANGE_TYPES=feature fix refactor test docs chore
+
 # Where /feature-start puts worktrees. Add it to .gitignore.
 # WORKTREE_DIR=.flight-rules/worktrees
 
