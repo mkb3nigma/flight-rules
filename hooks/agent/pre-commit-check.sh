@@ -196,7 +196,6 @@ NORM=$(printf '%s' "$COMMAND" | sed -E "$NORM_SED")
 if [[ -n "$JOINED" ]]; then
   if [[ "$COMMAND" =~ $GIT_WORD_RE || "$JOINED" =~ $GIT_WORD_RE ]]; then CONT_GIT=1; else JOINED=""; fi
 fi
-NORM_J=""; [[ -z "$JOINED" ]] || NORM_J=$(printf '%s' "$JOINED" | sed -E "$NORM_SED")
 
 # $B is what may precede the `git` word. It is a NEGATED class rather than a list
 # of separators: the first version enumerated space/;/&/| and so missed `(git rm)`
@@ -444,11 +443,18 @@ is_branch_delete() { [[ "$1" =~ ${B}git[[:space:]]+branch${E} ]] && [[ -n "$(bra
 # down, and the first that must be refused decides the command. `git rm x && git commit
 # -m y` is therefore still scanned for secrets — HAS_COMMIT, set here, is what the scan
 # keys off, not which segment happened to be refused.
+# Split, then normalised, one segment a line: normalised whole, a quote at the end of a
+# word after `git` (`--body "done with git --no-ff" && git commit`) opened a value that
+# ran past the `&&` and swallowed the commit, so this pass found none, the guard exited
+# before the secret scan, and a staged key went through (D64's value pattern; found at
+# the trial merge with #235's branch, 2026-12-09). One sed for every segment; the
+# joined text's too, for a continued git command (#239).
+FIRST_SEGS=$({ command_segments "$COMMAND"; [[ -z "$JOINED" ]] || command_segments "$JOINED"; } | sed -E "$NORM_SED")
 _any_segment() {
   local fn="$1" seg
   while IFS= read -r seg; do
     "$fn" "$seg" && return 0
-  done < <(command_segments "$NORM"; [[ -z "$NORM_J" ]] || command_segments "$NORM_J")
+  done <<<"$FIRST_SEGS"
   return 1
 }
 # Is there anything here to judge at all, and is any part of it a commit? The verdict

@@ -1193,6 +1193,28 @@ for qb in main dev feature/x; do
   rm -rf "$(dirname "$QD")"
 done
 printf '  ✅ %s quoted-value × wrapper × branch combinations\n' "$N_QV"
+# The value pattern runs on each segment, never on the whole command: run whole, a quote at
+# the end of a word after `git` opened a value that ran past the `&&` and swallowed the
+# commit, the first pass found none, and the secret scan never ran (trial merge with
+# #235's branch, 2026-12-09). Each shape through every wrapper, on a feature branch:
+# refused with a key staged, allowed with nothing staged.
+QK=$(make_repo feature/x)
+printf '%s\n' "$AKIA" > "$QK/k.txt"; git -C "$QK" add k.txt || die "could not stage the key in $QK"
+QF=$(make_repo feature/x)
+QS_CORE=( 'gh issue comment 5 --body "done with git --no-ff" && git commit -m "fix: x"'
+          'rg -n "git --no-pager" hooks/ ; git add -A && git commit -m "fix: x"' )
+N_QS=0
+for qcore in "${QS_CORE[@]}"; do
+  i=0
+  while [ $i -lt ${#WRAP_NAME[@]} ]; do
+    qcmd=$(printf "${WRAP_FMT[$i]}" "$qcore")
+    guard_run "$QK" "$qcmd"; verdict_quiet deny "quote after git:${WRAP_NAME[$i]}, key staged" "$qcmd"
+    guard_run "$QF" "$qcmd"; verdict_quiet allow "quote after git:${WRAP_NAME[$i]}, nothing staged" "$qcmd"
+    N_QS=$((N_QS+2)); i=$((i+1))
+  done
+done
+rm -rf "$QK" "$QF"
+printf '  ✅ %s quote-after-git × wrapper × staged combinations\n' "$N_QS"
 
 
 i=0
