@@ -916,6 +916,23 @@ OUT=$(cd "$D" || exit 9; bash ../hooks/pre-push origin "$D/../up.git" </dev/null
 say "$RC$(printf '%s' "$OUT" | wc -c | tr -d ' ')" "00" "…no lines at all: silent"
 OUT=$(feed "refs/heads/feature/x $(git -C "$D" rev-parse feature/x) refs/heads/feature/x $Z40"$'\n'"(delete) $Z40 refs/heads/dev $ODEV"$'\n'); RC=$?
 say "$RC$(blocked "$OUT")" "11" "…a new branch, then the deletion: every line read"
+# The remote as the stop prints it carries no credential (#234 review): a URL's part from
+# the scheme to the last @ before the host's / is dropped; scp-style is printed as it is.
+creds() { printf '%s' "(delete) $Z40 refs/heads/dev $ODEV"$'\n' | (cd "$D" || exit 9; bash ../hooks/pre-push "$1" "$2" 2>&1); }
+TOK=ghp_ZZtokenZZ0123456789
+OUT=$(creds origin "https://user:$TOK@example.invalid/o/r.git"); RC=$?
+say "$RC$(blocked "$OUT")$(grep -c "$TOK" <<<"$OUT")$(grep -cF '║   https://example.invalid/o/r.git' <<<"$OUT")" "1101" "an address with user:token@: the box printed, the address without the token"
+OUT=$(creds origin "https://$TOK@example.invalid/o/r.git"); RC=$?
+say "$RC$(blocked "$OUT")$(grep -c "$TOK" <<<"$OUT")$(grep -cF '║   https://example.invalid/o/r.git' <<<"$OUT")" "1101" "…a token alone before the @: dropped too"
+OUT=$(creds origin "https://u:p@$TOK@example.invalid/o/r.git"); RC=$?
+say "$RC$(blocked "$OUT")$(grep -c "$TOK" <<<"$OUT")$(grep -cF '║   https://example.invalid/o/r.git' <<<"$OUT")" "1101" "…a password holding an @: all of it dropped"
+OUT=$(creds origin "git@example.invalid:o/r.git"); RC=$?
+say "$RC$(blocked "$OUT")$(grep -cF '║   git@example.invalid:o/r.git' <<<"$OUT")" "111" "…an scp-style address: printed as it is"
+U="https://x-access-token:$TOK@example.invalid/o/r.git"
+OUT=$(creds "$U" "$U"); RC=$?
+say "$RC$(blocked "$OUT")$(grep -c "$TOK" <<<"$OUT")$(grep -c '^║ This push deletes, at https://example.invalid/o/r.git:' <<<"$OUT")" "1101" "…a push to the URL itself: the remote named without the token as well"
+OUT=$(printf '%s' "(delete) $Z40 refs/heads/dev $ODEV"$'\n' | (cd "$D" || exit 9; FLIGHT_RULES_GO_AHEAD=1 bash ../hooks/pre-push "$U" "$U" 2>&1)); RC=$?
+say "$RC$(grep -c "$TOK" <<<"$OUT")$(grep -c 'going ahead past a stop, as FLIGHT_RULES_GO_AHEAD=1 says — a push that deletes dev at https://example.invalid/o/r.git, protected in this project' <<<"$OUT")" "001" "…and the line that says it went ahead carries no token either"
 # Measured, not fixed: for a --mirror push's deletions git gives the hook no line
 # (hooks/README.md). Pinned, so a git that starts to give one is noticed.
 D=$(rdrepo); git -C "$D" branch -q -D dev || die "could not delete dev in $D"

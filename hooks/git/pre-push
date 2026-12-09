@@ -153,21 +153,28 @@ DEL=""; BAD_PROT=0; BAD_PRO=0
     [ "$pm" -ne 2 ] || BAD_PROT=1
     [ "$om" -ne 2 ] || BAD_PRO=1
 done <<<"$IN"
-if [ -n "$DEL" ] && ! go_ahead "a push that deletes$DEL at $1, protected in this project"; then
+# The remote as the stop prints it: a URL can carry a credential
+# (https://user:token@host/…, x-access-token:…@), and stderr reaches terminals, CI logs
+# and transcripts, so all before the last @ ahead of the host's / is dropped (#234
+# review). $1 is the URL itself when the push names one. scp-style git@host:o/r has no
+# scheme and names a user, not a secret: printed as it is.
+no_userinfo() { printf '%s' "$1" | sed -E 's#^([A-Za-z][A-Za-z0-9+.-]*://)[^/]*@#\1#'; }
+[ -z "$DEL" ] || { AT=$(no_userinfo "$1"); ADDR=$(no_userinfo "${2:-$1}"); }
+if [ -n "$DEL" ] && ! go_ahead "a push that deletes$DEL at $AT, protected in this project"; then
     {
         echo ""
         box_top
         box_row "⛔  PROTECTED BRANCH — REMOTE DELETE BLOCKED" 1
         box_sep
         box_row ""
-        box_row "This push deletes, at $1:"
+        box_row "This push deletes, at $AT:"
         for dbr in $DEL; do box_row "  $dbr"; done
         box_row "protected in this project, so the push is stopped. Nothing"
         box_row "was pushed, any other ref it named included."
         box_row ""
         box_row "It was sent from this repository, to this address:"
         box_row "  $(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-        box_row "  ${2:-$1}"
+        box_row "  $ADDR"
         box_row "If that is not the repository you meant, the command ran in"
         box_row "the wrong directory: a cd that failed, another terminal tab."
         box_row ""
