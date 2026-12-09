@@ -633,7 +633,7 @@ mut('U19', PP, 'printf \'%s\' "$1" | grep -qiE -e "$2"', 'printf \'%s\' "$1" | g
 mut('U20', PP, 'git log --first-parent --no-merges --format', 'git log --first-parent --format', 'ref-gate')
 mut('U21', PP, '               | grep -iE -e "$PR_ONLY_RE" 2>/dev/null); do', "               | grep -iE -e '^nothing$' 2>/dev/null); do", 'ref-gate')
 mut('U22', PP, '               | grep -iE -e "$PR_ONLY_RE" 2>/dev/null); do', '               | { grep -iE -e "$PR_ONLY_RE" 2>/dev/null; [ $? -eq 2 ] && echo main; }); do', 'ref-gate')
-mut('U25', PP, 'case "$PR_ONLY_RE" in off|none) ;; *)', 'case "$PR_ONLY_RE" in nothing) ;; *)', 'ref-gate')
+mut('U25', PP, 'case "$PR_ONLY_RE" in off|none) ;; *)\n    for b in', 'case "$PR_ONLY_RE" in nothing) ;; *)\n    for b in', 'ref-gate')
 mut('U26', PP, '               | grep -iE -e "$PR_ONLY_RE" 2>/dev/null); do', '               | grep -E -e "$PR_ONLY_RE" 2>/dev/null); do', 'ref-gate')
 mut('U27', PP, 'is_null_oid() { case "$1" in \'\'|*[!0]*) return 1 ;; esac; }', 'is_null_oid() { [ "$1" = 0000000000000000000000000000000000000000 ]; }', 'ref-gate', what='pre-push: the null ID is SHA-1\'s 40 zeros only, so a SHA-256 new branch or deletion is checked as an update (#232)')
 mut('U23', PP, 'PR_ONLY_RE="${FLIGHT_RULES_PR_ONLY_BRANCHES:-$(read_conf_at_head PR_ONLY_BRANCHES "$CONF_PATH")}"', 'PR_ONLY_RE="${FLIGHT_RULES_PR_ONLY_BRANCHES:-}"', 'ref-gate')

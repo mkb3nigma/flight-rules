@@ -1182,7 +1182,8 @@ say "$(sed -n '/^shq() {/,/^}/p' "$H/install.sh" | grep -c .)" "7" "…and is th
 # the same way (0.30.0 code-design check, K1): match_rc, the rule for a pattern that does
 # not compile, in pre-push, the ref gate and post-merge (whose own wording of it was a
 # third); local_hp in doctor and session-start; go_ahead, the way through, in the five
-# gates and the range scan. Indentation aside: a hook indents by two or by four.
+# gates, pre-push and the range scan, and pre-push's box_row and go_ahead_rows, the
+# ref gate's (#234). Indentation aside: a hook indents by two or by four.
 # fn_text <name> <file>: the function's text, from its first line to its closing brace
 # (that same line for a one-line function), each line's indentation dropped.
 fn_text() { awk -v f="$1() {" 'index($0, f) && $0 ~ "^[[:space:]]*" { s = $0; sub(/^[[:space:]]+/, "", s); if (index(s, f) == 1) on = 1 }
@@ -1195,10 +1196,14 @@ say "$(fn_text is_null_oid "$H/pre-push")" "$(fn_text is_null_oid "$H/reference-
 say "$(fn_text is_null_oid "$H/pre-push" | grep -c "case \"\$1\" in ''|\*\[!0\]\*) return 1")" "1" "…and is there to compare"
 say "$(fn_text local_hp "$H/../flight-rules-doctor.sh")" "$(fn_text local_hp "$H/../agent/session-start.sh")" "local_hp is doctor's in session-start, verbatim"
 say "$(fn_text local_hp "$H/../flight-rules-doctor.sh" | grep -c 'git config --worktree --get core.hooksPath')" "1" "…and is there to compare"
-for f in pre-rebase pre-merge-commit commit-msg reference-transaction secret-scan-range.sh; do
+for f in pre-rebase pre-merge-commit commit-msg reference-transaction pre-push secret-scan-range.sh; do
   say "$(fn_text go_ahead "$H/pre-commit")" "$(fn_text go_ahead "$H/$f")" "go_ahead is pre-commit's in $f, verbatim"
 done
 say "$(fn_text go_ahead "$H/pre-commit" | grep -c .)" "4" "…and is there to compare (4 lines)"
+say "$(fn_text box_row "$H/pre-push")" "$(fn_text box_row "$H/reference-transaction")" "box_row is the ref gate's in pre-push, verbatim"
+say "$(fn_text box_row "$H/reference-transaction" | grep -c 'if \[ "\$pad" -lt 0 \]; then')" "1" "…and is there to compare"
+say "$(fn_text go_ahead_rows "$H/pre-push")" "$(fn_text go_ahead_rows "$H/reference-transaction")" "go_ahead_rows is the ref gate's in pre-push, verbatim"
+say "$(fn_text go_ahead_rows "$H/reference-transaction" | grep -c 'for c in "\$@"; do box_row')" "1" "…and is there to compare"
 # ours_folder, install's answer to "is this folder flight-rules' own", over the table of
 # fixture folders test-lib.sh keeps for all three that answer it (K2): doctor's and
 # session-start's suites hold theirs to the same rows.
