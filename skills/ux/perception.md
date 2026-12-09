@@ -120,20 +120,24 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   which warns of block capitals in bulk. Checked as drawn, `text-transform` included.
 - **UX-V14** [rule of thumb] A word that fits whole on a line is never split between
   letters; one too long for any line, as a URL or a long identifier, still breaks:
-  nothing overflows at 320 px (UX-A12). So the element that holds such a string takes
-  `overflow-wrap: break-word`; inside a flex or grid row, that item alone also takes
-  `min-width: 0`, as its automatic minimum is otherwise its longest string (MDN,
-  `min-width`). A row whose items cannot each hold their longest word at 320 px wraps or
-  stacks (`flex-wrap`, fewer columns); it is not shrunk, which either splits words or
-  overflows. Where a box sizes to its content — shrink-to-fit, a `fit-content` or `auto`
-  track, a table cell — `break-word`, not `anywhere`, whose breaks count toward that size
-  and let the box shrink until words split (MDN, `overflow-wrap`). No `word-break:
-  break-all` where words are spaced, nor the deprecated `word-break: break-word`, which
-  acts as `anywhere` (MDN). `hyphens: auto` may break any word (MDN), so it goes only on
-  the element holding long words that cannot fit, in a language that hyphenates, with
-  `lang` set. Checked at 320 px and 200%: no word that fits split, no sideways scroll,
-  each heading's longest word whole; and on the computed `overflow-wrap`, `word-break`
-  and `hyphens`.
+  nothing overflows at 320 px (UX-A12). `overflow-wrap: break-word` breaks such a string
+  only in a box whose width is already bounded: a box that sizes to its content widens to
+  the string and overflows (MDN, `overflow-wrap`). So bound the box that holds it —
+  `min-width: 0` on a flex or grid item, or a `minmax(0, 1fr)` track; `max-width: 100%`
+  on an inline-block, a float or a `fit-content` box, and on an inline-block nested in a
+  bounded box; `table-layout: fixed` with a width on a table — or put `overflow-wrap:
+  anywhere` on the string's own element, the `<a>` or `<code>`, which breaks it wherever
+  it sits. Not `anywhere` on a box of ordinary text pressed by its siblings or sized to
+  `min-content`: there it splits words that fit, as on every cell of a table. A row whose
+  items cannot each hold their longest word at 320 px wraps or stacks (`flex-wrap`, fewer
+  columns); squeezed, it splits words or overflows. No `word-break: break-all` where
+  words are spaced, nor the deprecated `word-break: break-word`, which acts as `anywhere`
+  (MDN). `hyphens: auto` hyphenates words that would fit too (MDN), so it goes only on
+  the element whose long words cannot fit, in a language that hyphenates, with `lang`
+  set; a break at a hyphen there is not a split. Checked in the browser at 320 px and
+  200%: no sideways scroll; no word that fits split, outside such an element; each
+  heading's longest word whole; and the computed `overflow-wrap`, `word-break` and
+  `hyphens`.
 
 ## Motion
 

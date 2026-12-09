@@ -122,9 +122,10 @@ what was chosen ("UX-T08: solid field borders").
 
 Measured on 2026-12-09 (WCAG 2 contrast, as an sRGB screen shows the colours): text and
 the accent against 4.5:1, a field border 3:1; light on the surface, then the ground; dark
-on the ground, surface, raised surface. "On it": the `text` token on that fill (dark: the
-ground colour); a status's text colour is for the surface and the ground, never its own
-fill. "Alone": a fill against the surface, never the only signal (UX-T03).
+on the ground, surface, raised surface. "On it": the `text` token on that fill, unless
+the row names another (the accent: white), and in the dark theme the ground colour; a
+status's text colour is for the surface and the ground, never its own fill. "Alone": a
+fill against the surface, never the only signal (UX-T03).
 
 | Token | Light: value; measured | Dark: value; measured |
 |---|---|---|

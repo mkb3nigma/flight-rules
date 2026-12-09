@@ -167,7 +167,7 @@ practice they add beyond a criterion, and the markup they ask for, rest on W3C's
 supporting documents: the **[WAI-ARIA Authoring Practices](https://www.w3.org/WAI/ARIA/apg/)**
 (the modal dialog pattern, the keyboard interface, *Read Me First*, the sortable table),
 the **[WAI Tables Tutorial](https://www.w3.org/WAI/tutorials/tables/)**, *Understanding
-WCAG 2.2* for 1.3.2, 1.3.3, 1.4.10, 1.4.13, 2.1.4, 2.4.2 and 2.5.2, techniques ARIA21 and G212,
+WCAG 2.2* for 1.3.2, 1.3.3, 1.4.10, 1.4.13, 2.1.4, 2.4.2 and 2.5.2, techniques ARIA21, G212 and G225,
 failures F54 and F101, and ACT rule b4f0c3; and on MDN's pages on the `dialog` element,
 the `hover` media feature and `aria-disabled`. `forms.md` also follows the **[GOV.UK
 Design System](https://design-system.service.gov.uk/)** (the error summary and the
@@ -211,7 +211,8 @@ Completeness* (Flaherty, 2016); Apple's **[Human Interface
 Guidelines](https://developer.apple.com/design/human-interface-guidelines/icons)**
 (*Icons*, *SF Symbols*); Butterick's **[Practical
 Typography](https://practicaltypography.com/bold-or-italic.html)** (*Bold or italic*);
-the GOV.UK Design System's *Type scale*; CSS Backgrounds and Borders Level 3 (§4.2, by
+the GOV.UK Design System's *Type scale*; *Understanding WCAG 2.2* for 1.4.10, on
+carousels, with technique G225 (UX-K12); CSS Backgrounds and Borders Level 3 (§4.2, by
 analogy); and MDN's `text-wrap`, scroll snap, `<blend-mode>` and `mix-blend-mode`. Two
 rule lists give ideas only, no text: Anthropic's
 **[`frontend-design`](https://github.com/anthropics/skills)** skill (`anthropics/skills`,
