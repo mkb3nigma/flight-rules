@@ -289,6 +289,8 @@ plugin's copy needs nothing.
 `/code-design-check` and `/mission-ready`. Plugin users need do nothing; a project that
 copied one runs `/rules-sync`.
 
+**The agent guard joins continued lines** (#239): nothing to do.
+
 **Beta** (#213): nothing to do. The README carries a "status: beta" badge and a note
 that rules, skills and rule IDs can change in any release, each entry's *Upgrading*
 saying what an adopter must do; `plugin.json` and `marketplace.json` descriptions start
@@ -385,6 +387,12 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   branch that is not PR-only, its `origin/` copy fetched, printed "<branch> moves to ,
   which no merge brought in". Both hooks now take an ID of all zeros, at any length, as the
   null one. In a SHA-1 repository nothing changes.
+- **The agent guard did not see a commit continued across lines between `git` and
+  `commit`** (#239). Read line by line, `git \⏎ commit -m x` was `git`, then `commit -m
+  x`, so neither the branch policy nor the secret scan ran on it, and an assistant's
+  wrapped commit landed on a protected branch that is not PR-only, `dev` here, where
+  the git hook only warns. The guard now joins a line ending in `\` to the next before
+  any check reads the command, as bash does.
 
 ### Added
 
