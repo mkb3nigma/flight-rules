@@ -848,7 +848,7 @@ say "$RC$(grep -c '^║   FLIGHT_RULES_GO_AHEAD=1 <the same command>  *║$' <<<
 say "$(grep -cF "║   $TOP" <<<"$OUT")$(grep -cF "║   $URL" <<<"$OUT")" "11" "…and names the repository the push came from and the address it went to"
 say "$(grep '^║ ' <<<"$OUT" | grep -v '⛔' | grep -vF -e "$TOP" -e "$URL" | awk '{ print length($0) }' | sort -u | wc -l | tr -d ' ')" "1" "…and the rows around them keep the frame"
 say "$(grep -c 'is not a pattern that compiles' <<<"$OUT")$(blocked "$OUT")" "01" "…and, its patterns compiling, blames neither"
-say "$(grep -c 'its git directory' <<<"$OUT")$(grep -c '^║ To delete one finished branch, the person runs the command  *║$' <<<"$OUT")$(grep -c '^║ takes it out of PROTECTED_BRANCHES and PR_ONLY_BRANCHES in  *║$' <<<"$OUT")" "011" "…names no git directory of its own, and gives the go-ahead as the route for one finished branch, the conf for a name"
+say "$(grep -c 'its git directory' <<<"$OUT")$(grep -c '^║ To delete one finished branch, the person runs the command  *║$' <<<"$OUT")" "01" "…names no git directory of its own, and gives the go-ahead as the route for one finished branch"
 OUT=$(FLIGHT_RULES_GO_AHEAD=0 git -C "$D" push origin --delete dev 2>&1); RC=$?
 say "$RC$(blocked "$OUT")$(has_remote "$D" dev)" "111" "FLIGHT_RULES_GO_AHEAD=0: stopped"
 OUT=$(git -C "$D" push --dry-run origin --delete dev 2>&1); RC=$?
@@ -890,10 +890,36 @@ DV_CONF=$'PR_ONLY_BRANCHES=^main$\nPROTECTED_BRANCHES=^(MAIN|DEV)$' rd_case 111 
 FLIGHT_RULES_PROTECTED_BRANCHES='^nothing$' rd_case 000 "FLIGHT_RULES_PROTECTED_BRANCHES over the conf: dev deleted" dev
 DV_CONF=$DEVC FLIGHT_RULES_PR_ONLY_BRANCHES='^nothing$' rd_case 000 "FLIGHT_RULES_PR_ONLY_BRANCHES over the conf: main deleted" main
 DV_CONF=$OFFC FLIGHT_RULES_PR_ONLY_BRANCHES='(' rd_case 000 "PROTECTED_BRANCHES=off with a PR_ONLY_BRANCHES that does not compile: main deleted, off stands it all down" main
-# With no conf at HEAD there is no file to edit: the box says the built-in lists apply.
+# The route rows say where each pattern in force came from: the environment, the conf at
+# HEAD, or the built-in list, which a conf with the key commented out leaves on (#234
+# review, K2). route <out>: the box, then PROTECTED_BRANCHES' row from the environment,
+# the conf, the built-in list, then PR_ONLY_BRANCHES' three.
+route() {
+    local k s out=""
+    out="$(blocked "$1")"
+    for k in PROTECTED_BRANCHES PR_ONLY_BRANCHES; do
+        for s in "FLIGHT_RULES_$k in the" "set in .flight-rules/conf at HEAD; the" "the built-in list (hooks/README.md,"; do
+            out="$out$(grep -c "^║   $k: $s  *║$" <<<"$1")"
+        done
+    done
+    printf '%s' "$out"
+}
+rcase() {   # rcase <want> <what> [env assignment…]: delete dev in $D
+    local want="$1" what="$2"; shift 2
+    OUT=$(env "$@" git -C "$D" push origin --delete dev 2>&1); RC=$?
+    say "$RC$(route "$OUT")" "1$want" "$what"
+}
+D=$(rdrepo)
+rcase 1010010 "the route rows: both keys set in the conf at HEAD"
+rcase 1100010 "…PROTECTED_BRANCHES in the environment: that row says so" FLIGHT_RULES_PROTECTED_BRANCHES='^(main|dev)$'
+rcase 1010100 "…PR_ONLY_BRANCHES in the environment: that row says so" FLIGHT_RULES_PR_ONLY_BRANCHES='^main$'
 D=$(DV_CONF=none rdrepo)
-OUT=$(git -C "$D" push origin --delete dev 2>&1); RC=$?
-say "$RC$(grep -c '^║ commits a .flight-rules/conf that sets PROTECTED_BRANCHES  *║$' <<<"$OUT")$(grep -c 'takes it out of' <<<"$OUT")" "110" "no conf at HEAD: the box says how to set one, not to edit it"
+rcase 1001001 "no conf at HEAD: both from the built-in list"
+rcase 1100001 "…PROTECTED_BRANCHES in the environment, no conf: that row from the environment" FLIGHT_RULES_PROTECTED_BRANCHES='^(main|dev)$'
+D=$(DV_CONF="$(cat "$(dirname "$HOOK_SRC")/../conf.example")" rdrepo)
+rcase 1001001 "conf.example's text committed, its keys commented out: both from the built-in list"
+D=$(DV_CONF='INTEGRATION_BRANCH=dev' rdrepo)
+rcase 1001001 "a conf that sets only another key: both from the built-in list"
 # Where the push came from: with GIT_DIR set and the shell elsewhere the top is the
 # shell's directory, so the box names the git directory too; from a linked worktree,
 # whose own git directory it is, it does not.
@@ -943,6 +969,15 @@ OUT=$(cd "$D" || exit 9; bash ../hooks/pre-push origin "$D/../up.git" </dev/null
 say "$RC$(printf '%s' "$OUT" | wc -c | tr -d ' ')" "00" "…no lines at all: silent"
 OUT=$(feed "refs/heads/feature/x $(git -C "$D" rev-parse feature/x) refs/heads/feature/x $Z40"$'\n'"(delete) $Z40 refs/heads/dev $ODEV"$'\n'); RC=$?
 say "$RC$(blocked "$OUT")" "11" "…a new branch, then the deletion: every line read"
+# A deleted name with a byte that is not UTF-8: GNU grep in a UTF-8 locale takes it for
+# binary and printed no match, so the delete went through (#234 review, K1). It bites
+# where grep is GNU (the Linux CI leg); macOS grep prints the line either way.
+U8=$(utf8_locale); CAFE=$(printf 'release/caf\351')
+cafe() { printf '%s' "$1" | (cd "$D" || exit 9; LC_ALL=$U8 FLIGHT_RULES_PROTECTED_BRANCHES='^(main|dev)$|^release(/|$)' bash ../hooks/pre-push origin "$D/../up.git" 2>&1); }
+OUT=$(cafe "(delete) $Z40 refs/heads/$CAFE $ODEV"$'\n'); RC=$?
+say "$RC$(grep -ac 'REMOTE DELETE BLOCKED' <<<"$OUT")$(LC_ALL=C grep -ac "^║   release/caf" <<<"$OUT")" "111" "…release/caf\\351, a name that is not UTF-8, in a UTF-8 locale: stopped and named"
+OUT=$(cafe "(delete) $Z40 refs/heads/main $ODEV"$'\n'"(delete) $Z40 refs/heads/$CAFE $ODEV"$'\n'); RC=$?
+say "$RC$(grep -ac '^║   main  *║$' <<<"$OUT")$(LC_ALL=C grep -ac "^║   release/caf" <<<"$OUT")" "111" "…and beside main: both named"
 # The remote as the stop prints it carries no credential (#234 review): a URL's part from
 # the scheme to the last @ before the host's / is dropped; scp-style is printed as it is.
 creds() { printf '%s' "(delete) $Z40 refs/heads/dev $ODEV"$'\n' | (cd "$D" || exit 9; bash ../hooks/pre-push "$1" "$2" 2>&1); }

@@ -166,13 +166,32 @@ done <<<"$IN"
 # del_match <pattern>: those of DNAMES the pattern matches, read as match_rc reads it:
 # one check that it compiles, then one grep over the list. Two match_rc calls a name
 # took 16s for 2,000 deletes (#234 review, M3), as one grep a ref did for #144's H-2.
-# A pattern that does not compile matches every name, and the status is 2.
+# A pattern that does not compile matches every name, and the status is 2. -a: GNU grep
+# in a UTF-8 locale prints nothing for a matching name with a byte that is not UTF-8
+# (`release/caf\351`), so that delete went through unstopped (#234 review, K1).
 del_match() {
     local r=0
     match_rc x "$1" || r=$?
     [ "$r" -ne 2 ] || { printf '%s' "$DNAMES"; return 2; }
-    printf '%s' "$DNAMES" | grep -iE -e "$1" 2>/dev/null
+    printf '%s' "$DNAMES" | grep -a -iE -e "$1" 2>/dev/null
     return 0
+}
+# route_rows <key> <its value in the environment>: where the pattern in force for <key>
+# came from, and who changes it there. Chosen by the source, not by whether a conf file
+# exists: install.sh writes conf.example, whose keys are commented out, so a default
+# install has a conf that sets neither (#234 review, K2).
+route_rows() {
+    if [ -n "$2" ]; then
+        box_row "  $1: FLIGHT_RULES_$1 in the"
+        box_row "    environment, over the conf; whoever set it changes it"
+    elif [ -n "$(read_conf_at_head "$1" "$CONF_PATH")" ]; then
+        box_row "  $1: set in $CONF_PATH at HEAD; the"
+        box_row "    project owner changes it there, through review"
+    else
+        box_row "  $1: the built-in list (hooks/README.md,"
+        box_row "    Configuration); the project owner sets it in"
+        box_row "    $CONF_PATH, through review"
+    fi
 }
 DEL=""; BAD_PROT=0; BAD_PRO=0
 if [ -n "$DNAMES" ]; then
@@ -226,18 +245,13 @@ if [ -n "$DEL" ] && ! go_ahead "a push that deletes$DEL at $AT, protected in thi
         fi
         # To delete one finished branch the go-ahead is the route: no pattern can leave
         # out one branch of a family it names, `release/1.0` of ^release(/|$) say (#234
-        # review, GF3). The conf retires a name, and counts from a HEAD that has it.
+        # review, GF3). Retiring a name changes the pattern where it came from.
         box_row "To delete one finished branch, the person runs the command"
-        box_row "below. To retire a branch name altogether, the project owner"
-        if git cat-file -e "HEAD:$CONF_PATH" 2>/dev/null; then
-            box_row "takes it out of PROTECTED_BRANCHES and PR_ONLY_BRANCHES in"
-            box_row "$CONF_PATH, through review; a push is judged by the"
-            box_row "conf at HEAD, so it counts from a checkout that has it."
-        else
-            box_row "commits a $CONF_PATH that sets PROTECTED_BRANCHES"
-            box_row "and PR_ONLY_BRANCHES, through review: this HEAD has none, so"
-            box_row "the built-in lists apply (hooks/README.md, Configuration)."
-        fi
+        box_row "below. To retire a branch name altogether, it comes out of"
+        box_row "each pattern that names it:"
+        route_rows PROTECTED_BRANCHES "${FLIGHT_RULES_PROTECTED_BRANCHES:-}"
+        case "$PR_ONLY_RE" in off|none) ;; *) route_rows PR_ONLY_BRANCHES "${FLIGHT_RULES_PR_ONLY_BRANCHES:-}" ;; esac
+        box_row "A change to the conf counts from a checkout whose HEAD has it."
         box_row ""
         go_ahead_rows "<the same command>"
         box_bot
