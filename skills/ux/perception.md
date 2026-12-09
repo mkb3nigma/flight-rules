@@ -118,23 +118,28 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   two in capitals as a design element — an overline, a tag — is fine: this guide's
   reading of Microsoft, which bars uppercase in text, noting that use, and of GOV.UK,
   which warns of block capitals in bulk. Checked as drawn, `text-transform` included.
-- **UX-V14** [rule of thumb] A word that fits whole on a line is never split between
-  letters, except at a drawn hyphen on an element where `hyphens: auto` is allowed: only
-  one holding long words that cannot fit, with `lang` set (MDN). A string too long for
-  any line — a URL, an email address, an identifier — breaks inside its box: nothing
-  scrolls sideways at 320 px or at 200% (UX-A12). Checked in the browser at 320 px and
-  200%, in each engine the product supports: no sideways scroll; no word that fits split,
-  a break at a drawn hyphen on an allowed element excepted; no word drawn wider than its
-  own box; with a long string that has no slashes as well as a URL, as one engine breaks
-  a URL after each `/`. A hint, a starting point the check confirms and not a recipe: the
-  cause is usually a box that sizes to its content — a flex or grid item's automatic
-  minimum at any level from the string to the page, a shrink-to-fit box, an auto-layout
-  table. The safest single move is `overflow-wrap: anywhere` as a class on the element
-  that holds only the long string; never on every link or on a box of ordinary text,
-  where it splits a short URL or a word that would fit when the box is crowded (measured
-  2026-12-09 in Chromium, Firefox and WebKit). Never `word-break: break-all`, nor the
-  deprecated `word-break: break-word`, which applies `anywhere` to a whole box (MDN). A
-  crowded row wraps or stacks rather than being squeezed.
+- **UX-V14** [rule of thumb] A word that fits whole on a line is never split between two
+  letters: a break after a hyphen, a soft hyphen, `/` or `?` already in the text is not a
+  split, and the hyphen `hyphens: auto` inserts is allowed only on the element holding
+  long words that cannot fit, with `lang` set (MDN). A string too long for any line — a
+  URL, an email address, an identifier — breaks inside its box, and nothing scrolls the
+  page sideways at 320 px or at 200% (UX-A11, UX-A12). Checked in the browser at 320 px
+  and 200%, in each engine the product supports, with a URL and with a long string that
+  has no break point at all (letters, digits and `_` only, as a hash or a
+  `snake_case_identifier`; a UUID or a hyphenated slug wraps at its hyphens and hides the
+  failure): no page-level sideways scroll, a table, code block or row that UX-A12 or
+  UX-K12 lets scroll in its own box excepted; no word that fits split between two
+  letters; every word fully visible — not past the viewport's edge, not clipped by an
+  ancestor's `overflow: hidden` or `clip`, not drawn beyond the block that holds it (its
+  cell, card or paragraph), a value truncated with the full value reachable excepted
+  (UX-S01). A hint, a starting point the check confirms: `overflow-wrap: anywhere` as a
+  class on the element that holds only the long string; never on every link or on a box
+  of ordinary text, where it splits a short URL or a word that would fit when the box is
+  crowded (measured 2026-12-09 in Chromium, Firefox and WebKit). Where the class does not
+  help, look for a box that sizes to its content: a flex or grid item's automatic minimum
+  at any level, a shrink-to-fit box, an auto-layout table. Never `word-break: break-all`,
+  nor the deprecated `word-break: break-word` (MDN: the same effect as `overflow-wrap:
+  anywhere`). A crowded row wraps or stacks rather than being squeezed.
 
 ## Motion
 
