@@ -176,15 +176,33 @@ Standard](https://html.spec.whatwg.org/)**'s form submission algorithm, and GDPR
 recital 32 on consent. Each is summarised in this skill's own words and named beside
 its rule.
 
-`perception.md`'s two reading rules rest, for line length and spacing, on WCAG 2.2's
-1.4.8 *Visual Presentation* (level AAA), its *Understanding* page and technique C21;
-and, for the smallest text, on Apple's **[Human Interface
+`perception.md`'s rules on running text and the smallest text rest, for line length
+and spacing, on WCAG 2.2's 1.4.8 *Visual Presentation* (level AAA), its *Understanding*
+page and technique C21; and, for the smallest text, on Apple's **[Human Interface
 Guidelines](https://developer.apple.com/design/human-interface-guidelines/typography)**
 (*Typography*), Microsoft's **[Typography in
 Windows](https://learn.microsoft.com/en-us/windows/apps/design/signature-experiences/typography)**,
 and Lighthouse's legible-font-sizes audit, with *What's new in Lighthouse 13* on its
 removal. Each is summarised in this skill's own words; `sources.md` names each beside
 the rule it backs.
+
+`perception.md`'s numbers in a column rest on the **[GOV.UK Design
+System](https://design-system.service.gov.uk/)**'s *Table* and its stylesheet in
+`alphagov/govuk-frontend` (read at `619e1675`), and MDN's `font-variant-numeric`; its
+full-height layout on MDN's viewport-percentage lengths, `env()`, viewport `<meta>`
+and its compatibility data (`mdn/browser-compat-data`, read at `a008d7a6`),
+and web.dev's *The large, small, and dynamic viewports*; its motion on Nielsen Norman
+Group's *Executing UX Animations* (Laubheimer, 2020) and IBM's **[Carbon Design
+System](https://carbondesignsystem.com/elements/motion/overview/)**, *Motion*; its
+sentence case on the **[GOV.UK style
+guide](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/style-guides/a-to-z-style-guide/)**
+(*Capitalisation*), the GOV.UK Design System's *Button* and the **[Microsoft Writing
+Style Guide](https://learn.microsoft.com/en-us/style-guide/capitalization)**
+(*Capitalization*). `forms.md`'s button text rests on the GOV.UK Design System's
+*Button*, *Understanding WCAG 2.2* for 2.4.4, 2.4.6 and 2.5.3, the NVDA User Guide's
+elements list, and MDN's `Window.alert()` and `Window.confirm()`. No text is taken
+beyond the short quotations `UPSTREAMS.md` records; each is summarised in this skill's
+own words and named beside its rule.
 
 `perception.md`, `cognition.md`, `states.md` and `forms.md` restate published findings in their own
 words, each named with its source: Hick (1952) and Hyman (1953); Fitts (1954); the

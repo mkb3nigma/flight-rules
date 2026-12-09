@@ -21,8 +21,9 @@ code-design rules, the second with a skill that checks code against them,
 is deployed. A merge of a stamped branch that lacks the destination's newest commits is
 now warned of. `/dg` says what holds up a merge, and when a run of fix reviews ends.
 `/ux` splits its principles into perception and cognition, renames those rule IDs, and
-gains rules for readable text and load time. flight-rules is now marked beta: its rules,
-skills and rule IDs can change in any release.
+gains rules for readable text, load time, numbers in a column, a phone's full-height
+layout, motion, button text and sentence case. flight-rules is now marked beta: its
+rules, skills and rule IDs can change in any release.
 
 ### Upgrading
 
@@ -376,6 +377,14 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   it with the hooks path in the folder's own spelling, saw two places, and the plain
   form wrote into the main checkout; 0.29.0 did the same. Every path `install.sh`
   compares is now read in the spelling the file system gives it.
+- **In a SHA-256 repository, `pre-push` and the ref gate took git's null object ID for
+  a commit** (#232). They compared IDs with SHA-1's 40 zeros; SHA-256's null ID is 64.
+  On a protected branch, its first push and a push that deletes it on the remote each
+  printed "could not check this push". `git branch -D` of a PR-only branch whose
+  `origin/` copy was fetched was refused as a move off it, and deleting a protected
+  branch that is not PR-only, its `origin/` copy fetched, printed "<branch> moves to ,
+  which no merge brought in". Both hooks now take an ID of all zeros, at any length, as the
+  null one. In a SHA-1 repository nothing changes.
 
 ### Added
 
@@ -474,15 +483,26 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   check is the person's choice. Warrant: an assistant went round a failing probe on a
   guessed cause, with a restore that would have discarded its own uncommitted work
   (2026-11-27).
-- **`/ux` gains six rules** (the guide goes from 101 rules to 107): show the common
+- **`/ux` gains eleven rules** (the guide goes from 101 rules to 112): show the common
   options first and the rest by a visible route, at most one level behind the first
   screen (UX-C06); the main task works without a tour (UX-C11); show rather than make
   people remember (UX-C13); on the web, running text keeps lines to about 80 characters,
   line spacing of at least 1.5, and is not justified (UX-V07, WCAG 1.4.8's values, never
   a conformance failure); text meant to be read is not set below the platform's
-  published minimum, 12 px on the web by this guide's own floor (UX-V08); and on the web
-  the main content appears within 2.5 s (UX-S20, Largest Contentful Paint). Each is a
-  rule of thumb.
+  published minimum, 12 px on the web by this guide's own floor (UX-V08); on the web the
+  main content appears within 2.5 s (UX-S20, Largest Contentful Paint); quantities
+  compared down a column are right-aligned and in tabular figures (UX-V09); on a phone,
+  nothing essential sits under the browser's toolbar: a scrolling page in `svh`, a shell
+  fixed to the screen in `dvh`, not `vh` (UX-V10); a transition lasts as long as its
+  move needs, about 100–250 ms for a small one and up to about 350 ms for a large one,
+  400 ms only across a large screen, is never at a constant speed, and under reduced
+  motion is a fade or nothing (UX-V11: the ranges are this guide's, from a demo, within
+  Nielsen Norman Group's 100–500 ms); a button's visible text says what it does
+  (UX-F28); and interface text is in sentence case, abbreviations keeping their
+  capitals, not Title Case or ALL CAPS, a word or two in capitals as a design element
+  aside (UX-V12). Each is a rule of thumb. The
+  last five were judged from a before-and-after demo, as `sources.md` now asks of a rule
+  that rests on taste.
 - **A `/ux` audit report names the flight-rules version its rules came from**, and, from
   a checkout, its commit. Two audits on different versions compare only with the `/ux`
   rules changed between them named, from this file's entries; a score that moved with a
@@ -508,17 +528,22 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
 - **`/pre-merge-check`**: item 6 runs `secret-scan-range.sh` and states which copy ran,
   the project's own first; item 0 judges by exit status (*Fixed*); item 18 names
   `.flight-rules/rules/`.
-- **`/ux`**: `principles.md` is split into `perception.md` (grouping and layout,
-  pointing, reading text) and `cognition.md` (choice, familiarity, memory and
-  attention, judging your own work), each loaded on its own triggers, and an ID's letter
-  now names its file: a rule that moves takes a new ID, mapped in *Upgrading*, and an ID
-  is never reused. The design record defaults to `.flight-rules/docs/design-record.md`,
-  in its own folder so it never lands on a project's `docs/design.md`; `DOCS_DIR` moves
-  the folder. UX-S01's worst-case content now includes the short and odd — a one-letter
-  name, a count of exactly 1, a missing optional value, translated text — entered where
-  the real data enters, never typed into the page. Build mode's passes may use browser
-  automation. Visual taste stays the project's, above the readable floor UX-V07 and
-  UX-V08 set.
+- **`/ux`**: `principles.md` is split into `perception.md` (grouping and layout, a
+  phone's screen, pointing, reading text, motion) and `cognition.md` (choice,
+  familiarity, memory and attention, judging your own work), each loaded on its own
+  triggers, and an ID's letter now names its file: a rule that moves takes a new ID,
+  mapped in *Upgrading*, and an ID is never reused. The design record defaults to
+  `.flight-rules/docs/design-record.md`, in its own folder so it never lands on a
+  project's `docs/design.md`; `DOCS_DIR` moves the folder. UX-S01's worst-case content
+  now includes the short and odd — a one-letter name, a count of exactly 1, a missing
+  optional value, translated text — entered where the real data enters, never typed into
+  the page. Build mode's passes may use browser automation; the 320 px pass reads UX-V10
+  from the code, which emulation cannot show, and the passes check motion's computed
+  durations and easing (UX-V11). A task that puts a button anywhere loads `forms.md`,
+  for UX-F28, and one that words a label, button, heading or menu item loads
+  `perception.md`, for UX-V12. UX-V01, proximity, adds that a heading sits closer to
+  what it introduces than to what came before it. Visual taste stays the project's,
+  above the readable floor UX-V07 and UX-V08 set.
 - **A full install replaces a file that is not flight-rules' under one of its hook
   names, and keeps it** as `<hook>.orig`, the first free name, saying so; 0.29.0
   refused the install. The sync (`--stale-only`) still leaves such a file alone and
@@ -554,7 +579,8 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   fails when a tracked file other than this one names the old folder again, checks conf keys against the code that reads them, in files git
   tracks only, and runs the CI scan's choice of range; `catalogue.test.sh` checks the
   `code-design` IDs, the `/mission-ready` items' sources and the three copies of the key
-  patterns. The suites share one UTF-8 locale picker.
+  patterns, and counts a guide file's last line when no newline ends it. The suites
+  share one UTF-8 locale picker.
 - `UPSTREAMS.md` and `ATTRIBUTIONS.md` pin and credit the sources of `/mission-ready`,
   the new `/ux` rules, `code-design`'s CD13 and UX-S01's worst-case content, and record
   a warrant for `/pre-merge-check` items 7, 11 and 14 (#150). `/upstream-check` judges a

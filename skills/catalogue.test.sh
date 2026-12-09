@@ -178,14 +178,17 @@ echo "A guide's topic files: rule shape, unique IDs, size, and the source map:"
 # rules to re-read (/upstream-check). An ID is a capital and a number (A1), or that
 # behind a guide's prefix of two to four capitals and a hyphen (UX-A01): §7 of the
 # principles labels a reply's actions A1… and decisions D1…, so /ux's own A1 read two
-# ways (owner, 2026-11-12). guide_verdict <dir>: one line per problem.
+# ways (owner, 2026-11-12). guide_verdict <dir>: one line per problem. Lines are counted
+# by awk, not wc -l, which skips a last line with no newline after it: perception.md
+# passed the limit at 151 lines that way (Gemini's review of feature/ux-rules, 2026-12-09).
 GID='([A-Z]{2,4}-)?[A-Z][0-9]+'
+nlines() { awk 'END{print NR}' "$1"; }
 guide_verdict() {
   local d="$1" f n ids dup mapped
-  [ -f "$d/SKILL.md" ] && [ "$(wc -l < "$d/SKILL.md")" -gt 120 ] && echo "$d/SKILL.md is over 120 lines"
+  [ -f "$d/SKILL.md" ] && [ "$(nlines "$d/SKILL.md")" -gt 120 ] && echo "$d/SKILL.md is over 120 lines"
   for f in "$d"/*.md; do
     case "$(basename "$f")" in SKILL.md|sources.md) continue ;; esac
-    n=$(wc -l < "$f" | tr -d ' '); [ "$n" -gt 150 ] && echo "$f is $n lines, over 150"
+    n=$(nlines "$f"); [ "$n" -gt 150 ] && echo "$f is $n lines, over 150"
     grep -n '^- \*\*' "$f" | grep -vE '^[0-9]+:- \*\*'"$GID"'\*\* \[(standard|finding|rule of thumb)\] [^ ]' \
       | sed "s|^|$f:|; s|$| — not a rule line: - **<ID>** [standard\|finding\|rule of thumb] <rule>|"
   done
@@ -216,9 +219,11 @@ if [ -n "$T" ]; then
     printf -- '- **UX-A01** [standard] Fine.\n- **UX-A01** [finding] Twice.\n- **UX-B09** [finding] Unsourced.\n'
     printf -- '- **ux-A03** [standard] Lower-case prefix.\n- **UX-** [standard] Bare prefix.\n- **UXABC-A04** [standard] Long prefix.\n'
     for i in $(seq 150); do echo filler; done; } > "$T/topic.md"
+  # 151 lines, the last with no newline after it: wc -l counts 150.
+  { for i in $(seq 150); do echo filler; done; printf 'last'; } > "$T/unended.md"
   printf '| Src | Kind | Rules |\n|---|---|---|\n| X | fixed | A1 Z7 UX-A01 UX-Z07 |\n' > "$T/sources.md"
   v=$(guide_verdict "$T")
-  for want in "SKILL.md is over 120" "over 150" "A2" "used twice: A1 UX-A01" "names Z7" "B9 is a" \
+  for want in "SKILL.md is over 120" "topic.md is 160 lines, over 150" "unended.md is 151 lines, over 150" "A2" "used twice: A1 UX-A01" "names Z7" "B9 is a" \
       "names UX-Z07" "UX-B09 is a" "Lower-case prefix" "Bare prefix" "Long prefix"; do
     grep -q -- "$want" <<<"$v" && ok "the fixture's \"$want\" is caught" || bad "the fixture's \"$want\" was not caught: $v"
   done

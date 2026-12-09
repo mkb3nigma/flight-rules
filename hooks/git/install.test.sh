@@ -1191,6 +1191,8 @@ for f in reference-transaction post-merge; do
   say "$(fn_text match_rc "$H/pre-push")" "$(fn_text match_rc "$H/$f")" "match_rc is pre-push's in $f, verbatim"
 done
 say "$(fn_text match_rc "$H/pre-push" | grep -c .)" "7" "…and is there to compare (7 lines)"
+say "$(fn_text is_null_oid "$H/pre-push")" "$(fn_text is_null_oid "$H/reference-transaction")" "is_null_oid is pre-push's in reference-transaction, verbatim"
+say "$(fn_text is_null_oid "$H/pre-push" | grep -c "case \"\$1\" in ''|\*\[!0\]\*) return 1")" "1" "…and is there to compare"
 say "$(fn_text local_hp "$H/../flight-rules-doctor.sh")" "$(fn_text local_hp "$H/../agent/session-start.sh")" "local_hp is doctor's in session-start, verbatim"
 say "$(fn_text local_hp "$H/../flight-rules-doctor.sh" | grep -c 'git config --worktree --get core.hooksPath')" "1" "…and is there to compare"
 for f in pre-rebase pre-merge-commit commit-msg reference-transaction secret-scan-range.sh; do
