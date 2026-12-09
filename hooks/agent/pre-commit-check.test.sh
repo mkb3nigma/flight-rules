@@ -1022,9 +1022,20 @@ GEN_FEAT=$(make_repo feature/x)
 # is aimed there, and must not drag the verdict on the OTHER segments with it (#61).
 GEN_OTHER=$(make_repo feature/elsewhere)
 
-gen_check() {   # <expect: deny|allow> <main|feat> <wrapper-name> <command>
+# verdict_quiet <expect> <name> <command>: gen_check's report for a run already made
+# with guard_run, from a directory gen_check does not know.
+verdict_quiet() {
+  local got
+  if [ $GUARD_RC -ne 0 ]; then
+    FAIL=$((FAIL+1)); printf '  ❌ %s\n     %s\n     harness: the hook exited %s — no verdict\n' "$2" "$3" "$GUARD_RC"; return
+  fi
+  if grep -q '"permissionDecision": *"deny"' <<<"$GUARD_OUT"; then got=deny; else got=allow; fi
+  if [ "$got" = "$1" ]; then PASS=$((PASS+1))
+  else FAIL=$((FAIL+1)); printf '  ❌ %s\n     %s\n     expected %s, got %s\n' "$2" "$3" "$1" "$got"; fi
+}
+gen_check() {   # <expect: deny|allow> <main|feat|mwt> <wrapper-name> <command>
   local expect="$1" where="$2" wname="$3" cmd="$4" dir got
-  [ "$where" = main ] && dir="$GEN_MAIN" || dir="$GEN_FEAT"
+  case "$where" in main) dir="$GEN_MAIN" ;; mwt) dir="$GEN_MWT" ;; *) dir="$GEN_FEAT" ;; esac
   guard_run "$dir" "$cmd"
   # "allow" is the absence of a deny, and a hook that never ran produces exactly that.
   # These loops print one ✅ for hundreds of cases, so a silent vacuous pass is invisible.
@@ -1147,6 +1158,39 @@ _git_safe=0; for core in "${SAFE[@]}"; do case "$core" in git\ *) _git_safe=$((_
 printf '  ✅ %s git-invocation-prefix combinations\n' \
   "$(( ${#PREFIX_NAME[@]} * (${#DANGER_MAIN[@]} + ${#DANGER_ANY[@]} + _git_safe) ))"
 
+# A QUOTED global-option value is one word: `git -c user.name="A B" commit` on main was
+# allowed, the normaliser stopping at the blank inside the quotes and leaving `B"` where
+# the verb should be (/dg of #235, run 2; D64). Each prefix crossed with every wrapper,
+# from a repository whose path holds a blank (the `-C` prefix names it), on main and dev,
+# refused, and on a feature branch allowed. The subject is one a subject check passes.
+QV_NAME=( c-double c-single C-spaced-dir )
+QV_FMT=( 'git -c user.name="A B" %s' "git -c 'user.name=A B' %s" 'git -C "%s" %s' )
+qv_repo() {   # qv_repo <branch>: a repository on <branch> at a path holding a blank
+  local d; d="$(tmpd)/a b"
+  mkdir "$d" && git -C "$d" init -q && git -C "$d" config user.email t@t && git -C "$d" config user.name t \
+    && git -C "$d" commit -q --allow-empty -m init && git -C "$d" branch -M "$1" || die "could not build $d"
+  [ "$(git -C "$d" branch --show-current)" = "$1" ] || die "fixture $d is not on $1"
+  printf '%s' "$d"
+}
+N_QV=0
+for qb in main dev feature/x; do
+  QD=$(qv_repo "$qb"); qe=deny; [ "$qb" = feature/x ] && qe=allow
+  j=0
+  while [ $j -lt ${#QV_NAME[@]} ]; do
+    if [ "${QV_NAME[$j]}" = C-spaced-dir ]; then qcore=$(printf "${QV_FMT[$j]}" "$QD" 'commit -m "fix: x"')
+    else qcore=$(printf "${QV_FMT[$j]}" 'commit -m "fix: x"'); fi
+    i=0
+    while [ $i -lt ${#WRAP_NAME[@]} ]; do
+      guard_run "$QD" "$(printf "${WRAP_FMT[$i]}" "$qcore")"
+      verdict_quiet "$qe" "quoted value:${QV_NAME[$j]}:${WRAP_NAME[$i]} on $qb" "$(printf "${WRAP_FMT[$i]}" "$qcore")"
+      N_QV=$((N_QV+1)); i=$((i+1))
+    done
+    j=$((j+1))
+  done
+  rm -rf "$(dirname "$QD")"
+done
+printf '  ✅ %s quoted-value × wrapper × branch combinations\n' "$N_QV"
+
 i=0
 while [ $i -lt ${#WRAP_NAME[@]} ]; do
   fmt="${WRAP_FMT[$i]}"; wname="${WRAP_NAME[$i]}"
@@ -1170,8 +1214,10 @@ printf '  ✅ %s wrapper × core combinations\n' "$(( ${#WRAP_NAME[@]} * (${#DAN
 # then, by luck — the first line held the whole matcher. Each shape continues the core,
 # and the continued core goes through every wrapper, so a subshell, an `&&` and a `cd`
 # before it are crossed with it. `git-NL-C-NL-verb` aims `-C` at the repo the case runs
-# in. A shape that has nowhere to break a core is not applied to it: a core that is not
-# git for the first two, a core of two words for the last.
+# in, and once more from a feature worktree of the main repo at its main checkout: a `-C`
+# the typed reading cannot see is followed to its repo (/dg of this change, run 1, L2). A shape that has nowhere to
+# break a core is not applied to it: a core that is not git for the first two, a core of
+# two words for the last.
 CONT_NAME=( git-NL-verb git-NL-C-NL-verb verb-NL-args )
 # cont <shape> <core> <dir>: the core, continued in that shape; 1 when it does not apply.
 cont() {
@@ -1186,24 +1232,23 @@ cont() {
 # A key staged on a feature branch: no branch policy applies, so the deny is the scan's.
 # GEN_FEAT, with nothing staged, is its allow control.
 GEN_KEY=$(make_repo feature/x)
+# A feature worktree of GEN_MAIN: a `-C` from it to GEN_MAIN is aimed at this project's
+# main, where a `-C` to another repository is not policed at all.
+GEN_MWT="$(tmpd)/w"
+git -C "$GEN_MAIN" worktree add -q "$GEN_MWT" -b feature/wt >/dev/null 2>&1 || die "worktree add failed in $GEN_MAIN"
 printf '%s\n' "$AKIA" > "$GEN_KEY/k.txt"
 git -C "$GEN_KEY" add k.txt || die "could not stage the key in $GEN_KEY"
 gen_dir() { case "$1" in main) printf '%s' "$GEN_MAIN" ;; feat) printf '%s' "$GEN_FEAT" ;; key) printf '%s' "$GEN_KEY" ;; esac; }
-# cont_check <expect> <where> <name> <shape> <wrapper fmt> <core>: the core continued and
-# wrapped, judged from <where>. An allow is silence, which a hook that stopped early also
-# gives, so each one is run again with a commit on the protected branch after it, which
-# must be denied: the hook read past the allowed text, whatever it did with it. `-C`, so
-# that a wrapper's `cd` elsewhere does not move it.
+# cont_check <expect> <where> <name> <shape> <wrapper fmt> <core> [<-C dir>]: the core
+# continued and wrapped, judged from <where>. Each allow checks the hook's exit status
+# (gen_check); that the shape reaches a verdict at all is what its deny cores, in the same
+# shape and wrapper, show.
 N_CONT=0
 cont_check() {
-  local expect="$1" where="$2" name="$3" c cmd
-  c=$(cont "$4" "$6" "$(gen_dir "$where")") || return 0
-  cmd=$(printf "$5" "$c")
+  local expect="$1" where="$2" name="$3" c
+  c=$(cont "$4" "$6" "${7:-$(gen_dir "$where")}") || return 0
   N_CONT=$((N_CONT+1))
-  gen_check "$expect" "$where" "$name" "$cmd"
-  if [ "$expect" = allow ]; then
-    gen_check deny main "$name, then a commit" "$cmd"$'\n'"git -C $GEN_MAIN commit -m x"
-  fi
+  gen_check "$expect" "$where" "$name" "$(printf "$5" "$c")"
 }
 gen_check_key() {   # gen_check, from the repo with the key staged
   local save="$GEN_FEAT"; GEN_FEAT="$GEN_KEY"; gen_check "$@"; GEN_FEAT="$save"
@@ -1217,6 +1262,10 @@ while [ $k -lt ${#CONT_NAME[@]} ]; do
     for core in "${DANGER_MAIN[@]}"; do cont_check deny main "$name" "$shape" "$fmt" "$core"; done
     for core in "${DANGER_ANY[@]}"; do cont_check deny feat "$name" "$shape" "$fmt" "$core"; done
     for core in "${SAFE[@]}"; do cont_check allow main "$name" "$shape" "$fmt" "$core"; done
+    if [ "$shape" = git-NL-C-NL-verb ]; then
+      for core in "${DANGER_MAIN[@]}"; do cont_check deny mwt "$name:-C main" "$shape" "$fmt" "$core" "$GEN_MAIN"; done
+      for core in "${SAFE[@]}"; do cont_check allow mwt "$name:-C main" "$shape" "$fmt" "$core" "$GEN_MAIN"; done
+    fi
     # The secret scan: the same continued commit, from the repo with the key staged and
     # from its control. Its subject is one a commit-subject check would pass, so the
     # control's allow is the scan's alone.
@@ -1228,24 +1277,30 @@ while [ $k -lt ${#CONT_NAME[@]} ]; do
   k=$((k+1))
 done
 printf '  ✅ %s continued-line × wrapper × core combinations\n' "$N_CONT"
-echo "Where bash would not join a line, either reading refuses; where it would, the joined one does:"
-# The guard reads a continued command twice, as typed and joined, and refuses it if
-# either reading is refused (#239): it never guesses where bash joins. Each case runs
-# twice, its last line ending in `commit -m x`, which must be denied naming main, then in
-# `status`, which must be allowed: the second proves the deny is the commit's, and both
-# check the hook's exit status. The first four are lines bash keeps apart, each followed
-# by a `cd` to the main checkout and a commit there, typed from a feature worktree: the
-# reading as typed keeps the `cd`. The rest are shapes a hand-written comment-and-quote
-# walk misread (security review of this change, three passes), each hiding a commit on
-# main bash would run: the joined reading sees it.
+echo "Where bash would not join a line, one reading refuses; where it would, another does:"
+# The guard reads a continued command three ways, as typed, joined, and with each line
+# after a continued one also starting a command (#239), and refuses it if any reading is
+# refused: it never guesses where bash joins. Each case runs twice, its last line ending
+# in a refused git command, which must be denied naming the branch, then in `status`,
+# which must be allowed: the second proves the deny is that command's, and both check the
+# hook's exit status. First, lines bash keeps apart, each followed by a `cd` to the main
+# checkout and a commit there, typed from a feature worktree: the reading as typed keeps
+# the `cd`. Then shapes a hand-written comment-and-quote walk misread (security review of
+# this change, three passes), each hiding a commit on main bash would run: the joined
+# reading sees it. Then a line bash keeps apart right before a wrapped command, which bash
+# joins (/dg of this change, run 1, L1): the third reading sees it.
 CJ=$(make_repo main)
 git -C "$CJ" worktree add -q "$CJ/wt" -b feature/x >/dev/null 2>&1 || die "worktree add failed in $CJ"
-cj() {   # cj <description> <run from> <lines, the last ending in its \> <the line after; %s is the verb>
-  guard_run "$2" "$3"$'\n'"$(printf "$4" 'commit -m x')" CLAUDE_PROJECT_DIR="$CJ"
-  verdict "$1" deny 'protected branch \"main\"'
+git -C "$CJ" worktree add -q "$CJ/dev" -b dev >/dev/null 2>&1 || die "worktree add failed in $CJ"
+# cjv <description> <run from> <lines, the last ending in its \> <the line after; %s is
+# the verb> <refused verb> <the branch named>
+cjv() {
+  guard_run "$2" "$3"$'\n'"$(printf "$4" "$5")" CLAUDE_PROJECT_DIR="$CJ"
+  verdict "$1" deny "protected branch \\\"$6\\\""
   guard_run "$2" "$3"$'\n'"$(printf "$4" 'status')" CLAUDE_PROJECT_DIR="$CJ"
   verdict "$1 — with status, allowed" allow
 }
+cj() { cjv "$1" "$2" "$3" "$4" 'commit -m x' main; }   # cj <description> <run from> <lines> <the line after>
 cj "a \\ that ends a comment does not continue the line" "$CJ/wt" \
    '# a comment ends at the line break, its \ with it \' "cd $CJ && git %s"
 cj "an escaped backslash (\\\\) before a line break does not continue the line" "$CJ/wt" \
@@ -1278,6 +1333,29 @@ cj "a heredoc's body quote, then a # in a real quote" "$CJ" \
    $'x="$(cat <<EOF\na"b\nEOF\n)"\necho "y\n #z" && git \\' '%s'
 cj "a heredoc opened as <\\⏎<, then a # in a real quote" "$CJ" \
    $'x="$(cat <\\\n<EOF\na"b\nEOF\n)"\necho "y\n #z" && git \\' '%s'
+cj "a comment's \\, then a cd to main and a wrapped commit" "$CJ/wt" \
+   $'# note \\\n'"cd $CJ && git \\" '  %s'
+cj "a comment ending my-\\, then a wrapped commit" "$CJ" $'# see my-\\\ngit \\' '  %s'
+cj "a comment ending C:\\dir\\, then a wrapped commit" "$CJ" $'# path C:\\dir\\\ngit \\' '  %s'
+cjv "a comment ending my-\\, then a wrapped reset --hard" "$CJ" $'# see my-\\\ngit \\' '  %s' 'reset --hard' main
+cjv "a comment ending my-\\, then a wrapped force-push of main" "$CJ/wt" $'# see my-\\\ngit \\' '  %s' 'push --force origin main' main
+# The secret scan reads the third reading's directories too: a key staged on a feature
+# branch, the same wrapped commit with nothing staged as its control.
+CK=$(make_repo feature/x)
+printf '%s\n' "$AKIA" > "$CK/k.txt"; git -C "$CK" add k.txt || die "could not stage the key in $CK"
+guard_run "$CK" $'# see my-\\\ngit \\\n  commit -m "fix: x"'
+verdict "a comment ending my-\\, then a wrapped commit: the staged key is found" deny "Possible secret"
+guard_run "$CJ/wt" $'# see my-\\\ngit \\\n  commit -m "fix: x"' CLAUDE_PROJECT_DIR="$CJ"
+verdict "…and with nothing staged, on a feature branch, allowed" allow
+rm -rf "$CK"
+# An even run of backslashes is not a continuation (/dg of this change, run 1, L3):
+# joined, the `cd` to the worktree would leave its place, and the commit there would be
+# judged on main.
+guard_run "$CJ" $'echo a\\\\\n'"cd $CJ/wt && git commit -m \"fix: x\"" CLAUDE_PROJECT_DIR="$CJ"
+verdict "an escaped backslash, then a cd to a worktree and a commit there, from main: allowed" allow
+# Each reading starts from the shell's directory, not where the one before it ended
+# (/dg of this change, run 1, L6): here the typed reading ends in the worktree.
+cjv "a wrapped commit, then a cd to a worktree, from dev" "$CJ/dev" 'git \' "%s && cd $CJ/wt" 'commit -m x' dev
 rm -rf "$CJ"
 
 # The way through a stop is the person's (#155): an assistant's command that sets it is
@@ -1291,6 +1369,9 @@ GO_DENY=( "FLIGHT_RULES_GO_AHEAD=1 git commit --no-edit"
           "FLIGHT_RULES_GO_AHEAD+=1 git commit -m x"
           "declare -x FLIGHT_RULES_GO_AHEAD=1" )
 GO_ALLOW=( "FLIGHT_RULES_GO_AHEAD=0 git status --short"
+           # A 0 before a continued line is a 0 to bash (/dg of #239, run 1, L6).
+           "FLIGHT_RULES_GO_AHEAD=0\\
+ git status --short"
            "unset FLIGHT_RULES_GO_AHEAD" )
 i=0
 while [ $i -lt ${#WRAP_NAME[@]} ]; do
@@ -1443,7 +1524,8 @@ for pair in "git status|echo main" \
 done
 printf '  ✅ 5 harmless pairs\n'
 
-rm -rf "$GEN_MAIN" "$GEN_FEAT" "$GEN_OTHER" "$GEN_KEY"
+git -C "$GEN_MAIN" worktree remove --force "$GEN_MWT" >/dev/null 2>&1
+rm -rf "$GEN_MAIN" "$GEN_FEAT" "$GEN_OTHER" "$GEN_KEY" "$(dirname "$GEN_MWT")"
 
 echo "The target is resolved per segment, not per command (#61):"
 # The product above proves a harmless segment aimed elsewhere cannot clear the core. The
@@ -1744,12 +1826,15 @@ echo "A long heredoc and a commit are judged well inside the hook's timeout (#73
 # A hook killed by its timeout lets the command run unchecked. A heredoc splits into a
 # segment per line, and the guard forked once or twice per segment: 64 KB took ~17s on
 # macOS before #73 and ~1.5s after. The bound is loose on purpose — this catches the
-# per-segment fork coming back, not a slow CI runner.
+# per-segment fork coming back, not a slow CI runner. One body line is continued and
+# names git, so the guard's other readings of a continued command (#239) are judged
+# too, and the bound covers them.
 D=$(make_repo feature/x)
 printf '%s\n' "$AKIA" > "$D/leak.txt"; git -C "$D" add leak.txt >/dev/null 2>&1 || die "could not stage the key"
 BODY=$(for i in $(seq 1 1600); do printf 'x_%04d = compute(value_%04d) + 1  # c\n' "$i" "$i"; done)
 CMD=$(printf 'cat > f.py <<EOF\n%s\nEOF\ngit add f.py && git commit -m x' "$BODY")
 [ "${#CMD}" -gt 60000 ] || die "the long command is only ${#CMD} bytes"
+CMD=$(printf '%s\n' "$CMD" | LC_ALL=C awk '/^EOF$/ && !d { print "x_git = compute(git_value, \\"; print "    1)"; d = 1 } { print }')
 START=$SECONDS
 OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" \
       <<<"$(jq -n --arg c "$CMD" '{tool_input:{command:$c}}')" 2>/dev/null)
