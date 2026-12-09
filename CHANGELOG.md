@@ -23,8 +23,10 @@ now warned of. A push that deletes a protected branch on the remote is now stopp
 its way through printed. `/dg` says what holds up a merge, and when a run of fix reviews ends.
 `/ux` splits its principles into perception and cognition, renames those rule IDs, and
 gains rules for readable text, load time, numbers in a column, a phone's full-height
-layout, motion, button text and sentence case. flight-rules is now marked beta: its
-rules, skills and rule IDs can change in any release.
+layout, motion, button text and sentence case; a topic on how a finished screen is put
+together; a way to set up a project's theme; and a before-and-after sample offered
+before a visual change is approved. flight-rules is now marked beta: its rules, skills
+and rule IDs can change in any release.
 
 ### Upgrading
 
@@ -247,7 +249,11 @@ cites a UX-P ID finds its rule through this map:
 UX-P22 to UX-P26 were never released: they are new in this release. A `/ux` audit now
 scores perception and cognition as two areas, where 0.29.0 had one, "principles"; an
 audit compared with a 0.29.0 one recomputes that area from the earlier findings under
-the new two, or does not compare it. The design record is now `design-record.md` in
+the new two, or does not compare it. It also scores a new area, visual craft (`UX-K`),
+which no earlier audit has a score for: the first audit after the upgrade is its
+baseline. A project with a design record need do nothing: theme setup is offered only
+where there is none, and a record with no signature moments listed is not wrong. No
+other rule ID changed. The design record is now `design-record.md` in
 the folder a new conf setting, `DOCS_DIR`, names (default `.flight-rules/docs`); the
 move from `.ai/design.md` is in the re-install steps above.
 
@@ -514,7 +520,8 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   check is the person's choice. Warrant: an assistant went round a failing probe on a
   guessed cause, with a restore that would have discarded its own uncommitted work
   (2026-11-27).
-- **`/ux` gains eleven rules** (the guide goes from 101 rules to 112): show the common
+- **`/ux` gains eleven rules** (with the sixteen below, the guide goes from 101 rules to
+  128): show the common
   options first and the rest by a visible route, at most one level behind the first
   screen (UX-C06); the main task works without a tour (UX-C11); show rather than make
   people remember (UX-C13); on the web, running text keeps lines to about 80 characters,
@@ -534,6 +541,43 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   aside (UX-V12). Each is a rule of thumb. The
   last five were judged from a before-and-after demo, as `sources.md` now asks of a rule
   that rests on taste.
+- **`/ux` gains a visual-craft topic**, `visual-craft.md` (UX-K), fourteen rules of
+  thumb on how a finished screen is put together, each judged from a before-and-after
+  demo: show the real product, not a chart drawn from no data (UX-K01); a badge says
+  something true (UX-K02); no label repeats what sits beside it (UX-K03); italic and
+  bold used sparingly, never both, and no one word of a headline accented for looks
+  (UX-K04); a headline says what the product is or does (UX-K05); a page that introduces
+  something opens with one heading, plainly the largest text (UX-K06); one icon set, its
+  weight matched to the text beside it (UX-K07); a rounded box inside another keeps its
+  corners concentric (UX-K08); a large heading takes a tighter line height, running text
+  keeping 1.5 (UX-K09); a heading's last line does not hold one word (UX-K10); centred
+  by eye where measuring misleads (UX-K11); a row that scrolls sideways shows that it
+  does, with no fade over its text (UX-K12); a product photo on white blends into a
+  light surface, never a dark one (UX-K13); and a small, fixed set in a grid leaves no
+  lopsided last row, lists that grow excepted (UX-K14). `perception.md` gains two more:
+  an icon that replaces another fades out with a slight blur, a plain swap under reduced
+  motion (UX-V13); and a word narrower than the page's text width is never split between
+  two letters, however narrow its box, while a string too long for any line, such as a
+  URL, still breaks (UX-V14). The topic also says once what any decorative effect must
+  still do: carry no content on its own, work without a pointer, pause where it runs by
+  itself past five seconds, stop under reduced motion, and leave text readable and
+  nothing flashing, each citing the rule that asks it. The guide names no particular
+  effect. An audit scores visual craft as an area of its own.
+- **`/ux` helps a project set up its theme.** `theme-setup.md`, offered by Build mode
+  step 1 where a project has no design record and never required, walks twelve choices,
+  UX-T01 to UX-T12, counted apart from the rules as they are choices, not tests: the
+  palette; colours in `oklch()`, each one's lightness chosen for its hue and job; one
+  accent and one hue per status; greys tinted toward a hue; typefaces; where monospace
+  is used; a radius scale; translucent dividers but solid field borders that meet 3:1;
+  two-layer shadows from one light; a dark theme; how much decoration (none, one or two
+  signature moments, or lively); and how a set of features is laid out. Its starting
+  values, light and dark, are each measured for contrast, and a pair that fails is never
+  offered. What is chosen goes into the design record, which then binds through the
+  consistency check. It is not a topic: an audit does not read it.
+- **Build mode offers a before-and-after sample** before a visual change goes to the
+  person to approve: once per change, not when the change only applies what the design
+  record already decided, as `before-after.md` says. A throwaway sample page is deleted
+  afterwards and never committed.
 - **A `/ux` audit report names the flight-rules version its rules came from**, and, from
   a checkout, its commit. Two audits on different versions compare only with the `/ux`
   rules changed between them named, from this file's entries; a score that moved with a
@@ -584,8 +628,13 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   durations and easing (UX-V11). A task that puts a button anywhere loads `forms.md`,
   for UX-F28, and one that words a label, button, heading or menu item loads
   `perception.md`, for UX-V12. UX-V01, proximity, adds that a heading sits closer to
-  what it introduces than to what came before it. Visual taste stays the project's,
-  above the readable floor UX-V07 and UX-V08 set.
+  what it introduces than to what came before it. Visual taste is the project's, chosen
+  once into its design record, above the floor UX-A08, UX-V07 and UX-V08 set; the guide
+  no longer leaves it to a design skill. The record's Tokens hold each colour's measured
+  contrast pairs, its borders and shadows; its Patterns, each signature moment and where
+  it appears. A page that sells or signs up has one call to action (UX-C02).
+  `sources.md` says a rule goes in the file its subject belongs to, within the 150- and
+  200-line limits, never placed elsewhere to fit.
 - **A full install replaces a file that is not flight-rules' under one of its hook
   names, and keeps it** as `<hook>.orig`, the first free name, saying so; 0.29.0
   refused the install. The sync (`--stale-only`) still leaves such a file alone and
@@ -621,7 +670,10 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   fails when a tracked file other than this one names the old folder again, checks conf keys against the code that reads them, in files git
   tracks only, and runs the CI scan's choice of range; `catalogue.test.sh` checks the
   `code-design` IDs, the `/mission-ready` items' sources and the three copies of the key
-  patterns, and counts a guide file's last line when no newline ends it. The suites
+  patterns, that a guide's audit scores every topic file's letter, and counts a guide
+  file's last line when no newline ends it. Its guide size limits rise from 0.29.0's
+  120 lines for `SKILL.md` and 150 for a topic file to 150 and 200 (owner, 2026-12-09),
+  when a review fix could not fit without cutting other rules' words. The suites
   share one UTF-8 locale picker.
 - `UPSTREAMS.md` and `ATTRIBUTIONS.md` pin and credit the sources of `/mission-ready`,
   the new `/ux` rules, `code-design`'s CD13 and UX-S01's worst-case content, and record
