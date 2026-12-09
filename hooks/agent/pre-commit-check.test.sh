@@ -1256,7 +1256,7 @@ for qr in "$QM main" "$QD dev"; do
   bs "on $qb, a branch delete behind a quoted &" backstop "$qdir" "$qdir" 'git -c "a=b & c" branch -D feature/x'
   bs "on $qb, a commit behind an escaped ;" backstop "$qdir" "$qdir" 'git -c x=a\;b commit -m "fix: x"'
   bs "on $qb, a commit behind a \$( in a value" backstop "$qdir" "$qdir" 'git -c user.name=$(whoami) commit -m "fix: x"'
-  bs "on $qb, a quoted mention cut by a separator: refused, the accepted cost" backstop "$qdir" "$qdir" 'gh pr comment 1 --body "done; then git push"'
+  bs "on $qb, a quoted mention cut by a separator: refused, the accepted cost" backstop "$qdir" "$qdir" 'gh pr comment 1 --body "done; and git push"'
   bs "on $qb, a commit behind a backtick holding ;" backstop "$qdir" "$qdir" 'git -c x=`echo a;b` commit -m "fix: x"'
   bs "on $qb, a merge behind a quoted &" backstop "$qdir" "$qdir" 'git -c "a=b & c" merge feature/x'
   bs "on $qb, a shell rm after a git command: refused, the accepted cost" backstop "$qdir" "$qdir" 'git clean -n && rm -f /tmp/nothing'
@@ -1276,6 +1276,8 @@ bs "on a feature branch, a delete of main behind a quoted &" backstop "$QF" "$QF
 bs "on a feature branch, a quoted mention of git push: refused, the accepted cost" backstop "$QF" "$QF" 'gh pr comment 1 --body "run git push later"'
 bs "on a feature branch, git stash push: allowed (a git command holds the word)" allow "$QF" "$QF" 'git stash list && git stash push -m wip'
 bs "on a feature branch, a plain push of the branch: allowed" allow "$QF" "$QF" 'git push origin feature/x'
+bs "on a feature branch, a commit reusing a message in a brace group: allowed" allow "$QF" "$QF" '{ git commit -C HEAD; }'
+bs "on a feature branch, a push in an if: allowed" allow "$QF" "$QF" 'if true; then git push origin feature/x; fi'
 bs "on a feature branch, git log --grep commit: allowed" allow "$QF" "$QF" 'git log --grep commit --oneline'
 bs "on a feature branch, a mention of git commit: allowed" allow "$QF" "$QF" 'echo "use git commit later"'
 bs "from main, a commit in a worktree with -C: allowed" allow "$QM" "$QM" "git -C $QM/wt commit -m \"fix: x\""

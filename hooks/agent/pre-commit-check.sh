@@ -871,7 +871,11 @@ done < <(command_segments_marked "$COMMAND")
 # included (`git status && rm -f x`). Not where PROTECTED_BRANCHES is off: no branch
 # policy reaches the checkout verbs there; push and branch are still read.
 DIR_CHANGE_RE='(^|[^[:alnum:]_-])(cd|pushd)([^[:alnum:]_-]|$)|(^|[^[:alnum:]_])-C|--git-dir|--work-tree|GIT_DIR|GIT_WORK_TREE'
-GIT_CMD_RE='^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*git[[:space:]]+[a-z]'
+# git at its command position: after the `{`, `!` or keyword a segment can open with (as
+# CD_RE reads a cd), and any NAME=value words. Without them, `{ git commit -C HEAD; }`
+# read as no git command, and its `-C` as a directory change (trial merge with #235's
+# branch, whose brace-group subject cases it refused).
+GIT_CMD_RE='^[[:space:]]*([{!]|then|do|else|elif|if|while|until)?[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*git[[:space:]]+[a-z]'
 # unread <verb>: 0 when the command's words name git and later <verb>, and a segment
 # holding <verb> as a word is not a git command the reading judged.
 unread() {
