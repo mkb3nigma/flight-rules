@@ -279,15 +279,17 @@ did.
 
 **`pre-push` now stops a push that deletes a protected branch on the remote** (#234).
 0.29.0 let it through and said nothing. Nothing is needed once the hooks are synced
-(*Git hooks changed*, above). A project that deletes such a branch on purpose — a
-`release/1.0` train that is finished, say — takes it out of `PROTECTED_BRANCHES`
-first, or runs the command the box prints, `FLIGHT_RULES_GO_AHEAD=1 <the same
-command>`. A script or CI job that deletes one (a release job that removes its
-`release/x` branch) now fails at that push until it does one or the other: the default
-list protects `release/*`, `staging`, `qa` and the rest (`hooks/README.md` →
-Configuration). While `PROTECTED_BRANCHES` or `PR_ONLY_BRANCHES` does not compile, no
-push deletes any branch on the remote, and the box names the pattern. No conf value is
-changed or read differently.
+(*Git hooks changed*, above). To delete one such branch on purpose — a
+`release/1.0` train that is finished, say — a person runs the command the box prints,
+`FLIGHT_RULES_GO_AHEAD=1 <the same command>`: no pattern can leave out one branch of
+the `release/*` it names. Taking a name out of `PROTECTED_BRANCHES` retires it
+altogether, and counts from a checkout whose HEAD has the change. A script or CI job
+that deletes one (a release job that removes its `release/x` branch) now fails at that
+push until it does one or the other: the default list protects `release/*`, `staging`,
+`qa` and the rest (`hooks/README.md` → Configuration). While `PROTECTED_BRANCHES` or
+`PR_ONLY_BRANCHES` does not compile, no push deletes any branch on the remote unless
+`PROTECTED_BRANCHES` is `off`, and the box names the pattern. No conf value is changed
+or read differently.
 
 **Rules changed**: `rules/engineering-principles.md`, injected into every session, gains
 one bullet in §4 (below); `rules/multi-ai-setup.md` and `rules/git-worktree-workflow.md`
@@ -535,8 +537,10 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   `-d`, `origin :main`, `:refs/heads/main`, `--prune` — for every protected branch and
   every PR-only one, names the repository it came from, and prints
   `FLIGHT_RULES_GO_AHEAD=1 <the same command>`. Deleting any other branch says nothing.
+  The remote is printed without a URL's user and password part or query string, in
+  the stop and in `pre-push`'s warning of a direct commit, which printed it whole.
   Not seen, and said in `hooks/README.md`: a `--mirror` push, for whose deletions git
-  gives the hook no line.
+  gives the hook no line, and a delete through the host's API.
 
 ### Changed
 
