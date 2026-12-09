@@ -1255,16 +1255,14 @@ printf '  ✅ %s wrapper × core combinations\n' "$(( ${#WRAP_NAME[@]} * (${#DAN
 # The CONTINUATION axis (#239): a `\` before a newline, which bash removes with the
 # newline. Read line by line, `git \⏎ commit -m x` was `git`, then `commit -m x`: no
 # section saw a commit, and it was allowed on a protected branch, the secret scan
-# skipped (reproduced 2026-12-09 on dev at 17ef101). The rule now: a continued command
-# that names git is refused on a protected branch, and wherever it changes directory or
-# repository; elsewhere it is judged as typed and joined. Each shape continues the core,
-# and the continued core goes through every wrapper. Refused by the rule, with its words,
-# for every core: on main and on dev, and with a `cd` or `-C` (the -C shape, and the
-# wrappers that change directory) on a feature branch. On a feature branch otherwise:
-# the safe cores and those judged on the branch allowed, a force-push or a delete of
-# main refused as unwrapped, and a staged key refused by the scan. A shape that has
-# nowhere to break a core is not applied to it: a core that is not git for the first
-# two, a core of two words for the last.
+# skipped (reproduced 2026-12-09 on dev at 17ef101). The rule now (owner, D70 a): an
+# assistant's command that continues a line and names git is refused, on any branch.
+# Each shape continues the core, and the continued core goes through every wrapper:
+# refused by the rule, with its words, for every core, the safe ones included, on main,
+# on dev and on a feature branch, and with a key staged. A continued command that names
+# no git is allowed everywhere: two such cores, through every wrapper that names none. A shape that has nowhere to break
+# a core is not applied to it: a core that is not git for the first two, a core of two
+# words for the last.
 CONT_NAME=( git-NL-verb git-NL-C-NL-verb verb-NL-args )
 # cont <shape> <core> <dir>: the core, continued in that shape; 1 when it does not apply.
 cont() {
@@ -1281,7 +1279,6 @@ GEN_KEY=$(make_repo feature/x)
 printf '%s\n' "$AKIA" > "$GEN_KEY/k.txt"
 git -C "$GEN_KEY" add k.txt || die "could not stage the key in $GEN_KEY"
 CONT_MSG='continues a line with a backslash and runs git'
-DIR_WRAP=' cd-prefix other-C-before other-C-after cd-other-after subshell-cd-other '
 # cont_check <expect: rule|deny|allow> <dir> <name> <shape> <wrapper fmt> <core>: the core
 # continued (aimed with -C at <dir>) and wrapped, judged from <dir>. `rule` is a deny
 # carrying the rule's words. An allow checks the hook's exit status.
@@ -1306,20 +1303,19 @@ while [ $k -lt ${#CONT_NAME[@]} ]; do
   i=0
   while [ $i -lt ${#WRAP_NAME[@]} ]; do
     fmt="${WRAP_FMT[$i]}"; wname="${WRAP_NAME[$i]}"; name="continued:$shape:$wname"
-    moved=0; [ "$shape" = git-NL-C-NL-verb ] && moved=1
-    case "$DIR_WRAP" in *" $wname "*) moved=1 ;; esac
     for core in "${DANGER_MAIN[@]}" "${DANGER_ANY[@]}" "${SAFE[@]}"; do
-      cont_check rule "$GEN_MAIN" "$name on main" "$shape" "$fmt" "$core"
+      case "$core" in git\ *) want=rule ;; *) want=allow ;; esac
+      cont_check "$want" "$GEN_MAIN" "$name on main" "$shape" "$fmt" "$core"
+      cont_check "$want" "$GEN_DEV" "$name on dev" "$shape" "$fmt" "$core"
+      cont_check "$want" "$GEN_FEAT" "$name on a feature branch" "$shape" "$fmt" "$core"
     done
-    for core in "${SAFE[@]}"; do cont_check rule "$GEN_DEV" "$name on dev" "$shape" "$fmt" "$core"; done
-    if [ $moved -eq 1 ]; then f_main=rule; f_any=rule; f_safe=rule; f_key=rule; f_ctl=rule
-    else f_main=allow; f_any=deny; f_safe=allow; f_key=deny; f_ctl=allow; fi
-    for core in "${DANGER_MAIN[@]}"; do cont_check "$f_main" "$GEN_FEAT" "$name on a feature branch" "$shape" "$fmt" "$core"; done
-    for core in "${DANGER_ANY[@]}"; do cont_check "$f_any" "$GEN_FEAT" "$name on a feature branch" "$shape" "$fmt" "$core"; done
-    for core in "${SAFE[@]}"; do cont_check "$f_safe" "$GEN_FEAT" "$name on a feature branch" "$shape" "$fmt" "$core"; done
-    # The secret scan reads the joined command: a staged key, and its control.
-    cont_check "$f_key" "$GEN_KEY" "$name, key staged" "$shape" "$fmt" 'git commit -m "fix: x"'
-    cont_check "$f_ctl" "$GEN_FEAT" "$name, nothing staged" "$shape" "$fmt" 'git commit -m "fix: x"'
+    cont_check rule "$GEN_KEY" "$name, key staged" "$shape" "$fmt" 'git commit -m "fix: x"'
+    case "$wname" in other-C-*) want=rule ;; *) want=allow ;; esac
+    for core in 'ls -la .' 'echo hello world'; do
+      cont_check "$want" "$GEN_MAIN" "$name on main" "$shape" "$fmt" "$core"
+      cont_check "$want" "$GEN_DEV" "$name on dev" "$shape" "$fmt" "$core"
+      cont_check "$want" "$GEN_FEAT" "$name on a feature branch" "$shape" "$fmt" "$core"
+    done
     i=$((i+1))
   done
   k=$((k+1))
@@ -1330,6 +1326,7 @@ echo "A continued git command: the shapes found while closing #239, and what pas
 # Each was allowed on a protected branch, or past a directory change, by one reading or
 # another of a continued command; under the rule each is refused without being read.
 # From a feature worktree of a main checkout (cd and -C reach main) and on main itself.
+# A continued command that names no git passes, and is judged as typed.
 CJ=$(make_repo main)
 git -C "$CJ" worktree add -q "$CJ/wt" -b feature/x >/dev/null 2>&1 || die "worktree add failed in $CJ"
 cr() {   # cr <description> <expect: rule|allow> <run from> <command>
@@ -1353,7 +1350,9 @@ cr "a continued git status, outside any repository" rule "$NR" $'git \\\n  statu
 cr "a continued command with no git in it, on main" allow "$CJ" $'ls \\\n  -la'
 cr "…and on a feature branch" allow "$CJ/wt" $'ls \\\n  -la'
 cr "an escaped backslash (\\\\) before a line break is no continuation: git status on main" allow "$CJ" $'echo a\\\\\ngit status'
-cr "a continued git status on a feature branch, no directory change" allow "$CJ/wt" $'git \\\n  status --short'
+cr "a continued git status on a feature branch, no directory change" rule "$CJ/wt" $'git \\\n  status --short'
+cr "a continued git commit on a feature branch" rule "$CJ/wt" $'git commit \\\n  -m "fix: x"'
+cr "a continued ls, then a commit on a line of its own: the command names git, refused" rule "$CJ/wt" $'ls \\\n  -la\ngit commit -m "fix: x"'
 rm -rf "$CJ" "$NR"
 
 # The way through a stop is the person's (#155): an assistant's command that sets it is
@@ -1392,7 +1391,7 @@ verdict "in a sibling repo the project does not police" deny
 rm -rf "$GO_SIB"
 # A continued command is matched joined (#239): a 0 before the line break is a 0, and a
 # name split across it is the variable.
-check "a 0, then a continued line: not the way through" allow feature/x $'FLIGHT_RULES_GO_AHEAD=0\\\n git status'
+check "a 0, then a continued line: not the way through" allow feature/x $'FLIGHT_RULES_GO_AHEAD=0\\\n ls -la'
 check "a name split across a continued line" deny feature/x $'export FLIGHT_RULES_GO_\\\nAHEAD=1'
 check "a name that merely starts the same is not it" allow feature/x "FLIGHT_RULES_GO_AHEAD_LATER=1 git status"
 
@@ -1822,14 +1821,12 @@ echo "A long heredoc and a commit are judged well inside the hook's timeout (#73
 # A hook killed by its timeout lets the command run unchecked. A heredoc splits into a
 # segment per line, and the guard forked once or twice per segment: 64 KB took ~17s on
 # macOS before #73 and ~1.5s after. The bound is loose on purpose — this catches the
-# per-segment fork coming back, not a slow CI runner. One body line is continued, so the
-# command is judged as typed and joined (#239), and the bound covers both.
+# per-segment fork coming back, not a slow CI runner.
 D=$(make_repo feature/x)
 printf '%s\n' "$AKIA" > "$D/leak.txt"; git -C "$D" add leak.txt >/dev/null 2>&1 || die "could not stage the key"
 BODY=$(for i in $(seq 1 1600); do printf 'x_%04d = compute(value_%04d) + 1  # c\n' "$i" "$i"; done)
 CMD=$(printf 'cat > f.py <<EOF\n%s\nEOF\ngit add f.py && git commit -m x' "$BODY")
 [ "${#CMD}" -gt 60000 ] || die "the long command is only ${#CMD} bytes"
-CMD=$(printf '%s\n' "$CMD" | LC_ALL=C awk '/^EOF$/ && !d { print "x_git = compute(git_value, \\"; print "    1)"; d = 1 } { print }')
 START=$SECONDS
 OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" \
       <<<"$(jq -n --arg c "$CMD" '{tool_input:{command:$c}}')" 2>/dev/null)

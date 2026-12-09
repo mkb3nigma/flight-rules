@@ -107,22 +107,20 @@ fi
 # read line by line, it was `git` and then `commit -m x`, no section saw a commit, and an
 # assistant's wrapped commit landed on a protected branch that is not PR-only. Where bash
 # joins a line depends on its whole grammar — not in a comment, inside single quotes or a
-# quoted heredoc body — and four rounds of security review each beat the reading before
-# (hand-written comment and quote walks, then every join of every run judged from every
-# directory). So the guard no longer works out what such a command does. A continued git
-# command is refused outright where it could reach a protected branch: when the shell's
-# own repository is on one, or when the command changes directory or repository at all
-# (the rule below the resolver, owner 2026-12-09). Elsewhere — a feature branch, no `cd`
-# or `-C` — it can only act on that branch's repository, and the checks below read it
-# both as typed and as JOINED, the command with every line that ends in an odd run of `\`
-# joined to the next: with no directory change, every segment is judged in the one
-# directory, whichever way bash splits it, and a force-push or a branch delete named in
-# it is caught. CONT_GIT is 1 for a continued command that names git as a word, typed or
-# joined (so `gi\⏎t` counts); a continued command with no git in it is not this rule's.
-# awk, in the C locale: bash 3.2's own string replacement runs super-linearly under UTF-8
-# (command_segments_marked says how far), and the fork is spent only on a command that
-# holds a continuation. A join that fails is refused where the command names git, as an
-# unread input is.
+# quoted heredoc body — and five rounds of security review each beat the reading before
+# (comment and quote walks, every join of every run from every directory, then a joined
+# reading on a feature branch). So the guard does not read such a command at all: an
+# assistant's command that continues a line and names git is refused, on any branch
+# (owner, D70 a, 2026-12-09), the refusal saying to write the git command on one line.
+# A continued line is one ending in an odd run of `\`; an even run is an escaped
+# backslash. JOINED is the command with every continued line joined to the next, read
+# for two things only: whether git is named (`gi\⏎t` is git), and the go-ahead variable,
+# whose name or value a continuation can split. CONT_GIT is 1 for a continued command
+# that names git as a word, typed or joined; a continued command with no git in it is not
+# this rule's, and is judged as typed. awk, in the C locale: bash 3.2's own string
+# replacement runs super-linearly under UTF-8 (command_segments_marked says how far), and
+# the fork is spent only on a command that holds a continuation. A join that fails is
+# refused where the command names git, as an unread input is.
 JOINED=""; CONT_GIT=0
 GIT_WORD_RE='(^|[^[:alnum:]_.-])git([^[:alnum:]_.-]|$)'
 case "$COMMAND" in
@@ -192,9 +190,14 @@ fi
 NORM_W="(\\\\.|[^[:space:]\"'\\\\]|\"([^\"\\\\]|\\\\.)*\"|'[^']*')"
 NORM_SED="s/git([[:space:]]+(-[Cc][[:space:]]+${NORM_W}+|--(git-dir|work-tree|namespace|exec-path|super-prefix|config-env|attr-source)([=]${NORM_W}*|[[:space:]]+${NORM_W}+)|-${NORM_W}+))+/git/g; s/(^|[^[:alnum:]_.-])git[\"'][^[:space:]]*/\\1git/g"
 NORM=$(printf '%s' "$COMMAND" | sed -E "$NORM_SED")
-# Only a continued command that names git keeps its joined text: nothing else reads it.
-if [[ -n "$JOINED" ]]; then
-  if [[ "$COMMAND" =~ $GIT_WORD_RE || "$JOINED" =~ $GIT_WORD_RE ]]; then CONT_GIT=1; else JOINED=""; fi
+if [[ -n "$JOINED" ]] && [[ "$COMMAND" =~ $GIT_WORD_RE || "$JOINED" =~ $GIT_WORD_RE ]]; then CONT_GIT=1; fi
+# The rule (#239, above). No way through is printed: the guard reads only an assistant's
+# commands, so a person is never refused by it and runs the command as it stands.
+if [[ $CONT_GIT -eq 1 ]]; then
+  deny "⛔ BLOCKED: This command continues a line with a backslash and runs git. Write the git command on one line; put a long commit message in a file and pass it with -F <file>.
+
+A person is never refused by this guard, which reads only an assistant's commands, and can run the command as it stands."
+  exit 0
 fi
 
 # $B is what may precede the `git` word. It is a NEGATED class rather than a list
@@ -451,8 +454,8 @@ is_branch_delete() { [[ "$1" =~ ${B}git[[:space:]]+branch${E} ]] && [[ -n "$(bra
 # `&` or `;` (`git -c "user.name=A & B" commit`) is cut, and the commit hides the same
 # way. Neither order is right for every command, and a third parser would be beaten too
 # (security review of the fix), so the trigger fails closed instead, below. One sed for
-# every segment; the joined text's too, for a continued git command (#239).
-FIRST_SEGS=$({ command_segments "$COMMAND"; [[ -z "$JOINED" ]] || command_segments "$JOINED"; } | sed -E "$NORM_SED")
+# every segment.
+FIRST_SEGS=$(command_segments "$COMMAND" | sed -E "$NORM_SED")
 _any_segment() {
   local fn="$1" seg
   while IFS= read -r seg; do
@@ -464,7 +467,7 @@ _any_segment() {
 # itself is decided per segment further down — this pass only decides whether to keep
 # going, and whether a staged diff will need scanning.
 # The trigger fails closed: the word git followed anywhere later by the word commit, in
-# the command as typed or joined, counts as a commit, and the scan runs; followed by a
+# the command, counts as a commit, and the scan runs; followed by a
 # verb another matcher reads, the command is judged. The normalisers only delete words,
 # so this also holds every commit either of them finds. A false hit costs a scan, silent
 # with nothing staged — and with a key staged, a refusal: `git log --grep commit`.
@@ -472,10 +475,10 @@ GIT_COMMIT_RE='(^|[^[:alnum:]_.-])git[^[:alnum:]_.-](.*[^[:alnum:]_.-])?commit([
 GIT_VERB_RE='(^|[^[:alnum:]_.-])git[^[:alnum:]_.-](.*[^[:alnum:]_.-])?(push|branch|checkout|switch|rm|restore|reset|clean|rebase)([^[:alnum:]_.-]|$)'
 HAS_COMMIT=0
 _any_segment is_commit && HAS_COMMIT=1
-[[ "$COMMAND" =~ $GIT_COMMIT_RE || "$JOINED" =~ $GIT_COMMIT_RE ]] && HAS_COMMIT=1
+[[ "$COMMAND" =~ $GIT_COMMIT_RE ]] && HAS_COMMIT=1
 ACTION=""
-if [[ $HAS_COMMIT -eq 0 && $CONT_GIT -eq 0 ]] \
-   && ! [[ "$COMMAND" =~ $GIT_VERB_RE || "$JOINED" =~ $GIT_VERB_RE ]] \
+if [[ $HAS_COMMIT -eq 0 ]] \
+   && ! [[ "$COMMAND" =~ $GIT_VERB_RE ]] \
    && ! _any_segment is_force_push && ! _any_segment is_branch_delete \
    && ! _any_segment is_branch_create && ! _any_segment is_destructive; then
   exit 0
@@ -677,42 +680,6 @@ resolve_target() {
   return 0
 }
 
-# ── The continued-git rule (#239, above) ──────────────────────────────────────
-# A continued git command is refused where the shell's own repository is on a branch
-# PROTECTED_BRANCHES or PR_ONLY_BRANCHES names (DELETE_RE: both, case-insensitively; a
-# pattern that does not compile, every branch), or on no branch the guard can read (not
-# a repository, a detached HEAD: failing closed) — or wherever the command changes
-# directory or repository, since the guard does not follow one across a continued line.
-# Not in another project's repository, nor where PROTECTED_BRANCHES is off: the branch
-# policy does not reach those. The words are matched anywhere, typed or joined: `grep
-# -C 3` or `cd` in a message counts — a refusal at worst, which an assistant answers by
-# writing the git command on one line. No way through is printed: a person is never
-# refused by this guard, and an assistant rewrites the command.
-DIR_CHANGE_RE='(^|[^[:alnum:]_-])(cd|pushd)([^[:alnum:]_-]|$)|(^|[^[:alnum:]_])-C|--git-dir|--work-tree|GIT_DIR|GIT_WORK_TREE'
-if [[ $CONT_GIT -eq 1 ]]; then
-  _cont_why=""
-  if [[ "$COMMAND" =~ $DIR_CHANGE_RE || "$JOINED" =~ $DIR_CHANGE_RE ]]; then
-    _cont_why="It changes directory or repository (cd, pushd, -C, --git-dir, --work-tree, GIT_DIR or GIT_WORK_TREE), which the guard does not follow across a continued line."
-  else
-    resolve_target ""
-    if [[ $GUARD_OFF -eq 0 && $IN_THIS_PROJECT -eq 1 ]]; then
-      shopt -s nocasematch
-      if [[ -z "$CURRENT_BRANCH" ]]; then
-        _cont_why="The shell's directory is on no branch the guard can read, so it is treated as protected."
-      elif [[ "$CURRENT_BRANCH" =~ $DELETE_RE ]]; then
-        _cont_why="The shell is on \"$CURRENT_BRANCH\", a protected branch."
-      fi
-      shopt -u nocasematch
-    fi
-  fi
-  if [[ -n "$_cont_why" ]]; then
-    deny "⛔ BLOCKED: This command continues a line with a backslash and runs git where a protected branch could be reached. $_cont_why
-
-Write the git command on one line; put a long commit message in a file and pass it with -F <file>."
-    exit 0
-  fi
-fi
-
 # Case-insensitively, so QA/Qa/qa and Main/main are each one branch to this check.
 # Scoped to judge_segment: the command-matching regexes above and the path comparisons
 # in resolve_target must stay case-sensitive, or `git RM` style false matches creep in.
@@ -847,8 +814,8 @@ PASS2_MARK=$'\001flight-rules: normalised whole\001'
 # judged_segments <text>: the segments of <text> the loop can act on — one naming git or
 # cd, and the parens that scope a cd where the text has a cd. Every other segment passes
 # the loop unchanged, so leaving it out changes no verdict; a line holding none of those
-# splits into none, so it is dropped before the split. For the extra readings only: read
-# whole, a 64 KB heredoc of code took 7 s of the #73 case's 8.
+# splits into none, so it is dropped before the split. For the second segmentation only:
+# read whole, a 64 KB heredoc of code took 7 s of the #73 case's 8.
 judged_segments() {
   local keep='git|cd'
   case "$1" in *cd*) keep='git|cd|[()]' ;; esac
@@ -899,9 +866,9 @@ while IFS= read -r _raw; do
     ACTION=""; BLOCKED_BRANCH="$CURRENT_BRANCH"; continue
   fi
   IS_PROTECTED=1; break
-done < <(command_segments_marked "$COMMAND"; [[ -z "$JOINED" ]] || judged_segments "$JOINED"
+done < <(command_segments_marked "$COMMAND"
          printf '%s\n' "$PASS2_MARK"
-         judged_segments "$(printf '%s\n%s' "$COMMAND" "$JOINED" | sed -E "$NORM_SED")")
+         judged_segments "$(printf '%s' "$COMMAND" | sed -E "$NORM_SED")")
 
 # A broken pattern's refusal comes first: a branch create is refused only on a branch
 # the pattern matches, and the worktree block it fell to offered PROTECTED_BRANCHES=off

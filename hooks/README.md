@@ -692,19 +692,16 @@ Guards that fire on the assistant's own events, before git ever runs:
   and of a PR-only one, whatever `PROTECTED_BRANCHES` names (#128).
   A command string is split at `;`, `&`, `|`, `(`, `)` and newlines before any matcher
   reads it, so a subshell, brace group or loop body hides nothing. A command
-  that continues a line with `\` (one ending in an odd run of them) and names git is not
-  read for what it does (#239): where bash joins such a line depends on comments, quotes
-  and heredocs, and every reading tried was beaten. It is refused on a protected or
-  PR-only branch, on no branch the guard can read, and wherever it changes directory or
-  repository (`cd`, `pushd`, `-C`, `--git-dir`, `--work-tree`, `GIT_DIR`,
-  `GIT_WORK_TREE`, typed or joined), the message saying to write the git command on one
-  line. Elsewhere, on a feature branch in the one repository, it is judged as typed and
-  with its continued lines joined, so a wrapped force-push or delete of a protected
-  branch, or a staged key, is still refused. The cost: any wrapped git command on a
-  protected branch, or with a directory change, is refused even where bash would run
-  something harmless — a `git log \⏎ --oneline` on `dev`, a `grep -C 3` beside a wrapped
-  git command. The guard reads only an assistant's commands, so a person is never
-  refused by it. A global option's value is one shell word, quotes and `\`-escapes
+  that continues a line with `\` (one ending in an odd run of them) and names git —
+  typed, or once joined, so `gi\⏎t` counts — is refused, on any branch (#239; owner,
+  2026-12-09): where bash joins such a line depends on comments, quotes and heredocs,
+  and every reading tried was beaten. The message says to write the git command on one
+  line, and to pass a long commit message with `-F <file>`. The cost: every wrapped git
+  command an assistant writes is refused, `git log \⏎ --oneline` on a feature branch
+  included, and so is a command that continues any line and names git on another. A
+  continued command with no git in it is judged as before. The guard reads only an
+  assistant's commands, so a person is never refused by it and can run the command as it
+  stands. A global option's value is one shell word, quotes and `\`-escapes
   included: `git -c user.name="A B" commit` is read as a commit, and `-c k=\"x` opens no
   quote. Because a quoted value can hold a separator (`-c "x=a;b"`) or a quote can close
   past one, the command is judged both split then normalised and normalised then split,
@@ -835,9 +832,7 @@ Neither happens by accident. Nor do two continued lines the agent guard does not
 (#239): one inside a string another shell runs, `bash -c "git \\⏎commit"`, where the
 guard sees the `\\` bash -c then reads as one; and one splitting a word, `g\⏎it`,
 where awk is missing: the guard then refuses a continued command only where it names
-git, and this one does not. Nor, on a feature branch with no directory change, a wrapped
-force-push or branch delete of a protected branch whose target a comment ending in `\`
-keeps from the joined reading (`git \⏎branch -D main # \⏎-r` reads as a remote-tracking delete). Reached only on purpose.
+git, and this one does not.
 
 A third, confirmed by test: **`git merge --squash` lands on a note-gated branch without
 a `pre-merge-check` note.** The note gate reads `MERGE_HEAD`, and a squash writes
