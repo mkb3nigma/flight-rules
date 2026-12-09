@@ -447,8 +447,11 @@ is_branch_delete() { [[ "$1" =~ ${B}git[[:space:]]+branch${E} ]] && [[ -n "$(bra
 # word after `git` (`--body "done with git --no-ff" && git commit`) opened a value that
 # ran past the `&&` and swallowed the commit, so this pass found none, the guard exited
 # before the secret scan, and a staged key went through (D64's value pattern; found at
-# the trial merge with #235's branch, 2026-12-09). One sed for every segment; the
-# joined text's too, for a continued git command (#239).
+# the trial merge with #235's branch, 2026-12-09). Split first, a quoted value holding
+# `&` or `;` (`git -c "user.name=A & B" commit`) is cut, and the commit hides the same
+# way. Neither order is right for every command, and a third parser would be beaten too
+# (security review of the fix), so the trigger fails closed instead, below. One sed for
+# every segment; the joined text's too, for a continued git command (#239).
 FIRST_SEGS=$({ command_segments "$COMMAND"; [[ -z "$JOINED" ]] || command_segments "$JOINED"; } | sed -E "$NORM_SED")
 _any_segment() {
   local fn="$1" seg
@@ -460,10 +463,19 @@ _any_segment() {
 # Is there anything here to judge at all, and is any part of it a commit? The verdict
 # itself is decided per segment further down — this pass only decides whether to keep
 # going, and whether a staged diff will need scanning.
+# The trigger fails closed: the word git followed anywhere later by the word commit, in
+# the command as typed or joined, counts as a commit, and the scan runs; followed by a
+# verb another matcher reads, the command is judged. The normalisers only delete words,
+# so this also holds every commit either of them finds. A false hit costs a scan, silent
+# with nothing staged — and with a key staged, a refusal: `git log --grep commit`.
+GIT_COMMIT_RE='(^|[^[:alnum:]_.-])git[^[:alnum:]_.-](.*[^[:alnum:]_.-])?commit([^[:alnum:]_.-]|$)'
+GIT_VERB_RE='(^|[^[:alnum:]_.-])git[^[:alnum:]_.-](.*[^[:alnum:]_.-])?(push|branch|checkout|switch|rm|restore|reset|clean|rebase)([^[:alnum:]_.-]|$)'
 HAS_COMMIT=0
 _any_segment is_commit && HAS_COMMIT=1
+[[ "$COMMAND" =~ $GIT_COMMIT_RE || "$JOINED" =~ $GIT_COMMIT_RE ]] && HAS_COMMIT=1
 ACTION=""
 if [[ $HAS_COMMIT -eq 0 && $CONT_GIT -eq 0 ]] \
+   && ! [[ "$COMMAND" =~ $GIT_VERB_RE || "$JOINED" =~ $GIT_VERB_RE ]] \
    && ! _any_segment is_force_push && ! _any_segment is_branch_delete \
    && ! _any_segment is_branch_create && ! _any_segment is_destructive; then
   exit 0
@@ -825,7 +837,29 @@ also() { local d; for d in "$@"; do
   case "$ALSO_SEEN" in *"|$d|"*) ;; *) ALSO_SEEN="$ALSO_SEEN$d|"; SCAN_ALSO+=("$d") ;; esac
 done; }
 ALSO_SEEN="||"
+# The command is judged split and then normalised, and after PASS2_MARK normalised whole
+# and then split, from the shell's directory again: a quoted value holding `&` or `;`
+# hides the verb from the first, a quote after `git` from the second (the trigger above
+# says why). A segment of the second already judged in the first is skipped, so a `-C`,
+# which normalising removes, is not judged again without its target; one that names
+# neither git nor cd changes nothing. Refused if either refuses.
+PASS2_MARK=$'\001flight-rules: normalised whole\001'
+# judged_segments <text>: the segments of <text> the loop can act on — one naming git or
+# cd, and the parens that scope a cd where the text has a cd. Every other segment passes
+# the loop unchanged, so leaving it out changes no verdict; a line holding none of those
+# splits into none, so it is dropped before the split. For the extra readings only: read
+# whole, a 64 KB heredoc of code took 7 s of the #73 case's 8.
+judged_segments() {
+  local keep='git|cd'
+  case "$1" in *cd*) keep='git|cd|[()]' ;; esac
+  command_segments_marked "$(printf '%s\n' "$1" | LC_ALL=C grep -E "$keep")" | LC_ALL=C grep -E 'git|cd|^[()]$'
+}
+PASS1_NORM=$'\n'"$FIRST_SEGS"$'\n'; _pass2=0
 while IFS= read -r _raw; do
+  if [[ "$_raw" == "$PASS2_MARK" ]]; then _pass2=1; CWD_NOW=""; CWD_STACK=(); CWD_NAIVE=""; continue; fi
+  if [[ $_pass2 -eq 1 ]]; then
+    case "$_raw" in *git*) case "$PASS1_NORM" in *$'\n'"$_raw"$'\n'*) continue ;; esac ;; esac
+  fi
   case "$_raw" in
     "(") CWD_STACK+=("$CWD_NOW"); continue ;;
     ")") if [[ ${#CWD_STACK[@]} -gt 0 ]]; then
@@ -865,7 +899,9 @@ while IFS= read -r _raw; do
     ACTION=""; BLOCKED_BRANCH="$CURRENT_BRANCH"; continue
   fi
   IS_PROTECTED=1; break
-done < <(command_segments_marked "$COMMAND"; [[ -z "$JOINED" ]] || command_segments_marked "$JOINED")
+done < <(command_segments_marked "$COMMAND"; [[ -z "$JOINED" ]] || judged_segments "$JOINED"
+         printf '%s\n' "$PASS2_MARK"
+         judged_segments "$(printf '%s\n%s' "$COMMAND" "$JOINED" | sed -E "$NORM_SED")")
 
 # A broken pattern's refusal comes first: a branch create is refused only on a branch
 # the pattern matches, and the worktree block it fell to offered PROTECTED_BRANCHES=off

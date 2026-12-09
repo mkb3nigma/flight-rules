@@ -706,7 +706,10 @@ Guards that fire on the assistant's own events, before git ever runs:
   git command. The guard reads only an assistant's commands, so a person is never
   refused by it. A global option's value is one shell word, quotes and `\`-escapes
   included: `git -c user.name="A B" commit` is read as a commit, and `-c k=\"x` opens no
-  quote. A redirect is not a
+  quote. Because a quoted value can hold a separator (`-c "x=a;b"`) or a quote can close
+  past one, the command is judged both split then normalised and normalised then split,
+  and refused if either is; and any command whose words name git and later commit is
+  scanned for secrets, a false hit costing only a scan. A redirect is not a
   split point: glued to a word the guard reads — the git verb, a flag or the target
   (`git commit>/dev/null`, `… main>/dev/null`) — it hides that word, and the command gets
   through; `git commit -m x>/dev/null` is still refused. An open gap (#138).

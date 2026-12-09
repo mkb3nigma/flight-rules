@@ -1193,28 +1193,47 @@ for qb in main dev feature/x; do
   rm -rf "$(dirname "$QD")"
 done
 printf '  ✅ %s quoted-value × wrapper × branch combinations\n' "$N_QV"
-# The value pattern runs on each segment, never on the whole command: run whole, a quote at
-# the end of a word after `git` opened a value that ran past the `&&` and swallowed the
-# commit, the first pass found none, and the secret scan never ran (trial merge with
-# #235's branch, 2026-12-09). Each shape through every wrapper, on a feature branch:
-# refused with a key staged, allowed with nothing staged.
+# Normalised whole, a quote at the end of a word after `git` opened a value that ran past
+# the `&&` and swallowed the commit (trial merge with #235's branch, 2026-12-09); split
+# first, a quoted value holding `&` or `;` is cut and the commit hides the same way
+# (security review of the fix). Either way the first pass found no commit and the secret
+# scan never ran, and on main the commit was not refused. Each shape through every
+# wrapper: on a feature branch refused with a key staged and allowed with nothing staged,
+# and on main refused.
 QK=$(make_repo feature/x)
 printf '%s\n' "$AKIA" > "$QK/k.txt"; git -C "$QK" add k.txt || die "could not stage the key in $QK"
 QF=$(make_repo feature/x)
+QM=$(make_repo main)
 QS_CORE=( 'gh issue comment 5 --body "done with git --no-ff" && git commit -m "fix: x"'
-          'rg -n "git --no-pager" hooks/ ; git add -A && git commit -m "fix: x"' )
+          'rg -n "git --no-pager" hooks/ ; git add -A && git commit -m "fix: x"'
+          'git -c "user.name=A & B" commit -m "fix: x"'
+          "git -c 'x=a;b' commit -m \"fix: x\"" )
 N_QS=0
 for qcore in "${QS_CORE[@]}"; do
   i=0
   while [ $i -lt ${#WRAP_NAME[@]} ]; do
     qcmd=$(printf "${WRAP_FMT[$i]}" "$qcore")
-    guard_run "$QK" "$qcmd"; verdict_quiet deny "quote after git:${WRAP_NAME[$i]}, key staged" "$qcmd"
-    guard_run "$QF" "$qcmd"; verdict_quiet allow "quote after git:${WRAP_NAME[$i]}, nothing staged" "$qcmd"
-    N_QS=$((N_QS+2)); i=$((i+1))
+    guard_run "$QK" "$qcmd"; verdict_quiet deny "quote in a value:${WRAP_NAME[$i]}, key staged" "$qcmd"
+    guard_run "$QF" "$qcmd"; verdict_quiet allow "quote in a value:${WRAP_NAME[$i]}, nothing staged" "$qcmd"
+    guard_run "$QM" "$qcmd"; verdict_quiet deny "quote in a value:${WRAP_NAME[$i]}, on main" "$qcmd"
+    N_QS=$((N_QS+3)); i=$((i+1))
   done
 done
-rm -rf "$QK" "$QF"
-printf '  ✅ %s quote-after-git × wrapper × staged combinations\n' "$N_QS"
+printf '  ✅ %s quote-in-a-value × wrapper × branch combinations\n' "$N_QS"
+# A push the split hides is judged, not passed over: the first pass lets a command whose
+# words name git and a verb through to the judging.
+guard_run "$QF" "git -c 'x=a;b' push --force origin main"
+verdict "a force-push of main behind a quoted ; in a value, from a feature branch: refused" deny 'protected branch \"main\"'
+# A mention costs nothing with nothing staged…
+guard_run "$QF" 'git log --grep commit --oneline'
+verdict "git log --grep commit, nothing staged: allowed" allow
+guard_run "$QF" 'echo "use git commit later"'
+verdict "a mention of git commit, nothing staged: allowed" allow
+# …and the whole-command reading does not judge a commit without the -C that aims it.
+git -C "$QM" worktree add -q "$QM/wt" -b feature/q >/dev/null 2>&1 || die "worktree add failed in $QM"
+guard_run "$QM" "git -C $QM/wt commit -m \"fix: x\""
+verdict "from main, a commit in a worktree with -C: allowed" allow
+rm -rf "$QK" "$QF" "$QM"
 
 
 i=0
