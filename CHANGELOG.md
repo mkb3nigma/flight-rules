@@ -525,13 +525,13 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   light surface, never a dark one (UX-K13); and a small, fixed set in a grid leaves no
   lopsided last row, lists that grow excepted (UX-K14). `perception.md` gains two more:
   an icon that replaces another fades out with a slight blur, a plain swap under reduced
-  motion (UX-V13); and a word that fits whole on a line is never split between letters,
-  while a string too long for any line, such as a URL, still breaks (UX-V14). The topic
-  also says once what any decorative effect must still do: carry no content on its own,
-  work without a pointer, pause where it runs by itself past five seconds, stop under
-  reduced motion, and leave text readable and nothing flashing, each citing the rule
-  that asks it. The guide names no particular effect. An audit scores visual craft as an
-  area of its own.
+  motion (UX-V13); and a word narrower than the page's text width is never split between
+  two letters, however narrow its box, while a string too long for any line, such as a
+  URL, still breaks (UX-V14). The topic also says once what any decorative effect must
+  still do: carry no content on its own, work without a pointer, pause where it runs by
+  itself past five seconds, stop under reduced motion, and leave text readable and
+  nothing flashing, each citing the rule that asks it. The guide names no particular
+  effect. An audit scores visual craft as an area of its own.
 - **`/ux` helps a project set up its theme.** `theme-setup.md`, offered by Build mode
   step 1 where a project has no design record and never required, walks twelve choices,
   UX-T01 to UX-T12, counted apart from the rules as they are choices, not tests: the
