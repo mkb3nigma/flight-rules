@@ -1,6 +1,6 @@
 ---
 name: ux
-description: Interface guidance for building, changing or auditing anything a person sees or operates — accessibility, states, forms, perception, cognition and visual craft, plus the project's own design record. Loads only the topics the task needs.
+description: Interface guidance for building, changing or auditing anything a person sees or operates — accessibility, states, forms, perception, cognition and visual craft, plus the project's own design record and theme. Loads only the topics the task needs.
 argument-hint: "[what is being built, changed or audited]"
 ---
 
@@ -18,9 +18,12 @@ accessibility target stricter than the default, the components to reuse, and
 
 The assistant designs and builds the interface; the person checks the result by eye.
 This guide is the standard the work is held to, so that the design is sound and the
-experience stays in good shape as the product grows. Visual taste — typefaces, colour,
-a look that is not generic — is the project's, or a design skill's, above the readable
-floor this guide sets (UX-V07, UX-V08); this guide covers whether the interface works.
+experience stays in good shape as the product grows. Visual taste — palette, typefaces,
+how much decoration — is the project's: chosen once, kept in its design record
+(`theme-setup.md` helps choose), above the floor this guide sets (UX-A08, UX-V07, UX-V08).
+
+Nothing here is checked by a hook. Whether a screen has one clear purpose is a judgement;
+this guide's review is where it is made, and the person's eye is where it is confirmed.
 
 ## The topics
 
@@ -41,8 +44,9 @@ how a rule is added: it maintains the guide, and is never loaded for a task.
 
 ## Build mode
 
-1. Read `{DESIGN_RECORD}`. If there is none and the project already has an interface,
-   say so and offer to write one from what exists; do not invent one silently.
+1. Read `{DESIGN_RECORD}`. If there is none, say so and offer to set one up, never
+   require it: from what exists, where the project has an interface; its theme, by
+   `theme-setup.md` beside this file. Do not invent one silently.
 2. Read the topics the task needs, from the table above.
 3. Reuse a component or pattern the record names before making a new one.
 4. Build.
@@ -78,7 +82,8 @@ finding under the rule it breaks, naming the record; it is not something to copy
 
 A Markdown file in the project, under four headings:
 
-- **Tokens** — colours, type scale, spacing, radii: names and values.
+- **Tokens** — colours with their measured contrast pairs, type scale, spacing, radii,
+  borders, shadows: names and values.
 - **Components** — each one, and when it is used instead of another.
 - **Patterns** — how an error is shown, a form laid out, a destructive action
   confirmed, an empty or loading state drawn.
@@ -112,9 +117,3 @@ Then: what was **not checked**, any rule traded for another, the record changes,
 short script the person can follow by eye, with no design knowledge: Tab through from
 the top and watch the focus ring; narrow the window to phone width; zoom to 200%; submit
 the form empty; turn the network off and retry — the steps that apply.
-
-## What this is not
-
-Nothing here is checked by a hook. Whether a screen has one clear purpose is a
-judgement; this guide's review is where it is made, and the person's eye is where it is
-confirmed.

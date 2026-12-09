@@ -91,13 +91,19 @@ was held, or what it showed.
 | Apple, Human Interface Guidelines, *Icons* (consistent stroke weight, matched to adjacent text; optical alignment) — https://developer.apple.com/design/human-interface-guidelines/icons | living | UX-K07 UX-K11 |
 | Apple, Human Interface Guidelines, *SF Symbols* (weight matched to adjacent text) — https://developer.apple.com/design/human-interface-guidelines/sf-symbols | living | UX-K07 |
 | Butterick, *Practical Typography*, *Bold or italic* — https://practicaltypography.com/bold-or-italic.html | living | UX-K04 |
-| Anthropic, `frontend-design` (`anthropics/skills`, `skills/frontend-design/SKILL.md`), the tells of a generated page, concept only — https://github.com/anthropics/skills | living | UX-K03 UX-K04 |
+| Anthropic, `frontend-design` (`anthropics/skills`, `skills/frontend-design/SKILL.md`), the tells of a generated page, concept only — https://github.com/anthropics/skills | living | UX-K03 UX-K04 UX-T01 UX-T05 UX-T06 |
 | CSS Backgrounds and Borders Module Level 3, §4.2 Corner Shaping (the inner radius; taken by analogy) — https://www.w3.org/TR/css-backgrounds-3/ | living | UX-K08 |
-| Vercel, *Web Interface Guidelines* (`vercel-labs/web-interface-guidelines`), concept only — https://github.com/vercel-labs/web-interface-guidelines | living | UX-K08 UX-K11 |
+| Vercel, *Web Interface Guidelines* (`vercel-labs/web-interface-guidelines`), concept only — https://github.com/vercel-labs/web-interface-guidelines | living | UX-K08 UX-K11 UX-T04 UX-T08 UX-T09 |
 | GOV.UK Design System, *Type scale* (line heights by size) — https://design-system.service.gov.uk/styles/type-scale/ | living | UX-K09 |
 | MDN, `text-wrap` (`balance`; the lines browsers balance) — https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/text-wrap | living | UX-K10 |
 | MDN, *Basic concepts of scroll snap* (`mandatory` and an item that overflows) — https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Scroll_snap/Basic_concepts | living | UX-K12 |
 | MDN, `<blend-mode>` and `mix-blend-mode` (`multiply`) — https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/blend-mode, https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/mix-blend-mode | living | UX-K13 |
+| MDN, `oklch()` (its L is perceived lightness, unlike `hsl()`'s) — https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/oklch | living | UX-T02 |
+| Ottosson, *A perceptual color space for image processing* (Oklab, 2020) — https://bottosson.github.io/posts/oklab/ | living | UX-T02 |
+| Butterick, *Practical Typography*, *Monospaced fonts* — https://practicaltypography.com/monospaced-fonts.html | living | UX-T06 |
+| Understanding WCAG 2.2, 1.4.11 Non-text Contrast (a text input's border, 3:1) — https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html | living | UX-T08 |
+| Apple, Human Interface Guidelines, *Dark Mode* (base and elevated background colours) — https://developer.apple.com/design/human-interface-guidelines/dark-mode | living | UX-T10 |
+| MDN, *Mastering wrapping of flex items* (items that grow fill the last row) — https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Flexible_box_layout/Wrapping_items | living | UX-T12 |
 | GDPR (Regulation (EU) 2016/679), recital 32 — https://gdpr-info.eu/recitals/no-32/ | fixed | UX-F07 |
 | web.dev, *Optimize Cumulative Layout Shift* — https://web.dev/articles/optimize-cls | living | UX-S06 |
 | Nielsen Norman Group, *10 Usability Heuristics for User Interface Design*, heuristics 2, 6 and 8 — https://www.nngroup.com/articles/ten-usability-heuristics/ | living | UX-C02 UX-C10 UX-C13 UX-K02 |

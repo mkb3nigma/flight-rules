@@ -230,6 +230,22 @@ cites the GOV.UK Design System's *Button*. Where a part of a rule rests on the o
 verdict from a demo and no source (UX-K02, UX-K06, UX-K12), the rule says so. No text is
 taken beyond the short quotations `UPSTREAMS.md` records.
 
+`theme-setup.md`, how a project chooses its theme into its design record, ships no theme:
+its starting values are this guide's, each colour pair measured for contrast. Its choices
+rest on MDN's `oklch()` and Björn Ottosson's *[A perceptual color space for image
+processing](https://bottosson.github.io/posts/oklab/)* (Oklab, 2020) for perceived
+lightness; Butterick's *Monospaced fonts*; *Understanding WCAG 2.2* for 1.4.11, on a
+field's border; Apple's *Dark Mode* guidelines, on elevated surfaces; MDN's *Mastering
+wrapping of flex items*, for the filled grid's technique; and, for ideas only, the same
+two rule lists as `visual-craft.md`: `frontend-design`, for the default palette and type
+an assistant reaches for and the monospace label as template chrome (UX-T01, UX-T05,
+UX-T06), and Vercel's guidelines, for tinted greys, translucent borders and layered
+shadows (UX-T04, UX-T08, UX-T09). Changed in the taking: Vercel's translucent borders are
+kept for dividers only, as a field's edge must meet 3:1 (UX-A09). Choosing lightness per
+hue, cool-tinted greys, one light source, softened dark colours, the level of decoration
+and the two feature layouts rest on the owner's verdicts from demos, and each item says
+so. No text is taken beyond the short quotations `UPSTREAMS.md` records.
+
 `perception.md`, `cognition.md`, `states.md` and `forms.md` restate published findings in their own
 words, each named with its source: Hick (1952) and Hyman (1953); Fitts (1954); the
 isolation effect (von Restorff 1933); the Gestalt principles, with common region (Palmer 1992) and
