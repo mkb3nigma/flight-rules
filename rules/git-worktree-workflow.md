@@ -80,8 +80,9 @@ Each item says how it is enforced — **hook**, **skill**, **advisory**, or **re
    under *Merge flow* makes, and `Reapply "<subject>"`, which reverting a revert makes,
    pass as they are) — the prefix says what kind of change
    each commit is, which a reviewer and whoever writes the release notes read off the
-   log; without it, each commit has to be opened to tell — skill (`commit` 4,
-   `pre-merge-check` 8)
+   log; without it, each commit has to be opened to tell — hook (the agent guard, for
+   an assistant's commit that carries its message in the command; `commit-msg` warns
+   anyone) and skill (`commit` 4, `pre-merge-check` 8)
 4. Review the full diff after every commit (`git diff HEAD~1`) — a file staged by
    accident, a debug line or an unrelated edit otherwise goes unseen until the review at
    the merge — advisory: whether a diff was read cannot be checked
