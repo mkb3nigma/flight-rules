@@ -181,14 +181,18 @@ echo "A guide's topic files: rule shape, unique IDs, size, and the source map:"
 # ways (owner, 2026-11-12). guide_verdict <dir>: one line per problem. Lines are counted
 # by awk, not wc -l, which skips a last line with no newline after it: perception.md
 # passed the limit at 151 lines that way (Gemini's review of feature/ux-rules, 2026-12-09).
+# The limits are the owner's: 120 and 150 until the owner raised them (2026-12-09), when a
+# review fix to a rule in a full file could not fit without cutting other rules' clauses.
+# Each is written here once; the fixture's expected messages below pin the values.
+GUIDE_SKILL_MAX=150 GUIDE_TOPIC_MAX=200
 GID='([A-Z]{2,4}-)?[A-Z][0-9]+'
 nlines() { awk 'END{print NR}' "$1"; }
 guide_verdict() {
   local d="$1" f n ids dup mapped
-  [ -f "$d/SKILL.md" ] && [ "$(nlines "$d/SKILL.md")" -gt 120 ] && echo "$d/SKILL.md is over 120 lines"
+  [ -f "$d/SKILL.md" ] && [ "$(nlines "$d/SKILL.md")" -gt "$GUIDE_SKILL_MAX" ] && echo "$d/SKILL.md is over $GUIDE_SKILL_MAX lines"
   for f in "$d"/*.md; do
     case "$(basename "$f")" in SKILL.md|sources.md) continue ;; esac
-    n=$(nlines "$f"); [ "$n" -gt 150 ] && echo "$f is $n lines, over 150"
+    n=$(nlines "$f"); [ "$n" -gt "$GUIDE_TOPIC_MAX" ] && echo "$f is $n lines, over $GUIDE_TOPIC_MAX"
     grep -n '^- \*\*' "$f" | grep -vE '^[0-9]+:- \*\*'"$GID"'\*\* \[(standard|finding|rule of thumb)\] [^ ]' \
       | sed "s|^|$f:|; s|$| — not a rule line: - **<ID>** [standard\|finding\|rule of thumb] <rule>|"
   done
@@ -212,21 +216,86 @@ done
 # Each check, shown to fail on a fixture that breaks it: a check no input reaches is none.
 T=$(mktemp -d) || { bad "could not make a temp dir for the guide fixture"; T=""; }
 if [ -n "$T" ]; then
-  { printf -- '---\nname: g\n---\n'; for i in $(seq 120); do echo filler; done; } > "$T/SKILL.md"
+  { printf -- '---\nname: g\n---\n'; for i in $(seq "$GUIDE_SKILL_MAX"); do echo filler; done; } > "$T/SKILL.md"
   { printf -- '- **A1** [standard] Fine.\n- **A2** [opinion] Not a kind.\n- **A1** [finding] Twice.\n- **B9** [finding] Unsourced.\n'
     # The prefixed form: well formed, and caught twice and unsourced; a prefix in lower
     # case, or a prefix with no letter and number after it, is no ID.
     printf -- '- **UX-A01** [standard] Fine.\n- **UX-A01** [finding] Twice.\n- **UX-B09** [finding] Unsourced.\n'
     printf -- '- **ux-A03** [standard] Lower-case prefix.\n- **UX-** [standard] Bare prefix.\n- **UXABC-A04** [standard] Long prefix.\n'
-    for i in $(seq 150); do echo filler; done; } > "$T/topic.md"
-  # 151 lines, the last with no newline after it: wc -l counts 150.
-  { for i in $(seq 150); do echo filler; done; printf 'last'; } > "$T/unended.md"
+    for i in $(seq "$GUIDE_TOPIC_MAX"); do echo filler; done; } > "$T/topic.md"
+  # One line over, the last with no newline after it: wc -l counts the limit itself.
+  { for i in $(seq "$GUIDE_TOPIC_MAX"); do echo filler; done; printf 'last'; } > "$T/unended.md"
   printf '| Src | Kind | Rules |\n|---|---|---|\n| X | fixed | A1 Z7 UX-A01 UX-Z07 |\n' > "$T/sources.md"
   v=$(guide_verdict "$T")
-  for want in "SKILL.md is over 120" "topic.md is 160 lines, over 150" "unended.md is 151 lines, over 150" "A2" "used twice: A1 UX-A01" "names Z7" "B9 is a" \
+  for want in "SKILL.md is over 150" "topic.md is 210 lines, over 200" "unended.md is 201 lines, over 200" "A2" "used twice: A1 UX-A01" "names Z7" "B9 is a" \
       "names UX-Z07" "UX-B09 is a" "Lower-case prefix" "Bare prefix" "Long prefix"; do
     grep -q -- "$want" <<<"$v" && ok "the fixture's \"$want\" is caught" || bad "the fixture's \"$want\" was not caught: $v"
   done
+  # At the limits exactly, nothing is said of size: a SKILL.md of $GUIDE_SKILL_MAX lines,
+  # front matter counted, and a topic file of $GUIDE_TOPIC_MAX. A file with a malformed
+  # rule line sits beside them, read after topic.md (zz.md sorts last), so the same run
+  # must say something past topic.md's size check: a check that died or returned before
+  # deciding says nothing, and would pass the silence alone.
+  mkdir -p "$T/at"
+  { printf -- '---\nname: g\n---\n'; for i in $(seq $((GUIDE_SKILL_MAX - 3))); do echo filler; done; } > "$T/at/SKILL.md"
+  for i in $(seq "$GUIDE_TOPIC_MAX"); do echo filler; done > "$T/at/topic.md"
+  printf -- '- **A1** [opinion] Not a kind.\n' > "$T/at/zz.md"
+  v=$(guide_verdict "$T/at")
+  say "$(nlines "$T/at/SKILL.md") $(nlines "$T/at/topic.md")" "$GUIDE_SKILL_MAX $GUIDE_TOPIC_MAX" "…the at-limit fixture is built at the limits"
+  grep -q "zz.md" <<<"$v" && ok "…the at-limit run says something (its malformed line)" || bad "the at-limit run said nothing: the check may have died: $v"
+  grep -qE "SKILL.md is over|topic.md is [0-9]+ lines" <<<"$v" && bad "a file at the limit was reported over it: $v" || ok "…and a SKILL.md and a topic file at the limits are not reported"
+  rm -rf "$T"
+fi
+
+echo "A guide's audit scores every topic file in its table:"
+# audit.md scores each area from the rules whose ID letter it names (`UX-A` …). A topic
+# file added to SKILL.md's table and missing from that list is walked, its findings
+# filed, and its area never scored, with nothing to say so: visual-craft.md (UX-K) was
+# the first letter added after the list was written (owner, 2026-12-09). Only the score
+# section counts, so a letter named elsewhere in audit.md does not pass.
+# audit_verdict <dir>: one line per problem; a guide with no audit.md has none.
+audit_verdict() {
+  local d="$1" topics scored f p l
+  [ -f "$d/audit.md" ] || return 0
+  topics=$(sed -n -E 's/^\| `([A-Za-z0-9._-]+\.md)` beside this file \|.*/\1/p' "$d/SKILL.md")
+  [ -n "$topics" ] || { echo "$d/SKILL.md: no topic table row read — this test is reading the wrong thing"; return 0; }
+  scored=$(awk '/^## The score/{f=1; next} /^## /{f=0} f' "$d/audit.md")
+  [ -n "$scored" ] || { echo "$d/audit.md: no '## The score' section read — this test is reading the wrong thing"; return 0; }
+  for f in $topics; do
+    [ -f "$d/$f" ] || continue   # a missing file is the check above's to name
+    p=$(sed -n -E 's/^- \*\*(([A-Z]{2,4}-)?[A-Z])[0-9]+\*\* .*/\1/p' "$d/$f" | sort -u)
+    [ -n "$p" ] || { echo "$d/$f is in the topic table, but no rule ID was read from it"; continue; }
+    for l in $p; do grep -qF "\`$l\`" <<<"$scored" || echo "$d/audit.md scores no area for $l, the rules of $f"; done
+  done
+}
+A=0
+for d in skills/*/; do
+  d=${d%/}; [ -f "$d/audit.md" ] || continue
+  A=$((A+1)); v=$(audit_verdict "$d")
+  if [ -z "$v" ]; then ok "$d: every topic file's letter has an area in audit.md's score"
+  else while IFS= read -r l; do bad "$l"; done <<<"$v"; fi
+done
+[ "$A" -gt 0 ] || bad "no guide with an audit.md found — this test is reading the wrong thing"
+# Shown to fail on a fixture that breaks it: a check no input reaches is none.
+T=$(mktemp -d) || { bad "could not make a temp dir for the audit fixture"; T=""; }
+if [ -n "$T" ]; then
+  mkdir -p "$T/g" "$T/n"
+  printf '| Read | When |\n|---|---|\n| `a.md` beside this file | x |\n| `z.md` beside this file | x |\n| `none.md` beside this file | x |\n' > "$T/g/SKILL.md"
+  printf -- '- **UX-A01** [standard] x\n' > "$T/g/a.md"
+  printf -- '- **UX-Z01** [standard] x\n- **UX-Z02** [finding] x\n' > "$T/g/z.md"
+  printf 'no rules here\n' > "$T/g/none.md"
+  printf '## The score\n\n**a** (`UX-A`)\n\n## Later\n\n`UX-Z` named outside the score\n' > "$T/g/audit.md"
+  v=$(audit_verdict "$T/g")
+  for want in "scores no area for UX-Z, the rules of z.md" "none.md is in the topic table, but no rule ID"; do
+    grep -qF -- "$want" <<<"$v" && ok "the fixture's \"$want\" is caught" || bad "the fixture's \"$want\" was not caught: $v"
+  done
+  grep -qF 'UX-A,' <<<"$v" && bad "a letter the score names was reported: $v" || ok "…and a letter the score names is not reported"
+  printf 'no table\n' > "$T/n/SKILL.md"; printf '## The score\n' > "$T/n/audit.md"
+  grep -qF 'reading the wrong thing' <<<"$(audit_verdict "$T/n")" && ok "…and a SKILL.md with no table is named as read wrong" || bad "a SKILL.md with no table passed"
+  # A table, and an audit.md with no score section: the guard after the table's is reached.
+  mkdir -p "$T/s"; cp "$T/g/SKILL.md" "$T/g/a.md" "$T/g/z.md" "$T/g/none.md" "$T/s/"
+  printf '## Findings\n\n`UX-A` `UX-Z`\n' > "$T/s/audit.md"
+  grep -qF "no '## The score' section read" <<<"$(audit_verdict "$T/s")" && ok "…and an audit.md with no score section is named as read wrong" || bad "an audit.md with no score section passed"
   rm -rf "$T"
 fi
 
