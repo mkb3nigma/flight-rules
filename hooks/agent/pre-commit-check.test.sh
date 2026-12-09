@@ -1257,6 +1257,8 @@ for qr in "$QM main" "$QD dev"; do
   bs "on $qb, a commit behind an escaped ;" backstop "$qdir" "$qdir" 'git -c x=a\;b commit -m "fix: x"'
   bs "on $qb, a commit behind a \$( in a value" backstop "$qdir" "$qdir" 'git -c user.name=$(whoami) commit -m "fix: x"'
   bs "on $qb, a quoted mention cut by a separator: refused, the accepted cost" backstop "$qdir" "$qdir" 'gh pr comment 1 --body "done; then git push"'
+  bs "on $qb, a commit behind a backtick holding ;" backstop "$qdir" "$qdir" 'git -c x=`echo a;b` commit -m "fix: x"'
+  bs "on $qb, a shell rm after a git command: refused, the accepted cost" backstop "$qdir" "$qdir" 'git clean -n && rm -f /tmp/nothing'
   bs "on $qb, git log --grep commit, no cut word: allowed" allow "$qdir" "$qdir" 'git log --grep commit --oneline'
   bs "on $qb, git stash push, no cut word: allowed" allow "$qdir" "$qdir" 'git stash list && git stash push -m wip'
 done
@@ -1265,12 +1267,20 @@ bs "on a feature worktree, a cd to main and a commit behind a quoted &" backstop
 QN=$(tmpd)
 bs "outside any repository, a commit behind a quoted &" backstop "$QN" "$QM" 'git -c "user.name=A & B" commit -m "fix: x"'
 bs "on a feature branch, a commit behind a quoted &, no directory change: allowed" allow "$QF" "$QF" 'git -c "user.name=A & B" commit -m "fix: x"'
+# A push or a branch delete acts on the remote, or on a branch by name, whatever branch
+# the shell is on: unread, it is refused on a feature branch too (security review).
+bs "on a feature branch, a force-push of main behind a quoted ;" backstop "$QF" "$QF" "git -c 'x=a;b' push --force origin main"
+bs "on a feature branch, a force-push of main behind a backtick holding ;" backstop "$QF" "$QF" 'git -c x=`echo a;b` push --force origin main'
+bs "on a feature branch, a delete of main behind a quoted &" backstop "$QF" "$QF" 'git -c "a=b & c" branch -D main'
+bs "on a feature branch, a quoted mention of git push: refused, the accepted cost" backstop "$QF" "$QF" 'gh pr comment 1 --body "run git push later"'
+bs "on a feature branch, git stash push: allowed (a git command holds the word)" allow "$QF" "$QF" 'git stash list && git stash push -m wip'
+bs "on a feature branch, a plain push of the branch: allowed" allow "$QF" "$QF" 'git push origin feature/x'
 bs "on a feature branch, git log --grep commit: allowed" allow "$QF" "$QF" 'git log --grep commit --oneline'
 bs "on a feature branch, a mention of git commit: allowed" allow "$QF" "$QF" 'echo "use git commit later"'
 bs "from main, a commit in a worktree with -C: allowed" allow "$QM" "$QM" "git -C $QM/wt commit -m \"fix: x\""
 bs "from main, a cd to a worktree and a commit: allowed" allow "$QM" "$QM" "cd $QM/wt && git commit -m \"fix: x\""
 bs "on dev, a merge: allowed (the git hooks judge merges)" allow "$QD" "$QD" 'git merge --no-ff feature/x'
-bs "on dev, a gh body naming git push, read as a plain push: allowed" allow "$QD" "$QD" 'gh pr comment 1 --body "run git push later"'
+bs "on dev, a gh body naming git push: refused, the accepted cost" backstop "$QD" "$QD" 'gh pr comment 1 --body "run git push later"'
 rm -rf "$QK" "$QF" "$QM" "$QD" "$QN"
 
 
@@ -1524,7 +1534,7 @@ echo "…and a harmless command is not made dangerous by its neighbour:"
 # two-branch workflow unusable, `dev` being protected but not PR-only and therefore
 # meant to move by local merge and push.
 check "a -d elsewhere is not a push --delete"  allow feature/x "git push origin main && wc -l | tr -d ' '"
-check "a -f elsewhere is not a clean -f"       allow main      "git clean -n && rm -f /tmp/nothing"
+check "a -f elsewhere is not a clean -f"       allow main      "git clean -n && chmod -f 644 /tmp/nothing"
 check "a -f elsewhere is not a switch -f"      allow main      "git switch feature/x && chmod -f 644 f.txt"
 check "a --hard elsewhere is not a reset"      allow main      "git reset HEAD~1 --soft && echo --hard"
 # Each of those exonerates a verb; the real form of each verb is denied, with these very

@@ -403,9 +403,11 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   was not recognised. `-c`, `-C` and the other global options now take a quoted value as
   one word, a `\`-escaped quote opening none. Where a quoted value still hides the git
   verb a command's words name — `git -c "x=a;b" commit` — the secret scan runs anyway,
-  and on a protected branch, or with a `cd` or `-C`, the command is refused, saying the
-  guard could not read where it runs: on a protected branch that also refuses a command
-  whose quoted text, cut by a separator, mentions such a verb after git.
+  and the command is refused, saying the guard could not read where it runs: for a push
+  or a branch delete on any branch, for the other verbs on a protected branch or with a
+  `cd` or `-C`. That also refuses an assistant's command that mentions `git push` outside
+  a git command, on any branch, and on a protected branch a shell `rm` after a git
+  command.
 
 ### Added
 

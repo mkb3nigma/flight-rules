@@ -848,63 +848,63 @@ while IFS= read -r _raw; do
 done < <(command_segments_marked "$COMMAND")
 
 # ── The backstop: a git verb the reading did not find ────────────────────────────
-# The command is read one way, and a quoted value holding `&`, `;` or a quote can hide a
-# verb from it (`git -c "user.name=A & B" commit`, `git -c 'x=a;b' push --force origin
-# main`); each second reading tried was beaten too (security review of the fix). So,
-# failing closed: where the reading cut a word (a segment holding an odd number of `"`
-# or `'`, or ending in a `\` or a `$`: a split inside a quoted value, an escape or a `$(`),
-# and the command's words name git and, later, a verb the branch policy guards — commit,
-# push, reset, branch, rm, restore, clean, checkout, switch, rebase — that no segment
-# reads as `git <that verb>`, the guard cannot say where that git command runs, and
-# refuses it when the shell's own repository is on a protected or PR-only branch
-# (DELETE_RE; an unresolvable one counts as protected) or when the command changes
-# directory or repository. Without a cut word, a verb after git that no segment reads
-# as one is another command's word (`git stash push`, `git clean -n && rm -f x`), and
-# refusing it there would stop everyday commands on the integration branch. Not merge: the guard has no merge matcher,
-# the git hooks judge merges, and the local merge into an integration branch is the
-# workflow. The cost, on a protected branch or beside a `cd` or `-C`: a command whose
-# quoted text, cut by a separator, mentions such a verb after git is refused (`gh pr
-# comment 1 --body "done; then git push"`). Not where PROTECTED_BRANCHES is off: no
-# branch policy reaches it.
-BACKSTOP_VERBS='commit push reset branch rm restore clean checkout switch rebase'
+# The command is read one way, and a quoted value holding `&`, `;` or a quote, or a
+# backtick, can hide a verb from it (`git -c "user.name=A & B" commit`, `git -c 'x=a;b'
+# push --force origin main`); each second reading, and a quote-parity test, was beaten
+# too (security review of the fix, three times). So it fails closed, without reading
+# the quoting: where the command's words name git and, later, a verb the guard judges,
+# and a segment holding that verb is not one the reading judged as a git command (git
+# at its command position, after any NAME=value words), the guard cannot say where that
+# git command runs or what it moves. A verb that acts on the remote, or on a branch by
+# name — push, branch — is refused on any branch; a verb that acts on the checkout —
+# commit, merge, reset, rm, restore, clean, checkout, switch, rebase — when the shell's
+# repository is on a protected or PR-only branch (an unresolvable one counts as
+# protected), or when the command changes directory or repository. The cost: an
+# assistant's command that names such a verb after git outside a git command is refused
+# — a quoted mention (`gh pr comment 1 --body "then git push"`) on any branch for push
+# or branch, and on a protected branch for the others, a shell `rm` after a git command
+# included (`git status && rm -f x`). Not where PROTECTED_BRANCHES is off: no branch
+# policy reaches the checkout verbs there; push and branch are still read.
+BACKSTOP_REMOTE='push branch'
+BACKSTOP_LOCAL='commit merge reset rm restore clean checkout switch rebase'
 DIR_CHANGE_RE='(^|[^[:alnum:]_-])(cd|pushd)([^[:alnum:]_-]|$)|(^|[^[:alnum:]_])-C|--git-dir|--work-tree|GIT_DIR|GIT_WORK_TREE'
-# word_cut: 0 when some segment, as split, holds an odd number of `"` or `'`, or ends in
-# a `\` or a `$`. Counted plainly, escapes included: an odd count only ever adds a case.
-word_cut() {
-  local seg dq sq
-  while IFS= read -r seg; do
-    dq=${seg//[!\"]/}; sq=${seg//[!\']/}
-    (( ${#dq} % 2 == 1 || ${#sq} % 2 == 1 )) && return 0
-    case "$seg" in *\\|*\$) return 0 ;; esac
-  done < <(command_segments "$COMMAND")
+GIT_CMD_RE='^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*git[[:space:]]+[a-z]'
+# unread <verb>: 0 when the command's words name git and later <verb>, and a segment
+# holding <verb> as a word is not a git command the reading judged.
+unread() {
+  local s
+  [[ "$COMMAND" =~ (^|[^[:alnum:]_.-])git[^[:alnum:]_.-](.*[^[:alnum:]_.-])?$1([^[:alnum:]_.-]|$) ]] || return 1
+  while IFS= read -r s; do
+    [[ "$s" =~ (^|[^[:alnum:]_.-])$1([^[:alnum:]_.-]|$) ]] || continue
+    [[ "$s" =~ $GIT_CMD_RE ]] || return 0
+  done <<<"$FIRST_SEGS"
   return 1
 }
-if [[ $IS_PROTECTED -eq 0 ]] && word_cut; then
-  _unread=""
-  for _v in $BACKSTOP_VERBS; do
-    [[ "$COMMAND" =~ (^|[^[:alnum:]_.-])git[^[:alnum:]_.-](.*[^[:alnum:]_.-])?$_v([^[:alnum:]_.-]|$) ]] || continue
-    _found=0
-    while IFS= read -r _s; do [[ "$_s" =~ ${B}git[[:space:]]+$_v${E} ]] && { _found=1; break; }; done <<<"$FIRST_SEGS"
-    [[ $_found -eq 1 ]] || { _unread=$_v; break; }
+if [[ $IS_PROTECTED -eq 0 ]]; then
+  _unread=""; _why=""
+  for _v in $BACKSTOP_REMOTE; do
+    unread "$_v" && { _unread=$_v; _why="It acts on the remote or on a branch by name, whatever branch the shell is on."; break; }
   done
-  if [[ -n "$_unread" ]]; then
-    resolve_target ""
-    _why=""
-    if [[ $GUARD_OFF -eq 1 ]]; then :
-    elif [[ "$COMMAND" =~ $DIR_CHANGE_RE ]]; then
-      _why="It changes directory or repository (cd, pushd, -C, --git-dir, --work-tree, GIT_DIR or GIT_WORK_TREE)."
-    elif [[ $IN_THIS_PROJECT -eq 1 ]]; then
-      shopt -s nocasematch
-      if [[ -z "$CURRENT_BRANCH" ]]; then _why="The shell's directory is on no branch the guard can read, so it is treated as protected."
-      elif [[ "$CURRENT_BRANCH" =~ $DELETE_RE ]]; then _why="The shell is on \"$CURRENT_BRANCH\", a protected branch."; fi
-      shopt -u nocasematch
+  if [[ -z "$_unread" ]]; then
+    for _v in $BACKSTOP_LOCAL; do unread "$_v" && { _unread=$_v; break; }; done
+    if [[ -n "$_unread" ]]; then
+      resolve_target ""
+      if [[ $GUARD_OFF -eq 1 ]]; then :
+      elif [[ "$COMMAND" =~ $DIR_CHANGE_RE ]]; then
+        _why="It changes directory or repository (cd, pushd, -C, --git-dir, --work-tree, GIT_DIR or GIT_WORK_TREE)."
+      elif [[ $IN_THIS_PROJECT -eq 1 ]]; then
+        shopt -s nocasematch
+        if [[ -z "$CURRENT_BRANCH" ]]; then _why="The shell's directory is on no branch the guard can read, so it is treated as protected."
+        elif [[ "$CURRENT_BRANCH" =~ $DELETE_RE ]]; then _why="The shell is on \"$CURRENT_BRANCH\", a protected branch."; fi
+        shopt -u nocasematch
+      fi
     fi
-    if [[ -n "$_why" ]]; then
-      deny "⛔ BLOCKED: the flight-rules guard could not read where this git command runs: its words name git and then $_unread, and no part of it reads as git $_unread. $_why
+  fi
+  if [[ -n "$_why" ]]; then
+    deny "⛔ BLOCKED: the flight-rules guard could not read where this git command runs: its words name git and then $_unread, and the part holding $_unread does not read as a git command. $_why
 
 Write the git command plainly on one line, with no quoted option values before the subcommand. A person is never refused by this guard, which reads only an assistant's commands, and can run the command as it stands."
-      exit 0
-    fi
+    exit 0
   fi
 fi
 
