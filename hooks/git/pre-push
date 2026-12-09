@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 [ "${FLIGHT_RULES_OWN_CHECK:-}" = pre-push ] || { [ -r "${0%"${0##*/}"}./flight-rules-chain.sh" ] && . "${0%"${0##*/}"}./flight-rules-chain.sh"; } || echo "flight-rules: ${0%"${0##*/}"}flight-rules-chain.sh is missing or unreadable, so no project hook named ${0##*/} runs after this one — restore it (flight-rules' install.sh --from <its hooks/git>) and commit it with the hooks" >&2; unset FLIGHT_RULES_OWN_CHECK
-# pre-push hook — says when a push puts commits on a protected branch that no merge
-# brought in. It warns; it never refuses (#144).
+# pre-push hook — two checks. It stops a push that deletes a protected branch on the
+# remote, printing the way through (#234; the block further down says what and why).
+# And it says when a push puts commits on a protected branch that no merge brought in:
+# that one warns and never refuses (#144).
 #
 # The ref gate warns as such a commit lands on a protected branch that is not PR-only
 # (#115), but the push is where it does harm: until then the commit is local and can
@@ -32,7 +34,7 @@
 # arguments and the same lines on its input, and its exit status is the push's: from
 # where it was, by the line above this header (flight-rules-chain.sh, once
 # flight-rules.projectHooks is set), or renamed `pre-push.local` beside this one — one
-# or the other, or it runs twice.
+# or the other, or it runs twice. Not after a stop: git has refused the push by then.
 
 set -uo pipefail
 
@@ -83,18 +85,185 @@ match_rc() {
 # pattern that matches counts: one grep cannot read excludes nothing, and says
 # more, not less. A remote given as a URL has no refs/remotes/ here. One grep over the
 # list, not one per ref: with 2,000 refs that cost 3.9s a push (#144 fix review, H-2).
-# awk, not lstrip: a remote's name may hold a slash.
+# awk, not lstrip: a remote's name may hold a slash. -a, as in del_match below: GNU grep
+# takes a name that is not UTF-8 for binary, and drops it or prints "Binary file
+# matches" in its place (#234 review, T3).
 NOT_PR_ONLY=""
 case "$PR_ONLY_RE" in off|none) ;; *)
     for b in $(git for-each-ref --format='%(refname)' "refs/remotes/$1/" \
                | awk -v p="refs/remotes/$1/" 'index($0, p) == 1 { print substr($0, length(p) + 1) }' \
-               | grep -iE -e "$PR_ONLY_RE" 2>/dev/null); do
+               | grep -a -iE -e "$PR_ONLY_RE" 2>/dev/null); do
         NOT_PR_ONLY="$NOT_PR_ONLY ^refs/remotes/$1/$b"
     done ;;
 esac
 
 # Read once: the lines are handed on to pre-push.local as they came.
 IN=$(cat)
+
+# The remote as this hook prints it, in the stop and in the warning: a URL can carry a
+# credential (https://user:token@host/…, x-access-token:…@, ?access_token=…), and
+# stderr reaches terminals, CI logs and transcripts (#234 review). So all from the
+# scheme's // to the last @ before the host's / is dropped, a remote helper's prefix
+# (`helper::https://…`) allowed for, and a URL's query string with it. $1 is the URL
+# itself when the push names one. scp-style git@host:o/r has no scheme and names a
+# user, not a secret, and a local path neither: both printed as they are.
+no_userinfo() {
+    printf '%s' "$1" | sed -E -e 's#^(([A-Za-z][A-Za-z0-9+.-]*::)?[A-Za-z][A-Za-z0-9+.-]*://)[^/]*@#\1#' \
+        -e 's#^(([A-Za-z][A-Za-z0-9+.-]*::)?[A-Za-z][A-Za-z0-9+.-]*://[^?]*)[?].*$#\1#'
+}
+AT=$(no_userinfo "$1"); ADDR=$(no_userinfo "${2:-$1}")
+
+# --- A push that deletes a protected branch on the remote is stopped (#234) -----------
+# git gives this hook a deletion as a line whose local ID is the null one, whatever
+# asked for it: --delete, -d, an empty source (`:dev`, `:refs/heads/dev`) or --prune
+# (probed, git 2.56, 2026-12-09). That day a reviewer's script that lost its cd sent
+# `git push origin --delete main` from the real checkout, and only the host's own
+# protection refused it: a host that does not protect the branch would have lost it.
+# Every protected branch, and every PR-only one whatever PROTECTED_BRANCHES names, as
+# the agent guard keeps a PR-only branch from a local delete (#128);
+# PROTECTED_BRANCHES=off stands this down with the rest. A pattern that does not
+# compile matches every branch, as it does for the warning below. git stops the whole
+# push on this hook's status, so the other refs the push named are not pushed either,
+# and a --dry-run is stopped as the push would be. Not seen: a --mirror push (or
+# remote.<name>.mirror) that deletes a branch, for which git gives this hook no line
+# (probed the same day; hooks/README.md says so).
+
+# --- Box drawing and the way through (reference-transaction's, verbatim) ---------------
+BOX_W=68
+_rule() { local c="$1" n=$BOX_W out=''; while [ $n -gt 0 ]; do out="$out$c"; n=$((n-1)); done; printf '%s' "$out"; }
+box_top() { printf '╔%s╗\n' "$(_rule ═)"; }
+box_sep() { printf '╠%s╣\n' "$(_rule ═)"; }
+box_bot() { printf '╚%s╝\n' "$(_rule ═)"; }
+box_row() {
+    local s="${1:-}" adj="${2:-0}" pad
+    pad=$(( BOX_W - ${#s} - 2 - adj ))
+    # A row too long for the box (a long path) runs on past it, unframed, rather than
+    # pushing out its right edge (0.29.0 release-fix review, Z-4).
+    if [ "$pad" -lt 0 ]; then printf '║ %s\n' "$s"; else printf '║ %s%*s ║\n' "$s" "$pad" ''; fi
+}
+# go_ahead <what is passed>: the way through that every stop prints (MISSION.md,
+# principle 5) — FLIGHT_RULES_GO_AHEAD=1 in front of the command. Going ahead is the
+# person's decision, so it is said every time it is used (#151).
+go_ahead() {
+    [ "${FLIGHT_RULES_GO_AHEAD:-}" = 1 ] || return 1
+    echo "⚠️  flight-rules: going ahead past a stop, as FLIGHT_RULES_GO_AHEAD=1 says — $1. That is the person's decision, never an assistant's own." >&2
+}
+# go_ahead_rows <command>…: the rows a box prints for them, one per command, run in turn.
+go_ahead_rows() {
+    local c
+    box_row "Going ahead anyway is the person's decision, never an"
+    box_row "assistant's own, and it is said when it is used:"
+    for c in "$@"; do box_row "  FLIGHT_RULES_GO_AHEAD=1 $c"; done
+    box_row ""
+}
+
+# The names of the branches this push deletes, one per line.
+DNAMES=""
+[ "$PROT_RE" = off ] || while read -r _lref dsha dref _rsha; do
+    case "$dref" in refs/heads/*) dbr="${dref#refs/heads/}" ;; *) continue ;; esac
+    is_null_oid "$dsha" || continue
+    DNAMES="$DNAMES$dbr
+"
+done <<<"$IN"
+# del_match <pattern>: those of DNAMES the pattern matches, read as match_rc reads it:
+# one check that it compiles, then one grep over the list. Two match_rc calls a name
+# took 16s for 2,000 deletes (#234 review, M3), as one grep a ref did for #144's H-2.
+# A pattern that does not compile matches every name, and the status is 2. -a: GNU grep
+# in a UTF-8 locale prints nothing for a matching name with a byte that is not UTF-8
+# (`release/caf\351`), so that delete went through unstopped (#234 review, K1). That
+# closes it only where the pattern need not match the byte itself, nor, to macOS's BSD
+# grep, the character before it: ^release(/|$) stops release/caf\351, ^release/.+$ and
+# there ^release/caf do not, as in every other hook (#234 review, T6).
+del_match() {
+    local r=0
+    match_rc x "$1" || r=$?
+    [ "$r" -ne 2 ] || { printf '%s' "$DNAMES"; return 2; }
+    printf '%s' "$DNAMES" | grep -a -iE -e "$1" 2>/dev/null
+    return 0
+}
+# route_rows <key> <its value in the environment>: where the pattern in force for <key>
+# came from, and who changes it there. Chosen by the source, not by whether a conf file
+# exists: install.sh writes conf.example, whose keys are commented out, so a default
+# install has a conf that sets neither (#234 review, K2).
+route_rows() {
+    if [ -n "$2" ]; then
+        box_row "  $1: FLIGHT_RULES_$1 in the"
+        box_row "    environment, over the conf; whoever set it changes it"
+    elif [ -n "$(read_conf_at_head "$1" "$CONF_PATH")" ]; then
+        box_row "  $1: set in $CONF_PATH at HEAD; the"
+        box_row "    project owner changes it there, through review"
+    else
+        box_row "  $1: the built-in list (hooks/README.md,"
+        box_row "    Configuration); the project owner sets it in"
+        box_row "    $CONF_PATH, through review"
+    fi
+}
+DEL=""; BAD_PROT=0; BAD_PRO=0
+if [ -n "$DNAMES" ]; then
+    PHIT=$(del_match "$PROT_RE") || BAD_PROT=1
+    OHIT=""
+    case "$PR_ONLY_RE" in off|none) ;; *) OHIT=$(del_match "$PR_ONLY_RE") || BAD_PRO=1 ;; esac
+    DEL=$(printf '%s\n%s\n' "$PHIT" "$OHIT" | awk 'NF && !s[$0]++ { printf " %s", $0 }')
+fi
+if [ -n "$DEL" ] && ! go_ahead "a push that deletes$DEL at $AT, protected in this project"; then
+    TOP=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+    # With GIT_DIR set and the shell elsewhere, the top is the shell's directory, not
+    # the repository's (#234 review, M2): its git directory is named when it is not
+    # the one that directory has of its own.
+    GD=$(git rev-parse --absolute-git-dir 2>/dev/null) || GD=""
+    OWN=$(unset GIT_DIR GIT_WORK_TREE; cd "$TOP" 2>/dev/null && git rev-parse --absolute-git-dir 2>/dev/null) || OWN=""
+    {
+        echo ""
+        box_top
+        box_row "⛔  PROTECTED BRANCH — REMOTE DELETE BLOCKED" 1
+        box_sep
+        box_row ""
+        box_row "This push deletes, at $AT:"
+        for dbr in $DEL; do box_row "  $dbr"; done
+        box_row "protected in this project, so the push is stopped. Nothing"
+        box_row "was pushed, any other ref it named included."
+        box_row ""
+        box_row "It was sent from this repository, to this address:"
+        box_row "  $TOP"
+        [ -z "$GD" ] || [ "$GD" = "$OWN" ] || box_row "  (its git directory: $GD)"
+        box_row "  $ADDR"
+        box_row "If that is not the repository you meant, the command ran in"
+        box_row "the wrong directory: a cd that failed, another terminal tab."
+        box_row ""
+        if [ "$BAD_PROT" -eq 1 ]; then
+            box_row "PROTECTED_BRANCHES is not a pattern that compiles:"
+            box_row "  $PROT_RE"
+            box_row "so every branch is taken as protected until it is fixed."
+            box_row "For a branch it does not mean, give the pattern meant:"
+            box_row "  FLIGHT_RULES_PROTECTED_BRANCHES='<pattern>' \\"
+            box_row "    <the same command>"
+            box_row ""
+        fi
+        if [ "$BAD_PRO" -eq 1 ]; then
+            box_row "PR_ONLY_BRANCHES is not a pattern that compiles:"
+            box_row "  $PR_ONLY_RE"
+            box_row "so every branch is taken as PR-only until it is fixed."
+            box_row "For a branch it does not mean, give the pattern meant:"
+            box_row "  FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' \\"
+            box_row "    <the same command>"
+            box_row ""
+        fi
+        # To delete one finished branch the go-ahead is the route: no pattern can leave
+        # out one branch of a family it names, `release/1.0` of ^release(/|$) say (#234
+        # review, GF3). Retiring a name changes the pattern where it came from.
+        box_row "To delete one finished branch, the person runs the command"
+        box_row "below. To retire a branch name altogether, it comes out of"
+        box_row "each pattern that names it:"
+        route_rows PROTECTED_BRANCHES "${FLIGHT_RULES_PROTECTED_BRANCHES:-}"
+        case "$PR_ONLY_RE" in off|none) ;; *) route_rows PR_ONLY_BRANCHES "${FLIGHT_RULES_PR_ONLY_BRANCHES:-}" ;; esac
+        box_row "A change to the conf counts from a checkout whose HEAD has it."
+        box_row ""
+        go_ahead_rows "<the same command>"
+        box_bot
+        echo ""
+    } >&2
+    exit 1
+fi
 
 [ "$PROT_RE" = off ] || while read -r _lref lsha rref rsha; do
     case "$rref" in refs/heads/*) br="${rref#refs/heads/}" ;; *) continue ;; esac
@@ -106,13 +275,13 @@ IN=$(cat)
         if ! git cat-file -e "$rsha^{commit}" 2>/dev/null; then
             # Not here, so not countable; the push is refused as not a fast-forward
             # unless it is forced.
-            echo "⚠️  flight-rules: could not check this push to $br at $1: $1 has $br at ${rsha:0:7}, which is not in this clone (fetch, and look at what it has)."
+            echo "⚠️  flight-rules: could not check this push to $br at $AT: $AT has $br at ${rsha:0:7}, which is not in this clone (fetch, and look at what it has)."
             continue
         fi
         n=$(git rev-list --count --first-parent --no-merges "$lsha" "^$rsha" $NOT_PR_ONLY) \
-            || { echo "⚠️  flight-rules: could not check this push to $br at $1: git rev-list failed."; continue; }
+            || { echo "⚠️  flight-rules: could not check this push to $br at $AT: git rev-list failed."; continue; }
         [ "$n" -gt 0 ] || continue
-        echo "⚠️  flight-rules: this push puts $n commit(s) on $br at $1 that no merge brought in:"
+        echo "⚠️  flight-rules: this push puts $n commit(s) on $br at $AT that no merge brought in:"
         git log --first-parent --no-merges --format='     %h %s' -n 5 "$lsha" "^$rsha" $NOT_PR_ONLY
         [ "$n" -le 5 ] || echo "     … and $((n - 5)) more"
         echo "   $br is a protected branch: work reaches it by merging its own branch. The push goes ahead."
