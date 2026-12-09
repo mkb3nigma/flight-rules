@@ -102,6 +102,38 @@ if ! COMMAND=$(printf '%s' "$INPUT" | json_command); then
   exit 0
 fi
 
+# ── Continued lines are joined first (#239) ──────────────────────────────────
+# Bash removes a `\` and the newline after it, so `git \⏎ commit -m x` runs `git commit`;
+# read line by line, it was `git` and then `commit -m x`, no section saw a commit, and an
+# assistant's wrapped commit landed on a protected branch. Every section below reads
+# COMMAND, so it is joined here, once. A `\` ends a line only where the run of
+# backslashes before the newline is odd: `\\⏎` is an escaped backslash and a real line
+# break. The join runs everywhere bash's does — outside quotes, inside double quotes,
+# in a heredoc whose delimiter is unquoted — and also inside single quotes and a quoted
+# heredoc's body, where bash keeps both characters: telling those apart takes a shell
+# lexer, and each mistake one made would leave a real continuation unjoined. There it
+# joins only text bash reads as quoted, so at worst `git \⏎ commit` written in quoted
+# prose reads as a commit: the prose trade hooks/README.md accepts. A comment is the
+# exception, as in bash: a `\` ends a comment, not the line, and joined, the line after
+# it would lose its command position — `# note \⏎cd /x && git commit` would be judged in
+# the repo the shell is in, not in /x. A `#`
+# at a line's start or after a blank or `;&|()`, with no quote before it on the line,
+# starts one. awk, in the C locale: bash 3.2's own string replacement runs super-linearly
+# under UTF-8 (command_segments_marked says how far), and the fork is spent only on a
+# command that holds a continuation. A join that fails is refused, as an unread input is.
+case "$COMMAND" in
+  *\\$'\n'*)
+    if ! _joined=$(printf '%s\n' "$COMMAND" | LC_ALL=C awk '
+        { b = match($0, /\\+$/) ? RLENGTH : 0 }
+        b % 2 == 1 && $0 !~ /^([^"\047]*[ \t;&|()])?#/ { printf "%s", substr($0, 1, length($0) - 1); next }
+        { print }'); then
+      [[ "$COMMAND" == *git* ]] || exit 0
+      deny "⛔ BLOCKED: the flight-rules guard could not join this command's continued lines (awk failed), so it cannot tell what the command runs. Check that awk runs here (the secret scan needs it too), then run the command again. A person who means the command runs it themselves: this guard reads only an assistant's commands."
+      exit 0
+    fi
+    COMMAND=$_joined ;;
+esac
+
 # ── The way through every stop is the person's (#155) ─────────────────────────
 # Every git hook that stops prints `FLIGHT_RULES_GO_AHEAD=1 <the command>`, and an assistant
 # reads the same box. Going ahead is the person's decision (MISSION.md): an assistant
