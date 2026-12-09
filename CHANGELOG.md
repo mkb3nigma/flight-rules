@@ -19,7 +19,8 @@ ship, the Situation, Background, Assessment, Recommendation reply shape and a se
 code-design rules, the second with a skill that checks code against them,
 `/code-design-check`. A second new skill, `/mission-ready`, checks a release before it
 is deployed. A merge of a stamped branch that lacks the destination's newest commits is
-now warned of. `/dg` says what holds up a merge, and when a run of fix reviews ends.
+now warned of. A push that deletes a protected branch on the remote is now stopped, with
+its way through printed. `/dg` says what holds up a merge, and when a run of fix reviews ends.
 `/ux` splits its principles into perception and cognition, renames those rule IDs, and
 gains rules for readable text, load time, numbers in a column, a phone's full-height
 layout, motion, button text and sentence case. flight-rules is now marked beta: its
@@ -276,9 +277,22 @@ did.
 (#182): a new warning, no new stop; nothing needed. **`/pre-merge-check` item 0** judges
 "behind the destination" by `git merge-base --is-ancestor` (#181); nothing needed.
 
+**`pre-push` now stops a push that deletes a protected branch on the remote** (#234).
+0.29.0 let it through and said nothing. Nothing is needed once the hooks are synced
+(*Git hooks changed*, above). A project that deletes such a branch on purpose — a
+`release/1.0` train that is finished, say — takes it out of `PROTECTED_BRANCHES`
+first, or runs the command the box prints, `FLIGHT_RULES_GO_AHEAD=1 <the same
+command>`. A script or CI job that deletes one (a release job that removes its
+`release/x` branch) now fails at that push until it does one or the other: the default
+list protects `release/*`, `staging`, `qa` and the rest (`hooks/README.md` →
+Configuration). While `PROTECTED_BRANCHES` or `PR_ONLY_BRANCHES` does not compile, no
+push deletes any branch on the remote, and the box names the pattern. No conf value is
+changed or read differently.
+
 **Rules changed**: `rules/engineering-principles.md`, injected into every session, gains
 one bullet in §4 (below); `rules/multi-ai-setup.md` and `rules/git-worktree-workflow.md`
-name `.flight-rules/` for what `.ai/` held; and two opt-in rules are new,
+name `.flight-rules/` for what `.ai/` held, and the second's Forbidden 5 names `pre-push`
+as what stops a remote delete; and two opt-in rules are new,
 `rules/opt-in/communication-style-sbar.md` and `rules/opt-in/code-design.md`. A project
 that copied the rules runs `/rules-sync` to fold the changes in; one that reads the
 plugin's copy needs nothing.
@@ -513,6 +527,16 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   on the branches it names. The ⚠️ names each escape, with its POSIX form where there is one (`[0-9]`, …).
 - **The doctor warns where a hand-wired `session-start-rules.sh` has no
   `.flight-rules/rules/engineering-principles.md`** to inject, and prints the copy.
+- **`pre-push` stops a push that deletes a protected branch on the remote** (#234). On
+  2026-12-09 a reviewer's script lost its `cd` and sent `git push origin --delete main`
+  from the real checkout; only the host's branch protection refused it, and a host
+  without it would have lost the branch. The agent guard refuses that command typed,
+  and does not read a script. `pre-push` now stops it whatever asked — `--delete`,
+  `-d`, `origin :main`, `:refs/heads/main`, `--prune` — for every protected branch and
+  every PR-only one, names the repository it came from, and prints
+  `FLIGHT_RULES_GO_AHEAD=1 <the same command>`. Deleting any other branch says nothing.
+  Not seen, and said in `hooks/README.md`: a `--mirror` push, for whose deletions git
+  gives the hook no line.
 
 ### Changed
 
