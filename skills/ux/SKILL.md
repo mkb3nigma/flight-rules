@@ -49,7 +49,8 @@ how a rule is added: it maintains the guide, and is never loaded for a task.
    `theme-setup.md` beside this file. Do not invent one silently.
 2. Read the topics the task needs, from the table above.
 3. Reuse a component or pattern the record names before making a new one.
-4. Build.
+4. Build. Before a visual change goes to the person to approve, ask once whether they
+   would like to see a sample of before and after, made as `theme-setup.md` says.
 5. Review the result against the loaded topics and the record. A rule is checked only by
    evidence that can show it: a screenshot for layout; a measured ratio for contrast;
    operating the interface for keyboard, focus and states; the markup or the accessibility

@@ -1,12 +1,12 @@
 # Theme setup
 
 How a project chooses its theme once and writes it into its design record. flight-rules
-has no theme of its own. Build mode step 1 offers this where a project has no design
-record, and the person may ask for it to set or change the theme; it is never required.
-It is not a topic: an audit does not read it, and a record that chose otherwise is right.
-What binds afterwards is the record, through the consistency check. Each item limits its
-choice by the rules it cites, under which a failure is filed; its ID lets a Decisions
-line say what was chosen ("UX-T08: translucent dividers, solid field borders").
+has no theme of its own. Build mode step 1 offers it where there is no record, and the
+person may ask for it to set or change the theme; it is never required. It is not a
+topic: an audit does not read it, and a record that chose otherwise is right. What binds
+afterwards is the record, through the consistency check. Each item limits its choice by
+the rules it cites, under which a failure is filed; its ID lets a Decisions line cite
+what was chosen ("UX-T08: solid field borders").
 
 ## How to run it
 
@@ -19,7 +19,8 @@ line say what was chosen ("UX-T08: translucent dividers, solid field borders").
   no answer, write nothing and invent no record.
 - Before anything is written, measure every colour pair the choices produce — text
   against UX-A08, a control's edge or a meaningful graphic against UX-A09 — and offer no
-  pair that fails. A value the person changes is measured again.
+  pair that fails; a value the person changes is measured again. Then offer a
+  before-and-after of the whole theme (below), and write the record.
 
 ## What is written
 
@@ -30,6 +31,20 @@ line say what was chosen ("UX-T08: translucent dividers, solid field borders").
   used (UX-T06); the level and places of decoration (UX-T11).
 - Under **Decisions**, one dated line per group, with the IDs chosen and the reason.
   **Components** is left to Build mode step 7, which fills it as components are built.
+
+## A before-and-after sample
+
+Read from Build mode step 4, for any visual change put to the person to approve, a theme
+included. Ask once per proposed change, not per element, whether they would like to see a
+sample of before and after; not where the change only applies what the design record
+already decided, or changes nothing a person sees. If yes: the same screen with the
+project's real content, without the change and with it, nothing else differing, and a
+line each on what to look at. Where the project runs, two screenshots of the real screen;
+where it does not, one throwaway page outside the project's source, deleted afterwards
+and never committed. A "with" that fails a rule, contrast first, is not shown. If no, go
+on. The owner asked for it (2026-12-09), after the edge fade, the muted colours and the
+lead feature, argued on paper, were decided otherwise once seen. Advisory: nothing can
+check it was asked.
 
 ## Colour
 
@@ -84,9 +99,8 @@ line say what was chosen ("UX-T08: translucent dividers, solid field borders").
 - **UX-T09** [rule of thumb] The record names two or three levels of elevation. Each
   shadow has two layers, a tight one and a soft one (Vercel), and all fall the same way,
   as from one light above (this guide's own practice, from a demo). A shadow is never a
-  control's only edge (UX-A09). Starting point: `0 1px 2px rgb(16 24 40 / .06), 0 2px 6px
-  rgb(16 24 40 / .06)` for a card; `0 2px 4px rgb(16 24 40 / .06), 0 12px 28px rgb(16 24
-  40 / .14)` for what floats above.
+  control's only edge (UX-A09). Starting point, in `rgb(16 24 40)`: a card, `0 1px 2px`
+  and `0 2px 6px` at 6%; a menu or dialog, `0 2px 4px` at 6% and `0 12px 28px` at 14%.
 
 ## Dark mode
 
