@@ -1327,6 +1327,30 @@ mut('AG504', AGY, '        if result.get("response") is not None and not isinsta
 mut('AG503', 'prereview/agy.test.sh', '. "$HERE/../hooks/test-lib.sh" || exit 2\n', 'PASS=0; FAIL=0; say() { if [ "$1" = "$2" ]; then PASS=$((PASS+1)); echo "  ✅ $3"; else FAIL=$((FAIL+1)); echo "  ❌ $3 (got \'$1\', want \'$2\')"; fi; }; tmpd() { mktemp -d; }; die() { echo "$1"; exit 2; }; finish() { echo; echo "$PASS passed, $FAIL failed"; [ "$FAIL" -eq 0 ]; }\n', 'docs-consistency', what='the agy suite keeps a harness of its own beside hooks/test-lib.sh (K12)')
 mut('CH501', CHN, '_frc_feed env FLIGHT_RULES_OWN_CHECK="$name" bash "$hook" "$@" || rc=$?', '_frc_feed env FLIGHT_RULES_OWN_CHECK="$name" bash "$hook" "$@" >/dev/null || rc=$?', 'merge-gate', what="chain: with the project's hooks chained, flight-rules' own check runs with its output thrown away, and a passing merge says nothing of the note it verified (T4)")
 mut('CH502', CHN, '  _frc_feed env FLIGHT_RULES_OWN_CHECK="$name" bash "$hook" "$@" || rc=$?\n', '  [ "$name" != pre-merge-commit ] || "$th" "$@"\n  _frc_feed env FLIGHT_RULES_OWN_CHECK="$name" bash "$hook" "$@" || rc=$?\n  [ "$name" != pre-merge-commit ] || exit "$rc"\n', 'merge-gate', what="chain: the project's pre-merge-commit runs before flight-rules' own check, so it runs on a merge the gate then refuses (review of fix/tests-ci, Codex C3)")
+# ---- #235: commit subjects checked when the commit is made, against CHANGE_TYPES.
+_SG = '    if [[ $IN_THIS_PROJECT -eq 1 && -n "$TARGET_ROOT" && $MERGE_IN_PROGRESS -eq 0 ]]; then'
+_CTALL = 'pre-commit-check merge-gate flight-rules-doctor docs-consistency'
+mut('P240', PCC, '    if bad_subject "$NORM"; then\n      _hint=""', '    if false; then\n      _hint=""', 'pre-commit-check', what="guard: an unlisted subject word is not refused (#235)")
+mut('P241', PCC, '    elif [[ $UNREADABLE -eq 1 ]]; then', '    elif false; then', 'pre-commit-check', what="guard: a message in the command it cannot read is let through (#235, D1 a)")
+mut('P242', PCC, '    if [[ $MSG_SEEN -eq 1 ]]; then', '    if false; then', 'pre-commit-check', what="guard: under a broken CHANGE_TYPES a commit carrying its message is let through (#235, D37 a)")
+mut('P243', PCC, _SG, '    if [[ -n "$TARGET_ROOT" && $MERGE_IN_PROGRESS -eq 0 ]]; then', 'pre-commit-check', what="guard: a commit aimed at another repository is read by this project's list (#235)")
+mut('P244', PCC, _SG, '    if [[ $IN_THIS_PROJECT -eq 1 && $MERGE_IN_PROGRESS -eq 0 ]]; then', 'pre-commit-check', what="guard: a commit aimed at a directory it cannot resolve is read as if in the cwd (#235)")
+mut('P245', PCC, _SG, '    if [[ $IN_THIS_PROJECT -eq 1 && -n "$TARGET_ROOT" ]]; then', 'pre-commit-check', what="guard: the commit that concludes a merge is read for its subject (#235)")
+mut('P246', PCC, '      elif [[ "$CT_RAW" != "$SUBJECT_CT" ]]; then SUBJECT_SKIP=1; fi', '      elif false; then SUBJECT_SKIP=1; fi', 'pre-commit-check', what="guard: two commits in worktrees with different lists are judged by the first one's (#235)")
+mut('P247', PCC, 'if [[ $SUBJECT_SEEN -eq 1 && $SUBJECT_SKIP -eq 0 ]]; then', 'if [[ $SUBJECT_SEEN -eq 1 ]]; then', 'pre-commit-check', what="guard: a command with a commit it cannot place is read anyway (#235)")
+mut('P248', PCC, "local def='feature fix refactor test docs chore' w", "local def='feature fix refactor test docs' w", _CTALL, what="change_types: a word dropped from the default list (#235)")
+mut('P249', PCC, 'off|none|[!abcdefghijklmnopqrstuvwxyz]*|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) CT_BAD', 'off|none|[!abcdefghijklmnopqrstuvwxyz]*) CT_BAD', _CTALL, what="change_types: a word holding : / | * or a capital is taken as a change type (#235)")
+mut('P250', PCC, '  if [ $# -eq 1 ]; then case "$1" in off|none) CT_OFF=1; return 0 ;; esac; fi\n', '', _CTALL, what="change_types: off is read as a broken value (#235)")
+mut('P251', PCC, '  set -f; set -- ${1//,/ }; [ $# -gt 0 ] || set -- $def; set +f', '  set -- ${1//,/ }; [ $# -gt 0 ] || set -- $def', _CTALL, what="change_types: a * in the value becomes file names (#235)")
+mut('P252', PCC, '  elif [[ $CT_OFF -eq 0 ]]; then\n    # The pattern is', '  elif true; then\n    # The pattern is', 'pre-commit-check', what="guard: CHANGE_TYPES=off does not turn the subject check off (#235, D35 a)")
+mut('P253', PCC, '  if ! change_types "$CT_RAW"; then\n    _prefixes=', '  if ! change_types ""; then\n    _prefixes=', 'pre-commit-check', what="guard: the branch-creation refusal's Prefixes line ignores the project's list (#235)")
+mut('C240', CM, 'subject_reminder "${1:-}"\n', ':\n', 'merge-gate chain', what="commit-msg: no reminder of an unlisted subject (#235)")
+mut('C241', CM, '    [ -f "$GIT_DIR/MERGE_HEAD" ] && return 0\n    if ! change_types', '    if ! change_types', 'merge-gate', what="commit-msg: a merge's message is reminded of (#235)")
+mut('C242', CM, '        echo "    Until it is fixed no commit subject is checked. The commit goes ahead."\n        } >&2', '        echo "    Until it is fixed no commit subject is checked. The commit goes ahead."\n        } >/dev/null', 'merge-gate', what="commit-msg: a broken CHANGE_TYPES goes unsaid (#235)")
+mut('C243', CM, '    [ "$CT_OFF" -eq 0 ] || return 0\n', '', 'merge-gate', what="commit-msg: CHANGE_TYPES=off does not turn the reminder off (#235)")
+mut('C244', CM, '        case "$line" in \\#*) continue ;; *[![:space:]]*) subj=$line; break ;; esac', '        case "$line" in *[![:space:]]*) subj=$line; break ;; esac', 'merge-gate', what="commit-msg: an editor comment line is read as the subject (#235)")
+mut('C245', CM, '    if ! change_types "$(read_conf_at_head CHANGE_TYPES "$CONF_PATH")"; then', '    if ! change_types "$(sed -n \'s/^CHANGE_TYPES=//p\' "$CONF_PATH" 2>/dev/null)"; then', 'merge-gate', what="commit-msg: the list is read from the working tree, not HEAD (#235)")
+mut('D420', DOC, '          bad "$key=\'$val\' holds what is not a change type', '          ok "$key=\'$val\' holds what is not a change type', 'flight-rules-doctor', what="doctor: a broken CHANGE_TYPES is a ✅ (#235)")
 
 def _check_data():
     seen = set()
