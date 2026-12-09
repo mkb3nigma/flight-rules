@@ -1330,7 +1330,7 @@ mut('CH502', CHN, '  _frc_feed env FLIGHT_RULES_OWN_CHECK="$name" bash "$hook" "
 # ---- #235: commit subjects checked when the commit is made, against CHANGE_TYPES.
 _SG = '    if [[ $IN_THIS_PROJECT -eq 1 && -n "$TARGET_ROOT" && $MERGE_IN_PROGRESS -eq 0 ]]; then'
 _CTALL = 'pre-commit-check merge-gate flight-rules-doctor docs-consistency'
-mut('P240', PCC, '    if bad_subject "$NORM"; then\n      _hint=""', '    if false; then\n      _hint=""', 'pre-commit-check', what="guard: an unlisted subject word is not refused (#235)")
+mut('P240', PCC, '    if [[ $_bad -eq 0 ]]; then\n      _hint=""', '    if false; then\n      _hint=""', 'pre-commit-check', what="guard: an unlisted subject word is not refused (#235)")
 mut('P241', PCC, '    elif [[ $UNREADABLE -eq 1 ]]; then', '    elif false; then', 'pre-commit-check', what="guard: a message in the command it cannot read is let through (#235, D1 a)")
 mut('P242', PCC, '    if [[ $MSG_SEEN -eq 1 ]]; then', '    if false; then', 'pre-commit-check', what="guard: under a broken CHANGE_TYPES a commit carrying its message is let through (#235, D37 a)")
 mut('P243', PCC, _SG, '    if [[ -n "$TARGET_ROOT" && $MERGE_IN_PROGRESS -eq 0 ]]; then', 'pre-commit-check', what="guard: a commit aimed at another repository is read by this project's list (#235)")
@@ -1348,7 +1348,7 @@ mut('C240', CM, 'subject_reminder "${1:-}"\n', ':\n', 'merge-gate chain', what="
 mut('C241', CM, '    [ -f "$GIT_DIR/MERGE_HEAD" ] && return 0\n    if ! change_types', '    if ! change_types', 'merge-gate', what="commit-msg: a merge's message is reminded of (#235)")
 mut('C242', CM, '        echo "    Until it is fixed no commit subject is checked. The commit goes ahead."\n        } >&2', '        echo "    Until it is fixed no commit subject is checked. The commit goes ahead."\n        } >/dev/null', 'merge-gate', what="commit-msg: a broken CHANGE_TYPES goes unsaid (#235)")
 mut('C243', CM, '    [ "$CT_OFF" -eq 0 ] || return 0\n', '', 'merge-gate', what="commit-msg: CHANGE_TYPES=off does not turn the reminder off (#235)")
-mut('C244', CM, '        case "$line" in \\#*) continue ;; *[![:space:]]*) subj=$line; break ;; esac', '        case "$line" in *[![:space:]]*) subj=$line; break ;; esac', 'merge-gate', what="commit-msg: an editor comment line is read as the subject (#235)")
+mut('C244', CM, '        case "$line" in "$cc"*) continue ;; *[![:space:]]*) subj=$line; break ;; esac', '        case "$line" in *[![:space:]]*) subj=$line; break ;; esac', 'merge-gate', what="commit-msg: an editor comment line is read as the subject (#235)")
 mut('C245', CM, '    if ! change_types "$(read_conf_at_head CHANGE_TYPES "$CONF_PATH")"; then', '    if ! change_types "$(sed -n \'s/^CHANGE_TYPES=//p\' "$CONF_PATH" 2>/dev/null)"; then', 'merge-gate', what="commit-msg: the list is read from the working tree, not HEAD (#235)")
 mut('D420', DOC, '          bad "$key=\'$val\' holds what is not a change type', '          ok "$key=\'$val\' holds what is not a change type', 'flight-rules-doctor', what="doctor: a broken CHANGE_TYPES is a ✅ (#235)")
 

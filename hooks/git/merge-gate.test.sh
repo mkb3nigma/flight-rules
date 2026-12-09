@@ -2232,22 +2232,28 @@ say "$(sed -n '/^change_types() {/,/^}/p' "$H/commit-msg")" "$(sed -n '/^change_
 subject_lines() { grep -E '^[[:space:]]*SUBJECT_(TYPES=|OK_RE=")' "$1" | sed 's/^[[:space:]]*//'; }
 say "$(subject_lines "$H/commit-msg")" "$(subject_lines "$H/../agent/pre-commit-check.sh")" "…and its SUBJECT_TYPES and SUBJECT_OK_RE lines are the guard's, byte for byte"
 say "$(subject_lines "$H/commit-msg" | grep -c .)" "2" "…the two lines, each once"
+# Extracted text, not only equal text: both renamed or both gone compares "" with "" (J6).
+say "$(sed -n '/^change_types() {/,/^}/p' "$H/commit-msg" | grep -c "local def='feature fix refactor test docs chore'")/$(subject_lines "$H/../agent/pre-commit-check.sh" | grep -c .)" "1/2" "…and what was compared is there: the function's def= line, the guard's two lines"
 # cm <git commit args…>: a change committed in $D, hooks on. $RC, $ERR (its stderr) and
 # $SUBJ (HEAD's subject after). Every case that says nothing is in a fixture where an
 # earlier commit was reminded, so a hook that never ran cannot pass for a silent one.
 cm() { echo "$RANDOM" >> "$D/f"; git -C "$D" add f; ERR=$(cd "$D" && git commit -q "$@" 2>&1 >/dev/null); RC=$?; SUBJ=$(git -C "$D" log -1 --format=%s); }
 reminded() { grep -cxF "⚠️  flight-rules: this commit's subject starts \"$1\", and a subject here starts with one of:" <<<"$ERR"; }
 nrem() { grep -c "flight-rules: this commit's subject starts" <<<"$ERR"; }
-nbroken() { grep -c "flight-rules: CHANGE_TYPES in .flight-rules/conf, as committed, holds what is not a change type: $1\$" <<<"$ERR"; }
+nbroken() { grep -cxF "⚠️  flight-rules: CHANGE_TYPES in .flight-rules/conf, as committed, holds what is not a change type: $1" <<<"$ERR"; }
 WORDS='    feature:  fix:  refactor:  test:  docs:  chore:  ci:'
 M=$(tmpd)
 D=$(mkrepo 2>/dev/null); git -C "$D" checkout -q -b feature/s dev
 cm -m "feat: x"
 say "$RC|$SUBJ|$(reminded 'feat: x')|$(grep -cxF -- "$WORDS" <<<"$ERR")|$(grep -c 'git commit --amend -m "<type>: <what changed>"' <<<"$ERR")" "0|feat: x|1|1|1" \
   "an unlisted subject by -m: committed, and reminded with the subject, the words in force and the amend"
-for s in "feature: x" "fix: x" "refactor: x" "test: x" "docs: x" "chore: x" "ci: x" "fix(hooks): x" "refactor!: x" "refactor(hooks)!: x" 'Revert "feat: x"' 'Reapply "feat: x"'; do
+for s in "feature: x" "fix: x" "refactor: x" "test: x" "docs: x" "chore: x" "ci: x" "fix(hooks): x" "refactor!: x" "refactor(hooks)!: x" 'Revert "feat: x"' 'Reapply "feat: x"' \
+         "Merge branch 'a' into dev" "Merge remote-tracking branch 'origin/x'" "Merge tag 'v1'" 'squash! feat: x' 'amend! feat: x'; do
   cm -m "$s"; say "$RC|$SUBJ|$ERR" "0|$s|" "$s: committed, nothing said"
 done
+# A hand-typed Merge subject, with no merge in progress, is a word like any other (#235 run 1, Z2).
+cm -m "Merge two parsers"
+say "$RC|$SUBJ|$(reminded 'Merge two parsers')" "0|Merge two parsers|1" "Merge two parsers, no merge in progress: committed, and reminded"
 printf 'feat: from a file\n\nbody\n' > "$M/msg"; cm -F "$M/msg"
 say "$RC|$SUBJ|$(reminded 'feat: from a file')" "0|feat: from a file|1" "…by -F, which the agent guard leaves to this hook: reminded"
 cm --amend --no-edit
@@ -2264,6 +2270,16 @@ printf '# only\n\n# comments\n' > "$M/m2"
 OUT=$(cd "$D" && bash "$CMH" "$M/m2" 2>&1); RC=$?; say "$RC|$OUT" "0|" "…on comments only: silent, exit 0 (git aborts the empty commit itself)"
 OUT=$(cd "$D" && bash "$CMH" "$M/missing" 2>&1); RC=$?; say "$RC|$OUT" "0|" "…on a file that is not there: silent, exit 0"
 OUT=$(cd "$D" && bash "$CMH" 2>&1); RC=$?; say "$RC|$OUT" "0|" "…with no argument: silent, exit 0"
+# The comment character is git's (#235 run 1, e): core.commentChar, and `#` with it unset.
+printf '; a comment\n#feat: kept by this git\n' > "$M/m3"
+git -C "$D" config core.commentChar ';' || die "could not set core.commentChar in $D"
+OUT=$(cd "$D" && bash "$CMH" "$M/m3" 2>&1); RC=$?; git -C "$D" config --unset core.commentChar
+say "$RC|$(grep -c 'subject starts "#feat: kept by this git"' <<<"$OUT")" "0|1" "core.commentChar=;: a ; line is skipped, and a # line is the subject"
+# The limit, pinned as hooks/README.md states it: with -m or -F a real first line that
+# starts with the comment character is kept by git, and this hook names a later line.
+printf '#123 fix: x\n\nbody\n' > "$M/m4"
+OUT=$(cd "$D" && bash "$CMH" "$M/m4" 2>&1); RC=$?
+say "$RC|$(grep -c 'subject starts "body"' <<<"$OUT")" "0|1" "…a first line #123 fix: x is read as a comment, and body named: the documented limit"
 # A merge in progress is the note gate's: the reminder says nothing, whatever its message.
 git -C "$D" checkout -q dev
 OUT=$(git -C "$D" merge --no-ff feature/s -m "merge feature/x" 2>&1); RC=$?
@@ -2292,7 +2308,7 @@ cm -m "fix: x"
 say "$RC|$(reminded 'fix: x')|$(grep -cxF '    feat:  ci:' <<<"$ERR")" "0|1|1" "CHANGE_TYPES=feat replaces the list: fix: x is reminded, the words feat: and ci:"
 cconf "off"; cm -m "feat: x"; say "$RC|$SUBJ|$ERR" "0|feat: x|" "off: feat: x says nothing"
 cconf "none"; cm -m "wip"; say "$RC|$SUBJ|$ERR" "0|wip|" "none, as off: wip says nothing"
-for v in 'feat:|feat:' 'feature off|off'; do
+for v in 'feat:|feat:' 'feature off|off' 'feature *|*'; do
   cconf "${v%|*}"
   cm -m "fix: allowed"
   say "$RC|$SUBJ|$(nbroken "${v#*|}")|$(nrem)" "0|fix: allowed|1|0" "CHANGE_TYPES=${v%|*} committed: an allowed subject commits, warned of the value, naming ${v#*|}"

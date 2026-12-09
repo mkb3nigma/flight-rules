@@ -1391,6 +1391,7 @@ say "$(nosys_line "$DOCTOR")/$(nosys_line "$DOCTOR" | grep -c .)" "$(nosys_line 
 
 echo "CHANGE_TYPES: the project's change types, read as the hooks read them (#235):"
 say "$(sed -n '/^change_types() {/,/^}/p' "$DOCTOR")" "$(sed -n '/^change_types() {/,/^}/p' "$H/agent/pre-commit-check.sh")" "change_types is pre-commit-check.sh's, verbatim"
+say "$(sed -n '/^change_types() {/,/^}/p' "$DOCTOR" | grep -c "local def='feature fix refactor test docs chore'")" "1" "…and the compared text is there, its def= line in it (an empty compare passes nothing)"
 # The function itself, the doctor's copy, under the git hooks' set -euo pipefail, from a
 # directory holding a file a glob in the value would match. Each row: the value, then
 # what it must set — words, off, or bad: the words it cannot use.
@@ -1456,7 +1457,7 @@ for v in 'feat:%feat:' 'feature/ fix%feature/' 'a|b%a|b' 'Feature%Feature' 'fea*
   val=${v%%\%*}; want=${v#*%}
   D=$(mkrepo); printf 'CHANGE_TYPES=%s\n' "$val" >> "$D/.flight-rules/conf"; : > "$D/feature.txt"
   OUT=$(run "$D"); rm -rf "$D"
-  say "$(head -1 <<<"$OUT")/$(grep -cF -- "❌ CHANGE_TYPES='$val' holds what is not a change type: $want — a change type is a word" <<<"$OUT")/$(grep -c '^1 problem(s)' <<<"$OUT")" "1/1/1" "CHANGE_TYPES=$val: ❌, naming exactly $want, and one problem more"
+  say "$(head -1 <<<"$OUT")/$(grep -cF -- "❌ CHANGE_TYPES='$val' holds what is not a change type: $want — a change type is a word" <<<"$OUT")/$(grep -c '^1 problem(s)' <<<"$OUT")/$(grep -cF 'commit-msg warns on every commit once the value is committed' <<<"$OUT")" "1/1/1/1" "CHANGE_TYPES=$val: ❌, naming exactly $want, and one problem more"
 done
 
 finish

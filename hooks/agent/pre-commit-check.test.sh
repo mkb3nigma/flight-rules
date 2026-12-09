@@ -1206,7 +1206,14 @@ body
 EOF
 )\""
             'git commit --author="A B <a@b.c>" -m "feat: x"'
-            'git commit -m "$MSG"' )
+            'git commit -m "$MSG"'
+            # A backslash-newline is a blank, after `commit` as between words (#235 run 1, a).
+            'git commit \
+  -m "feat: x"'
+            # A quoted VAR="a b" assignment before git is one word (#235 run 1, a).
+            'GIT_AUTHOR_NAME="a b" git commit -m "feat: x"'
+            # A backtick in an option before the message is a word, not unreadable (run 1, c).
+            'git commit --date=`date +%s` -m "feat: x"' )
 SUBJ_ALLOW=( 'git commit -m "feature(ux)!: x (y); z"'
              "git commit -m 'fix: x'"
              'git commit --message "ci: x"'
@@ -1223,7 +1230,13 @@ EOF
              'git commit'
              "git commit -m 'Revert \"feat: x\"'"
              "git commit -m 'Reapply \"feat: x\"'"
-             'git commit -m "fix: $(date)"' )
+             'git commit -m "fix: $(date)"'
+             # --fixup/--squash: git writes the subject, -m goes to the body (run 1, b).
+             'git commit --fixup=HEAD -m "extra note"'
+             'git commit --squash HEAD -m "extra note"'
+             # An empty message has no first word to judge; git refuses it unless allowed (d).
+             'git commit --allow-empty-message -m ""'
+             "git commit -m \"Merge branch 'feature/x' into dev\"" )
 i=0
 while [ $i -lt ${#WRAP_NAME[@]} ]; do
   fmt="${WRAP_FMT[$i]}"; wname="${WRAP_NAME[$i]}"
@@ -1903,6 +1916,15 @@ for s in 'feat: x' 'Fix: x' 'fix (hooks): x' 'feature(ux) : x' 'feature()): x' '
 done
 sj allow 'fix!: allowed' 'git commit -m "fix!: x"'
 sj allow 'fix(a)!: allowed' 'git commit -m "fix(a)!: x"'
+# Only git's own merge subjects pass as Merge (#235 run 1, Z2): a hand-typed one is a word.
+sj deny  'Merge two parsers: refused' 'git commit -m "Merge two parsers"'
+for s in "Merge branch 'a'" "Merge branches 'b' and 'c'" "Merge remote-tracking branch 'origin/x'" "Merge tag 'v2'" \
+         "Merge commit 'a6e'" "Merge branch 'z' of /tmp/o" "Merge /tmp/o" "Merge pull request #12 from a/b"; do
+  sj allow "$s: git's own, allowed" "git commit -m \"$s\""
+done
+for s in 'fixup! feat: x' 'squash! feat: x' 'amend! feat: x'; do sj allow "$s: allowed until the squash" "git commit -m \"$s\""; done
+# A backtick after the message drops no later commit (run 1, c).
+sj deny  'a backtick after a message: the next commit is still read' 'git commit -m "fix: a" `true` && git commit -m wip'
 guard_run "$D" 'git commit -m "feat: add x"'
 verdict "the refusal names the subject, the words in force, the hint for feat, CHANGE_TYPES and the person's way" deny \
   'subject starts \"feat: add x\", and a subject here starts with one of:' \
@@ -1991,15 +2013,52 @@ sj allow "a grep for a commit command: allowed" 'grep -n "git commit -m x" f.txt
 sj allow "an echo of one into notes: allowed" 'echo "never git commit -m wip" >> n.md'
 sj allow "a gh body that names one: allowed" 'gh pr create --title t --body "run git commit -m wip first"'
 sj allow "env in front of the commit: not read" 'env X=1 git commit -m x'
-sj deny  "known false refusal: a heredoc'd script line that starts git commit -m init" "cat > s.sh <<'EOF'
+# Quoted text and heredoc bodies are not command position (#235 run 1, Z1). Each of these
+# was refused at 8864dce, a `git commit` named inside another command's argument.
+sj allow "a heredoc'd script line that starts git commit -m init: text being written" "cat > s.sh <<'EOF'
 git add .
 git commit -m init
 EOF"
+sj allow "…and one whose message is a variable" "cat > s.sh <<'EOF'
+git commit -m \"\$MSG\"
+EOF"
+sj allow "a grep whose pattern holds | before a commit" "grep -E 'foo|git commit -m wip' f.txt"
+sj allow "a grep whose pattern holds ; before one" 'grep -n "git add .; git commit -m wip" notes.md'
+sj allow "an echo of a parenthesised one" 'echo "(git commit -m wip)"'
+sj allow "an echo of a tip into notes" "echo \"tip: git add -A; git commit -m 'Initial commit'\" >> NOTES.md"
+sj allow "a gh body with && before one" 'gh pr create --body "Then: git add -A && git commit -m wip"'
+sj allow "a multi-line gh body in a heredoc" "gh pr create --title t --body \"\$(cat <<'EOF'
+Steps:
+git add -A && git commit -m \"wip\"
+EOF
+)\""
+sj allow "a heredoc writing a Markdown row" "cat >> README.md <<'EOF'
+| step | git commit -m wip |
+EOF"
+sj allow "git log --grep with a parenthesised one" 'git log --grep="(git commit -m wip)"'
+sj allow "a sed address naming one" "sed -n '/git add && git commit -m init/p' t.sh"
+sj allow "an rg pattern naming one with a variable" "rg -n '&& git commit -m \"\\\$MSG\"' hooks/"
+sj allow "a jq argument naming one" "jq -n --arg c \"git add . && git commit -m wip\" '{}'"
+sj allow "a commit by -F - whose heredoc body names one" "git commit -F - <<'EOF'
+fix: x
+
+git commit -m wip was wrong
+EOF"
+sj allow "a message quoting a route with && inside it" 'git commit -m "fix: the route printed was \"git add -A && git commit -m <msg>\""'
 BIG=$(for i in $(seq 1 1000); do printf 'echo "line %04d of a long script, some words here"\n' "$i"; done)
 CMD=$(printf '%s\ngit commit -m wip' "$BIG"); [ "${#CMD}" -gt 30000 ] || die "the long command is only ${#CMD} bytes"
 START=$SECONDS; guard_run "$D" "$CMD"; TOOK=$((SECONDS - START))
 verdict "a ${#CMD}-byte command with a commit at its end: refused for its subject" deny 'subject starts \"wip\"'
 say "$([ "$TOOK" -le 8 ] && echo fast || echo "${TOOK}s")" "fast" "…judged within the bound the long-heredoc case uses (8s)"
+# The scan is one linear pass (#235 run 1, Z3): at 8864dce it grew with the square of the
+# command — 114 KB took 8.4s and 228 KB 33.6s, against 1.0s and 2.1s for the guard without
+# it (macOS, 2026-12-09). ~200 KB must decide within 12s: room for a slow runner, and
+# well short of what the square brings back.
+BIG=$(for i in $(seq 1 3600); do printf 'echo "line %06d of a long script with some words in it"\n' "$i"; done)
+CMD=$(printf '%s\ngit commit -m wip' "$BIG"); [ "${#CMD}" -gt 200000 ] || die "the long command is only ${#CMD} bytes"
+START=$SECONDS; guard_run "$D" "$CMD"; TOOK=$((SECONDS - START))
+verdict "a ${#CMD}-byte command with a commit at its end: refused for its subject" deny 'subject starts \"wip\"'
+say "$([ "$TOOK" -le 12 ] && echo fast || echo "${TOOK}s")" "fast" "…judged within 12s, where the square took 30s and more"
 rm -rf "$D"
 
 finish

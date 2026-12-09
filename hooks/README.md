@@ -306,9 +306,14 @@ the same checks in that tool's hook protocol; the point of keeping them in
   so history still distinguishes the two.
   **The commit subject's first word** (#235): a commit that is not a merge in progress
   is reminded, on stderr, when its subject — the message's first line that is not blank
-  and not a `#` comment — does not start with a word of `CHANGE_TYPES` or `ci:` (a scope
-  and a `!` before the colon allowed), and is not git's own `Merge `, `Revert "…"`,
-  `Reapply "…"`, `fixup! `, `squash! ` or `amend! `. The reminder names the subject, the
+  and not a comment (git's `core.commentChar` or `core.commentString`, `#` when unset or
+  `auto`) — does not start with a word of `CHANGE_TYPES` or `ci:` (a scope and a `!`
+  before the colon allowed), and is not one of git's own: a merge's (`Merge branch '…'`,
+  `Merge branches`, `Merge remote-tracking branch`, `Merge tag`, `Merge commit`, `Merge
+  pull request #`, `Merge <url>` — a hand-typed `Merge two parsers` is reminded),
+  `Revert "…"`, `Reapply "…"`, or the `fixup! `, `squash! ` and `amend! ` that
+  `--fixup` and `--squash` write, which are mid-work and gone at the autosquash
+  (`/pre-merge-check` item 8 refuses one left on the branch). The reminder names the subject, the
   words in force and the `git commit --amend` that renames it, and says `/pre-merge-check`
   item 8 refuses the branch while it carries it. It never stops the commit, and an allowed
   subject prints nothing. It fires for `git commit` in every form — `-m`, `-F`, the
@@ -732,13 +737,16 @@ Guards that fire on the assistant's own events, before git ever runs:
   resolved.
   On any branch of the project, an assistant's `git commit` whose message is written in
   the command is refused when the subject does not start with a word of `CHANGE_TYPES`
-  or `ci:` (a scope and a `!` before the colon allowed; git's own `Merge `, `Revert "…"`,
-  `Reapply "…"`, `fixup! `, `squash! `, `amend! ` pass) — `-m`, `-am`, `--message`, the
-  first of several `-m`, a `$(cat <<'EOF' …)` heredoc, `--amend -m` — or when the message
-  is there and its first line cannot be read (`-m "$MSG"`, a command substitution): the
-  refusal says to write the first line out or commit with `-F <file>`. A commit with no
-  message in the command (`-F`, the editor, `--amend --no-edit`, `--fixup`, `-C`) passes,
-  for `commit-msg` to read. Under a `CHANGE_TYPES` that is not a list of change types, a
+  or `ci:` (a scope and a `!` before the colon allowed; git's own merge subjects, as
+  `commit-msg` reads them, `Revert "…"`, `Reapply "…"`, `fixup! `, `squash! `, `amend! `
+  pass) — `-m`, `-am`, `--message`, the first of several `-m`, a `$(cat <<'EOF' …)`
+  heredoc, `--amend -m` — or when the message is there and its first line cannot be read
+  (`-m "$MSG"`, a command substitution): the refusal says to write the first line out
+  or commit with `-F <file>`. A commit with no message in the command (`-F`, the editor,
+  `--amend --no-edit`, `-C`), or with `--fixup` or `--squash` (git writes the subject),
+  or an empty one (`--allow-empty-message -m ""`), passes, for `commit-msg` to read. The
+  command is read in one linear pass, quote- and heredoc-aware, by `awk`; a scan that
+  cannot run is a refusal, not a pass. Under a `CHANGE_TYPES` that is not a list of change types, a
   commit carrying its message is refused, naming the bad words, until the owner fixes
   it. It is checked last, after the branch policy and the secret scan, and
   `PROTECTED_BRANCHES=off` does not turn it off; `CHANGE_TYPES=off` does. What it does
@@ -882,28 +890,35 @@ turns flight-rules off until flight-rules' install runs again; until then only
 doctor says so.
 
 **A commit subject is read where the commit can be seen, and nowhere else** (#235).
-The agent guard reads a `git commit` only where it is the command of its simple command
-— at the start, or after `;` `&` `|` `(` `)` `{` `}` or a newline, behind `if`, `then`,
-`do`, `else`, `!` and `VAR=value` — aimed at this project, at a repository it resolves,
-with no merge in progress. It does not read text that only names a commit (`grep 'git
-commit -m x' f`, an `echo` into notes, a `gh` body), `env X=1 git commit …` or `time git
-commit …`; a commit aimed at another repository or at a directory it cannot resolve
-(`cd "$d" && git commit …`, `git -C "$REPO" commit …`); or a command with two commits
-where one is aimed elsewhere, or the two at worktrees whose confs set different lists.
-A commit with no message in the command (`-F`, the editor, `--amend`, `--no-edit`,
-`-C`, `--fixup`) is left to `commit-msg`. It refuses wrongly a line that starts `git
-commit -m <unlisted word>` inside a heredoc'd script or a multi-line quoted string of
-another command, run with the shell in the project and no `cd` or `-C` on that line.
-Command position was tried and rejected for the matchers that guard against destroyed
-work (*The agent guard over-blocks prose*, below), where a miss costs a file; here a
-miss costs a reminder and an amend, and matching anywhere would refuse `grep 'git
-commit -m x'` on every feature branch. `commit-msg` reads every commit, a person's too,
-but git runs it for no cherry-pick, revert or rebase pick, so a subject those carry is
-first seen by `/pre-merge-check` item 8; and it takes a line starting `#` for an
-editor's comment, so a message whose real first line starts with `#` (kept by `-m` or
-`-F`) is read past. With the plugin alone and no git hooks installed there is no
-reminder at all. No hook reads a branch's name: only `/feature-start` step 3 checks its
-prefix, and a `git worktree add -b` typed by hand skips it.
+The agent guard reads the command as a shell would, in one pass: single-quoted,
+double-quoted (with `\"`), `$'…'` and backtick words are stepped over whole, a `$( … )`
+is read as commands of its own, and a heredoc's body (`<<EOF`, `<<'EOF'`, `<<-EOF`) is
+skipped to its terminator. It reads a `git commit` only where that is the command of
+its simple command — at the start, after `;` `&` `|` `(` `)` or a newline, a `{` or `}`
+word, inside `$( … )` or backticks, behind `if`, `then`, `else`, `elif`, `do`, `while`,
+`until`, `!` and `VAR=value` words (a quoted value too), a backslash-newline counting
+as a blank — and only one aimed at this project, at a repository it resolves, with no
+merge in progress. So a commit named inside quoted text — a `grep` or `rg` pattern, an
+`echo` into notes, a `gh` body, a `sed` address, a `jq` argument, a message quoting a
+route — or inside a heredoc being written to a file is not read, and a script line
+`git commit -m init` written through a heredoc is text, not a commit. Not read either:
+a commit run through another command (`env X=1 git commit …`, `time`, `command`, `sudo`,
+`nohup`, `bash -c '…'`, `eval`); anything after a quote that does not close; a commit
+aimed at another repository or at a directory it cannot resolve (`cd "$d" && git commit
+…`, `git -C "$REPO" commit …`); and a command with two commits where one is aimed
+elsewhere, or the two at worktrees whose confs set different lists. A commit with no
+message in the command (`-F`, the editor, `--amend`, `--no-edit`, `-C`), with
+`--fixup` or `--squash`, or with an empty one, is left to `commit-msg`. Command position
+was tried and rejected for the matchers that guard against destroyed work (*The agent
+guard over-blocks prose*, below), where a miss costs a file; here a miss costs a
+reminder and an amend, and the reader here knows quotes, which those matchers do not.
+`commit-msg` reads every commit, a person's too, but git runs it for no cherry-pick,
+revert or rebase pick, so a subject those carry is first seen by `/pre-merge-check` item
+8; and it skips a line that starts with the comment character, so with `-m` or `-F`,
+where git keeps such a line, a real first line starting with it (`#123 fix: …`) is
+skipped and a later line named. With the plugin alone and no git hooks installed there
+is no reminder at all. No hook reads a branch's name: only `/feature-start` step 3
+checks its prefix, and a `git worktree add -b` typed by hand skips it.
 
 **The design rule follows: close the paths reachable by accident; do not contort the
 design to stop someone acting deliberately.** A guard that catches the careless case

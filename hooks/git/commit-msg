@@ -110,10 +110,11 @@ change_types() {
 # on a merge in progress (the gate below speaks for those), and with CHANGE_TYPES=off.
 # The list is the conf at HEAD, as the gates read theirs. It returns 0 on every path and
 # never exits: the many exit 0s below must still run. Called here, before them.
-# The subject is the first line that is not blank and not a `#` comment: this hook runs
-# before git strips the editor's comment lines.
+# The subject is the first line that is not blank and not a comment: this hook runs
+# before git strips the editor's comment lines. A real first line that starts with the
+# comment character (kept by -m or -F) is skipped too, and a later line named.
 subject_reminder() {
-    local line subj="" words="" w
+    local line subj="" words="" w cc
     [ -n "$1" ] && [ -r "$1" ] || return 0
     [ -f "$GIT_DIR/MERGE_HEAD" ] && return 0
     if ! change_types "$(read_conf_at_head CHANGE_TYPES "$CONF_PATH")"; then
@@ -126,13 +127,18 @@ subject_reminder() {
         return 0
     fi
     [ "$CT_OFF" -eq 0 ] || return 0
+    # The comment character git strips, core.commentChar or core.commentString (the last
+    # set wins), `#` when neither is set. `auto` picks one per message, which this hook
+    # cannot know, so it is read as `#`.
+    cc=$( { git config --get-regexp '^core\.comment(char|string)$' 2>/dev/null || true; } | tail -1 | sed 's/^[^ ]* //')
+    case "$cc" in ''|auto) cc='#' ;; esac
     while IFS= read -r line || [ -n "$line" ]; do
-        case "$line" in \#*) continue ;; *[![:space:]]*) subj=$line; break ;; esac
+        case "$line" in "$cc"*) continue ;; *[![:space:]]*) subj=$line; break ;; esac
     done < "$1"
     [ -n "$subj" ] || return 0
     # The pattern is the agent guard's, byte for byte (merge-gate.test.sh compares).
     SUBJECT_TYPES="$CT_WORDS ci"
-    SUBJECT_OK_RE="^((${SUBJECT_TYPES// /|})(\\([^()]+\\))?!?:|Merge |Revert \"|Reapply \"|(fixup|squash|amend)! )"
+    SUBJECT_OK_RE="^((${SUBJECT_TYPES// /|})(\\([^()]+\\))?!?:|Merge ((remote-tracking )?branch(es)? '|tags? '|commits? '|pull request #|[a-z][a-z0-9+.-]*://|/)|Revert \"|Reapply \"|(fixup|squash|amend)! )"
     if [[ "$subj" =~ $SUBJECT_OK_RE ]]; then return 0; fi
     for w in $SUBJECT_TYPES; do words="$words  $w:"; done
     {

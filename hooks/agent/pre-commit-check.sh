@@ -1208,108 +1208,244 @@ fi
 # person's commit is never stopped: git's commit-msg reminds them, and reads what this
 # cannot see (-F, the editor, --amend).
 #
-# command_segments splits inside quotes, so the subject is read from the whole command
-# (NORM), and only where `git commit` is the command of its simple command: at the start,
-# or after ; & | ( ) { } or a newline, behind if/while/until/then/do/else/! and
-# VAR=value assignments. Matched anywhere, it would refuse `grep 'git commit -m x' f` on
-# every feature branch; hooks/README.md records command position as tried and rejected
-# for the destructive matchers, where a miss costs a file — here it costs a commit-msg
-# reminder and an amend. Each matched commit's words are stepped over, a quoted word
-# whole, to the first message option, and the first line of its value is read; only its
-# head matters, so -m "fix: $(date)" is readable. A heredoc message is read past its
-# body, so a body line is never taken for a command. Each limit fails toward "not
-# refused", and commit-msg and item 8 see what this misses: an escaped quote inside a
-# message ends the view of it early; a short-option cluster where C c F t S u comes
-# before m takes the m as that option's value. -m "" reads as unreadable (git refuses
-# an empty message itself). Strings are stripped by pattern, never by index, in the C
-# locale: a ${s:i:1} walk took 188s on a 25KB command under bash 3.2 (#69/#70).
-NL=$'\n'
-COMMIT_CMD_RE="(^|[;&|(){}${NL}])[[:blank:]]*((if|while|until|then|do|else|!)[[:blank:]]+)*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:blank:]]+)*git[[:blank:]]+commit([[:blank:]]|${NL}|\$)"
-HEREDOC_RE="^\"\\\$\\(cat[[:blank:]]*<<-?[[:blank:]]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)['\"]?[[:blank:]]*${NL}"
-# _skip_word: steps _R over one shell word, a quoted part whole; 1 when a quote does not
-# close, or at a backtick.
-_skip_word() {
-  while :; do
-    _R="${_R#"${_R%%[[:blank:]\"\'\;\&\|\)\`$NL]*}"}"
-    case "$_R" in
-      \"*) _R="${_R#\"}"; case "$_R" in *\"*) _R="${_R#*\"}" ;; *) return 1 ;; esac ;;
-      \'*) _R="${_R#\'}"; case "$_R" in *\'*) _R="${_R#*\'}" ;; *) return 1 ;; esac ;;
-      \`*) return 1 ;;
-      *) return 0 ;;
-    esac
-  done
+# The subject is read by one pass of awk over the whole command (NORM), as a shell
+# reads it: single-quoted, double-quoted (with \" and \\), $'...' and backtick words are
+# stepped over whole, a $( ) is read as commands of its own, and a heredoc's body
+# (<<EOF, <<'EOF', <<-EOF) is skipped to its terminator — so a `git commit` named inside
+# quoted text, a gh body or a file being written is not taken for one (#235's /dg, run
+# 1: Z1). A commit is read only where `git commit` is the command of its simple
+# command: at the start, after ; & | ( ) or a newline, a { or } word, inside $( ) or
+# backticks, behind if/then/else/elif/do/while/until/! and VAR=value words (quoted
+# values too); a backslash-newline is a blank. Its words are walked to the first
+# message option (-m, a short cluster holding m with none of C c F t S u before it,
+# --message, --message=); --fixup or --squash anywhere means git writes the subject
+# (fixup!/squash!), so there is none in the command. The value's first line that is
+# not blank is the subject, as far as it is literal: a value that starts with a
+# variable, a command substitution or a backtick, or whose literal head before one
+# holds no blank or colon, is unreadable; `"$(cat <<EOF` gives its body's first line
+# that is not blank (where the delimiter is unquoted, as far as its first $ or
+# backtick); an empty value (`-m ""`) has no subject to judge, and git refuses it unless
+# --allow-empty-message. Not read: a commit run through another command (env, time,
+# command, sudo, nohup, bash -c '...', eval), and text after an unclosed quote. One
+# linear pass: the per-word string slicing it replaces took 8s on 114 KB and 31s on
+# 228 KB (Z3), and a hook killed by its timeout lets the command through. Output, one
+# line per commit read: N (no message in the command), U (unreadable), or S, a tab
+# and the subject. Kept free of the single quote so it can sit in one here.
+SUBJECT_SCAN='function cut(x) { return x == ";" || x == "&" || x == "|" || x == "\n" || x == "(" || x == ")" }
+function endw(x) { return x == " " || x == "\t" || cut(x) || x == "<" || x == ">" }
+function add(x) { if (LN < CAP) { L = L x; LN++ } }
+function skipbl() {
+  while (i <= n) {
+    if (c[i] == " " || c[i] == "\t") i++
+    else if (c[i] == "\\" && c[i+1] == "\n") i += 2
+    else break
+  }
 }
-# read_subject <the text after `git commit`>: 0 with SUBJ, its message's first line; 1
-# for no message in the command; 2 for a message it cannot read (one that starts with
-# $, a backtick or a backslash, or a quote that does not close). REST is the text after
-# that simple command, so a later -m body is not read as a command.
-read_subject() {
-  local LC_ALL=C w pre tag rc=0
-  _R="$1"; SUBJ=""; REST=""
-  while :; do
-    _R="${_R#"${_R%%[![:blank:]]*}"}"
-    case "$_R" in ''|[\;\&\|\)]*|"$NL"*) REST=$_R; return 1 ;; esac
-    w="${_R%%[[:blank:]\"\'\;\&\|\)$NL]*}"
-    case "$w" in
-      --message=*) _R="${_R#--message=}"; break ;;
-      --message)   _R="${_R#--message}"; break ;;
-      --*) ;;
-      -?*) pre="${w%%m*}"   # a short cluster holding m, with no value-taking letter before it
-           if [ "$pre" != "$w" ]; then case "$pre" in *[CcFtSu]*) ;; *) _R="${_R#*m}"; break ;; esac; fi ;;
-    esac
-    _skip_word || return 2
-  done
-  _R="${_R#"${_R%%[![:blank:]]*}"}"
-  if [[ "$_R" =~ $HEREDOC_RE ]]; then
-    tag="${BASH_REMATCH[2]}"; _R="${_R#"${BASH_REMATCH[0]}"}"
-    REST="${_R#*"$NL$tag"}"; [ "$REST" != "$_R" ] || REST=""
-    while :; do case "$_R" in "$NL"*) _R="${_R#"$NL"}" ;; [[:blank:]]*) _R="${_R#[[:blank:]]}" ;; *) break ;; esac; done
-    SUBJ="${_R%%"$NL"*}"
-    [ "$SUBJ" = "$tag" ] && SUBJ=""
-    _R=$REST
-  else
-    case "$_R" in
-      \"*)   _R="${_R#\"}"; while [ "${_R#"$NL"}" != "$_R" ]; do _R="${_R#"$NL"}"; done
-             SUBJ="${_R%%\"*}"; _R="\"$_R"
-             case "$SUBJ" in *\\) SUBJ="${SUBJ%\\}\"" ;; esac; SUBJ="${SUBJ%%"$NL"*}" ;;
-      \$\'*) _R="${_R#\$}"; SUBJ="${_R#\'}"; SUBJ="${SUBJ%%\'*}"; SUBJ="${SUBJ%%\\n*}" ;;
-      \'*)   SUBJ="${_R#\'}"; while [ "${SUBJ#"$NL"}" != "$SUBJ" ]; do SUBJ="${SUBJ#"$NL"}"; done
-             SUBJ="${SUBJ%%\'*}"; SUBJ="${SUBJ%%"$NL"*}" ;;
-      *)     SUBJ="${_R%%[[:blank:]\;\&\|\)$NL]*}" ;;
-    esac
-  fi
-  case "$SUBJ" in ''|\$*|\`*|\\*) rc=2 ;; esac
-  while :; do
-    _R="${_R#"${_R%%[![:blank:]]*}"}"
-    case "$_R" in ''|[\;\&\|\)]*|"$NL"*) break ;; esac
-    _skip_word || { _R=""; break; }
-  done
-  REST=$_R
-  return $rc
+function atend(stop) {
+  if (i > n || cut(c[i]) || (stop != "" && c[i] == stop)) return 1
+  if (c[i] == "#") { while (i <= n && c[i] != "\n") i++; return 1 }
+  return 0
 }
-# bad_subject <command>: walks every commit in command position. 0 with BAD_SUBJ, the
-# first subject SUBJECT_OK_RE refuses; 1 when there is none. Either way UNREADABLE is 1
-# if a message could not be read, and MSG_SEEN 1 if any message is in the command.
+function nest(stop,   sL, sN, sQ, sC, sM) {
+  sL = L; sN = LN; sQ = QUOTED; sC = CAP; sM = MSG
+  scan(stop)
+  L = sL; LN = sN; QUOTED = sQ; CAP = sC; MSG = sM
+}
+function catdoc(   k) {
+  k = i; while (c[k] == " " || c[k] == "\t") k++
+  if (c[k] c[k+1] c[k+2] != "cat") return 0
+  k += 3; if (c[k] != " " && c[k] != "\t" && c[k] != "<") return 0
+  while (c[k] == " " || c[k] == "\t") k++
+  return c[k] c[k+1] == "<<" && c[k+2] != "<"
+}
+function dollar(   d, depth, mine, p) {
+  d = c[i+1]
+  if (d == "(") {
+    i += 2; mine = 0
+    if (MSG && LN == 0 && !CAPTURE && catdoc()) { mine = 1; CAPTURE = 1; HD = ""; HDQ = 0 }
+    nest(")")
+    if (!mine) { add("\001"); return }
+    if (CAPTURE == 2 && !HDQ) { p = match(HD, /[$`]/); if (p) HD = substr(HD, 1, p - 1) "\001" }
+    if (CAPTURE == 2) { for (p = 1; p <= length(HD); p++) add(substr(HD, p, 1)) }
+    add("\n"); CAPTURE = 0; return
+  }
+  if (d == "{") {
+    i += 2; depth = 1
+    while (i <= n && depth > 0) { if (c[i] == "{") depth++; else if (c[i] == "}") depth--; i++ }
+    add("\001"); return
+  }
+  if (d == "\047") {
+    i += 2; QUOTED = 1
+    while (i <= n && c[i] != "\047") {
+      if (c[i] == "\\") { if (c[i+1] == "n") add("\n"); else if (c[i+1] == "t") add("\t"); else add(c[i+1]); i += 2 }
+      else { add(c[i]); i++ }
+    }
+    i++; return
+  }
+  if (d ~ /^[A-Za-z_]$/) { i++; while (c[i] ~ /^[A-Za-z0-9_]$/) i++; add("\001"); return }
+  if (d ~ /^[0-9@*#?$!-]$/) { i += 2; add("\001"); return }
+  add("$"); i++
+}
+function dq(stop,   d) {
+  while (i <= n) {
+    if (c[i] == "\"") { i++; return }
+    if (c[i] == "\\") {
+      d = c[i+1]
+      if (d == "\n") { i += 2; continue }
+      if (d == "\"" || d == "\\" || d == "$" || d == "`") { add(d); i += 2; continue }
+      add("\\"); i++; continue
+    }
+    if (c[i] == "`") { i++; nest("`"); add("\001"); continue }
+    if (c[i] == "$") { dollar(); continue }
+    add(c[i]); i++
+  }
+}
+function word(stop) {
+  L = ""; LN = 0; QUOTED = 0
+  while (i <= n) {
+    if (endw(c[i]) || (stop != "" && c[i] == stop)) return
+    if (c[i] == "`") { i++; QUOTED = 1; nest("`"); add("\001"); continue }
+    if (c[i] == "\\") { if (c[i+1] == "\n") { i += 2; continue } QUOTED = 1; add(c[i+1]); i += 2; continue }
+    if (c[i] == "\047") { QUOTED = 1; i++; while (i <= n && c[i] != "\047") { add(c[i]); i++ } i++; continue }
+    if (c[i] == "\"") { QUOTED = 1; i++; dq(stop); continue }
+    if (c[i] == "$") { dollar(); continue }
+    add(c[i]); i++
+  }
+}
+function redir(stop,   strip) {
+  if (c[i] == "<" && c[i+1] == "<" && c[i+2] == "<") { i += 3; skipbl(); if (!atend(stop)) word(stop); return }
+  if (c[i] == "<" && c[i+1] == "<") {
+    i += 2; strip = 0; if (c[i] == "-") { strip = 1; i++ }
+    skipbl(); if (atend(stop)) return
+    MSG = 0; word(stop)
+    HN++; HQ_D[HN] = L; HQ_S[HN] = strip; HQ_Q[HN] = QUOTED
+    return
+  }
+  i++; while (c[i] == "<" || c[i] == ">" || c[i] == "&" || c[i] == "|") i++
+  if (c[i] == "(") return
+  skipbl(); if (!atend(stop)) { MSG = 0; word(stop) }
+}
+function bodies(   k, d, s, m, j, q, ok, line) {
+  for (k = 1; k <= HN; k++) {
+    d = HQ_D[k]; s = HQ_S[k]; m = length(d)
+    while (i <= n) {
+      j = i; if (s) while (c[j] == "\t") j++
+      ok = 1; for (q = 1; q <= m; q++) if (c[j+q-1] != substr(d, q, 1)) { ok = 0; break }
+      if (ok && (j + m > n || c[j+m] == "\n")) { i = j + m + 1; break }
+      if (CAPTURE == 1) {
+        line = ""; q = j
+        while (q <= n && c[q] != "\n" && length(line) < 4096) { line = line c[q]; q++ }
+        if (line ~ /[^ \t]/) { HD = line; HDQ = HQ_Q[k]; CAPTURE = 2 }
+      }
+      while (i <= n && c[i] != "\n") i++
+      i++
+    }
+  }
+  HN = 0
+}
+function judge(v,   line, p, h) {
+  while (match(v, /^[ \t]*\n/)) v = substr(v, RLENGTH + 1)
+  p = index(v, "\n"); line = p ? substr(v, 1, p - 1) : v
+  p = index(line, "\001")
+  if (p) {
+    line = substr(line, 1, p - 1); h = line; sub(/^[ \t]+/, "", h)
+    return (h == "" || h !~ /[ \t:]/) ? "U" : "S\t" line
+  }
+  return line == "" ? "N" : "S\t" line
+}
+function value(stop) {
+  skipbl(); if (atend(stop) || c[i] == "<" || c[i] == ">") return "N"
+  MSG = 1; CAP = 4096; word(stop); MSG = 0; CAP = 256
+  return judge(L)
+}
+function commit(stop,   res, fix, k, pre, r) {
+  res = ""; fix = 0
+  while (1) {
+    skipbl(); if (atend(stop)) break
+    if (c[i] == "<" || c[i] == ">") { redir(stop); continue }
+    if (res == "" && c[i] == "-") {
+      if (c[i+1] c[i+2] c[i+3] c[i+4] c[i+5] c[i+6] c[i+7] c[i+8] c[i+9] == "-message=") { i += 10; res = value(stop); continue }
+      if (c[i+1] c[i+2] c[i+3] c[i+4] c[i+5] c[i+6] c[i+7] c[i+8] == "-message" && (endw(c[i+9]) || i + 9 > n)) { i += 9; res = value(stop); continue }
+      if (c[i+1] != "-") {
+        k = i + 1; pre = ""
+        while (c[k] ~ /^[A-Za-z]$/ && c[k] != "m") { pre = pre c[k]; k++ }
+        if (c[k] == "m" && pre !~ /[CcFtSu]/) { i = k + 1; r = endw(c[i]) || i > n; if (r) res = value(stop); else { MSG = 1; CAP = 4096; word(stop); MSG = 0; CAP = 256; res = judge(L) } continue }
+      }
+    }
+    MSG = 0; word(stop)
+    if (L ~ /^--(fixup|squash)(=|$)/) fix = 1
+  }
+  print (fix || res == "") ? "N" : res
+}
+function command(stop) {
+  while (1) {
+    skipbl(); if (atend(stop)) return
+    if (c[i] == "<" || c[i] == ">") { redir(stop); continue }
+    MSG = 0; word(stop)
+    if (!QUOTED && L ~ /^(if|then|else|elif|do|while|until|!)$/) continue
+    if (L ~ /^[A-Za-z_][A-Za-z0-9_]*=/) continue
+    break
+  }
+  if (L != "git" || QUOTED) { rest(stop); return }
+  skipbl(); if (atend(stop)) return
+  MSG = 0; word(stop)
+  if (L != "commit" || QUOTED) { rest(stop); return }
+  commit(stop)
+}
+function rest(stop) {
+  while (1) {
+    skipbl(); if (atend(stop)) return
+    if (c[i] == "<" || c[i] == ">") { redir(stop); continue }
+    MSG = 0; word(stop)
+  }
+}
+function scan(stop,   at) {
+  at = 1
+  while (i <= n) {
+    if (stop != "" && c[i] == stop) { i++; return }
+    if (c[i] == " " || c[i] == "\t") { i++; continue }
+    if (c[i] == "\\" && c[i+1] == "\n") { i += 2; continue }
+    if (c[i] == "\n") { i++; bodies(); at = 1; continue }
+    if (c[i] == ";" || c[i] == "&" || c[i] == "|" || c[i] == ")") { i++; at = 1; continue }
+    if (c[i] == "(") { i++; scan(")"); at = 0; continue }
+    if (c[i] == "#") { while (i <= n && c[i] != "\n") i++; continue }
+    if ((c[i] == "{" || c[i] == "}") && (i == n || c[i+1] == " " || c[i+1] == "\t" || c[i+1] == "\n" || c[i+1] == ";")) { i++; at = 1; continue }
+    if (at) { command(stop); at = 0; continue }
+    rest(stop)
+  }
+}
+{ k = split($0, t, ""); for (j = 1; j <= k; j++) c[++n] = t[j]; c[++n] = "\n" }
+END { CAP = 256; i = 1; scan("") }'
+# bad_subject <command>: 0 with BAD_SUBJ, the first subject SUBJECT_OK_RE refuses; 1
+# when there is none; 2 when the scan itself failed (SCAN_RC, awk's status). UNREADABLE
+# is 1 if a message could not be read, and MSG_SEEN 1 if any message is in the command.
 bad_subject() {
-  local rest="$1" rc
-  BAD_SUBJ=""; UNREADABLE=0; MSG_SEEN=0
-  while [[ "$rest" =~ $COMMIT_CMD_RE ]]; do
-    rest="${rest#*"${BASH_REMATCH[0]}"}"
-    rc=0; read_subject "$rest" || rc=$?
-    rest=$REST
-    [ "$rc" -eq 1 ] || MSG_SEEN=1
-    [ "$rc" -eq 2 ] && UNREADABLE=1
-    [ "$rc" -eq 0 ] || continue
-    [[ "$SUBJ" =~ $SUBJECT_OK_RE ]] || { BAD_SUBJ=$SUBJ; return 0; }
-  done
-  return 1
+  local out rec subj
+  BAD_SUBJ=""; UNREADABLE=0; MSG_SEEN=0; SCAN_RC=0
+  out=$(printf '%s\n' "$1" | LC_ALL=C awk "$SUBJECT_SCAN") || { SCAN_RC=$?; return 2; }
+  while IFS= read -r rec; do
+    case "$rec" in
+      U) MSG_SEEN=1; UNREADABLE=1 ;;
+      S*) MSG_SEEN=1; subj=${rec#S?}
+          [[ "$subj" =~ $SUBJECT_OK_RE || -n "$BAD_SUBJ" ]] || BAD_SUBJ=$subj ;;
+    esac
+  done <<<"$out"
+  [ -n "$BAD_SUBJ" ]
+}
+# A scan that could not run fails loud (engineering-principles.md §2): read as "nothing
+# found", it would let every subject through.
+scan_failed() {
+  deny "⛔ BLOCKED: the commit subject check could not read this command — awk exited $SCAN_RC — so the commit is refused rather than let through unchecked.
+
+Nothing was committed. Check that awk runs here (the secret scan needs it too), then run the command again. A person who means this commit runs it themselves: this guard reads only an assistant's commands."
+  exit 0
 }
 if [[ $SUBJECT_SEEN -eq 1 && $SUBJECT_SKIP -eq 0 ]]; then
   if ! change_types "$SUBJECT_CT"; then
     # The list cannot be read, so no subject can be judged: a commit that carries its
     # message is stopped, naming the value, never checked against a guess (owner, D37 a).
     SUBJECT_OK_RE='^'                       # every subject passes: only MSG_SEEN is wanted
-    bad_subject "$NORM" || true
+    bad_subject "$NORM"; [[ $SCAN_RC -eq 0 ]] || scan_failed
     if [[ $MSG_SEEN -eq 1 ]]; then
       deny "⛔ BLOCKED: CHANGE_TYPES in $CONF_NAME holds what is not a change type: $CT_BAD. A change type is a word of lowercase letters, digits and hyphens that starts with a letter (CHANGE_TYPES=feature fix feat; or off, alone), so this commit's subject cannot be checked until the value is fixed.
 
@@ -1321,9 +1457,10 @@ A person who means this commit runs it themselves: this guard reads only an assi
   elif [[ $CT_OFF -eq 0 ]]; then
     # The pattern is commit-msg's, byte for byte (merge-gate.test.sh compares).
     SUBJECT_TYPES="$CT_WORDS ci"
-    SUBJECT_OK_RE="^((${SUBJECT_TYPES// /|})(\\([^()]+\\))?!?:|Merge |Revert \"|Reapply \"|(fixup|squash|amend)! )"
+    SUBJECT_OK_RE="^((${SUBJECT_TYPES// /|})(\\([^()]+\\))?!?:|Merge ((remote-tracking )?branch(es)? '|tags? '|commits? '|pull request #|[a-z][a-z0-9+.-]*://|/)|Revert \"|Reapply \"|(fixup|squash|amend)! )"
     _words=""; for _w in $SUBJECT_TYPES; do _words="$_words  $_w:"; done
-    if bad_subject "$NORM"; then
+    bad_subject "$NORM"; _bad=$?; [[ $SCAN_RC -eq 0 ]] || scan_failed
+    if [[ $_bad -eq 0 ]]; then
       _hint=""
       case "$BAD_SUBJ" in feat:*|feat\(*|feat!*)
         case " $CT_WORDS " in *" feature "*) case " $CT_WORDS " in *" feat "*) ;; *) _hint=" For feat, write feature." ;; esac ;; esac ;;
