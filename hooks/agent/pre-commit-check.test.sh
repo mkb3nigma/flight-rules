@@ -134,7 +134,7 @@ check "plain restore, --staged elsewhere" deny dev 'git restore f.txt && echo --
 check "rm --cached then plain rm"        deny  dev 'git rm --cached a && git rm b'
 check "rm --cached under a git prefix"   allow dev 'git --no-pager rm --cached f'   # normalised to the plain form
 check "rm under a git prefix"            deny  dev 'git --no-pager rm f'
-check "git commit on dev (regression)"   deny  dev  'git commit -m "x"'
+check "git commit on dev (regression)"   deny  dev  'git commit -m "test: x"'
 
 echo "Shell metacharacters must not smuggle a destructive command past the guard:"
 # Regression: the first version enumerated separators (space ; & |) and so missed "("
@@ -160,7 +160,7 @@ check "npm command mentioning git"       allow dev  'npm run git-info'
 echo "Feature branch — the same commands are fine:"
 check "git rm on a feature branch"       allow feature/x 'git rm f.txt'
 check "git reset --hard on feature"      allow feature/x 'git reset --hard HEAD'
-check "git commit on feature"            allow feature/x 'git commit -m "x"'
+check "git commit on feature"            allow feature/x 'git commit -m "test: x"'
 
 echo "Default protected set covers the common conventions:"
 check "master"                           deny  master      'git rm f'
@@ -196,13 +196,13 @@ check "custom: worktree dir in message"  deny  main 'git rm f.txt' \
 # A pattern bash cannot compile protected nothing: =~ returned 2, read as no match, and
 # a commit landed on the branch the typo meant to name (#103). Every branch is
 # protected until it is fixed; a valid pattern still lets a branch it does not name be.
-check "broken pattern: the branch it names"   deny  trunk     'git commit -m x' \
+check "broken pattern: the branch it names"   deny  trunk     'git commit -m test:x' \
       FLIGHT_RULES_PROTECTED_BRANCHES='^(trunk'
-check "broken pattern: any other branch too"  deny  feature/x 'git commit -m x' \
+check "broken pattern: any other branch too"  deny  feature/x 'git commit -m test:x' \
       FLIGHT_RULES_PROTECTED_BRANCHES='^(trunk'
 check "broken pattern: a destructive command" deny  feature/x 'git reset --hard HEAD~1' \
       FLIGHT_RULES_PROTECTED_BRANCHES='^(trunk'
-check "valid pattern: a branch it does not name" allow feature/x 'git commit -m x' \
+check "valid pattern: a branch it does not name" allow feature/x 'git commit -m test:x' \
       FLIGHT_RULES_PROTECTED_BRANCHES='^(trunk)$'
 # The broken pattern in the conf, and a command run against it: <desc> <branch>
 # <command> <verdict> <text the output must hold> <text it must not> [env…].
@@ -220,11 +220,11 @@ broken_conf() {
   fi
   rm -rf "$D"
 }
-broken_conf "broken pattern in the conf: denied, naming the pattern" feature/x 'git commit -m x' \
+broken_conf "broken pattern in the conf: denied, naming the pattern" feature/x 'git commit -m test:x' \
   deny 'PROTECTED_BRANCHES (^(trunk) is not a pattern bash can read, so every branch, \"feature/x\" included,' ''
 # Off in the env wins over a broken conf. The case it replaces set off with no broken
 # pattern anywhere, so it pinned nothing about the two together (group A fix review, F4).
-broken_conf "broken pattern in the conf, off in the env: allowed" trunk 'git commit -m x' \
+broken_conf "broken pattern in the conf, off in the env: allowed" trunk 'git commit -m test:x' \
   allow '' '' FLIGHT_RULES_PROTECTED_BRANCHES=off
 # A branch create on feature/x is refused only because the broken pattern matches every
 # branch — a valid one would allow it — so the pattern's block names the cause. The
@@ -319,7 +319,7 @@ else
 fi
 
 echo "Escape hatch — the plugin now activates this guard, so opting out must work:"
-check "off: commit on main allowed"      allow main 'git commit -m x' \
+check "off: commit on main allowed"      allow main 'git commit -m test:x' \
       FLIGHT_RULES_PROTECTED_BRANCHES=off
 check "off: git rm on main allowed"      allow main 'git rm f.txt' \
       FLIGHT_RULES_PROTECTED_BRANCHES=off
@@ -338,7 +338,7 @@ D=$(make_repo main)
 printf 'AWS_KEY = "%s"\n' "$AKIA" > "$D/leak.py"
 git -C "$D" add leak.py >/dev/null 2>&1
 OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" FLIGHT_RULES_PROTECTED_BRANCHES=off \
-      bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m x"}}' 2>/dev/null)
+      bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m test:x"}}' 2>/dev/null)
 if grep -q '"permissionDecision": *"deny"' <<<"$OUT"; then
   PASS=$((PASS+1)); printf '  ✅ secret scan still fires when the guard is off\n'
 else
@@ -349,7 +349,7 @@ rm -rf "$D"
 # worktree workflow has no way to discover it short of reading hooks/README.md.
 D=$(make_repo main)
 OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" \
-      bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m x"}}' 2>/dev/null)
+      bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m test:x"}}' 2>/dev/null)
 if grep -q 'PROTECTED_BRANCHES=off' <<<"$OUT"; then
   PASS=$((PASS+1)); printf '  ✅ block message names PROTECTED_BRANCHES=off\n'
 else
@@ -372,10 +372,10 @@ rm -rf "$D"
 echo "Global git options must not hide the verb from the guard:"
 # Regression: the commit check was a substring match for "git commit", so anything
 # between `git` and `commit` — `-C <dir>`, `-c key=val` — bypassed the branch policy.
-check "git -C <dir> commit"              deny  main 'git -C . commit -m x'
-check "git -c key=val commit"            deny  main 'git -c user.name=t commit -m x'
-check "git -C <dir> -c key=val commit"   deny  main 'git -C . -c user.name=t commit -m x'
-check "git -c … commit on feature"       allow feature/x 'git -c user.name=t commit -m x'
+check "git -C <dir> commit"              deny  main 'git -C . commit -m test:x'
+check "git -c key=val commit"            deny  main 'git -c user.name=t commit -m test:x'
+check "git -C <dir> -c key=val commit"   deny  main 'git -C . -c user.name=t commit -m test:x'
+check "git -c … commit on feature"       allow feature/x 'git -c user.name=t commit -m test:x'
 
 echo "Force-push to a protected branch is blocked, wherever you stand:"
 check "push --force origin main (from feature)" deny  feature/x 'git push --force origin main'
@@ -416,7 +416,7 @@ secret_check() {
     FAIL=$((FAIL+1)); printf '  ❌ %s\n     harness: git add failed — nothing was staged to scan\n' "$desc"
     rm -rf "$dir"; return
   fi
-  guard_run "$dir" "git commit -m x"; verdict "$desc" "$expect"
+  guard_run "$dir" "git commit -m test:x"; verdict "$desc" "$expect"
   rm -rf "$dir"
 }
 # Regression: every pattern was anchored `^\+[^+].*`, demanding a character between
@@ -488,12 +488,12 @@ secret_check "++ line: password literal"      deny  src/a.py "++ $(printf 'pass%
 echo "The repo's own diff settings do not hide a staged key, and a .env leaving is not one entering:"
 # scan_case <desc> <expect> <setup> [<command>] — <setup> runs in the fixture repo before
 # the commit is judged, and must leave something staged; a setup that fails aborts the
-# run. <command> is what the agent runs, `git commit -m x` by default.
+# run. <command> is what the agent runs, `git commit -m test:x` by default.
 # The first five were allowed until the scan read the diff with --no-color, --no-ext-diff,
 # --no-textconv and --text: color.ui=always prefixed every added line with an escape
 # code, so no pattern anchored on "+" matched (probed 2026-10-05 on dev at adbabc5).
 scan_case() {
-  local desc="$1" expect="$2" setup="$3" cmd="${4:-git commit -m x}" dir
+  local desc="$1" expect="$2" setup="$3" cmd="${4:-git commit -m test:x}" dir
   dir=$(make_repo feature/x)
   (cd "$dir" && eval "$setup") >/dev/null 2>&1 || die "setup failed for: $desc"
   [ -n "$(git -C "$dir" diff --cached --name-only)" ] || die "setup staged nothing for: $desc"
@@ -508,10 +508,10 @@ scan_case "-diff attribute (binary)"         deny "echo '*.txt -diff' > .gitattr
 scan_case "textconv that redacts"            deny "echo '*.txt diff=r' > .gitattributes && git config diff.r.textconv 'sed s/AKIA/XXXX/' && $STAGE_KEY"
 # diff.relative cut the diff to the directory the commit ran from, so a key staged at the
 # root passed a commit made from a subdirectory (/dg, 2026-10-05).
-scan_case "diff.relative, commit from a subdirectory" deny "mkdir sub && echo s > sub/s && git config diff.relative true && $STAGE_KEY" 'cd sub && git commit -m x'
+scan_case "diff.relative, commit from a subdirectory" deny "mkdir sub && echo s > sub/s && git config diff.relative true && $STAGE_KEY" 'cd sub && git commit -m test:x'
 # The credential check passed root-relative names back as cwd-relative pathspecs, so from
 # a subdirectory nothing matched and it never ran — with no config at all.
-scan_case "a password at the root, commit from a subdirectory" deny "mkdir -p sub src && echo s > sub/s && printf 'password = \"hunter2hunter2\"\n' > src/config.py && git add src/config.py" 'cd sub && git commit -m x'
+scan_case "a password at the root, commit from a subdirectory" deny "mkdir -p sub src && echo s > sub/s && printf 'password = \"hunter2hunter2\"\n' > src/config.py && git add src/config.py" 'cd sub && git commit -m test:x'
 # A `-diff` attribute makes a large TEXT file look binary to git; the 1 MB limit is for
 # real binaries only, so a lockfile marked -diff is still read.
 scan_case "a key in a 2 MB text file marked -diff" deny "echo '*.lock -diff' > .gitattributes && for i in \$(seq 1 40000); do echo 'line of a large generated lockfile entry'; done > big.lock && printf '%s\\n' \"\$AKIA\" >> big.lock && git add .gitattributes big.lock"
@@ -574,11 +574,11 @@ say "$(grep -c 'do not unstage' <<<"$OUT")" 1 "mid-merge, the refusal says not t
 say "$(grep -c 'unstage and re-check' <<<"$OUT")" 0 "…and drops the advice to"
 rm -rf "$MD"; MD=$(make_repo feature/x)
 (cd "$MD" && eval "$STAGE_KEY") >/dev/null 2>&1 || die "could not stage a key in $MD"
-OUT=$(cd "$MD" && CLAUDE_PROJECT_DIR="$MD" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m x"}}' 2>/dev/null)
+OUT=$(cd "$MD" && CLAUDE_PROJECT_DIR="$MD" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m test:x"}}' 2>/dev/null)
 say "$(grep -c 'unstage and re-check' <<<"$OUT")" 1 "outside a merge, it still says to unstage"
 rm -rf "$MD"; MD=$(make_repo feature/x)
 (cd "$MD" && eval "git rev-parse HEAD > .git/MERGE_HEAD && $STAGE_KEY") >/dev/null 2>&1 || die "could not leave a MERGE_HEAD in $MD"
-OUT=$(cd "$MD" && CLAUDE_PROJECT_DIR="$MD" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m x"}}' 2>/dev/null)
+OUT=$(cd "$MD" && CLAUDE_PROJECT_DIR="$MD" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m test:x"}}' 2>/dev/null)
 say "$(grep -c 'unstage and re-check' <<<"$OUT")" 1 "a leftover MERGE_HEAD naming HEAD: the ordinary advice, not the merge's"
 rm -rf "$MD"
 
@@ -607,7 +607,7 @@ echo "Workflow rule 6 — branches are created as worktrees, on any branch:"
 # never judged. Made consistent, universal cost 7 of 405 real commands; narrowed instead.
 check "checkout -b on a feature branch"   allow feature/x 'git checkout -b feature/y'
 check "…and still denied on a protected branch when a commit shares the command" \
-                                          deny  main      'git commit -m x && git checkout -b feature/y'
+                                          deny  main      'git commit -m test:x && git checkout -b feature/y'
 check "checkout -B"                       deny  main      'git checkout -B feature/y'
 check "checkout -q -b (option before)"    deny  main      'git checkout -q -b feature/y'
 check "switch -c"                         deny  main      'git switch -c feature/y'
@@ -671,10 +671,10 @@ check_wt "force-push to main from a worktree"   deny  scratch feature/x 'git pus
 check_wt "checkout -b from a worktree on a feature branch" allow scratch feature/x 'git checkout -b feature/y'
 # A worktree checked out ON the protected branch: commits and destructive
 # commands there are the plain case, and were allowed too.
-check_wt "commit on main from a worktree"       deny  scratch main 'git commit -m x'
+check_wt "commit on main from a worktree"       deny  scratch main 'git commit -m test:x'
 # What the scoping is actually for must still hold: ordinary feature work in a
 # worktree is allowed, and a sibling repo is still none of our business.
-check_wt "commit on a feature branch in a worktree" allow scratch feature/x 'git commit -m x'
+check_wt "commit on a feature branch in a worktree" allow scratch feature/x 'git commit -m test:x'
 check_wt "push a feature branch from a worktree"    allow scratch feature/x 'git push --force origin feature/x'
 
 D=$(make_repo main); O=$(make_repo main)
@@ -748,7 +748,7 @@ check "…not with PR_ONLY_BRANCHES=off"   allow feature/x 'git branch -d main' 
 check "…nor with the policy off"         allow feature/x 'git branch -d main' \
       FLIGHT_RULES_PROTECTED_BRANCHES=off FLIGHT_RULES_PR_ONLY_BRANCHES='^main$'
 # Only the deletion: a commit on that main is the ref gate's to refuse, as before.
-check "…a commit on it is still the ref gate's" allow main 'git commit -m x' \
+check "…a commit on it is still the ref gate's" allow main 'git commit -m test:x' \
       FLIGHT_RULES_PROTECTED_BRANCHES='^dev$'
 # Matched case-insensitively, as every layer matches it: ^MAIN$ keeps main (security
 # review of #128).
@@ -787,7 +787,7 @@ rm -rf "$D"
 # review, R-1).
 # A remote, named and never reached: with none, the route pulls nothing (V15, below).
 with_origin() { git -C "$1" remote add origin https://example.invalid/r.git || die "could not add a remote in $1"; }
-for c in 'git checkout -b feature/y|main|checkout -b on main' 'git commit -m x|main|a commit on main'; do
+for c in 'git checkout -b feature/y|main|checkout -b on main' 'git commit -m test:x|main|a commit on main'; do
   D=$(make_repo "$(cut -d'|' -f2 <<<"$c")"); with_origin "$D"
   OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" \
         <<<"$(jq -n --arg c "$(cut -d'|' -f1 <<<"$c")" '{tool_input:{command:$c}}')" 2>/dev/null)
@@ -822,17 +822,17 @@ CHAIN="    git fetch origin && \\|    { git merge-base --is-ancestor origin/dev 
 # make it (0.29.0 release review, second pass, V15).
 D=$(make_repo main); mkdir -p "$D/.flight-rules"; printf 'INTEGRATION_BRANCH=dev\n' > "$D/.flight-rules/conf"
 git -C "$D" branch dev || die "could not make dev in $D"
-OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m x"}}' 2>/dev/null)
+OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m test:x"}}' 2>/dev/null)
 say "$(route_of "$OUT")|$(reason_of "$OUT" | grep -c '^This repository has no remote, so nothing is pulled: the branch is cut from the local dev as it stands\.$')|$(route_rows "$OUT" | grep -c 'origin')" "    git worktree add .flight-rules/worktrees/<name> -b feature/<name> dev && \\||1|0" "no remote: the route is the add from the local dev alone, said so, no row naming origin"
 (cd "$D" && bash -c "$(route_rows "$OUT" | sed 's|<name>|nr|g')") >/dev/null 2>&1
 say "$?$(git -C "$D" rev-parse -q --verify feature/nr)" "0$(git -C "$D" rev-parse dev)" "…and its rows, run as printed, cut the branch from it"
 rm -rf "$D"
 D=$(make_repo main); mkdir -p "$D/.flight-rules"; printf 'INTEGRATION_BRANCH=dev\n' > "$D/.flight-rules/conf"; with_origin "$D"
-OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m x"}}' 2>/dev/null)
+OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m test:x"}}' 2>/dev/null)
 say "$(route_of "$OUT")" "    git fetch origin && \\|    git branch --track dev origin/dev && \\|    git worktree add .flight-rules/worktrees/<name> -b feature/<name> dev && \\|" "no local dev (a clone): the route makes one from origin's, tracking it, then adds from it"
 say "$(route_rows "$OUT" | sed -n '1p;$p' | sed "s|^  cd '*$D'* |  cd <root> |" | tr '\n' '|')" "  cd <root> && \\|    cd .flight-rules/worktrees/<name>|" "…the first cd chained to the rest, the last after the add (T-1)"
 git -C "$D" branch dev || die "could not make dev in $D"
-OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m x"}}' 2>/dev/null)
+OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m test:x"}}' 2>/dev/null)
 say "$(route_of "$OUT")" "$CHAIN" "…a local dev no worktree holds: origin's commits brought in if any, the fetch and the add chained"
 # What the rows need said is prose above them: interactive zsh, the macOS default, reads
 # a `#` in a pasted row as an argument and an apostrophe as an open quote (V-1).
@@ -848,14 +848,14 @@ say "$(route_of "$OUT" | sed "s|'$D/dev wt'|<devwt>|")" "    git -C <devwt> pull
 say "$(reason_of "$OUT" | grep -c "^dev is checked out at '$D/dev wt', so the pull runs there: it brings in the commits origin/dev has that it lacks, if any, merging them if the two diverged\. If it fails, stop and ask, and leave whatever it left there to the person\.$")" "1" "…said in a prose line: on a failure, stop and ask, aborting nothing"
 # Named with git -C from outside the repo, as assistants write it: the lookup reads the
 # target repo, not the shell's (W-4).
-O=$(tmpd); OUT=$(cd "$O" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<"$(jq -n --arg c "git -C $D commit -m x" '{tool_input:{command:$c}}')" 2>/dev/null)
+O=$(tmpd); OUT=$(cd "$O" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<"$(jq -n --arg c "git -C $D commit -m test:x" '{tool_input:{command:$c}}')" 2>/dev/null)
 say "$(route_of "$OUT" | sed "s|'$D/dev wt'|<devwt>|")" "    git -C <devwt> pull --ff --no-rebase origin dev && \\|    git worktree add .flight-rules/worktrees/<name> -b feature/<name> dev && \\|" "…the same, named with git -C from outside the repo"
 rm -rf "$O"
 # Moved, with work staged in it: the rows, run whole, leave it for git worktree repair,
 # which a prune they once ran first had put past (B-1). The prose names the pull to run
 # after a repair, not "run it again" (C-1).
 echo s > "$D/dev wt/s" && git -C "$D/dev wt" add s && mv "$D/dev wt" "$D/moved" || die "could not move the dev worktree in $D"
-OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m x"}}' 2>/dev/null)
+OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m test:x"}}' 2>/dev/null)
 say "$(route_of "$OUT")" "$CHAIN" "…that worktree moved: git marks it prunable, so it is not pulled in, and not pruned"
 say "$(reason_of "$OUT" | grep -cxF "dev was checked out at '$D/dev wt', which is gone: moved, on a disk not mounted, or deleted, which git cannot tell apart, so stop and ask. If it was moved, repair it, then pull in it, and run the add below: git worktree repair <new path>, then git -C <new path> pull --ff --no-rebase origin dev. If it was deleted, prune, which clears every worktree git cannot find, then run the commands below: git worktree prune.")" "1" "…said in a prose line naming the path: stop and ask; repair and pull if moved, prune if deleted"
 (cd "$D" && bash -c "$(route_rows "$OUT" | sed 's|<name>|m|g')") >/dev/null 2>&1
@@ -866,15 +866,15 @@ say "$(git -C "$D" worktree repair "$D/moved" >/dev/null 2>&1 && git -C "$D/move
 # pull sent there ran in the checkout above it (C-3). A git wrapper hides the mark.
 M=$(cd "$D/moved" && pwd -P); rm -f "$D/moved/.git"
 gone_b() { reason_of "$1" | sed -E "s#'?$M'?#<m>#g; s#'?$D/moved'?#<m>#g" | grep -cxF "dev was checked out at <m>, whose .git file is missing or broken, so stop and ask. This restores it, staged work included, though git prints an error as it does: git worktree repair <m>. Then pull in it, and run the add below: git -C <m> pull --ff --no-rebase origin dev."; }
-OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m x"}}' 2>/dev/null)
+OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m test:x"}}' 2>/dev/null)
 say "$(route_of "$OUT") $(gone_b "$OUT")" "$CHAIN 1" "…its .git file gone, its folder left: not pulled in, and the prose says repair restores it"
 W=$(tmpd); printf '#!/bin/bash\nif [[ " $* " == *" worktree list "* ]]; then %q "$@" | grep -v "^prunable"; else exec %q "$@"; fi\n' "$(command -v git)" "$(command -v git)" > "$W/git" && chmod +x "$W/git" || die "could not write the git wrapper in $W"
-OUT=$(cd "$D" && PATH="$W:$PATH" CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m x"}}' 2>/dev/null)
+OUT=$(cd "$D" && PATH="$W:$PATH" CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m test:x"}}' 2>/dev/null)
 say "$(route_of "$OUT") $(gone_b "$OUT")" "$CHAIN 1" "…the same on a git too old to mark it prunable: read by its .git file, not pulled in"
 rm -rf "$W"
 say "$(git -C "$D" worktree repair "$D/moved" >/dev/null 2>&1; git -C "$D/moved" diff --cached --name-only)" "s" "…and repair restores it, its staged work there, though git exits 1"
 rm -rf "$D/moved"
-OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m x"}}' 2>/dev/null)
+OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m test:x"}}' 2>/dev/null)
 say "$(route_of "$OUT") $(reason_of "$OUT" | grep -c "^dev was checked out at .*/moved'*, which is gone: moved")" "$CHAIN 1" "…and the whole worktree deleted by hand: named as gone, not pulled in, not pruned"
 rm -rf "$D"
 # The chain, run as printed in a clone whose dev no worktree holds (owner, 2026-11-08):
@@ -892,7 +892,7 @@ local_moves()  { git -C "$U/r" worktree add -q "$U/lw" dev && git -C "$U/lw" com
 run_route() {   # <name> [zsh]: the route the guard prints in $U/r, run there — by bash, or
   # pasted into interactive zsh, the macOS default (V-1); the exit status
   local cmds
-  cmds=$(route_rows "$(cd "$U/r" && CLAUDE_PROJECT_DIR="$U/r" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m x"}}' 2>/dev/null)" | sed "s/<name>/$1/g")
+  cmds=$(route_rows "$(cd "$U/r" && CLAUDE_PROJECT_DIR="$U/r" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m test:x"}}' 2>/dev/null)" | sed "s/<name>/$1/g")
   [ -n "$cmds" ] || { echo "no route"; return; }
   if [ "${2:-}" = zsh ]; then (cd "$U/r" && zsh -f -i <<<"$cmds") >/dev/null 2>&1; else (cd "$U/r" && bash -c "$cmds") >/dev/null 2>&1; fi
   echo $?
@@ -914,7 +914,7 @@ say "$(run_route d) $(git -C "$U/r" rev-parse -q --verify feature/d || echo none
 say "$(run_route b)" "1" "…a refused chain does not cd into a worktree already at that name"
 # The first cd failing — the repo moved, a slip — stops it too: unchained, the update and
 # the add ran in whatever repo the shell was in, and cut a branch there (T-1).
-cmds=$(route_rows "$(cd "$U/r" && CLAUDE_PROJECT_DIR="$U/r" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m x"}}' 2>/dev/null)" | sed "s/<name>/c/g")
+cmds=$(route_rows "$(cd "$U/r" && CLAUDE_PROJECT_DIR="$U/r" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m test:x"}}' 2>/dev/null)" | sed "s/<name>/c/g")
 mv "$U/r" "$U/r.moved" || die "could not move $U/r"
 say "$( (cd "$U/o" && bash -c "$cmds") >/dev/null 2>&1; echo $?) $(git -C "$U/o" rev-parse -q --verify feature/c || echo none)" "1 none" "…the first cd failing: nothing runs in the repo the shell is in"
 mv "$U/r.moved" "$U/r" || die "could not move $U/r back"
@@ -957,7 +957,7 @@ layout_case() {   # <root|linked|missing> <online|offline|merging|merging-open>:
   esac
   # A merge in progress at the root lets a commit through — it may be the merge's own —
   # so there the route is asked for with checkout -b, which is refused all the same.
-  local c='git commit -m x'; [ -n "${h:-}" ] && c='git checkout -b feature/y'
+  local c='git commit -m test:x'; [ -n "${h:-}" ] && c='git checkout -b feature/y'
   out=$(cd "$r" && CLAUDE_PROJECT_DIR="$r" bash "$HOOK" <<<"{\"tool_input\":{\"command\":\"$c\"}}" 2>/dev/null)
   cmds=$(route_rows "$out" | sed 's|<prefix>/|feature/|; s/<name>/on/g')
   if [ -z "$cmds" ]; then echo "no route"; elif (cd "$r" && bash -c "$cmds") >/dev/null 2>&1; then echo ran; else echo refused; fi
@@ -1104,7 +1104,7 @@ PREFIX_FMT=(  'git --no-pager %s'
               'git --no-advice %s' )
 
 # Denied on a protected branch, whatever shape they arrive in.
-DANGER_MAIN=( 'git commit -m x'
+DANGER_MAIN=( 'git commit -m test:x'
               # Moved from DANGER_ANY on 2026-09-14. Branch creation is now judged on the
               # branch you stand on, like a commit — see the narrowing note in the guard.
               'git checkout -b feature/y'
@@ -1170,8 +1170,8 @@ GO_DENY=( "FLIGHT_RULES_GO_AHEAD=1 git commit --no-edit"
           "env FLIGHT_RULES_GO_AHEAD=1 git rebase main"
           "export FLIGHT_RULES_GO_AHEAD=1"
           "FLIGHT_RULES_GO_AHEAD='1' git merge --continue"
-          "FLIGHT_RULES_GO_AHEAD=\"1\" git commit -m x"
-          "FLIGHT_RULES_GO_AHEAD+=1 git commit -m x"
+          "FLIGHT_RULES_GO_AHEAD=\"1\" git commit -m test:x"
+          "FLIGHT_RULES_GO_AHEAD+=1 git commit -m test:x"
           "declare -x FLIGHT_RULES_GO_AHEAD=1" )
 GO_ALLOW=( "FLIGHT_RULES_GO_AHEAD=0 git status --short"
            "unset FLIGHT_RULES_GO_AHEAD" )
@@ -1189,12 +1189,12 @@ while [ $i -lt ${#WRAP_NAME[@]} ]; do
 done
 printf '  ✅ %s go-ahead wrapper × core combinations\n' "$(( ${#WRAP_NAME[@]} * (2 * ${#GO_DENY[@]} + ${#GO_ALLOW[@]}) ))"
 echo "The go-ahead refusal holds where the branch policy does not reach:"
-check "with PROTECTED_BRANCHES=off"  deny feature/x "FLIGHT_RULES_GO_AHEAD=1 git commit -m x" FLIGHT_RULES_PROTECTED_BRANCHES=off
-guard_run "$GEN_FEAT" "FLIGHT_RULES_GO_AHEAD=1 git commit -m x"
+check "with PROTECTED_BRANCHES=off"  deny feature/x "FLIGHT_RULES_GO_AHEAD=1 git commit -m test:x" FLIGHT_RULES_PROTECTED_BRANCHES=off
+guard_run "$GEN_FEAT" "FLIGHT_RULES_GO_AHEAD=1 git commit -m test:x"
 verdict "…and says why, and what to give the person" deny \
         "going ahead is the person's decision" "FLIGHT_RULES_GO_AHEAD=1 <the command that was stopped>"
 GO_SIB=$(make_repo main)
-guard_run "$GEN_FEAT" "git -C $GO_SIB status && FLIGHT_RULES_GO_AHEAD=1 git -C $GO_SIB commit -m x"
+guard_run "$GEN_FEAT" "git -C $GO_SIB status && FLIGHT_RULES_GO_AHEAD=1 git -C $GO_SIB commit -m test:x"
 verdict "in a sibling repo the project does not police" deny
 rm -rf "$GO_SIB"
 check "a name that merely starts the same is not it" allow feature/x "FLIGHT_RULES_GO_AHEAD_LATER=1 git status"
@@ -1236,7 +1236,7 @@ mgc allow "from a worktree, finishing the main checkout's merge is waived" \
 git -C "$MR" worktree add -q "$MR/.flight-rules/worktrees/d" -b dev >/dev/null 2>&1 \
   || die "could not add a dev worktree to $MR"
 mgc deny  "from the main checkout, a merge there does not waive a commit in a worktree on dev" \
-    "$MR" "$MR" "git -C $MR/.flight-rules/worktrees/d commit -m x"
+    "$MR" "$MR" "git -C $MR/.flight-rules/worktrees/d commit -m test:x"
 printf '%s' "$(git -C "$MR" rev-parse HEAD)" > "$(git -C "$MR/.flight-rules/worktrees/d" rev-parse --absolute-git-dir)/MERGE_HEAD"
 mgc allow "from the main checkout, finishing a merge in a worktree on dev is waived" \
     "$MR" "$MR" "git -C $MR/.flight-rules/worktrees/d commit --no-edit"
@@ -1248,10 +1248,10 @@ LP=$(make_repo main); LQ=$(make_repo feature/q); mkdir -p "$LP/sub"
 ln -s "$LP/sub" "$LQ/lnk" || die "could not link $LQ/lnk to $LP/sub"
 [ "$(git -C "$LQ/lnk/.." branch --show-current)" = main ] || die "git -C lnk/.. did not reach $LP"
 mgc deny  "git -C through a link and ..: judged where git goes, the project's main" \
-    "$LQ" "$LP" "git -C lnk/.. commit -m x"
+    "$LQ" "$LP" "git -C lnk/.. commit -m test:x"
 rm -rf "$LP" "$LQ"
 mgc deny  "a merge in the cwd's repo does not waive a commit to another repo's main" \
-    "$MR" "$NM" "git -C $NM commit -m x"
+    "$MR" "$NM" "git -C $NM commit -m test:x"
 rm -rf "$MR" "$NM"
 
 echo "…and the project is found as git finds it, whatever the shell's cd settings (third fix review):"
@@ -1263,7 +1263,7 @@ LB=$(make_repo main); LA=$(make_repo feature/a); mkdir -p "$LB/sub"
 ln -s "$LB/sub" "$LA/proj" || die "could not link $LA/proj to $LB/sub"
 [ "$(git -C "$LA/proj" rev-parse --git-common-dir)" = "../.git" ] || die "git did not answer ../.git from the linked subdirectory: the case below tests nothing"
 mgc deny  "project dir a symlinked subdirectory whose link sits in another repo: a commit on main is refused" \
-    "$LA/proj" "$LA/proj" "git commit -m x"
+    "$LA/proj" "$LA/proj" "git commit -m test:x"
 rm -rf "$LA" "$LB"
 # An exported CDPATH holding `.` made `cd .git` print where it went, so the comparison
 # never matched and the branch policy was off — for a worktree on dev committed to from
@@ -1271,14 +1271,14 @@ rm -rf "$LA" "$LB"
 MR=$(make_repo main)
 git -C "$MR" worktree add -q "$MR/.flight-rules/worktrees/d" -b dev >/dev/null 2>&1 || die "could not add a dev worktree to $MR"
 CDPATH=.:/usr mgc deny "CDPATH=.:/usr exported: a commit in a worktree on dev is still refused" \
-    "$MR" "$MR" "git -C $MR/.flight-rules/worktrees/d commit -m x"
+    "$MR" "$MR" "git -C $MR/.flight-rules/worktrees/d commit -m test:x"
 # …and with the project dir a subdirectory of its repo, committing on main from the top:
 # the target's `.git` is the relative answer CDPATH bent. The case before this one, with
 # target_root == the project dir, short-circuited before the compare and could not fail
 # (fourth fix review).
 mkdir -p "$MR/sub"
 CDPATH=.:/usr mgc deny "…and a commit on main, the project dir a subdirectory of the checkout" \
-    "$MR" "$MR/sub" "git commit -m x"
+    "$MR" "$MR/sub" "git commit -m test:x"
 rm -rf "$MR"
 
 echo "…and a harmless command is not made dangerous by its neighbour:"
@@ -1334,54 +1334,54 @@ echo "The target is resolved per segment, not per command (#61):"
 # `git -C other status && git commit` from a repo with a staged key scanned `other`.
 D=$(make_repo dev); O=$(make_repo feature/elsewhere)
 seg() { guard_run "$D" "$3"; verdict "$2" "$1"; }   # seg <expect> <desc> <command> — from $D, scoped to $D
-seg deny  "the #61 shape: -C elsewhere on a status, then a bare commit"   "git -C $O status && git commit -m x"
-seg deny  "cd elsewhere AFTER the commit does not retarget it"            "git commit -m x && cd $O"
-seg deny  "-C on the commit segment beats an earlier cd elsewhere"        "cd $O && git -C $D commit -m x"
-seg deny  "cd elsewhere, then cd back, then commit"                       "cd $O && git status && cd $D && git commit -m x"
-seg allow "cd elsewhere, then commit: aimed there, not ours"              "cd $O && git commit -m x"
-seg allow "-C elsewhere on the commit itself: aimed there, not ours"      "git -C $O commit -m x"
+seg deny  "the #61 shape: -C elsewhere on a status, then a bare commit"   "git -C $O status && git commit -m test:x"
+seg deny  "cd elsewhere AFTER the commit does not retarget it"            "git commit -m test:x && cd $O"
+seg deny  "-C on the commit segment beats an earlier cd elsewhere"        "cd $O && git -C $D commit -m test:x"
+seg deny  "cd elsewhere, then cd back, then commit"                       "cd $O && git status && cd $D && git commit -m test:x"
+seg allow "cd elsewhere, then commit: aimed there, not ours"              "cd $O && git commit -m test:x"
+seg allow "-C elsewhere on the commit itself: aimed there, not ours"      "git -C $O commit -m test:x"
 seg allow "-C elsewhere on a status alone is just a status"               "git -C $O status"
-seg allow "a relative -C after a cd is relative to the cd, not the cwd"  "cd $O && git -C . commit -m x"
-seg allow "…and so is a relative cd in a subshell"                         "cd $O && (cd . && git commit -m x)"
-seg deny  "a relative -C with no cd is relative to the cwd"                "git -C . commit -m x"
+seg allow "a relative -C after a cd is relative to the cd, not the cwd"  "cd $O && git -C . commit -m test:x"
+seg allow "…and so is a relative cd in a subshell"                         "cd $O && (cd . && git commit -m test:x)"
+seg deny  "a relative -C with no cd is relative to the cwd"                "git -C . commit -m test:x"
 # From the cross-family pre-review of this change (2026-10-04). `cd` is a directory change
 # only as the command of its segment; `-C` is found after other global flags and may be
 # quoted.
 seg deny  "'cd /tmp' inside a commit message does not retarget the commit" 'git commit -m "cd /tmp"'
-seg deny  "…nor does an echo of it in an earlier segment"                  'echo "cd /tmp" && git commit -m x'
-seg allow "cd as the first command of a brace group is a cd"              "{ cd $O && git commit -m x; }"
-seg allow "…and, as in the shell, it persists past the closing brace"      "{ cd $O && git status; } && git commit -m x"
-seg allow "-C after another global flag is still read"                     "git --no-pager -C $O commit -m x"
-seg deny  "…and judged where it points"                                    "cd $O && git --no-pager -C $D commit -m x"
+seg deny  "…nor does an echo of it in an earlier segment"                  'echo "cd /tmp" && git commit -m test:x'
+seg allow "cd as the first command of a brace group is a cd"              "{ cd $O && git commit -m test:x; }"
+seg allow "…and, as in the shell, it persists past the closing brace"      "{ cd $O && git status; } && git commit -m test:x"
+seg allow "-C after another global flag is still read"                     "git --no-pager -C $O commit -m test:x"
+seg deny  "…and judged where it points"                                    "cd $O && git --no-pager -C $D commit -m test:x"
 mkdir -p "$O/with space" && git init -q -b feature/spaced "$O/with space" 2>/dev/null \
   && git -C "$O/with space" commit -q --allow-empty -m i 2>/dev/null
-seg allow "a quoted -C path with a space resolves whole"                   "git -C \"$O/with space\" commit -m x"
+seg allow "a quoted -C path with a space resolves whole"                   "git -C \"$O/with space\" commit -m test:x"
 mkdir -p "$D/my dir"
-seg deny  "…and so does a quoted cd path with a space, here on dev"        "cd \"$D/my dir\" && git commit -m x"
+seg deny  "…and so does a quoted cd path with a space, here on dev"        "cd \"$D/my dir\" && git commit -m test:x"
 # The scan follows the commit. A key staged HERE must be caught when the commit is here,
 # whatever another segment names; and a commit aimed at the other repo scans that repo.
 # Assembled at run time: the guard scans this file's own staged diff, and a literal
 # key here is exactly what it blocks (it did, 2026-10-04 — the right answer).
 printf 'AKIA%s\n' IOSFODNN7EXAMPLE > "$D/leak.txt"; git -C "$D" add leak.txt >/dev/null 2>&1
 git -C "$D" checkout -q -b feature/here 2>/dev/null   # off the protected branch, so only the scan can deny
-seg deny  "staged key here is caught despite -C elsewhere on another segment" "git -C $O status && git commit -m x"
-seg deny  "…and despite a cd elsewhere after the commit"                       "git commit -m x && cd $O"
+seg deny  "staged key here is caught despite -C elsewhere on another segment" "git -C $O status && git commit -m test:x"
+seg deny  "…and despite a cd elsewhere after the commit"                       "git commit -m test:x && cd $O"
 # Allowed until 2026-10-05: the commit is aimed at $O, which is clean. Now the cwd is
 # scanned whatever the command's cd's say, because the scope reading can be fooled (see
 # below), so a key staged where the command was typed blocks it — and the deny names it.
-seg deny  "a commit aimed at the other repo still scans the cwd"                 "cd $O && git commit -m x"
+seg deny  "a commit aimed at the other repo still scans the cwd"                 "cd $O && git commit -m test:x"
 # A `cd` inside `( … )` or `$( … )` ends at the `)` (#70). It used to persist for the
 # guard, so the scan read the other repo, found it clean, and let the key here through.
-seg deny  "a cd inside ( … ) does not move the scan off the commit's repo"      "(cd $O && make) && git commit -m x"
-seg deny  "…nor does one inside \$( … )"                                         "x=\$(cd $O && pwd) && git commit -m x"
+seg deny  "a cd inside ( … ) does not move the scan off the commit's repo"      "(cd $O && make) && git commit -m test:x"
+seg deny  "…nor does one inside \$( … )"                                         "x=\$(cd $O && pwd) && git commit -m test:x"
 seg deny  "an unbalanced ) in a commit message does not disturb the target"     'git commit -m "fix)" && true'
 # The splitter's paren scope is a guess (quotes, heredocs, `case` are not parsed), so the
 # scan does not use it: the cwd and every repo a `cd` names are scanned too. Each of these
 # fooled the scoped reading in review (/dg, 2026-10-05) and is caught by the union.
-seg deny  "a quoted ) inside a subshell, then a cd: the cwd is still scanned"    "(echo \"doing ) thing\" && cd $O && true) && git commit -m x"
-seg deny  "a case pattern ) inside a subshell, then a cd"                        "(case x in x) cd $O ;; esac) && git commit -m x"
+seg deny  "a quoted ) inside a subshell, then a cd: the cwd is still scanned"    "(echo \"doing ) thing\" && cd $O && true) && git commit -m test:x"
+seg deny  "a case pattern ) inside a subshell, then a cd"                        "(case x in x) cd $O ;; esac) && git commit -m test:x"
 seg deny  "a quoted ( inside a subshell pairs with the real )"                   "(cd $O && git commit -m \"wip (part\") && git commit -m y"
-seg deny  "a cd in a pipeline runs in a subshell"                                "cd $O | true; git commit -m x"
+seg deny  "a cd in a pipeline runs in a subshell"                                "cd $O | true; git commit -m test:x"
 seg deny  "heredoc text with stray parens around a real cd"                      "cat > n.md <<'EOF'
 - see (below
 EOF
@@ -1389,7 +1389,7 @@ cd $O
 cat > m.md <<'EOF'
 - done :)
 EOF
-cd $D && git commit -m x"
+cd $D && git commit -m test:x"
 seg deny  "the commit-message heredoc with a 1) list, key here"                  "git commit -m \"\$(cat <<'EOF'
 fix: thing (scope)
 
@@ -1397,18 +1397,18 @@ fix: thing (scope)
 2) second
 EOF
 )\""
-seg deny  "a commit inside a subshell elsewhere still scans the cwd it was typed in" "(cd $O && git commit -m x)"
+seg deny  "a commit inside a subshell elsewhere still scans the cwd it was typed in" "(cd $O && git commit -m test:x)"
 # Every commit's repo is scanned, not the first one's (#69). A command that commits in
 # two repos had the second one's staged diff never looked at.
-seg deny  "a key here is caught when another repo's commit comes first"         "git -C $O commit -m a && git commit -m x"
+seg deny  "a key here is caught when another repo's commit comes first"         "git -C $O commit -m a && git commit -m test:x"
 git -C "$D" reset -q leak.txt 2>/dev/null
 printf 'AKIA%s\n' IOSFODNN7EXAMPLE > "$O/leak.txt"; git -C "$O" add leak.txt >/dev/null 2>&1
-seg deny  "a key staged in the SECOND commit's repo is caught (-C)"             "git commit -m x && git -C $O commit -m b"
-seg deny  "…and when the second commit is reached by cd"                         "git commit -m x && cd $O && git commit -m b"
-seg allow "a key in a repo the command never names is not its business"        "git commit -m x"
-seg deny  "a key in a repo the command cds through is — a false deny, by design" "cd $O && git status; cd $D && git commit -m x"
+seg deny  "a key staged in the SECOND commit's repo is caught (-C)"             "git commit -m test:x && git -C $O commit -m b"
+seg deny  "…and when the second commit is reached by cd"                         "git commit -m test:x && cd $O && git commit -m b"
+seg allow "a key in a repo the command never names is not its business"        "git commit -m test:x"
+seg deny  "a key in a repo the command cds through is — a false deny, by design" "cd $O && git status; cd $D && git commit -m test:x"
 OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" \
-      <<<"$(jq -n --arg c "cd $O && git status; cd $D && git commit -m x" '{tool_input:{command:$c}}')" 2>/dev/null)
+      <<<"$(jq -n --arg c "cd $O && git status; cd $D && git commit -m test:x" '{tool_input:{command:$c}}')" 2>/dev/null)
 if grep -qF "In $O:" <<<"$OUT"; then PASS=$((PASS+1)); printf '  ✅ …and the deny names the repo holding the key\n'
 else FAIL=$((FAIL+1)); printf '  ❌ …and the deny names the repo holding the key\n     got: %s\n' "$OUT"; fi
 git -C "$O" reset -q leak.txt 2>/dev/null
@@ -1424,10 +1424,10 @@ echo "Paren scope still decides the BRANCH verdict (#70):"
 # The scan no longer depends on the scope; the branch policy still does, so the stack is
 # pinned here, from a protected checkout with nothing staged.
 D=$(make_repo dev); O=$(make_repo feature/elsewhere)
-seg allow "a commit inside ( cd elsewhere … ) is aimed there"                    "(cd $O && git commit -m x)"
-seg allow "a closing ) restores the directory of its own (, not the cwd"         "(cd $O && (cd $D && true) && git commit -m x)"
-seg deny  "…and the outer ) restores the cwd"                                    "(cd $O && (cd $D && true)) && git commit -m x"
-seg deny  "\$(( )) arithmetic is balanced and changes nothing"                  "n=\$((1+2)) && git commit -m x"
+seg allow "a commit inside ( cd elsewhere … ) is aimed there"                    "(cd $O && git commit -m test:x)"
+seg allow "a closing ) restores the directory of its own (, not the cwd"         "(cd $O && (cd $D && true) && git commit -m test:x)"
+seg deny  "…and the outer ) restores the cwd"                                    "(cd $O && (cd $D && true)) && git commit -m test:x"
+seg deny  "\$(( )) arithmetic is balanced and changes nothing"                  "n=\$((1+2)) && git commit -m test:x"
 rm -rf "$D" "$O"
 
 echo "The scan is bounded, and closed at the bound:"
@@ -1435,13 +1435,13 @@ echo "The scan is bounded, and closed at the bound:"
 # hundreds of them would run the hook past its timeout, and a killed hook lets the
 # command through unchecked — so past the bound it denies instead. 2026-10-05.
 D=$(make_repo feature/x)
-MANY=$(for i in $(seq 1 100); do printf 'cd /tmp/d%d\n' "$i"; done; echo "cd $D && git commit -m x")
+MANY=$(for i in $(seq 1 100); do printf 'cd /tmp/d%d\n' "$i"; done; echo "cd $D && git commit -m test:x")
 SECONDS=0
 seg deny  "a commit after 100 distinct cd targets is denied, not scanned"        "$MANY"
 T=$SECONDS
 if [[ $T -le 20 ]]; then PASS=$((PASS+1)); printf '  ✅ …in %ss\n' "$T"
 else FAIL=$((FAIL+1)); printf '  ❌ …in %ss (want ≤20)\n' "$T"; fi
-SAME=$(for i in $(seq 1 100); do printf 'cd %s\n' "$D"; done; echo "git commit -m x")
+SAME=$(for i in $(seq 1 100); do printf 'cd %s\n' "$D"; done; echo "git commit -m test:x")
 seg allow "one directory named 100 times is one entry, not a hundred"           "$SAME"
 rm -rf "$D"
 
@@ -1467,8 +1467,8 @@ echo "An unresolvable cd target: the SECRET half is fixed, the branch half is no
 #     common shape in this project's own transcripts. It would deny all of them. The
 #     branch half is backstopped by the ref gate; this is F6's accepted limit, recorded
 #     in hooks/README.md, not an oversight.
-check "cd \$(...) then commit is allowed"  allow main 'cd "$(git rev-parse --show-toplevel)" && git commit -m x'
-check "cd \$VAR then commit is allowed"    allow main 'cd "$REPO_ROOT" && git commit -m x'
+check "cd \$(...) then commit is allowed"  allow main 'cd "$(git rev-parse --show-toplevel)" && git commit -m test:x'
+check "cd \$VAR then commit is allowed"    allow main 'cd "$REPO_ROOT" && git commit -m test:x'
 # …while a resolvable `cd . && git commit` on main is denied: the cd-prefix wrapper above.
 
 echo "A staged secret is caught even when the target repo cannot be resolved:"
@@ -1480,9 +1480,9 @@ for pfx in 'cd "$(git rev-parse --show-toplevel)" && ' 'cd "$REPO_ROOT" && ' 'gi
   printf '%s\n' "$AKIA" > "$D/leak.txt"
   git -C "$D" add leak.txt >/dev/null 2>&1
   case "$pfx" in
-    'git --no-pager ') cmd="git --no-pager commit -m x" ;;
-    '')                cmd="git commit -m x" ;;
-    *)                 cmd="${pfx}git commit -m x" ;;
+    'git --no-pager ') cmd="git --no-pager commit -m test:x" ;;
+    '')                cmd="git commit -m test:x" ;;
+    *)                 cmd="${pfx}git commit -m test:x" ;;
   esac
   OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" \
         <<<"$(jq -n --arg c "$cmd" '{tool_input:{command:$c}}')" 2>/dev/null)
@@ -1597,7 +1597,7 @@ big_binary() {  # <label> <file name> [<.gitattributes line>]
     && printf '%s\n' "$GHP" > "$D/t.txt" || die "could not write $2"
   if [ -n "${3:-}" ]; then echo "$3" > "$D/.gitattributes" || die "could not write .gitattributes"; fi
   git -C "$D" add -A || die "could not stage $2"
-  OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m x"}}' 2>/dev/null); rc=$?
+  OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m test:x"}}' 2>/dev/null); rc=$?
   if [[ $rc -eq 0 ]] && grep -q 'GitHub token' <<<"$OUT" && ! grep -q 'AWS access key' <<<"$OUT"; then
     PASS=$((PASS+1)); printf '  ✅ %s: not read, the token beside it found\n' "$1"
   else
@@ -1622,7 +1622,7 @@ echo "A long heredoc and a commit are judged well inside the hook's timeout (#73
 D=$(make_repo feature/x)
 printf '%s\n' "$AKIA" > "$D/leak.txt"; git -C "$D" add leak.txt >/dev/null 2>&1 || die "could not stage the key"
 BODY=$(for i in $(seq 1 1600); do printf 'x_%04d = compute(value_%04d) + 1  # c\n' "$i" "$i"; done)
-CMD=$(printf 'cat > f.py <<EOF\n%s\nEOF\ngit add f.py && git commit -m x' "$BODY")
+CMD=$(printf 'cat > f.py <<EOF\n%s\nEOF\ngit add f.py && git commit -m test:x' "$BODY")
 [ "${#CMD}" -gt 60000 ] || die "the long command is only ${#CMD} bytes"
 START=$SECONDS
 OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" \
@@ -1656,26 +1656,26 @@ SH
 chmod +x "$SHIM/git" || die "could not build the failing git"
 echo clean > "$D/a.py" && printf '\000\001bin' > "$D/b.bin" && git -C "$D" add a.py b.bin >/dev/null 2>&1 \
   || die "could not stage the clean files"
-guard_run "$D" "git commit -m x" PATH="$SHIM:$PATH"
+guard_run "$D" "git commit -m test:x" PATH="$SHIM:$PATH"
 verdict "the stand-in git, failing nothing, allows a clean commit" allow
 for f in --raw --text --name-only --name-status; do
-  guard_run "$D" "git commit -m x" FAIL_ON="$f" PATH="$SHIM:$PATH"
+  guard_run "$D" "git commit -m test:x" FAIL_ON="$f" PATH="$SHIM:$PATH"
   verdict "git diff $f fails — denied, with git's error" deny "could not read what is staged" "git-said-$f"
 done
 # The size lookup reads its input from stdin, so a re-run for its error has nothing to
 # say; its status is the message.
-guard_run "$D" "git commit -m x" FAIL_ON="--batch-check=%(objectsize)" PATH="$SHIM:$PATH"
+guard_run "$D" "git commit -m test:x" FAIL_ON="--batch-check=%(objectsize)" PATH="$SHIM:$PATH"
 verdict "git cat-file --batch-check fails — denied" deny "could not read what is staged" "batch-check exited 128"
 # The credential filter is a step too: an awk that fails there is a deny, not "nothing
 # found". The stand-in awk fails when its program reads the binaries' list.
 REAL_AWK=$(command -v awk)
 printf '#!/bin/sh\n[ -n "$FAIL_AWK" ] && case "$*" in *ENVIRON*) echo awk-said >&2; exit 2 ;; esac\nexec "%s" "$@"\n' "$REAL_AWK" > "$SHIM/awk" \
   && chmod +x "$SHIM/awk" || die "could not build the failing awk"
-guard_run "$D" "git commit -m x" FAIL_AWK=1 PATH="$SHIM:$PATH"
+guard_run "$D" "git commit -m test:x" FAIL_AWK=1 PATH="$SHIM:$PATH"
 verdict "the credential filter (awk) fails — denied" deny "could not read what is staged" "filtering the staged diff"
 # A git that dies mid-record: its partial record and the status record must not merge
 # into one the loop skips.
-guard_run "$D" "git commit -m x" FAIL_ON=--raw PARTIAL=1 PATH="$SHIM:$PATH"
+guard_run "$D" "git commit -m test:x" FAIL_ON=--raw PARTIAL=1 PATH="$SHIM:$PATH"
 verdict "git diff --raw fails after partial output — denied, with its status" deny "--raw exited 128"
 rm -rf "$D"
 
@@ -1698,7 +1698,7 @@ mkdir -p "$D/src/$_long" || die "could not build the large tree"
 for i in $(seq 1 9000); do echo "v = $i" > "$D/src/$_long/file_$i.py"; done
 echo 'password = "hunter2hunter2"' > "$D/src/$_long/file_9000.py"
 git -C "$D" add src >/dev/null 2>&1 || die "could not stage the large tree"
-guard_run "$D" "git commit -m x"
+guard_run "$D" "git commit -m test:x"
 verdict "9,000 staged files: read whole, the credential literal among them found" deny "hardcoded credential"
 grep -q 'could not read' <<<"$GUARD_OUT" && { FAIL=$((FAIL+1)); printf '  ❌ …and no read failed\n'; } \
   || { PASS=$((PASS+1)); printf '  ✅ …and no read failed\n'; }
@@ -1713,7 +1713,7 @@ mkdir -p "$D/assets/$_dir" || die "could not build the binary tree"
 for i in $(seq 1 3000); do printf '\000%s' "$i" > "$D/assets/$_dir/icon_$i.bin"; done
 echo 'password = "hunter2hunter2"' > "$D/app.py"
 git -C "$D" add . >/dev/null 2>&1 || die "could not stage the binary tree"
-guard_run "$D" "git commit -m x"
+guard_run "$D" "git commit -m test:x"
 verdict "3,000 staged binaries: the credential literal in source is still found" deny "hardcoded credential"
 rm -rf "$D"
 
@@ -1728,7 +1728,7 @@ for byte in '\000' '\001'; do
     D=$(make_repo feature/x)
     { echo "x = 1"; printf 'junk%bjunk\n' "$byte"; echo "$payload"; } > "$D/app.py"
     git -C "$D" add app.py || die "could not stage the control-byte fixture"
-    guard_run "$D" "git commit -m x"
+    guard_run "$D" "git commit -m test:x"
     verdict "a $byte byte in the file does not hide \`${payload%% *}…\` from the scan" deny "$want"
     rm -rf "$D"
   done
@@ -1740,17 +1740,17 @@ done
 for byte in '\000' '\001'; do
   D=$(make_repo feature/x); printf 'password = \"hunter2%bhunter2hunter2\"\n' "$byte" > "$D/app.py"
   git -C "$D" add app.py || die "could not stage the split-literal fixture"
-  guard_run "$D" "git commit -m x"
+  guard_run "$D" "git commit -m test:x"
   verdict "a $byte inside the credential literal does not split it" deny "hardcoded credential"
   rm -rf "$D"
   D=$(make_repo feature/x); printf 'pass%bword = \"hunter2hunter2hunter2\"\n' "$byte" > "$D/app.py"
   git -C "$D" add app.py || die "could not stage the split-keyword fixture"
-  guard_run "$D" "git commit -m x"
+  guard_run "$D" "git commit -m test:x"
   verdict "a $byte inside the keyword does not split it" deny "hardcoded credential"
   rm -rf "$D"
   D=$(make_repo feature/x); mkdir -p "$D/tests"; printf 'junk%bjunk\npassword = \"hunter2hunter2\"\n' "$byte" > "$D/tests/fx.py"
   git -C "$D" add tests || die "could not stage the exempt-file fixture"
-  guard_run "$D" "git commit -m x"
+  guard_run "$D" "git commit -m test:x"
   verdict "a $byte in a test file: the name exemption still holds — allowed" allow
   rm -rf "$D"
 done
@@ -1759,12 +1759,12 @@ done
 # binary with no such string is not — the ordinary case, paired with the deny above.
 D=$(make_repo feature/x); printf '\000\001PNG\000 password = \"hunter2hunter2\" \000\n' > "$D/img.png"
 git -C "$D" add img.png || die "could not stage the binary fixture"
-guard_run "$D" "git commit -m x"
+guard_run "$D" "git commit -m test:x"
 verdict "a binary holding a credential-shaped string is reported (no exemption to plant)" deny "hardcoded credential"
 rm -rf "$D"
 D=$(make_repo feature/x); printf '\000\001PNG\000\377\376 pixels \000\n' > "$D/img.png"; echo "x = 1" > "$D/app.py"
 git -C "$D" add . || die "could not stage the clean binary fixture"
-guard_run "$D" "git commit -m x"
+guard_run "$D" "git commit -m test:x"
 verdict "a binary with no credential-shaped string, beside clean source — allowed" allow
 rm -rf "$D"
 
@@ -1775,7 +1775,7 @@ for cfg in "diff.dstPrefix x" "diff.noprefix true" "diff.mnemonicPrefix true"; d
   D=$(make_repo feature/x); mkdir -p "$D/tests"
   echo 'password = "hunter2hunter2"' > "$D/tests/fx.py" && git -C "$D" add tests && git -C "$D" config $cfg \
     || die "could not build the $cfg fixture"
-  guard_run "$D" "git commit -m x"
+  guard_run "$D" "git commit -m test:x"
   verdict "with $cfg, a test fixture's password is still a test file's" allow
   rm -rf "$D"
 done
@@ -1787,7 +1787,7 @@ for c in "allow|setup guide.md" "allow|test_login flow.py" "allow|notes on sign 
   D=$(make_repo feature/x); f=${c#*|}; mkdir -p "$D/$(dirname "$f")"
   { case "$f" in *.bin) printf '\000' ;; esac; echo 'password = "correcthorsebattery"'; } > "$D/$f" \
     && git -C "$D" add . || die "could not stage $f"
-  guard_run "$D" "git commit -m x"
+  guard_run "$D" "git commit -m test:x"
   verdict "a credential-shaped line in \"$f\": ${c%%|*}" "${c%%|*}"
   rm -rf "$D"
 done
@@ -1799,12 +1799,12 @@ echo "A ~ or \$HOME commit target, from outside every repo (2026-10-12):"
 # repo's own git hook scans it if it runs one.
 H=$(tmpd); R=$(make_repo feature/x); mv "$R" "$H/r"
 printf 'AKIA%s\n' IOSFODNN7EXAMPLE > "$H/r/k.txt" && git -C "$H/r" add k.txt || die "could not stage in \$HOME/r"
-for c in 'cd ~/r && git commit -m x' 'cd $HOME/r && git commit -m x' 'cd "$HOME/r" && git commit -m x' \
-         'cd ${HOME}/r && git commit -m x' 'git -C ~/r commit -m x'; do
+for c in 'cd ~/r && git commit -m test:x' 'cd $HOME/r && git commit -m test:x' 'cd "$HOME/r" && git commit -m test:x' \
+         'cd ${HOME}/r && git commit -m test:x' 'git -C ~/r commit -m test:x'; do
   guard_run "$H" "$c" HOME="$H"
   verdict "$c — the key is found" deny "AWS access key"
 done
-guard_run "$H" 'cd "$REPO" && git commit -m x' HOME="$H"
+guard_run "$H" 'cd "$REPO" && git commit -m test:x' HOME="$H"
 verdict 'cd "$REPO" && git commit, from outside every repo — allowed, unscanned (owner'"'"'s call)' allow
 rm -rf "$H"
 
