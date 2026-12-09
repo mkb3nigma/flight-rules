@@ -230,6 +230,54 @@ if [ -n "$T" ]; then
   rm -rf "$T"
 fi
 
+echo "A guide's audit scores every topic file in its table:"
+# audit.md scores each area from the rules whose ID letter it names (`UX-A` …). A topic
+# file added to SKILL.md's table and missing from that list is walked, its findings
+# filed, and its area never scored, with nothing to say so: visual-craft.md (UX-K) was
+# the first letter added after the list was written (owner, 2026-12-09). Only the score
+# section counts, so a letter named elsewhere in audit.md does not pass.
+# audit_verdict <dir>: one line per problem; a guide with no audit.md has none.
+audit_verdict() {
+  local d="$1" topics scored f p l
+  [ -f "$d/audit.md" ] || return 0
+  topics=$(sed -n -E 's/^\| `([A-Za-z0-9._-]+\.md)` beside this file \|.*/\1/p' "$d/SKILL.md")
+  [ -n "$topics" ] || { echo "$d/SKILL.md: no topic table row read — this test is reading the wrong thing"; return 0; }
+  scored=$(awk '/^## The score/{f=1; next} /^## /{f=0} f' "$d/audit.md")
+  [ -n "$scored" ] || { echo "$d/audit.md: no '## The score' section read — this test is reading the wrong thing"; return 0; }
+  for f in $topics; do
+    [ -f "$d/$f" ] || continue   # a missing file is the check above's to name
+    p=$(sed -n -E 's/^- \*\*(([A-Z]{2,4}-)?[A-Z])[0-9]+\*\* .*/\1/p' "$d/$f" | sort -u)
+    [ -n "$p" ] || { echo "$d/$f is in the topic table, but no rule ID was read from it"; continue; }
+    for l in $p; do grep -qF "\`$l\`" <<<"$scored" || echo "$d/audit.md scores no area for $l, the rules of $f"; done
+  done
+}
+A=0
+for d in skills/*/; do
+  d=${d%/}; [ -f "$d/audit.md" ] || continue
+  A=$((A+1)); v=$(audit_verdict "$d")
+  if [ -z "$v" ]; then ok "$d: every topic file's letter has an area in audit.md's score"
+  else while IFS= read -r l; do bad "$l"; done <<<"$v"; fi
+done
+[ "$A" -gt 0 ] || bad "no guide with an audit.md found — this test is reading the wrong thing"
+# Shown to fail on a fixture that breaks it: a check no input reaches is none.
+T=$(mktemp -d) || { bad "could not make a temp dir for the audit fixture"; T=""; }
+if [ -n "$T" ]; then
+  mkdir -p "$T/g" "$T/n"
+  printf '| Read | When |\n|---|---|\n| `a.md` beside this file | x |\n| `z.md` beside this file | x |\n| `none.md` beside this file | x |\n' > "$T/g/SKILL.md"
+  printf -- '- **UX-A01** [standard] x\n' > "$T/g/a.md"
+  printf -- '- **UX-Z01** [standard] x\n- **UX-Z02** [finding] x\n' > "$T/g/z.md"
+  printf 'no rules here\n' > "$T/g/none.md"
+  printf '## The score\n\n**a** (`UX-A`)\n\n## Later\n\n`UX-Z` named outside the score\n' > "$T/g/audit.md"
+  v=$(audit_verdict "$T/g")
+  for want in "scores no area for UX-Z, the rules of z.md" "none.md is in the topic table, but no rule ID"; do
+    grep -qF -- "$want" <<<"$v" && ok "the fixture's \"$want\" is caught" || bad "the fixture's \"$want\" was not caught: $v"
+  done
+  grep -qF 'UX-A,' <<<"$v" && bad "a letter the score names was reported: $v" || ok "…and a letter the score names is not reported"
+  printf 'no table\n' > "$T/n/SKILL.md"; printf '## The score\n' > "$T/n/audit.md"
+  grep -qF 'reading the wrong thing' <<<"$(audit_verdict "$T/n")" && ok "…and a SKILL.md with no table is named as read wrong" || bad "a SKILL.md with no table passed"
+  rm -rf "$T"
+fi
+
 echo "mission-ready: every item rests on a pinned source, and every item a pin names exists:"
 # The skill's items rest on published sources pinned in UPSTREAMS.md, whose Feeds cell
 # names the items each source carries; the skill has no sources.md. An item with no row
