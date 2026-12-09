@@ -29,8 +29,11 @@ The hooks enforce the hard gates; this skill covers what a hook cannot judge.
 - Message starts with `feature:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`, or
   `ci:` (a `hotfix/` branch carries `fix:` commits — there is no `hotfix:` prefix; `ci:`
   is a change to the project's CI, on whichever branch carries it — there is no `ci/`).
-  A prefix may carry a scope, `<type>(<scope>):` (`fix(hooks):`); git's own
-  `Revert "<subject>"`, which `git revert` writes, passes as it is
+  A prefix may carry a scope, `<type>(<scope>):` (`fix(hooks):`), and a `!` just before
+  the colon (`refactor!:`, `refactor(hooks)!:`): it marks a change that those who use
+  the project must act on when they take it, and never stands in for the project's own
+  upgrade note. git's own `Revert "<subject>"`, which `git revert` writes, and
+  `Reapply "<subject>"`, which reverting a revert writes, pass as they are
 - Commits happen on feature worktrees, not `{PROTECTED_BRANCHES}` (hook-enforced)
 - Env files and secrets are never committed (hook-enforced)
 

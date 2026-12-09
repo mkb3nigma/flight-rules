@@ -757,6 +757,10 @@ for c in "skills/commit/SKILL.md|- Message starts with|- Commits happen on" \
   if [ -z "$T" ]; then bad "$f: the prefix bullet ('$from') was not found"; continue; fi
   case $T in *'`<type>(<scope>):`'*) ok "$f allows a scoped prefix" ;; *) bad "$f's prefix bullet does not allow \`<type>(<scope>):\`" ;; esac
   case $T in *'`Revert "'*) ok "$f lets git's own Revert subject pass" ;; *) bad "$f's prefix bullet does not let git's \`Revert \"…\"\` subject pass" ;; esac
+  # And the two the hooks pass too (#235; owner, D4 b): a `!` before the colon, and the
+  # `Reapply "…"` git 2.43 and later writes when a revert is reverted, which item 8 refused.
+  case $T in *')!:`'*) ok "$f allows a ! before the colon" ;; *) bad "$f's prefix bullet does not allow a \`!\` before the colon (\`<type>(<scope>)!:\`)" ;; esac
+  case $T in *'`Reapply "'*) ok "$f lets git's own Reapply subject pass" ;; *) bad "$f's prefix bullet does not let git's \`Reapply \"…\"\` subject pass" ;; esac
 done
 # The rule's branch prefixes are feature-start's, which step 3 checks a name against: a
 # prefix added to or dropped from Required 2 alone passed every suite (#137). Its list

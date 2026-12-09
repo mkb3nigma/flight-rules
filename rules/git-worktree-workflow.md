@@ -71,9 +71,11 @@ Each item says how it is enforced — **hook**, **skill**, **advisory**, or **re
    (`feature-start` 3; `pr-create` routes on it)
 3. Conventional commit messages using the same prefixes, plus `ci:` for a change to the
    CI (`hotfix/` branches commit as `fix:` — there is no `hotfix:` message prefix, and no
-   `ci/` branch; a prefix may carry a scope, `<type>(<scope>):`, and git's own
-   `Revert "<subject>"`, which the revert route under *Merge flow* makes, passes as it
-   is) — the prefix says what kind of change
+   `ci/` branch; a prefix may carry a scope, `<type>(<scope>):`, and a `!` just before
+   the colon, `<type>(<scope>)!:`, which marks a change that those who use the project
+   must act on when they take it; git's own `Revert "<subject>"`, which the revert route
+   under *Merge flow* makes, and `Reapply "<subject>"`, which reverting a revert makes,
+   pass as they are) — the prefix says what kind of change
    each commit is, which a reviewer and whoever writes the release notes read off the
    log; without it, each commit has to be opened to tell — skill (`commit` 4,
    `pre-merge-check` 8)
