@@ -1228,15 +1228,31 @@ while [ $k -lt ${#CONT_NAME[@]} ]; do
 done
 printf '  ✅ %s continued-line × wrapper × core combinations\n' "$N_CONT"
 echo "A line is continued only where bash continues it:"
-# Two lines bash keeps apart, each followed by a `cd` to the main checkout on main and a
+# Lines bash keeps apart, each followed by a `cd` to the main checkout on main and a
 # commit there, typed from a feature worktree. Joined, the `cd` would lose its place as
-# its line's command, the commit would be judged in the worktree, and allowed.
+# its line's command, the commit would be judged in the worktree, and allowed. Then lines
+# that look like a comment and are not one, which bash joins, so the commit on main is
+# read: from the main checkout itself. Each is denied naming main, so the hook decided.
 CJ=$(make_repo main)
 git -C "$CJ" worktree add -q "$CJ/wt" -b feature/x >/dev/null 2>&1 || die "worktree add failed in $CJ"
-guard_run "$CJ/wt" $'# a comment ends at the line break, its \\ with it \\\n'"cd $CJ && git commit -m x" CLAUDE_PROJECT_DIR="$CJ"
-verdict "a \\ that ends a comment does not continue the line" deny 'protected branch \"main\"'
-guard_run "$CJ/wt" $'echo a\\\\\n'"cd $CJ && git commit -m x" CLAUDE_PROJECT_DIR="$CJ"
-verdict "an escaped backslash (\\\\) before a line break does not continue the line" deny 'protected branch \"main\"'
+cj() {   # cj <description> <run from> <first line, ending in its \> <second line>
+  guard_run "$2" "$3"$'\n'"$4" CLAUDE_PROJECT_DIR="$CJ"
+  verdict "$1" deny 'protected branch \"main\"'
+}
+cj "a \\ that ends a comment does not continue the line" "$CJ/wt" \
+   '# a comment ends at the line break, its \ with it \' "cd $CJ && git commit -m x"
+cj "an escaped backslash (\\\\) before a line break does not continue the line" "$CJ/wt" \
+   'echo a\\' "cd $CJ && git commit -m x"
+cj "a quoted word before a real comment: still a comment" "$CJ/wt" \
+   'echo "x" # note \' "cd $CJ && git commit -m x"
+cj "an escaped quote before a real comment: still a comment" "$CJ/wt" \
+   'echo \" # note \' "cd $CJ && git commit -m x"
+cj "an escaped blank before a # (a=\\ #b): not a comment, joined" "$CJ" \
+   'echo a=\ #b && git \' 'commit -m x'
+cj "an escaped # (a=\\#b): not a comment, joined" "$CJ" \
+   'echo a=\#b && git \' 'commit -m x'
+cj "a # inside double quotes: not a comment, joined" "$CJ" \
+   'echo "a #b" && git \' 'commit -m x'
 rm -rf "$CJ"
 
 # The way through a stop is the person's (#155): an assistant's command that sets it is

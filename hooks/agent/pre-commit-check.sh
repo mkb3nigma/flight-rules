@@ -116,17 +116,40 @@ fi
 # prose reads as a commit: the prose trade hooks/README.md accepts. A comment is the
 # exception, as in bash: a `\` ends a comment, not the line, and joined, the line after
 # it would lose its command position — `# note \⏎cd /x && git commit` would be judged in
-# the repo the shell is in, not in /x. A `#`
-# at a line's start or after a blank or `;&|()`, with no quote before it on the line,
-# starts one. awk, in the C locale: bash 3.2's own string replacement runs super-linearly
-# under UTF-8 (command_segments_marked says how far), and the fork is spent only on a
-# command that holds a continuation. A join that fails is refused, as an unread input is.
+# the repo the shell is in, not in /x. comment() walks the line as bash reads it: a `#`
+# that starts a word (at the line's start, or after an unescaped blank or `;&|()`),
+# outside '…', "…", $'…' and `…`, with `\` escaping the next character. Unsure, it says
+# no, and the line is joined: a join too many costs a refusal on a mention at worst, one
+# too few lets a commit through. A regex that gave up on any quote before the `#` erred
+# both ways, and read `a=\ #b` as a comment (security review of this change). Each line
+# is walked as if it starts outside quotes; one that starts inside a quote or a heredoc
+# body holds no command to hide. awk, in the C locale: bash 3.2's own string replacement
+# runs super-linearly under UTF-8 (command_segments_marked says how far), and the fork is
+# spent only on a command that holds a continuation. A join that fails is refused, as an
+# unread input is.
+JOIN_AWK='
+function comment(s,   i, n, c, q, w) {
+  n = length(s); q = ""; w = 1
+  for (i = 1; i <= n; i++) {
+    c = substr(s, i, 1)
+    if (q == "s") { if (c == "\047") q = ""; continue }
+    if (c == "\\") { i++; w = 0; continue }
+    if (q != "") { if ((q == "d" && c == "\"") || (q == "a" && c == "\047") || (q == "b" && c == "`")) q = ""; continue }
+    if (c == "#" && w) return 1
+    if (c == "\047") q = "s"
+    else if (c == "\"") q = "d"
+    else if (c == "`") q = "b"
+    else if (c == "$" && substr(s, i + 1, 1) == "\047") { q = "a"; i++ }
+    w = (c ~ /[ \t;&|()]/)
+  }
+  return 0
+}
+{ b = match($0, /\\+$/) ? RLENGTH : 0 }
+b % 2 == 1 && !comment($0) { printf "%s", substr($0, 1, length($0) - 1); next }
+{ print }'
 case "$COMMAND" in
   *\\$'\n'*)
-    if ! _joined=$(printf '%s\n' "$COMMAND" | LC_ALL=C awk '
-        { b = match($0, /\\+$/) ? RLENGTH : 0 }
-        b % 2 == 1 && $0 !~ /^([^"\047]*[ \t;&|()])?#/ { printf "%s", substr($0, 1, length($0) - 1); next }
-        { print }'); then
+    if ! _joined=$(printf '%s\n' "$COMMAND" | LC_ALL=C awk "$JOIN_AWK"); then
       [[ "$COMMAND" == *git* ]] || exit 0
       deny "⛔ BLOCKED: the flight-rules guard could not join this command's continued lines (awk failed), so it cannot tell what the command runs. Check that awk runs here (the secret scan needs it too), then run the command again. A person who means the command runs it themselves: this guard reads only an assistant's commands."
       exit 0
