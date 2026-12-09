@@ -2074,6 +2074,9 @@ sj deny  "in the project: refused" 'git commit -m wip'
 sj allow "…aimed at another repo by cd: allowed (commit-msg reads it there)" "cd $O && git commit -m wip"
 sj allow "…aimed at another repo by -C: allowed" "git -C $O commit -m wip"
 sj allow "…aimed at a directory the guard cannot resolve: allowed" 'cd "$REPO_ROOT" && git commit -m wip'
+NR=$(tmpd)
+sj allow "…aimed at a plain directory, no repository there: allowed" "cd $NR && git commit -m wip"
+rm -rf "$NR"
 # ~, $HOME and ${HOME} are expanded in a cd target, as the shell would (#235 run 2, R4a).
 for t in '"$HOME/'"${D##*/}"'"' '~/'"${D##*/}" '${HOME}/'"${D##*/}"; do
   guard_run "$O" "cd $t && git commit -m wip" HOME="${D%/*}" CLAUDE_PROJECT_DIR="$D"

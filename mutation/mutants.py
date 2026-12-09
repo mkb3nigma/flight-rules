@@ -1367,6 +1367,17 @@ mut('P270', PCC, '    if (L ~ /^[A-Za-z_][A-Za-z0-9_]*=/) continue', '    :', 'p
 mut('P271', PCC, '| LC_ALL=C awk "$SUBJECT_SCAN") || { SCAN_RC=$?; scan_failed; }', '| LC_ALL=C awk "$SUBJECT_SCAN") || SCAN_RC=$?', 'pre-commit-check', what="guard: a subject scan that cannot run lets the commit through (#235 run 1, run 2: R5c)")
 mut('P272', PCC, '  return line == "" ? "N" : "S\\t" line', '  return line == "" ? "U" : "S\\t" line', 'pre-commit-check', what="scan: an empty -m is called unreadable (#235 run 1, d)")
 mut('P273', PCC, '    if (MSG && LN == 0 && !CAPTURE && catdoc())', '    if (0)', 'pre-commit-check', what="scan: a $(cat <<EOF) message is unreadable (#235 run 1)")
+# ---- #235's /dg, run 2: the scan reads the raw command, its own commits decide.
+mut('P274', PCC, """printf '%s\\n' "$COMMAND" | LC_ALL=C awk""", """printf '%s\\n' "$NORM" | LC_ALL=C awk""", 'pre-commit-check', what="guard: the scan reads NORM, whose option stripping is blind to quotes (#235 run 2, R1)")
+mut('P275', PCC, '  if (d == "(" && c[i+2] == "(") { i++; arith(); add("\\001"); return }\n', '', 'pre-commit-check', what="scan: $(( 1<<2 )) is read as a heredoc (#235 run 2, R2)")
+mut('P276', PCC, '    if (c[i] == "(" && c[i+1] == "(") { arith(); at = 0; continue }\n', '', 'pre-commit-check', what="scan: a (( )) command is read as a heredoc (#235 run 2, R2)")
+mut('P278', PCC, 'L ~ /^(if|then|else|elif|do|while|until|!|[{])$/', 'L ~ /^(if|then|else|elif|do|while|until|!)$/', 'pre-commit-check', what="scan: a { group after a keyword is not read (#235 run 2, R3)")
+mut('P279', PCC, '  if (d == "\\047" && !indq) {', '  if (d == "\\047") {', 'pre-commit-check', what="scan: $' inside double quotes opens an ANSI-C string (#235 run 2, R4b)")
+mut('P280', PCC, ' t = pathword(stop); dir = (t == "") ? "\\001" : rel(dir, t); continue }', ' t = pathword(stop); continue }', 'pre-commit-check', what="scan: git -C <dir> commit is judged in the shell's directory (#235 run 2, R4a)")
+mut('P281', PCC, '    else { t = pathword(stop); CWD = (t == "-" || t == "") ? "\\001" : rel(CWD, t) }', '    else { t = pathword(stop) }', 'pre-commit-check', what="scan: cd <dir> before a commit is not followed (#235 run 2, R4a)")
+mut('P282', PCC, '    if (stop != "" && c[i] == stop) { i++; CWD = cwd; return }', '    if (stop != "" && c[i] == stop) { i++; return }', 'pre-commit-check', what="scan: a cd inside ( ) outlives its subshell (#235 run 2, R4a)")
+mut('P283', PCC, '  if (PATHW && (c[i+1] c[i+2] c[i+3] c[i+4] == "HOME"', '  if (0 && (c[i+1] c[i+2] c[i+3] c[i+4] == "HOME"', 'pre-commit-check', what="scan: cd $HOME/r before a commit is unknown, and the check stands down (#235 run 2, R4a)")
+mut('C261', CM, "git config --get-regexp '^core\\.comment(char|string)$'", "git config --get-regexp '^core\\.commentchar$'", 'merge-gate', what="commit-msg: core.commentString is not read (#235 run 2, R5e)")
 
 def _check_data():
     seen = set()

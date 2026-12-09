@@ -1385,7 +1385,6 @@ function command(stop,   t, dir) {
   while (1) {
     skipbl(); if (atend(stop)) return
     if (c[i] == "<" || c[i] == ">") { redir(stop); continue }
-    if (c[i] == "(" && c[i+1] == "(") { arith(); continue }
     MSG = 0; word(stop)
     if (!QUOTED && L ~ /^(if|then|else|elif|do|while|until|!|[{])$/) continue
     if (L ~ /^[A-Za-z_][A-Za-z0-9_]*=/) continue
