@@ -1210,8 +1210,12 @@ QD=$(make_repo dev)
 QS_CORE=( 'gh issue comment 5 --body "done with git --no-ff" && git commit -m "fix: x"'
           'rg -n "git --no-pager" hooks/ ; git add -A && git commit -m "fix: x"'
           'git -c "user.name=A & B" commit -m "fix: x"'
-          "git -c 'x=a;b' commit -m \"fix: x\"" )
-QS_HIDDEN=( 0 0 1 1 )
+          "git -c 'x=a;b' commit -m \"fix: x\""
+          # A redirect between git and its verb: no normaliser reads it, at 17ef101 too, and
+          # the commit went unseen by the branch policy and the scan (#235's implementer).
+          'git 2>/dev/null commit -m "fix: x"'
+          'git >/dev/null commit -m "fix: x"' )
+QS_HIDDEN=( 0 0 1 1 1 1 )
 DIR_WRAP=' cd-prefix other-C-before other-C-after cd-other-after subshell-cd-other '
 N_QS=0
 j=0
@@ -1281,6 +1285,12 @@ bs "on a feature branch, a push in an if: allowed" allow "$QF" "$QF" 'if true; t
 bs "on a feature branch, git log --grep commit: allowed" allow "$QF" "$QF" 'git log --grep commit --oneline'
 bs "on a feature branch, a mention of git commit: allowed" allow "$QF" "$QF" 'echo "use git commit later"'
 bs "from main, a commit in a worktree with -C: allowed" allow "$QM" "$QM" "git -C $QM/wt commit -m \"fix: x\""
+# A -C to a quoted directory with a blank is read (D64), and judged where it points: a
+# directory that is no repository holds no branch to protect, and git could not commit
+# there; a staged key in the shell's repository is still found.
+bs "on main, a commit with -C to a quoted directory that is no repository: allowed" allow "$QM" "$QM" 'git -C "/tmp/no such dir" commit -m "fix: x"'
+bs "on dev, the same: allowed" allow "$QD" "$QD" 'git -C "/tmp/no such dir" commit -m "fix: x"'
+bs "on a feature branch with a key staged, the same: the scan refuses it" deny "$QK" "$QK" 'git -C "/tmp/no such dir" commit -m "fix: x"'
 bs "from main, a cd to a worktree and a commit: allowed" allow "$QM" "$QM" "cd $QM/wt && git commit -m \"fix: x\""
 bs "on dev, a merge: allowed (the git hooks judge merges)" allow "$QD" "$QD" 'git merge --no-ff feature/x'
 bs "on dev, a gh body naming git push: refused, the accepted cost" backstop "$QD" "$QD" 'gh pr comment 1 --body "run git push later"'
