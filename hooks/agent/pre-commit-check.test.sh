@@ -1282,6 +1282,7 @@ bs "on a feature branch, git stash push: allowed (a git command holds the word)"
 bs "on a feature branch, a plain push of the branch: allowed" allow "$QF" "$QF" 'git push origin feature/x'
 bs "on a feature branch, a commit reusing a message in a brace group: allowed" allow "$QF" "$QF" '{ git commit -C HEAD; }'
 bs "on a feature branch, a push in an if: allowed" allow "$QF" "$QF" 'if true; then git push origin feature/x; fi'
+bs "on a feature branch, a commit reusing a message in a brace group in an if: allowed" allow "$QF" "$QF" 'if true; then { git commit -C HEAD; }; fi'
 bs "on a feature branch, git log --grep commit: allowed" allow "$QF" "$QF" 'git log --grep commit --oneline'
 bs "on a feature branch, a mention of git commit: allowed" allow "$QF" "$QF" 'echo "use git commit later"'
 bs "from main, a commit in a worktree with -C: allowed" allow "$QM" "$QM" "git -C $QM/wt commit -m \"fix: x\""
