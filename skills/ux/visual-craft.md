@@ -108,3 +108,11 @@ this file, UX-T11).
   cut-out. It also tints the product wherever the surface is not near white: where the
   product's colour matters (clothing, paint), use a cut-out. Checked by eye in each
   theme, and on the computed `mix-blend-mode` under the dark one.
+- **UX-K14** [rule of thumb] A small, fixed set of like items in a grid — features,
+  plans, summary figures — leaves no lopsided last row: the last row's items fill the
+  width, the count per row is chosen so the rows come out even, or the items stack one
+  per row. A list whose length changes, such as products or search results, is outside
+  it: its cells stay equal and its last row may be short. This is this guide's own
+  practice, from a demo (2026-12-09). For the technique: flex items that may grow fill
+  the last row; grid items do not (MDN, flex wrapping). Checked by eye at each
+  breakpoint, and on the widths of the last row's items.

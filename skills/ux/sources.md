@@ -103,7 +103,8 @@ was held, or what it showed.
 | Butterick, *Practical Typography*, *Monospaced fonts* — https://practicaltypography.com/monospaced-fonts.html | living | UX-T06 |
 | Understanding WCAG 2.2, 1.4.11 Non-text Contrast (a text input's border, 3:1) — https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html | living | UX-T08 |
 | Apple, Human Interface Guidelines, *Dark Mode* (base and elevated background colours) — https://developer.apple.com/design/human-interface-guidelines/dark-mode | living | UX-T10 |
-| MDN, *Mastering wrapping of flex items* (items that grow fill the last row) — https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Flexible_box_layout/Wrapping_items | living | UX-T12 |
+| MDN, *Mastering wrapping of flex items* (items that grow fill the last row) — https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Flexible_box_layout/Wrapping_items | living | UX-T12 UX-K14 |
+| MDN, `overflow-wrap`, `word-break` and `hyphens` (`anywhere` and `break-word` against min-content; `break-all`; `lang`) — https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/overflow-wrap, https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/word-break, https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/hyphens | living | UX-V14 |
 | GDPR (Regulation (EU) 2016/679), recital 32 — https://gdpr-info.eu/recitals/no-32/ | fixed | UX-F07 |
 | web.dev, *Optimize Cumulative Layout Shift* — https://web.dev/articles/optimize-cls | living | UX-S06 |
 | Nielsen Norman Group, *10 Usability Heuristics for User Interface Design*, heuristics 2, 6 and 8 — https://www.nngroup.com/articles/ten-usability-heuristics/ | living | UX-C02 UX-C10 UX-C13 UX-K02 |
