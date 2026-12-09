@@ -69,16 +69,21 @@ Each item says how it is enforced — **hook**, **skill**, **advisory**, or **re
    cut from `origin/main` — *Merge flow*); a branch without one is routed only by asking, every
    time. The six before `hotfix/` are the project's change types, `{CHANGE_TYPES}`, shown at
    their default: a project sets `CHANGE_TYPES` in `.flight-rules/conf` to its own words
-   (`feature fix feat`), or to `off` for no check of a branch name or of a commit's first
-   word; `hotfix/` is always a prefix — skill
+   (`feature fix feat`), or to `off` (or `none`), alone, for no naming convention: no
+   branch name or commit word is checked, and every branch but `hotfix/` is routed to
+   `{INTEGRATION_BRANCH}` without asking; `hotfix/` is always a prefix — skill
    (`feature-start` 3; `pr-create` routes on it)
 3. Conventional commit messages using the same prefixes, plus `ci:` for a change to the
-   CI (`hotfix/` branches commit as `fix:` — there is no `hotfix:` message prefix, and no
-   `ci/` branch; a prefix may carry a scope, `<type>(<scope>):`, and a `!` just before
-   the colon, `<type>(<scope>)!:`, which marks a change that those who use the project
-   must act on when they take it; git's own `Revert "<subject>"`, which the revert route
-   under *Merge flow* makes, and `Reapply "<subject>"`, which reverting a revert makes,
-   pass as they are) — the prefix says what kind of change
+   CI (`hotfix/` branches commit with the fix word, `fix:` at the default — there is no
+   `hotfix:` message prefix, and no `ci/` branch; a prefix may carry a scope,
+   `<type>(<scope>):`, and a `!` just before the colon, `<type>(<scope>)!:`, which marks
+   a change that those who use the project must act on when they take it; git's own
+   subjects pass as they are: `Revert "<subject>"`, which the revert route under *Merge
+   flow* makes, `Reapply "<subject>"`, which reverting a revert makes, and a merge's,
+   `Merge branch '<name>'` and the others `git merge` and `git pull` write, not a
+   hand-typed `Merge …`; a `fixup!`, `squash!` or `amend!` commit passes the hooks and
+   is squashed before the merge: `pre-merge-check` 8 refuses it until then) — the prefix says
+   what kind of change
    each commit is, which a reviewer and whoever writes the release notes read off the
    log; without it, each commit has to be opened to tell — hook (the agent guard, for
    an assistant's commit that carries its message in the command; `commit-msg` warns

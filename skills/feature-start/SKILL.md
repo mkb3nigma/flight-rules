@@ -33,7 +33,8 @@ Project parameters: `{PROTECTED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_D
 2. *Retired; numbered so later steps keep theirs.*
 3. **Validate the branch name** — ask if not provided; verify the prefix: a word of
    `CHANGE_TYPES` in `.flight-rules/conf` where it is set, else one of the six above, or
-   `hotfix/`. With `off`, any name passes. A value that is not a list of words (lowercase
+   `hotfix/`. With `off` or `none`, alone, any name passes: neither is a change type, so
+   no `none/` branch is asked for. A value that is not a list of words (lowercase
    letters, digits, hyphens): stop and tell the person, naming it. A `hotfix/`
    name goes straight to `main`, skipping `{INTEGRATION_BRANCH}` and its review
    (`git-worktree-workflow.md` → *Merge flow*), so ask the person to approve it as

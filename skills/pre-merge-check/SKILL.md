@@ -10,9 +10,9 @@ description: Run the automated pre-merge checklist for the current feature branc
 Read `.flight-rules/skills/pre-merge-check/EXTENSIONS.md` first if the project has one: extra or
 replacement steps, project rules, and `{PLACEHOLDER}` values. It overrides the
 defaults below. Branch and path parameters (`{PROTECTED_BRANCHES}`,
-`{PR_ONLY_BRANCHES}`, `{NOTE_GATED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_DIR}`)
-come **only** from the conf the hooks read, `.flight-rules/conf`: an extension restating
-one is invisible to enforcement, so the conf wins.
+`{PR_ONLY_BRANCHES}`, `{NOTE_GATED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_DIR}`,
+`{CHANGE_TYPES}`) come **only** from the conf the hooks read, `.flight-rules/conf`: an
+extension restating one is invisible to enforcement, so the conf wins.
 
 Run every automated check before merging a feature branch into its destination
 (default: `{INTEGRATION_BRANCH}`). Prints a pass/fail report and stamps a git note when
@@ -21,7 +21,7 @@ review (use `/dg` for that).
 
 Destination: a `{CHANGE_TYPES}` prefix (default `feature/* fix/* refactor/* test/* docs/*
 chore/*`) → `{INTEGRATION_BRANCH}`; `hotfix/*` → `main`; anything else → ask (with
-`CHANGE_TYPES=off`, every branch but `hotfix/*` → `{INTEGRATION_BRANCH}`). Compare with `git diff <dest>...HEAD`.
+`CHANGE_TYPES=off` or `none`, every branch but `hotfix/*` → `{INTEGRATION_BRANCH}`). Compare with `git diff <dest>...HEAD`.
 Where an item asks what "the PR" shows, it means the PR body — or, for a branch merged
 locally with no PR, its commit messages.
 
@@ -88,15 +88,20 @@ locally with no PR, its commit messages.
 7. **Debug-logging check** — new `console.log` / stray print/debug lines: ⚠️ warn.
 8. **Conventional commits** — every commit on the branch starts with an allowed prefix
    (`feature:` `fix:` `refactor:` `test:` `docs:` `chore:` `ci:`; `hotfix/` branches use
-   `fix:`; `ci:`, a change to the CI, has no branch prefix of its own). The six before
-   `ci:` are `{CHANGE_TYPES}` at its default: the conf's `CHANGE_TYPES` words replace
-   them; a value that is not a list of words is ❌, naming it (the doctor says what is
-   wrong with it); with `off` this item passes, saying the check is off. A prefix may
-   carry a scope, `<type>(<scope>):` (`fix(hooks):`), and a `!` before the colon
-   (`refactor(hooks)!:`, a change its users must act on); git's own `Revert "<subject>"`,
-   which `git revert` writes and the rule's revert route makes, and `Reapply "<subject>"`,
-   which reverting a revert writes, pass as they are: any of these refused, the remedy at
-   merge time is a history rewrite.
+   the fix word, `fix:` at the default; `ci:`, a change to the CI, has no branch prefix
+   of its own). The six before `ci:` are `{CHANGE_TYPES}` at its default: the conf's
+   `CHANGE_TYPES` words replace them; a value that is not a list of words is ❌, naming
+   it (the doctor says what is wrong with it); with `off` (or `none`), alone, this item
+   passes, saying the check is off. A prefix may carry a scope, `<type>(<scope>):`
+   (`fix(hooks):`), and a `!` before the colon (`refactor(hooks)!:`, a change its users
+   must act on). git's own subjects pass as they are: `Revert "<subject>"`, which
+   `git revert` writes and the rule's revert route makes, `Reapply "<subject>"`, which
+   reverting a revert writes, and a merge's — `Merge branch '<name>'`, `Merge
+   remote-tracking branch '…'`, `Merge tag '…'`, `Merge commit '…'`, `Merge pull request
+   #…` or `Merge <url>`, item 0's merge of the destination among them (a hand-typed
+   `Merge …` is not one): any of these refused, the remedy at merge time is a history
+   rewrite. A `fixup!`, `squash!` or `amend!` commit, which the hooks let through, is ❌
+   until it is squashed into the commit it names.
 9. **Single-purpose scope** — commits describe one coherent concern; ⚠️ if clearly not.
 10. **Merge-conflict markers** — none added in the diff.
 11. **Dependency audits** — `npm audit --audit-level=high` / `pip-audit` (or the
