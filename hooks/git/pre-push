@@ -85,12 +85,14 @@ match_rc() {
 # pattern that matches counts: one grep cannot read excludes nothing, and says
 # more, not less. A remote given as a URL has no refs/remotes/ here. One grep over the
 # list, not one per ref: with 2,000 refs that cost 3.9s a push (#144 fix review, H-2).
-# awk, not lstrip: a remote's name may hold a slash.
+# awk, not lstrip: a remote's name may hold a slash. -a, as in del_match below: GNU grep
+# takes a name that is not UTF-8 for binary, and drops it or prints "Binary file
+# matches" in its place (#234 review, T3).
 NOT_PR_ONLY=""
 case "$PR_ONLY_RE" in off|none) ;; *)
     for b in $(git for-each-ref --format='%(refname)' "refs/remotes/$1/" \
                | awk -v p="refs/remotes/$1/" 'index($0, p) == 1 { print substr($0, length(p) + 1) }' \
-               | grep -iE -e "$PR_ONLY_RE" 2>/dev/null); do
+               | grep -a -iE -e "$PR_ONLY_RE" 2>/dev/null); do
         NOT_PR_ONLY="$NOT_PR_ONLY ^refs/remotes/$1/$b"
     done ;;
 esac
@@ -168,7 +170,10 @@ done <<<"$IN"
 # took 16s for 2,000 deletes (#234 review, M3), as one grep a ref did for #144's H-2.
 # A pattern that does not compile matches every name, and the status is 2. -a: GNU grep
 # in a UTF-8 locale prints nothing for a matching name with a byte that is not UTF-8
-# (`release/caf\351`), so that delete went through unstopped (#234 review, K1).
+# (`release/caf\351`), so that delete went through unstopped (#234 review, K1). That
+# closes it only where the pattern need not match the byte itself, nor, to macOS's BSD
+# grep, the character before it: ^release(/|$) stops release/caf\351, ^release/.+$ and
+# there ^release/caf do not, as in every other hook (#234 review, T6).
 del_match() {
     local r=0
     match_rc x "$1" || r=$?

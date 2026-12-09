@@ -913,6 +913,9 @@ D=$(rdrepo)
 rcase 1010010 "the route rows: both keys set in the conf at HEAD"
 rcase 1100010 "…PROTECTED_BRANCHES in the environment: that row says so" FLIGHT_RULES_PROTECTED_BRANCHES='^(main|dev)$'
 rcase 1010100 "…PR_ONLY_BRANCHES in the environment: that row says so" FLIGHT_RULES_PR_ONLY_BRANCHES='^main$'
+rcase 1010000 "…FLIGHT_RULES_PR_ONLY_BRANCHES=off: no PR_ONLY_BRANCHES row" FLIGHT_RULES_PR_ONLY_BRANCHES=off
+D=$(DV_CONF=$'PR_ONLY_BRANCHES=off\nPROTECTED_BRANCHES=^(main|dev)$' rdrepo)
+rcase 1010000 "PR_ONLY_BRANCHES=off in the conf: no PR_ONLY_BRANCHES row"
 D=$(DV_CONF=none rdrepo)
 rcase 1001001 "no conf at HEAD: both from the built-in list"
 rcase 1100001 "…PROTECTED_BRANCHES in the environment, no conf: that row from the environment" FLIGHT_RULES_PROTECTED_BRANCHES='^(main|dev)$'
@@ -978,6 +981,19 @@ OUT=$(cafe "(delete) $Z40 refs/heads/$CAFE $ODEV"$'\n'); RC=$?
 say "$RC$(grep -ac 'REMOTE DELETE BLOCKED' <<<"$OUT")$(LC_ALL=C grep -ac "^║   release/caf" <<<"$OUT")" "111" "…release/caf\\351, a name that is not UTF-8, in a UTF-8 locale: stopped and named"
 OUT=$(cafe "(delete) $Z40 refs/heads/main $ODEV"$'\n'"(delete) $Z40 refs/heads/$CAFE $ODEV"$'\n'); RC=$?
 say "$RC$(grep -ac '^║   main  *║$' <<<"$OUT")$(LC_ALL=C grep -ac "^║   release/caf" <<<"$OUT")" "111" "…and beside main: both named"
+# The PR-only branches' list is read with -a too: a remote PR-only branch whose name is
+# not UTF-8 is left out of the count, not dropped (GNU grep 3.5 on) or replaced by a
+# "Binary file matches" line (3.4) (#234 review, T3). Its commit, pushed to dev, says nothing.
+# Written into packed-refs: APFS refuses a loose ref file whose name is not UTF-8. The
+# fixture has no annotated tag, so packed-refs holds no peeled line to keep in order.
+X=$(git -C "$D" commit-tree -p "$ODEV" -m "fix: reviewed on release/caf" "$ODEV^{tree}") || die "could not make a commit in $D"
+PR="$D/.git/packed-refs"
+{ echo '# pack-refs with: peeled fully-peeled sorted'
+  { [ ! -f "$PR" ] || grep -av '^#' "$PR"; printf '%s refs/remotes/origin/%s\n' "$X" "$CAFE"; } | LC_ALL=C sort -k2; } > "$PR.new" \
+    && mv "$PR.new" "$PR" || die "could not write $PR"
+[ "$(git -C "$D" rev-parse -q --verify "refs/remotes/origin/$CAFE")" = "$X" ] || die "origin/release/caf\\351 is not in $D"
+OUT=$(printf '%s' "refs/heads/dev $X refs/heads/dev $ODEV"$'\n' | (cd "$D" || exit 9; LC_ALL=$U8 FLIGHT_RULES_PR_ONLY_BRANCHES='^(main|release(/|$))' bash ../hooks/pre-push origin "$D/../up.git" 2>&1)); RC=$?
+say "$RC$(grep -ac 'flight-rules:' <<<"$OUT")" "00" "…a PR-only origin/release/caf\\351: its commit pushed to dev is left out, silent"
 # The remote as the stop prints it carries no credential (#234 review): a URL's part from
 # the scheme to the last @ before the host's / is dropped; scp-style is printed as it is.
 creds() { printf '%s' "(delete) $Z40 refs/heads/dev $ODEV"$'\n' | (cd "$D" || exit 9; bash ../hooks/pre-push "$1" "$2" 2>&1); }

@@ -293,7 +293,9 @@ or read differently.
 
 **A token 0.29.0's `pre-push` may have printed** (*Fixed*, below): where a push under
 0.29.0 named a URL that carries a token (`git push https://x-access-token:…@host/…`,
-as CI jobs do) and put a direct commit on a protected branch, the terminal or CI log of
+as CI jobs do) and pushed to a protected branch, and `pre-push` printed a warning of
+a direct commit or "could not check this push" (a remote tip not in the clone, as in
+a shallow CI clone, or a `git rev-list` that failed), the terminal or CI job's log of
 that push may hold the token. Rotate it.
 
 **Rules changed**: `rules/engineering-principles.md`, injected into every session, gains

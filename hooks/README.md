@@ -443,8 +443,13 @@ the same checks in that tool's hook protocol; the point of keeping them in
   to, with a URL's user and password part and its query string left out, here and in
   the warning below. It prints the way through, `FLIGHT_RULES_GO_AHEAD=1 <the same
   command>`, which is the route for deleting one finished branch: no pattern can leave
-  out one `release/1.0` of the `release/*` it names. Taking a name out of the conf
-  retires it altogether, and counts from a checkout whose HEAD has the change. git
+  out one `release/1.0` of the `release/*` it names. To retire a name altogether, it
+  comes out of the pattern where that is set, as the box says: the conf at HEAD,
+  through review, which counts from a checkout whose HEAD has the change, or the
+  environment; where the built-in list is in force, the owner sets the key in the
+  conf. A name with a byte that is not UTF-8 is matched only where the pattern need
+  not match that byte, nor, on macOS, the character before it: `^release(/|$)` stops
+  `release/caf\351`, `^release/.+$` does not, as in every other hook. git
   stops the whole push, so a ref named beside the delete is not pushed either, and a
   `--dry-run` is stopped as the push would be. A tag is never stopped; nor, while both
   patterns compile, is a branch neither key names. `PROTECTED_BRANCHES=off` stands it
