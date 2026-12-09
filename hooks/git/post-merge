@@ -224,7 +224,7 @@ done < <(git worktree list --porcelain 2>/dev/null)
 #
 # A process is named by its program, never its arguments: the command line is read to
 # decide what belongs to the worktree, but an argument can hold a secret, and the note
-# reaches the screen and the next session (2026-12-06: a status-line script's access
+# reaches the screen and a file left in the checkout (2026-12-06: a status-line script's access
 # token in a curl header was printed). ucomm, not comm: macOS's comm is argv[0], which
 # a process sets to anything; ucomm is the executable's name there, and on Linux the
 # same as comm, the task name.

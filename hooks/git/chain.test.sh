@@ -140,6 +140,12 @@ D=$(mk t10b); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks 
 say "$RC/$(nown commit-msg)/$(grep -c '^RAN' "$LOG")/${ERR:-quiet}" "0/1/0/quiet" "a recorded folder that is gone: exit 0, flight-rules' ran, nothing said"
 
 echo "T11 — no loops:"
+# Two cases below are caught the first time only where ps gives a process's parent. A ps
+# that refuses `-o ppid=,ucomm= -p` (BusyBox's, on Alpine) gives none, and the depth stops
+# them at five hops, as hooks/README.md says; each case expects what this machine's ps
+# can do (0.30.0 pre-review: 228/2 on Alpine).
+read -r _pp _ <<<"$(ps -o ppid=,ucomm= -p $$ 2>/dev/null)"
+case "$_pp" in ''|*[!0-9]*) PS_WALKS=0; echo "  ℹ️  this ps gives no parent: the two call-back cases expect the stop at five hops" ;; *) PS_WALKS=1 ;; esac
 D=$(mk t11a); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks .flight-rules/hooks; commit_in "$D"
 say "$RC/$(nown commit-msg)/${ERR:-quiet}" "0/1/quiet" "key names flight-rules' own folder: its hook ran once, nothing said"
 D=$(mk t11b); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks default
@@ -149,7 +155,11 @@ say "$RC/$(nown commit-msg)/${ERR:-quiet}" "0/1/quiet" ".git/hooks/commit-msg is
 D=$(mk t11c); arm "$D" commit-msg; git -C "$D" config flight-rules.projectHooks default
 printf '#!/bin/sh\necho "WRAP $FLIGHT_RULES_CHAIN_DEPTH" >> "$LOG"\nexec .flight-rules/hooks/commit-msg "$@"\n' > "$D/.git/hooks/commit-msg"; chmod +x "$D/.git/hooks/commit-msg"
 commit_in "$D"
-say "$RC/$(grep -c '^WRAP' "$LOG")/$(nown commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/2/1" "a project hook that calls flight-rules' back: stopped the first time where ps reads the processes, one line on stderr, exit 0 (0.30.0 release review, A3)"
+if [ "$PS_WALKS" = 1 ]; then
+  say "$RC/$(grep -c '^WRAP' "$LOG")/$(nown commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/2/1" "a project hook that calls flight-rules' back: stopped the first time where ps reads the processes, one line on stderr, exit 0 (0.30.0 release review, A3)"
+else
+  say "$RC/$(grep -c '^WRAP' "$LOG")/$(nown commit-msg)/$(grep -c 'already 5 hops deep' <<<"$ERR")" "0/5/6/1" "a project hook that calls flight-rules' back, no parent from ps: stopped at five hops, one line on stderr, exit 0"
+fi
 say "$(grep -c "git config flight-rules.projectHooks off" <<<"$ERR")" "1" "…and the line says how to stop it"
 # A global hook that runs the repository's own by `git rev-parse --git-path hooks`, which
 # names core.hooksPath: it ran 5 times a commit, and flight-rules' check 6 (A3).
@@ -161,7 +171,11 @@ h="$(git rev-parse --git-path hooks)/commit-msg"
 if [ -x "$h" ] && ! [ "$h" -ef "$0" ]; then exec "$h" "$@"; fi
 EOS
 chmod +x "$T/g11d/commit-msg"; git config --global core.hooksPath "$T/g11d"; commit_in "$D"
-say "$RC/$(grep -c '^GLOBAL' "$LOG")/$(nown commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/2/1" "a global dispatcher by --git-path hooks: where ps reads the processes it ran once, flight-rules' check twice, one line, exit 0"
+if [ "$PS_WALKS" = 1 ]; then
+  say "$RC/$(grep -c '^GLOBAL' "$LOG")/$(nown commit-msg)/$(grep -c 'leads back to flight-rules' <<<"$ERR")" "0/1/2/1" "a global dispatcher by --git-path hooks: where ps reads the processes it ran once, flight-rules' check twice, one line, exit 0"
+else
+  say "$RC/$(grep -c '^GLOBAL' "$LOG")/$(nown commit-msg)/$(grep -c 'already 5 hops deep' <<<"$ERR")" "0/5/6/1" "a global dispatcher by --git-path hooks, no parent from ps: stopped at five hops, one line, exit 0"
+fi
 git config --global --unset core.hooksPath
 # A nested git command in another clone with flight-rules still chains there: what is
 # stopped is this hook coming back to itself, not every hook of its name.

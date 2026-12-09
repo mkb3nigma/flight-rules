@@ -493,7 +493,8 @@ the same checks in that tool's hook protocol; the point of keeping them in
   A first install — one, not `--stale-only`, that finds no `pre-merge-commit` in the
   folder it installs into, as installing from nothing does — in a project with no conf
   also gets `.flight-rules/conf`, written from the `conf.example` beside `--from`'s
-  directory where there is one (a first install copies from `--from`; without it, a
+  directory where there is one (a `.flight-rules/conf` that is a link to nothing is a
+  conf: nothing is written through it, and the install says so) (a first install copies from `--from`; without it, a
   folder with no `pre-merge-commit` stops at the missing-hook ❌). Nothing else writes one
   unasked: a conf is what tells `session-start.sh` a project uses flight-rules, and
   switches on the open-branch limit, so a clone, an update or a re-run that wrote one
@@ -502,13 +503,16 @@ the same checks in that tool's hook protocol; the point of keeping them in
   in another checkout of the repository), and their `pre-merge-commit` not yet added to
   git prints a `--conf` line instead (a first
   install that stopped part-way, run again, for one). `--conf` writes it
-  and does nothing else: never over a conf, where it names the template, where there is one, and
+  and does nothing else: never over a conf (a link to nothing included, said as one), where it names the template, where there is one, and
   from the template beside `--from`'s directory or its own, failing when there is none
   there (a project's own copy, as a rule). A project's copy with its own `conf.example`
   beside its folder (`<folder>/../conf.example`) is taken for flight-rules': run without
   `--from`, `--conf` names and writes that file instead of flight-rules' template, the
   no-conf line names that copy's own `--conf`, and where its folder holds the chain file,
-  the restore message prints it under "From the plugin".
+  the restore message prints it under "From the plugin"; where the hooks folder is in
+  another checkout, that line is a full install from the copy into it, which replaces
+  each flight-rules hook there that differs from the copy (a linked worktree's locally
+  changed one, for one) and reports it only as synced.
   **After a plugin update**, `bash <plugin>/hooks/git/install.sh --from <plugin>/hooks/git`
   copies the seven hooks, `flight-rules-chain.sh`, the eight pass-throughs,
   `secret-scan-range.sh` and itself into the project first, then installs as usual —
@@ -570,8 +574,8 @@ stopped running, with nothing said (probed 2026-10-24 and 2026-11-25). Now
 flight-rules **adds, never displaces**: each hook, after its own check passes, runs the
 hook git would have run had flight-rules not been installed — same name, same
 arguments, same input, same working directory, the environment git gave — and its exit
-status is the command's (`git/flight-rules-chain.sh`, which six hooks source as their
-first line). A refusal by flight-rules' check comes first, and the project's hook does
+status is the command's (`git/flight-rules-chain.sh`, which six hooks source on their
+second line, after the shebang). A refusal by flight-rules' check comes first, and the project's hook does
 not run; after `post-merge`, whose status git ignores, both run.
 
 Where that hook is comes from one per-clone setting, read each time a hook runs:
@@ -650,7 +654,8 @@ run that sets `core.hooksPath` (not one that takes it back from a hook manager a
   the setup line below needs this release's `install.sh` in the folder. The lasting fix is
   the project's: run flight-rules' install after the manager's, in the same script —
   `"prepare": "husky && bash .flight-rules/hooks/install.sh"`; run so, it says one line
-  when the setting was taken back, and exits 0 outside a git work tree. Managers that write
+  when the setting was taken back, and exits 0 outside any git repository; in a repository
+  with no work tree (a bare one, or a folder inside `.git`) it says so and exits 1. Managers that write
   into `.git/hooks/` (lefthook, the `pre-commit` framework, `git lfs install`) are found
   by `default` where no global or system `core.hooksPath` is set; none of them was tested with flight-rules here. If one refuses to
   install, or installs into flight-rules' folder, while `core.hooksPath` is set: run

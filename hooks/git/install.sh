@@ -32,7 +32,10 @@
 # as a downgrade), one that is not flight-rules' at all (a linter's pre-commit, the
 # project's own commit-msg) included: it is moved aside to <hook>.orig and named, with
 # how to run it from a folder of its own. A project's own install.sh is left alone. The sync writes
-# nothing while flight-rules-chain.sh cannot be put in place; a full install replaces it. Where this run sets core.hooksPath, it records where git
+# nothing while flight-rules-chain.sh is unreadable; a full install replaces it. What is
+# not a regular file (a directory, or a link to one, for one) at its path or any other
+# file's is named, and nothing copied into it, for the person to remove; at one of the
+# seven hooks, the run writes nothing. Where this run sets core.hooksPath, it records where git
 # read hooks before (.git/hooks, a global or system core.hooksPath, or a local one naming a folder
 # that is not flight-rules', which is left as it was) in flight-rules.projectHooks, and
 # names the hooks there that keep running after flight-rules' own checks (#111).
@@ -77,8 +80,10 @@ shq() {
 # ownership, a mounted one's usual state, is said in git's words with its
 # safe.directory line, as a warning (owner, 2026-11-26, X3: install is no check, and
 # doctor, run there, fails with "not inside a git repository", as git refuses it every
-# command; session-start shows the person nothing there); anything else (inside .git, a bare repository)
-# fails with git's message (fix review run 2, W1).
+# command; session-start shows the person nothing there); a repository with no work
+# tree (a bare one, or a folder inside .git: git says it "must be run in a work tree")
+# fails, saying so, with git's message; anything else fails with git's message (fix
+# review run 2, W1).
 command -v git >/dev/null 2>&1 || { echo "flight-rules: git is not installed — nothing installed"; exit 0; }
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
     _e=$(LC_ALL=C git rev-parse --show-toplevel 2>&1 >/dev/null) || true
@@ -89,13 +94,18 @@ REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
             printf '%s\n' "$_e" | sed 's/^/   /'
             echo "   Run that, then this install again."
             exit 0 ;;
+        *"must be run in a work tree"*)
+            echo "❌ this repository has no work tree to install into (a bare repository, or a folder inside .git), so nothing was installed — git says:"
+            printf '%s\n' "$_e" | sed 's/^/   /'
+            echo "   Run it from a checkout of the repository."
+            exit 1 ;;
     esac
     echo "❌ git could not read this repository, so nothing was installed:"
     printf '%s\n' "$_e" | sed 's/^/   /'
     exit 1
 }
 HOOKS='pre-merge-commit post-merge commit-msg pre-rebase reference-transaction pre-commit pre-push'
-# Beside them (#111): the file six of them source as their first line, which runs the
+# Beside them (#111): the file six of them source after the shebang, which runs the
 # project's own hook of the same name, and a pass-through for each name git runs that
 # flight-rules has no check for, so the project's hook of that name still runs.
 CHAIN=flight-rules-chain.sh
@@ -133,14 +143,19 @@ SELF_DIR=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 # project's copy counts as flight-rules' where that file is there too
 # (.flight-rules/conf.example for the usual .flight-rules/hooks, tools/conf.example for a
 # copy in tools/hooks). Then, where its folder holds the chain file, it is printed under
-# "From the plugin" as the command to run; the no-conf line names its own --conf; and
+# "From the plugin" as the command to run, and where the hooks folder is in another
+# checkout, that line is a full install from the copy into it: each flight-rules hook
+# there that differs from the copy, a linked worktree's locally changed one for one, is
+# replaced and reported only as synced; the no-conf line names its own --conf; and
 # TPL below falls back to that file, so --conf without --from writes it as the conf, said
 # in flight-rules' words about defaults (a first install needs --from, and reads its
 # template).
 SELF_TPL="$SELF_DIR/../conf.example"
-# The conf template a first install and --conf write the conf from: flight-rules'
-# hooks/conf.example beside --from's directory, else SELF_TPL, which is flight-rules'
-# beside the plugin's install.sh, and a project's own file where its copy has one.
+# The conf template a first install and --conf write the conf from: the conf.example
+# beside --from's directory (flight-rules' hooks/conf.example where --from names the
+# plugin's hooks/git; a project's own file where it names a copy that has one), else
+# SELF_TPL, the one beside this script's. A copy with none beside it has no template,
+# and then no conf is written (--conf fails, saying so).
 TPL="${FROM:+$FROM/../conf.example}"; [ -n "$TPL" ] || TPL=$SELF_TPL
 # What a conf changes, said by both writers: the open-branch warning, which session-start
 # gives only where there is a conf. Not doctor's ❌ lines: those show daily wherever the
@@ -149,6 +164,16 @@ TPL="${FROM:+$FROM/../conf.example}"; [ -n "$TPL" ] || TPL=$SELF_TPL
 conf_effect() {
     echo "   A conf turns on the open-branch warning: the day's first session warns at"
     echo "   OPEN_BRANCH_LIMIT open branches (the conf says how many, and how to turn it off)."
+}
+# conf_there: an entry at .flight-rules/conf, a link included whose target is not there.
+# `-e` follows the link, so a dangling one read as no conf, and the template was written
+# through it, to the link's target, outside the repository perhaps (#225).
+CONF_AT="$REPO_ROOT/.flight-rules/conf"
+conf_there() { [ -e "$CONF_AT" ] || [ -L "$CONF_AT" ]; }
+# dangling_conf <lead>: said where the conf is such a link, after <lead>; nothing else.
+dangling_conf() {
+    [ -L "$CONF_AT" ] && [ ! -e "$CONF_AT" ] || return 0
+    echo "$1 .flight-rules/conf is a link to $(shq "$(readlink "$CONF_AT")"), which is not there: no conf written through it. Make the link's target, or remove the link and run this again."
 }
 # write_conf <lead>: the template as .flight-rules/conf, said after <lead> (✅, or the
 # indent under the install's own ✅), with what a conf changes. A failed write stops the
@@ -169,7 +194,8 @@ write_conf() {
 # behind this one function, not a script of its own: a new file would be one more for
 # every project to sync and commit, and for doctor to list (owner's K9, 0.30.0).
 run_conf_only() {
-    if [ -e "$REPO_ROOT/.flight-rules/conf" ]; then
+    if [ -L "$CONF_AT" ] && [ ! -e "$CONF_AT" ]; then dangling_conf "⚠️"; exit 0; fi
+    if conf_there; then
         echo "✅ .flight-rules/conf is already there: nothing written."
         [ -f "$TPL" ] && echo "   Every key and opt-in rule, each at its default with what it does: $(shq "$TPL")"
         exit 0
@@ -212,40 +238,63 @@ read_first_install
 # Every cd here that judges a path is `cd -P`: plain cd reads `lnk/..` by name, not
 # through the link as the kernel does, so wt/lnk/../x passed for inside the worktree
 # while the write went into the main checkout (second fix review).
-# A path as `pwd -P` spells it, resolved through its nearest existing ancestor: a
+# A path as phys (below) spells it, resolved through its nearest existing ancestor: a
 # directory not made yet resolved to nothing, so the worktree refusal below missed a
 # missing hooks directory in the main checkout and mkdir -p made it there (group A fix
 # review round 3, 2026-10-22, V2). Past it, the rest is walked a component at a time:
 # `.` and `..` by name, and wherever the walk is back in a directory that exists, that
-# directory as `pwd -P` spells it. Taken as written, wt/missing/../../../x passed for
+# directory as phys spells it. Taken as written, wt/missing/../../../x passed for
 # inside the worktree while it named a directory in the main checkout (0.27.0 release
 # review), and resolved by name alone, wt/missing/../lnk/x did too, lnk a link into the
 # main checkout (fix review). A dangling link fails mkdir -p loudly on BSD and GNU
 # alike (round 3 review, W3/W4: no refusal added for it).
+# Each existing directory as the file system spells it, by the external pwd: bash's own
+# keeps the case typed, so on a case-insensitive volume (macOS) core.hooksPath spelled
+# .Flight-Rules/hooks made pathspecs git matched to nothing — no restore line, the --conf
+# line over committed hooks, a git add that staged nothing (#226, P6). The builtin where
+# there is no external one. Every path this script compares with another is read
+# through it, so both sides have one spelling: read by the builtin, a top spelled in
+# another case (GIT_WORK_TREE, for one) set against a resolved path took this checkout
+# for another, and the sync refused it as the main checkout (review of f2ed612, F1).
+# An empty path fails here, not by cd alone: bash 3.2 and 5.3 refuse `cd -P ""`
+# (probed), but a shell that takes it (BusyBox sh) stays where it is, and phys "" would
+# name the working directory (review of 1a5cf53, Gemini F1). A leading - is a name, not
+# an option.
+phys() {
+    [ -n "$1" ] || return 1
+    case "$1" in -*) set -- "./$1" ;; esac
+    cd -P "$1" && { env pwd -P 2>/dev/null || pwd -P; }
+}
 resolved() {
+    [ -n "$1" ] || return 1
     local d="$1" t="" p c
     [ "$d" = / ] || d="${d%/}"
+    # A leading - is a name to dirname too, as to phys (review of 92106c7, Gemini F2).
+    case "$d" in -*) d="./$d" ;; esac
     while [ ! -d "$d" ]; do t="/${d##*/}$t"; d=$(dirname "$d"); done
-    p=$(cd -P "$d" && pwd -P)
+    p=$(phys "$d")
     local IFS=/; set -f
     for c in $t; do
         case "$c" in ''|.) ;; ..) p=$(dirname "$p") ;; *) p="${p%/}/$c" ;; esac
-        [ -d "$p" ] && p=$(cd -P "$p" && pwd -P)
+        [ -d "$p" ] && p=$(phys "$p")
     done
     set +f
     printf '%s' "$p"
 }
-inside() { case "$(resolved "$1")" in "$(cd -P "$2" && pwd -P)"/*) return 0 ;; esac; return 1; }
+# inside <path> <dir>: <path> is <dir> or beneath it. The top itself counts: with
+# core.hooksPath=., the sync and --this-checkout called the hooks "outside this
+# repository", and the linked-worktree guard missed the main checkout's top (#226, P5).
+inside() { local r; r=$(phys "$2"); case "$(resolved "$1")" in "$r"|"$r"/*) return 0 ;; esac; return 1; }
 inside_repo() { inside "$1" "$REPO_ROOT"; }
 # The main worktree's path, from a linked worktree; nothing in the main one itself, or
 # when the main one is bare. It is the first entry `git worktree list` prints.
 main_checkout() {
     local m; m=$(git worktree list --porcelain 2>/dev/null \
         | awk 'NR==1 && /^worktree /{w=substr($0,10)} /^$/{exit} $0=="bare"{b=1} END{if (w!="" && !b) print w}')
-    [ -n "$m" ] && [ "$(cd -P "$m" 2>/dev/null && pwd -P)" != "$(cd -P "$REPO_ROOT" && pwd -P)" ] && printf '%s' "$m"
+    [ -n "$m" ] && [ "$(phys "$m" 2>/dev/null)" != "$(phys "$REPO_ROOT")" ] && printf '%s' "$m"
 }
 # checkout_of <path>: the top of the checkout of this repository that holds <path>, or is
-# <path>, as `pwd -P` spells it, or nothing. The deepest one: a linked worktree may sit
+# <path>, as phys spells it, or nothing. The deepest one: a linked worktree may sit
 # inside the main checkout (.flight-rules/worktrees/). This checkout is one whatever
 # `git worktree list` says: in a submodule, or a repository made with
 # --separate-git-dir, it lists the git directory as the main worktree, and a folder in
@@ -260,7 +309,7 @@ checkout_of() {
     local p w r best=""
     p=$(resolved "$1")
     while IFS= read -r w; do
-        r=$(cd -P "$w" 2>/dev/null && pwd -P) || continue
+        r=$(phys "$w" 2>/dev/null) || continue
         case "$p" in "$r"|"$r"/*) [ "${#r}" -le "${#best}" ] || best=$r ;; esac
     done <<EOF
 $REPO_ROOT
@@ -269,8 +318,29 @@ $(git worktree list --porcelain 2>/dev/null \
 EOF
     printf '%s' "$best"
 }
-# from_top <checkout> <path>: <path> from <checkout>'s top, both as `pwd -P` spells them;
+# plugin_line: the command that installs from flight-rules' hooks/git where this run
+# knows it: --from, or this script's own folder when it is flight-rules' own (SELF_TPL,
+# above); else a placeholder, left unquoted. The restore message's plugin line and the
+# required-hook refusal print it.
+plugin_line() {
+    local src=""
+    if [ -n "$FROM" ]; then src=$FROM
+    elif [ -f "$SELF_DIR/$CHAIN" ] && [ -f "$SELF_TPL" ]; then src=$SELF_DIR; fi
+    if [ -n "$src" ]; then printf 'bash %s --from %s' "$(shq "$src/install.sh")" "$(shq "$src")"
+    else printf 'bash <flight-rules>/hooks/git/install.sh --from <flight-rules>/hooks/git'; fi
+}
+# kind_of <path>: what is at <path>, there and not a regular file, said plainly: a
+# FIFO or a socket was called "a directory, or a link to one" (review of f2ed612, F7).
+kind_of() {
+    if [ -d "$1" ] && [ -L "$1" ]; then echo "a link to a directory, not a file"
+    elif [ -d "$1" ]; then echo "a directory, not a file"
+    else echo "not a regular file (a FIFO or a socket, for one)"; fi
+}
+# from_top <checkout> <path>: <path> from <checkout>'s top, both as phys spells them;
 # nothing for the top itself, which `:(top)` names alone (`:(top).` matches nothing).
+# Every pathspec built from it is `literal` too: a folder name holding *, ? or [ was read
+# as a glob, and the restore lookup, the index check and the printed `git add` matched
+# other files, or none (#226).
 from_top() { local p; p=$(resolved "$2"); [ "$p" = "$1" ] || printf '%s' "${p#"$1"/}"; }
 # restore_commit <path>: the commit to restore <path> from, in the history of HEAD of the
 # repository git finds from here. The last commit `git log` shows for it (at a merge
@@ -282,7 +352,7 @@ from_top() { local p; p=$(resolved "$2"); [ "$p" = "$1" ] || printf '%s' "${p#"$
 # function, so that another checkout's history is read the same way, in its own place.
 restore_commit() {
     local c
-    c=$(git log -1 --format=%H -- ":(top)$1" 2>/dev/null) || c=""
+    c=$(git log -1 --format=%H -- ":(top,literal)$1" 2>/dev/null) || c=""
     [ -z "$c" ] || git cat-file -e "$c:$1" 2>/dev/null || c=$(git rev-parse -q --verify "$c^1" 2>/dev/null) || c=""
     printf '%s' "$c"
 }
@@ -392,7 +462,7 @@ fi
 SYNCED=0; LEFT=0; NEW=""; KEPT=""; MAIN=""; ACTIVE="Active hooks"
 if [ -n "$FROM" ]; then
     [ -d "$FROM" ] || { echo "❌ --from $FROM is not a directory"; exit 1; }
-    FROM=$(cd -P "$FROM" && pwd -P)
+    FROM=$(phys "$FROM")
     for h in $FILES; do
         [ -f "$FROM/$h" ] || { echo "❌ $FROM/$h is missing — not a complete flight-rules hooks/git/"; exit 1; }
     done
@@ -428,7 +498,8 @@ if [ -n "$FROM" ]; then
             # to run there, a worktree session was sent back to the branch nothing can be
             # committed on (#99, 2026-10-21). Git runs the main checkout's copy meanwhile.
             if [ "$THIS_CHECKOUT" -eq 1 ]; then
-                _rel=$(cd -P "$HOOKS_DIR" && pwd -P); _rel=${_rel#"$(cd -P "$MAIN" && pwd -P)"/}
+                # Empty for the main checkout's top, which this checkout's top stands for.
+                _rel=$(from_top "$(phys "$MAIN")" "$HOOKS_DIR")
                 [ -d "$REPO_ROOT/$_rel" ] || { echo "❌ $_rel is not in this checkout — nothing here to update (is it committed in the main checkout?)"; exit 1; }
                 # Resolved, not only present: a link there to the main checkout's copy
                 # took the write back into it (group A fix review round 2, F0).
@@ -437,7 +508,7 @@ if [ -n "$FROM" ]; then
                 # The command to paste on a line of its own, shq-quoted (round 4, W2), and
                 # only when $_rel itself is the link: a linked parent is not its to remove.
                 inside_repo "$REPO_ROOT/$_rel" || {
-                    echo "❌ $_rel in this checkout leads to $(cd -P "$REPO_ROOT/$_rel" && pwd -P), outside it — not touched."
+                    echo "❌ $_rel in this checkout leads to $(phys "$REPO_ROOT/$_rel"), outside it — not touched."
                     if [ -L "$REPO_ROOT/$_rel" ]; then
                         echo "   Replace the link with the committed directory, then re-run:"
                         printf '   rm %s && git checkout -- %s\n' "$(shq "$REPO_ROOT/$_rel")" "$(shq "$_rel")"
@@ -447,9 +518,9 @@ if [ -n "$FROM" ]; then
                     echo "   Or update the main checkout's copy there, on a branch the diff can be committed on, not a protected one."
                     exit 1
                 }
-                HOOKS_DIR="$REPO_ROOT/$_rel"; MAIN=""; ACTIVE="This checkout's copy (git runs the main checkout's until it is merged there)"
+                HOOKS_DIR="$REPO_ROOT${_rel:+/$_rel}"; MAIN=""; ACTIVE="This checkout's copy (git runs the main checkout's until it is merged there)"
                 read_first_install
-                echo "   updating this checkout's copy, $_rel — git runs the main checkout's until this is merged there"
+                echo "   updating this checkout's copy, ${_rel:-its top} — git runs the main checkout's until this is merged there"
             fi
         fi
     # The plain form, from a linked worktree whose hooks are in the main checkout, wrote
@@ -469,7 +540,7 @@ if [ -n "$FROM" ]; then
         exit 1
     fi
     mkdir -p "$HOOKS_DIR"
-    if [ "$FROM" = "$(cd -P "$HOOKS_DIR" && pwd -P)" ]; then
+    if [ "$FROM" = "$(phys "$HOOKS_DIR")" ]; then
         echo "✅ $HOOKS_DIR is the source itself — nothing to sync"
         exit 0
     fi
@@ -482,7 +553,31 @@ if [ -n "$FROM" ]; then
     TO_COPY=""; DOWN=""; FOREIGN=""; REFUSED=0; ACT=updating; [ "$NOWRITE" -eq 1 ] && ACT=stale
     for h in $FILES; do
         src="$FROM/$h"; dst="$HOOKS_DIR/$h"
-        if [ ! -f "$dst" ]; then
+        # There, and not a file: a directory, or a link to one, for one. The copy below
+        # moved the new file into it, said "synced" and exited 0, the hook still not there
+        # (#226). Named, and nothing copied into it; a link to nothing is replaced like a
+        # missing file, the link and not its target. One of the seven refuses the run, so
+        # nothing is written: the install below stops on it anyway, and said both "remove
+        # it" and "missing — copy it in", the other files already copied (review of
+        # f2ed612, F7). A run that writes nothing (--check-only, or from a linked worktree
+        # over the main checkout) only names it: run again, it changes nothing.
+        if [ -e "$dst" ] && [ ! -f "$dst" ]; then
+            if [ "$NOWRITE" -eq 1 ]; then
+                echo "   $h: $(kind_of "$dst") — left alone; this run writes nothing, and no update can put the file there until it is removed"
+                LEFT=$((LEFT+1))
+            elif case " $HOOKS " in *" $h "*) true ;; *) false ;; esac; then
+                echo "   $h: $(kind_of "$dst"), in $HOOKS_DIR, and git needs the file to run its check — remove it, then run this again"
+                REFUSED=1
+            # --stale-only puts no missing install.sh back (below), so run again it
+            # would not restore it: the cp that does (review of 1a5cf53, Gemini F4).
+            elif [ "$STALE_ONLY" -eq 1 ] && [ "$h" = install.sh ]; then
+                echo "   $h: $(kind_of "$dst") — left alone, nothing copied into it; remove it, then copy it in (--stale-only puts no missing install.sh back): cp $(shq "$FROM/install.sh") $(shq "$HOOKS_DIR/")"
+                LEFT=$((LEFT+1))
+            else
+                echo "   $h: $(kind_of "$dst") — left alone, nothing copied into it; remove it, then run this again"
+                LEFT=$((LEFT+1))
+            fi
+        elif [ ! -f "$dst" ]; then
             # A missing install.sh is not put back unattended: nothing needs it to run
             # the hooks, a project may have removed it on purpose, and from a worktree it
             # sent everyone to the main checkout every day (second review, C1). Doctor
@@ -667,21 +762,6 @@ if [ -n "$FROM" ]; then
     done
 fi
 
-# commit-msg carries the note gate. Without it, pre-merge-commit blocks PR-only
-# branches but nothing enforces the pre-merge-check note — a half-built gate that
-# still looks installed. Fail loudly rather than degrade silently.
-for required in $HOOKS; do
-    if [ ! -f "$HOOKS_DIR/$required" ]; then
-        echo "❌ $HOOKS_DIR/$required is missing — copy it in before installing."
-        [ "$required" = "commit-msg" ] && echo "   Without it the note gate never runs and merges go unchecked."
-        [ "$required" = "pre-rebase" ] && echo "   Without it a protected branch can be rewritten with a local rebase."
-        [ "$required" = "pre-commit" ] && echo "   Without it nothing scans what \`git add f && git commit\` or \`commit -a\` stages for a key."
-        [ "$required" = "pre-push" ] && echo "   Without it nothing says when a push puts commits no merge brought in on a protected branch."
-        [ "$required" = "reference-transaction" ] && echo "   Without it cherry-pick, revert, branch -f, update-ref and a CONFLICTED merge all reach a PR-only branch unguarded."
-        exit 1
-    fi
-    chmod +x "$HOOKS_DIR/$required"
-done
 # Where the hooks folder is: the checkout that holds it (HOOKS_HOME, nothing when none
 # does), its path from that checkout's top (HOOKS_REL, nothing when it is the top), and
 # that path as a pathspec's prefix (HOOKS_PFX). The restore line, the --conf line's test
@@ -694,10 +774,41 @@ done
 # #224). Where this run sets core.hooksPath (PATH_IS_SET=0), the folder is
 # $REPO_ROOT/.flight-rules/hooks as this script spells it, so the two lines there that
 # strip $REPO_ROOT/ from it are exact, and name it as core.hooksPath is written.
-ROOT_P=$(cd -P "$REPO_ROOT" && pwd -P)
+ROOT_P=$(phys "$REPO_ROOT")
 HOOKS_HOME=$(checkout_of "$HOOKS_DIR"); HOOKS_REL=""
 [ -z "$HOOKS_HOME" ] || HOOKS_REL=$(from_top "$HOOKS_HOME" "$HOOKS_DIR")
 HOOKS_PFX=${HOOKS_REL:+$HOOKS_REL/}
+# HOOKS_CD: `cd <that checkout> && ` where the folder is in another checkout of this
+# repository, else nothing, and THERE_CAVEAT, said after a line that starts with it. A
+# line that reads or writes the folder runs there: pasted here, from a linked worktree,
+# the install refused to write into the main checkout (review of 45f69fa..4c6b627, V2),
+# and the main checkout is often on a protected branch, where install's own refusal says
+# to update it only on a branch the diff can be committed on (review of 769ae9a and
+# 93ee1ca, V3). One prefix for the restore lines, the required-hook refusal and the
+# git add, which each built their own (review of 92106c7, Gemini F1).
+HOOKS_CD=""; [ -z "$HOOKS_HOME" ] || [ "$HOOKS_HOME" = "$ROOT_P" ] || HOOKS_CD="cd $(shq "$HOOKS_HOME") && "
+THERE_CAVEAT="   Run there on a branch you can commit to, not a protected one."
+# commit-msg carries the note gate. Without it, pre-merge-commit blocks PR-only
+# branches but nothing enforces the pre-merge-check note — a half-built gate that
+# still looks installed. Fail loudly rather than degrade silently.
+for required in $HOOKS; do
+    if [ ! -f "$HOOKS_DIR/$required" ]; then
+        # Removed, it is missing, which a plain install does not copy in: the line that
+        # does (review of 1a5cf53, Gemini F2), run where the folder is (HOOKS_CD).
+        if [ -e "$HOOKS_DIR/$required" ]; then
+            echo "❌ $HOOKS_DIR/$required is $(kind_of "$HOOKS_DIR/$required") — remove it, then put the file back, from git if it is committed there, or with flight-rules' install:"
+            echo "   ${HOOKS_CD}$(plugin_line)"
+            [ -z "$HOOKS_CD" ] || echo "$THERE_CAVEAT"
+        else echo "❌ $HOOKS_DIR/$required is missing — copy it in before installing."; fi
+        [ "$required" = "commit-msg" ] && echo "   Without it the note gate never runs and merges go unchecked."
+        [ "$required" = "pre-rebase" ] && echo "   Without it a protected branch can be rewritten with a local rebase."
+        [ "$required" = "pre-commit" ] && echo "   Without it nothing scans what \`git add f && git commit\` or \`commit -a\` stages for a key."
+        [ "$required" = "pre-push" ] && echo "   Without it nothing says when a push puts commits no merge brought in on a protected branch."
+        [ "$required" = "reference-transaction" ] && echo "   Without it cherry-pick, revert, branch -f, update-ref and a CONFLICTED merge all reach a PR-only branch unguarded."
+        exit 1
+    fi
+    chmod +x "$HOOKS_DIR/$required"
+done
 # The chain file missing where a hook here sources it (a folder of hooks from before
 # 0.30.0 runs without it): wired all the same, and said after, with the commands that
 # restore it. The hooks go on without it, each saying so in one line, their own checks
@@ -705,7 +816,11 @@ HOOKS_PFX=${HOOKS_REL:+$HOOKS_REL/}
 # (0.30.0 release review, A5).
 CHAIN_GONE=""
 if [ ! -f "$HOOKS_DIR/$CHAIN" ] && (cd "$HOOKS_DIR" && grep -qF "$CHAIN" $HOOKS); then
-    CHAIN_GONE="⚠️  $HOOKS_DIR/$CHAIN is missing, and the hooks here source it as their first line: each says so and runs its own check, but no project hook runs after flight-rules' own. Restore it, then commit it with the hooks."
+    # Something there that is not a file is removed first: left as it is, each way of
+    # restoring the file leaves it in place again (review of f2ed612, A-F2).
+    _gone=missing; _then="Restore it"
+    if [ -e "$HOOKS_DIR/$CHAIN" ]; then _gone=$(kind_of "$HOOKS_DIR/$CHAIN"); _then="Remove it first, then restore the file"; fi
+    CHAIN_GONE="⚠️  $HOOKS_DIR/$CHAIN is $_gone, and the hooks here source it as their first command: each says so and runs its own check, but no project hook runs after flight-rules' own. $_then, then commit it with the hooks."
     # From the history of HEAD in the checkout that holds the folder, run there: from a
     # linked worktree, a folder in the main checkout got no line at all (Z1 of #224).
     # Read there with GIT_DIR and GIT_WORK_TREE cleared: exported, as in a git hook or
@@ -713,18 +828,16 @@ if [ ! -f "$HOOKS_DIR/$CHAIN" ] && (cd "$HOOKS_DIR" && grep -qF "$CHAIN" $HOOKS)
     # (review of 838b445, R9). Not for this checkout, where they may be what finds the
     # repository.
     # `|| _cs=""`: a cd that fails there ends no run, set -e or not.
-    _cd=""
     if [ -n "$HOOKS_HOME" ]; then
         _cf="$HOOKS_PFX$CHAIN"
         if [ "$HOOKS_HOME" = "$ROOT_P" ]; then
             _cs=$(restore_commit "$_cf") || _cs=""
         else
             _cs=$(unset GIT_DIR GIT_WORK_TREE; cd "$HOOKS_HOME" && restore_commit "$_cf") || _cs=""
-            _cd="cd $(shq "$HOOKS_HOME") && "
         fi
         [ -z "$_cs" ] || CHAIN_GONE="$CHAIN_GONE
    From the history of HEAD in the checkout that holds the hooks folder:
-   ${_cd}git checkout $_cs -- $(shq ":(top)$_cf")"
+   ${HOOKS_CD}git checkout $_cs -- $(shq ":(top,literal)$_cf")"
     fi
     # The plugin's hooks/git where this run knows it: --from, or this script's own folder
     # when it is flight-rules' own (SELF_TPL, above); else a placeholder, left unquoted.
@@ -732,22 +845,12 @@ if [ ! -f "$HOOKS_DIR/$CHAIN" ] && (cd "$HOOKS_DIR" && grep -qF "$CHAIN" $HOOKS)
     # plugin (Z1 of #224), a vendored copy of flight-rules was not (review of 838b445,
     # R7), and with the hooks folder in no checkout (a bare repository's, one outside
     # every checkout) the project's copy was named again (second review of fe2aa94, F5).
-    # Run where the folder is, after the history line's cd: in another checkout, pasted
-    # here, a linked worktree's install refused to write into the main checkout (review
-    # of 45f69fa..4c6b627, V2).
-    _src=""
-    if [ -n "$FROM" ]; then _src=$FROM
-    elif [ -f "$SELF_DIR/$CHAIN" ] && [ -f "$SELF_TPL" ]; then _src=$SELF_DIR; fi
-    if [ -n "$_src" ]; then _cmd="${_cd}bash $(shq "$_src/install.sh") --from $(shq "$_src")"
-    else _cmd="${_cd}bash <flight-rules>/hooks/git/install.sh --from <flight-rules>/hooks/git"; fi
+    # Run where the folder is, after the history line's cd (HOOKS_CD).
     CHAIN_GONE="$CHAIN_GONE
    From the plugin, with the hooks it ships:
-   $_cmd"
-    # Run in another checkout, often the main one on a protected branch: install's own
-    # refusal says to update it only on a branch the diff can be committed on (review of
-    # 769ae9a and 93ee1ca, V3).
-    [ -z "$_cd" ] || CHAIN_GONE="$CHAIN_GONE
-   Run there on a branch you can commit to, not a protected one."
+   ${HOOKS_CD}$(plugin_line)"
+    [ -z "$HOOKS_CD" ] || CHAIN_GONE="$CHAIN_GONE
+$THERE_CAVEAT"
 fi
 # Only flight-rules' own: a project's hook under one of these names is left as it was,
 # mode included — made executable, one turned off on purpose ran again (fix review
@@ -818,12 +921,12 @@ if [ "$PATH_IS_SET" -eq 0 ]; then
                 case "$(git -c flight-rules.nosystem="${GIT_CONFIG_NOSYSTEM:-}" config --bool flight-rules.nosystem 2>/dev/null)" in true) ;; *)
                     [ -n "$_old" ] || _old=$(git config --system --path core.hooksPath 2>/dev/null || true) ;; esac
             fi
-            if [ -z "$_old" ]; then _old=$(cd -P "$(git rev-parse --git-common-dir)" && pwd -P) && _old="$_old/hooks" || _old=""; fi ;;
+            if [ -z "$_old" ]; then _old=$(phys "$(git rev-parse --git-common-dir)") && _old="$_old/hooks" || _old=""; fi ;;
         *)  _old=$(git config --local --path flight-rules.projectHooks 2>/dev/null || true) ;;
     esac
     case "$_old" in ''|/*) ;; *) _old="$REPO_ROOT/$_old" ;; esac
     _run=""; _none=""; _rt=""; _unw=""; _own=""
-    if [ "$_again" -eq 0 ] && [ -n "$_old" ] && [ -d "$_old" ] && [ "$(cd -P "$_old" && pwd -P)" != "$(resolved "$HOOKS_DIR")" ]; then
+    if [ "$_again" -eq 0 ] && [ -n "$_old" ] && [ -d "$_old" ] && [ "$(phys "$_old")" != "$(resolved "$HOOKS_DIR")" ]; then
         for f in "$_old"/*; do
             [ -f "$f" ] && [ -x "$f" ] || continue
             case "${f##*/}" in *.sample) continue ;; reference-transaction) _rt=1; continue ;; esac
@@ -884,7 +987,7 @@ git config merge.ff false
 # chosen none (review, 2026-11-17). Never from a --stale-only run (the daily sync's, or
 # one by hand), which can copy in a missing hook; never over a conf.
 CONF_TO_WRITE=0
-if [ "$STALE_ONLY" -eq 0 ] && [ "$FIRST_INSTALL" -eq 1 ] && [ ! -e "$REPO_ROOT/.flight-rules/conf" ] && [ -f "$TPL" ]; then
+if [ "$STALE_ONLY" -eq 0 ] && [ "$FIRST_INSTALL" -eq 1 ] && ! conf_there && [ -f "$TPL" ]; then
     CONF_TO_WRITE=1
 fi
 
@@ -901,14 +1004,15 @@ fi
 CONF_HINT=0
 if [ "$STALE_ONLY" -eq 0 ] && [ "$CONF_TO_WRITE" -eq 0 ] \
     && { [ "$SYNCED" -gt 0 ] || [ "$PATH_IS_SET" -eq 0 ]; } \
-    && [ ! -e "$REPO_ROOT/.flight-rules/conf" ] && [ "$HOOKS_HOME" = "$ROOT_P" ] \
-    && ! git -C "$REPO_ROOT" ls-files --error-unmatch -- ":(top)${HOOKS_PFX}pre-merge-commit" >/dev/null 2>&1; then
+    && ! conf_there && [ "$HOOKS_HOME" = "$ROOT_P" ] \
+    && ! git ls-files --error-unmatch -- ":(top,literal)${HOOKS_PFX}pre-merge-commit" >/dev/null 2>&1; then
     CONF_HINT=1
 fi
 
 echo "✅ git hooks installed"
 echo "   core.hooksPath = $(git config --local core.hooksPath)"
 [ "$CONF_TO_WRITE" -eq 0 ] || write_conf "  "
+[ "$STALE_ONLY" -eq 1 ] || [ "$FIRST_INSTALL" -eq 0 ] || dangling_conf "  "
 [ -z "$CHAIN_GONE" ] || printf '%s\n' "$CHAIN_GONE"
 if [ "$CONF_HINT" -eq 1 ] && [ -f "$TPL" ]; then
     echo "   No .flight-rules/conf, and none written: the hooks were here before this run (a first install that stopped part-way?). To write one, every setting at its default:"
@@ -944,17 +1048,23 @@ if [ "$SYNCED" -gt 0 ]; then
     # cd: said to commit in "that folder's own repository", it named no checkout (review
     # of 838b445, R8). Outside every checkout there is no `git add`.
     if [ -n "$HOOKS_HOME" ]; then
-        _cd=""; [ "$HOOKS_HOME" = "$ROOT_P" ] || _cd="cd $(shq "$HOOKS_HOME") && "
-        echo "   $SYNCED file(s) updated in $HOOKS_DIR${NEW:+, new:$NEW} — commit them all${_cd:+ in the checkout that holds them, $HOOKS_HOME}, so every clone gets them (\`git status\` shows the new ones; \`git diff\` does not):"
+        echo "   $SYNCED file(s) updated in $HOOKS_DIR${NEW:+, new:$NEW} — commit them all${HOOKS_CD:+ in the checkout that holds them, $HOOKS_HOME}, so every clone gets them (\`git status\` shows the new ones; \`git diff\` does not):"
         # The folder, but for a checkout's top, where `:(top)` staged the whole working
         # tree: there the files this run copied in, by name, which leaves out any .orig
-        # (second review of fe2aa94, F2, F4).
+        # (second review of fe2aa94, F2, F4). Each .orig there excluded by name, not by
+        # a `*.orig*` beneath the folder's name, which `literal` cannot hold (#226).
         if [ -n "$HOOKS_REL" ]; then
-            _spec="$(shq ":(top)$HOOKS_REL")${KEPT:+ $(shq ":(top,exclude)$HOOKS_REL/*.orig*")}"
+            _spec=$(shq ":(top,literal)$HOOKS_REL")
+            if [ -n "$KEPT" ]; then
+                for k in "$HOOKS_DIR"/*.orig*; do
+                    [ -e "$k" ] || [ -L "$k" ] || continue
+                    _spec="$_spec $(shq ":(top,literal,exclude)$HOOKS_REL/${k##*/}")"
+                done
+            fi
         else
-            _spec=""; for h in $TO_COPY; do _spec="$_spec${_spec:+ }$(shq ":(top)$h")"; done
+            _spec=""; for h in $TO_COPY; do _spec="$_spec${_spec:+ }$(shq ":(top,literal)$h")"; done
         fi
-        printf '   %sgit add -- %s\n' "$_cd" "$_spec"
+        printf '   %sgit add -- %s\n' "$HOOKS_CD" "$_spec"
     else
         echo "   $SYNCED file(s) updated in $HOOKS_DIR${NEW:+, new:$NEW} — commit them all in that folder's own repository, so every clone gets them."
     fi

@@ -48,7 +48,7 @@ ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || { bad "not inside a git rep
 cd "$ROOT" || exit 1
 # The conf the hooks read. Set here, before any line names it.
 CONF=".flight-rules/conf"
-# The update line for stale hook copies, printed below and in section 3's ❌.
+# The update line for stale hook copies, printed at the end of section 1.
 SYNC_CMD="bash $(shq "$GIT_HOOKS_SRC/install.sh") --from $(shq "$GIT_HOOKS_SRC") --stale-only --this-checkout"
 # read_conf <key> <file>: pre-commit-check.sh's, verbatim (flight-rules-doctor.test.sh
 # compares), so a value reads here as the hooks read it. Three sed parsers of this
@@ -168,6 +168,11 @@ HOOKS_DIR=""
 [[ -z "$HOOKS_PATH" ]] || { HOOKS_DIR="$HOOKS_PATH"; [[ "$HOOKS_DIR" = /* ]] || HOOKS_DIR="$ROOT/$HOOKS_DIR"; }
 # Where flight-rules' own folder is committed, for the displaced ❌ lines below.
 _frd=""; [[ -f "$ROOT/.flight-rules/hooks/pre-merge-commit" ]] && _frd=.flight-rules/hooks
+# The plugin's install.sh and hooks/git as the ❌ lines below print them: the copies
+# beside this script, or, for a doctor copied in by hand with no git/ beside it, a
+# placeholder, as a path from there names nothing (/dg, 2026-10-08; 0.30.0 pre-review).
+if [[ -f "$GIT_HOOKS_SRC/install.sh" ]]; then INS_CMD=$(shq "$GIT_HOOKS_SRC/install.sh"); INS_SRC=$(shq "$GIT_HOOKS_SRC")
+else INS_CMD='<flight-rules>/hooks/git/install.sh'; INS_SRC='<flight-rules>/hooks/git'; fi
 if [[ -z "$HOOKS_PATH" ]]; then
   # A fresh plugin install lands here, and the bare "hooks/git/install.sh" this used to
   # print named a path inside the plugin that the user had no way to find (2026-10-13).
@@ -195,21 +200,27 @@ if [[ -z "$HOOKS_PATH" ]]; then
   fi
 elif displaced && [[ -z "$_frd" ]]; then
   # Not committed yet: install.sh needs --from to put them in .flight-rules/hooks.
-  if [[ -f "$GIT_HOOKS_SRC/install.sh" ]]; then
-    bad "$(printf 'core.hooksPath=%s holds hooks that are not flight-rules'"'"', so none of flight-rules'"'"' run here — not the merge gate, not the secret scan. To put flight-rules'"'"' in front of them, in .flight-rules/hooks, and run those after its own checks: bash %s --from %s   (then commit .flight-rules/hooks)' "$HOOKS_PATH" "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$GIT_HOOKS_SRC")")"
-  else
-    bad "core.hooksPath=$HOOKS_PATH holds hooks that are not flight-rules', so none of flight-rules' run here — flight-rules' hooks/git/install.sh --from <that folder> puts them in front"
-  fi
+  bad "$(printf 'core.hooksPath=%s holds hooks that are not flight-rules'"'"', so none of flight-rules'"'"' run here — not the merge gate, not the secret scan. To put flight-rules'"'"' in front of them, in .flight-rules/hooks, and run those after its own checks: bash %s --from %s   (then commit .flight-rules/hooks)' "$HOOKS_PATH" "$INS_CMD" "$INS_SRC")"
 elif displaced; then
   # The plugin's install.sh, which writes no file into the folder, and one fixed line on
   # what the setup line needs. Copying in what the folder lacked was cut after three
   # review runs each found the next state it broke (an adapted or newer install.sh
   # overwritten, a missing chain file, an older copy the cache could not place: #111
   # fix review runs 3–5); those states fail loudly, and are on #189 (owner, 2026-11-27).
-  bad "$(printf 'core.hooksPath=%s is not flight-rules'"'"' folder, so none of flight-rules'"'"' hooks run here — not the merge gate, not the secret scan. A hook manager'"'"'s own install step sets it (husky'"'"'s, on every npm install). To run both, flight-rules'"'"' hooks first and that folder'"'"'s after them: bash %s   — then add bash %s after the manager'"'"'s step in your project'"'"'s own setup script, so the next run of it does not undo this. That line needs this release'"'"'s install.sh in %s: an older one fails after the manager'"'"'s step (cp %s %s/, then commit it)' "$HOOKS_PATH" "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$_frd/install.sh")" "$_frd" "$(shq "$GIT_HOOKS_SRC/install.sh")" "$(shq "$_frd")")"
+  # The cp's folder from the top, as the not-set line above gives it: the doctor runs
+  # from anywhere in the repository (review of b64803e, B-F2). The setup-script line
+  # stays relative: the project's setup script runs from its top.
+  bad "$(printf 'core.hooksPath=%s is not flight-rules'"'"' folder, so none of flight-rules'"'"' hooks run here — not the merge gate, not the secret scan. A hook manager'"'"'s own install step sets it (husky'"'"'s, on every npm install). To run both, flight-rules'"'"' hooks first and that folder'"'"'s after them: bash %s   — then add bash %s after the manager'"'"'s step in your project'"'"'s own setup script, so the next run of it does not undo this. That line needs this release'"'"'s install.sh in %s: an older one fails after the manager'"'"'s step (cp %s %s/, then commit it)' "$HOOKS_PATH" "$INS_CMD" "$(shq "$_frd/install.sh")" "$_frd" "$INS_CMD" "$(shq "$ROOT/$_frd")")"
 else
   if [[ ! -d "$HOOKS_DIR" ]]; then
-    bad "core.hooksPath=$HOOKS_PATH but that directory does not exist — git runs NO hooks"
+    # With its fix: session start shows this ❌ daily, in a clone with no conf too
+    # (0.30.0 pre-review). flight-rules' folder committed in the repo is pointed at;
+    # else the plugin's install puts the hooks in the folder named.
+    if [[ -n "$_frd" ]]; then
+      bad "core.hooksPath=$HOOKS_PATH but that directory does not exist — git runs NO hooks. flight-rules' hooks are committed in $_frd; to run them: git config core.hooksPath $_frd"
+    else
+      bad "core.hooksPath=$HOOKS_PATH but that directory does not exist — git runs NO hooks. To install flight-rules' hooks there: bash $INS_CMD --from $INS_SRC"
+    fi
   else
     ok "core.hooksPath=$HOOKS_PATH"
     for h in pre-merge-commit commit-msg pre-rebase post-merge reference-transaction pre-commit pre-push; do
@@ -308,22 +319,24 @@ else
     if (cd "$HOOKS_DIR" && grep -qF "$CHAIN" pre-merge-commit post-merge commit-msg pre-rebase pre-commit pre-push 2>/dev/null); then _src=1; fi
     if [[ -n "$_src" && ! -f "$HOOKS_DIR/$CHAIN" ]]; then
       if [[ -f "$GIT_HOOKS_SRC/$CHAIN" ]]; then
-        bad "$CHAIN missing from $HOOKS_PATH — the hooks there source it as their first line, so no project hook runs after flight-rules' own, each saying so. On a branch (in a worktree when this checkout is on a protected branch), then commit it: cp $(shq "$GIT_HOOKS_SRC/$CHAIN") $(shq "$HOOKS_PATH/")"
+        bad "$CHAIN missing from $HOOKS_PATH — the hooks there source it as their first command, so no project hook runs after flight-rules' own, each saying so. On a branch (in a worktree when this checkout is on a protected branch), then commit it: cp $(shq "$GIT_HOOKS_SRC/$CHAIN") $(shq "$HOOKS_PATH/")"
         NEEDS_SYNC=1
       else
-        bad "$CHAIN missing from $HOOKS_PATH — the hooks there source it as their first line, so no project hook runs after flight-rules' own; copy it in from flight-rules' hooks/git/"
+        bad "$CHAIN missing from $HOOKS_PATH — the hooks there source it as their first command, so no project hook runs after flight-rules' own; copy it in from flight-rules' hooks/git/"
       fi
     elif [[ -n "$_src" && ! -r "$HOOKS_DIR/$CHAIN" ]]; then
-      bad "$CHAIN is unreadable — the hooks in $HOOKS_PATH source it as their first line, so no project hook runs after flight-rules' own (chmod +r, and commit the mode)"
+      bad "$CHAIN is unreadable — the hooks in $HOOKS_PATH source it as their first command, so no project hook runs after flight-rules' own (chmod +r, and commit the mode)"
     fi
     _miss=""
     for h in $CHAIN $PASSTHRU; do
       [[ "$h" == "$CHAIN" && ! -f "$HOOKS_DIR/$h" ]] && continue
       if [[ ! -f "$HOOKS_DIR/$h" ]]; then
         [[ -f "$GIT_HOOKS_SRC/$h" ]] && _miss="$_miss $h"
-      elif [[ "$h" != "$CHAIN" && ! -x "$HOOKS_DIR/$h" ]]; then
-        warn "$h is not executable — git ignores it, so a project's own $h does not run (chmod +x, and commit the mode)"
       else
+        # Each said on its own, as for the range scan below: in an elif, a pass-through
+        # both stale and not executable was never named behind (0.30.0 pre-review).
+        [[ "$h" == "$CHAIN" || -x "$HOOKS_DIR/$h" ]] \
+          || warn "$h is not executable — git ignores it, so a project's own $h does not run (chmod +x, and commit the mode)"
         bad_if_behind "$h"
       fi
     done
@@ -586,7 +599,7 @@ perl_escapes() {
 }
 KNOWN='PROTECTED_BRANCHES PR_ONLY_BRANCHES NOTE_GATED_BRANCHES INTEGRATION_BRANCH WORKTREE_DIR MERGE_NEEDS_INSTRUCTION HOOK_SYNC OPEN_BRANCH_LIMIT DG_COMIC DG_COMIC_PR DG_WAIT_MINUTES DOCS_DIR OPT_IN_RULES'
 if [[ ! -f "$CONF" ]]; then
-  warn "$CONF absent — every hook and skill is on its built-in default (fine for main-only trunk; otherwise create it). A first install (not --stale-only; no pre-merge-commit in the folder it installs into) writes it from flight-rules' template where there is one, every setting commented out at its default; to write it now, and nothing else: bash $(shq "$GIT_HOOKS_SRC/install.sh") --conf"
+  warn "$CONF absent — every hook and skill is on its built-in default (fine for main-only trunk; otherwise create it). A first install (not --stale-only; no pre-merge-commit in the folder it installs into) writes it from flight-rules' template where there is one, every setting commented out at its default; to write it now, and nothing else: bash $INS_CMD --conf"
 else
   ok "$CONF present"
   while IFS= read -r line; do
@@ -695,9 +708,11 @@ else
           [[ -f .flight-rules/hooks/session-start-rules.sh && ! -f ".flight-rules/rules/opt-in/$_n.md" ]] && _uncopied="$_uncopied $_n"
         done
         set +f
-        if [[ -n "$_bad" ]]; then warn "$key names opt-in rules this flight-rules does not have:$_bad — the session-start hook skips them and tells the assistant. Available: ${_avail:-none}"
-        elif [[ -n "$_uncopied" ]]; then warn "$key names opt-in rules that .flight-rules/rules/opt-in/ does not hold:$_uncopied — the session-start hook hand-wired in .flight-rules/hooks/ reads the project's copies of the rules. Copy each in: mkdir -p .flight-rules/rules/opt-in && cp $(shq "$_od")/<name>.md .flight-rules/rules/opt-in/"
-        else ok "$key=${val:-(none)}"; fi ;;
+        # Each said on its own: in an elif, a bad name hid a valid rule's missing copy,
+        # and its cp (0.30.0 pre-review).
+        [[ -z "$_bad" ]] || warn "$key names opt-in rules this flight-rules does not have:$_bad — the session-start hook skips them and tells the assistant. Available: ${_avail:-none}"
+        [[ -z "$_uncopied" ]] || warn "$key names opt-in rules that .flight-rules/rules/opt-in/ does not hold:$_uncopied — the session-start hook hand-wired in .flight-rules/hooks/ reads the project's copies of the rules. Copy each in: mkdir -p .flight-rules/rules/opt-in && cp $(shq "$_od")/<name>.md .flight-rules/rules/opt-in/"
+        [[ -n "$_bad$_uncopied" ]] || ok "$key=${val:-(none)}" ;;
       *) ok "$key=$val" ;;
     esac
   done < "$CONF"

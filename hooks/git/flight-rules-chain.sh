@@ -22,7 +22,7 @@
 # as git runs nothing from a core.hooksPath that names nothing; flight-rules-doctor.sh
 # names it. Nothing per machine goes into a committed file.
 #
-# Six of flight-rules' hooks source this as their first line:
+# Six of flight-rules' hooks source this on their second line, after the shebang:
 #   [ "${FLIGHT_RULES_OWN_CHECK:-}" = <name> ] || { [ -r <this file> ] && . <this file>; } || echo "flight-rules: … is missing or unreadable, …" >&2; unset FLIGHT_RULES_OWN_CHECK
 # and the pass-throughs (post-checkout, prepare-commit-msg, …: names git runs that
 # flight-rules has no check for) are nothing else. Without the chain file a hook says so

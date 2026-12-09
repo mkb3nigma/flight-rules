@@ -149,6 +149,18 @@ LONE=$(cd "$D" && HOME="$D/fakehome" bash "$D/lone/flight-rules-doctor.sh" 2>&1)
 say "$(grep -c "$D/lone/git" <<<"$LONE")" "0" "doctor with no git/ beside it prints no cp from there"
 say "$(grep -c "from flight-rules' hooks/git/" <<<"$LONE")" "1" "…and names where the hook comes from"
 rm -rf "$D"
+# The same doctor in the ❌s for a folder that is not flight-rules': it printed the
+# plugin's install.sh and a cp from git/ beside it, which is not there, where
+# flight-rules' folder is committed; and without one, "--from <that folder>", which
+# --from does not take (0.30.0 pre-review). Placeholders for flight-rules' hooks/git.
+D=$(mkrepo); mkdir -p "$D/lone" "$D/.husky/_"; cp "$DOCTOR" "$D/lone/flight-rules-doctor.sh"
+printf '#!/usr/bin/env sh\n' > "$D/.husky/_/pre-commit"; chmod +x "$D/.husky/_/pre-commit"; git -C "$D" config core.hooksPath .husky/_
+LONE=$(cd "$D" && HOME="$D/fakehome" bash "$D/lone/flight-rules-doctor.sh" 2>&1)
+say "$(grep -c "$D/lone/git" <<<"$LONE")/$(grep -c "after them: bash <flight-rules>/hooks/git/install.sh   — then add .*(cp <flight-rules>/hooks/git/install.sh $D/.flight-rules/hooks/, then commit it)" <<<"$LONE")" "0/1" "a hook manager's folder, doctor with no git/ beside it: no path from there, placeholders for flight-rules' install.sh"
+rm -rf "$D/.flight-rules/hooks"
+LONE=$(cd "$D" && HOME="$D/fakehome" bash "$D/lone/flight-rules-doctor.sh" 2>&1)
+say "$(grep -c "$D/lone/git" <<<"$LONE")/$(grep -c "holds hooks that are not flight-rules'.*: bash <flight-rules>/hooks/git/install.sh --from <flight-rules>/hooks/git   (then commit .flight-rules/hooks)" <<<"$LONE")" "0/1" "…and with no flight-rules folder: --from names flight-rules' hooks/git, not the project's folder"
+rm -rf "$D"
 
 D=$(mkrepo); printf 'MERGE_NEEDS_INSTRUCTION=off\n' >> "$D/.flight-rules/conf"
 say "$(has "$D" "⚠️  MERGE_NEEDS_INSTRUCTION=off — a merge into a protected branch no longer needs the user")" "0" "MERGE_NEEDS_INSTRUCTION=off is surfaced as a warning, not silent"
@@ -235,6 +247,22 @@ say "$(has "$D" "does not exist")" "1" "core.hooksPath=~/hk that exists: no dang
 OUT=$(run "$D" | tail -n +2)
 say "$(grep -c 'missing from' <<<"$OUT")-$(grep -c '✅ core.hooksPath=' <<<"$OUT")" "0-1" "…every hook found there, in the same run that names the path as fine"
 say "$(has "$D" "core.hooksPath=$D/fakehome/hk")" "0" "…and the expanded path is named as fine"
+rm -rf "$D"
+# 1c. A core.hooksPath naming a folder that is not there: the ❌ printed no fix, and
+#     session start shows it daily (0.30.0 pre-review). With flight-rules' folder
+#     committed, the command points git back at it; without, the plugin's install puts the
+#     hooks in the folder named. Each command is run as printed.
+D=$(mkrepo); git -C "$D" config core.hooksPath .gone; OUT=$(run "$D")
+CMD=$(sed -n "s/.*does not exist — git runs NO hooks\. flight-rules' hooks are committed in \.flight-rules\/hooks; to run them: \(.*\)$/\1/p" <<<"$OUT")
+say "$(head -1 <<<"$OUT")/$CMD" "1/git config core.hooksPath .flight-rules/hooks" "core.hooksPath on a missing folder, flight-rules' folder committed: a ❌ with the command that points git at it"
+(cd "$D" && eval "$CMD") >/dev/null 2>&1; OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")/$(grep -c 'does not exist' <<<"$OUT")" "0/0" "…which, run, clears it"
+rm -rf "$D"
+D=$(mkrepo); rm -rf "$D/.flight-rules/hooks"; git -C "$D" config core.hooksPath .gone; OUT=$(run "$D")
+CMD=$(sed -n "s/.*does not exist — git runs NO hooks\. To install flight-rules' hooks there: \(bash .*\)$/\1/p" <<<"$OUT")
+say "$(head -1 <<<"$OUT")/$CMD" "1/bash $H/git/install.sh --from $H/git" "…no flight-rules folder: a ❌ with the plugin's install"
+(cd "$D" && HOME="$D/fakehome" eval "$CMD") >/dev/null 2>&1; OUT=$(run "$D")
+say "$(grep -c 'does not exist' <<<"$OUT")/$(grep -c '✅ core.hooksPath=.gone$' <<<"$OUT")/$(git -C "$D" config core.hooksPath)/$([ -x "$D/.gone/pre-merge-commit" ] && echo x)" "0/1/.gone/x" "…which, run, puts the hooks in the folder named, and the doctor, run again, says the path is fine"
 rm -rf "$D"
 
 # 2b. …but a ${CLAUDE_PLUGIN_ROOT} path points into the installed plugin, not into this
@@ -832,6 +860,11 @@ D=$(mkrepo); rm "$D/.flight-rules/conf"
 say "$(rc "$D")" "0" "no conf at all is a warning only"
 say "$(has "$D" "⚠️  .flight-rules/conf absent")" "0" "…named as one"
 say "$(has "$D" "bash $H/git/install.sh --conf")" "0" "…with the command that writes the template in"
+# A doctor copied in by hand, no git/ beside it: the line printed a path from there, which
+# names nothing (review of b64803e, B-F3). The placeholder, as the other lines give.
+mkdir -p "$D/lone"; cp "$DOCTOR" "$D/lone/flight-rules-doctor.sh"
+LONE=$(cd "$D" && HOME="$D/fakehome" bash "$D/lone/flight-rules-doctor.sh" 2>&1)
+say "$(grep -c "absent" <<<"$LONE")/$(grep -c "$D/lone/git" <<<"$LONE")/$(grep -c 'to write it now, and nothing else: bash <flight-rules>/hooks/git/install.sh --conf$' <<<"$LONE")" "1/0/1" "…and from a doctor with no git/ beside it, the placeholder, no path from there"
 rm -rf "$D"
 # …and that command runs, as printed, where it is printed: a project with no .flight-rules/
 # yet. A cp alone failed there; the fixture's folder hid it (review, 2026-11-17). It
@@ -870,6 +903,11 @@ say "$(head -1 <<<"$OUT"):$(grep -c '✅ OPT_IN_RULES' <<<"$OUT")" "0:0" "hand-w
 grep -qF "names opt-in rules that .flight-rules/rules/opt-in/ does not hold: communication-style-sbar" <<<"$OUT"; say "$?" 0 "…a warning naming the folder the hook reads, with the cp"
 mkdir -p "$D/.flight-rules/rules/opt-in" && cp "$H/../rules/opt-in/communication-style-sbar.md" "$D/.flight-rules/rules/opt-in/" || die "could not copy the rule into $D"
 say "$(has "$D" "✅ OPT_IN_RULES=communication-style-sbar")" "0" "…and with the copy made: ✅"
+# A name it does not have beside a valid one not copied: each said, with the cp. In an
+# elif, the bad name hid the missing copy (0.30.0 pre-review).
+printf 'OPT_IN_RULES=nope code-design\n' > "$D/.flight-rules/conf"; OUT=$(run "$D")
+say "$(head -1 <<<"$OUT"):$(grep -c '✅ OPT_IN_RULES' <<<"$OUT"):$(grep -c 'does not have: nope —' <<<"$OUT"):$(grep -c 'does not hold: code-design — .*cp .*/<name>.md .flight-rules/rules/opt-in/$' <<<"$OUT")" "0:0:1:1" "hand-wired, a bad name and a valid one not copied: no ✅, each named, the cp for the copy"
+printf 'OPT_IN_RULES=nope\nOPT_IN_RULES=communication-style-sbar\n' > "$D/.flight-rules/conf"
 # With no copy of the principles beside it, the hand-wired hook injects nothing and exits
 # 0 (0.29.0 release review, second pass, V2); #201 moved the copies' folder.
 OUT=$(run "$D")
@@ -1216,6 +1254,10 @@ rm -rf "$D"
 D=$(mkrepo); mkcache "$D" post-commit; cp "$D/fakehome/.claude/plugins/cache/mp/flight-rules/0.0.1/hooks/git/post-commit" "$D/.flight-rules/hooks/post-commit"
 OUT=$(run "$D")
 say "$(head -1 <<<"$OUT")/$(grep -c '❌ post-commit is the flight-rules 0.0.1 copy' <<<"$OUT")$(grep -c 'to update: bash' <<<"$OUT")" "1/11" "a pass-through an older release's copy: a ❌, behind, and the update line"
+# Not executable as well: the ⚠️ in an elif kept it from being named behind, and the
+# update line went unprinted (0.30.0 pre-review). Each said on its own, as for the range scan.
+chmod -x "$D/.flight-rules/hooks/post-commit"; OUT=$(run "$D")
+say "$(head -1 <<<"$OUT")/$(grep -c '⚠️  post-commit is not executable' <<<"$OUT")$(grep -c '❌ post-commit is the flight-rules 0.0.1 copy' <<<"$OUT")$(grep -c 'to update: bash' <<<"$OUT")" "1/111" "a pass-through stale and not executable: both said on one run, with the update line"
 rm -rf "$D"
 D=$(mkrepo); sed '2d' "$H/git/commit-msg" > "$D/.flight-rules/hooks/commit-msg"; echo '# flight-rules: adapted' >> "$D/.flight-rules/hooks/commit-msg"
 OUT=$(run "$D")
@@ -1257,7 +1299,14 @@ mkdir -p "$D/.husky/_"; printf '#!/usr/bin/env sh\n' > "$D/.husky/_/pre-commit";
 OUT=$(run "$D")
 CMD=$(sed -n "s/.*To run both, flight-rules' hooks first and that folder's after them: \(.*\)   — then add.*/\1/p" <<<"$OUT")
 say "$CMD" "bash $H/git/install.sh" "an adapted install.sh and commit-msg: the command is the plugin's install.sh alone, no cp, no --from"
-say "$(grep -c "That line needs this release's install.sh in $F: an older one fails after the manager's step (cp $H/git/install.sh $F/, then commit it)" <<<"$OUT")" "1" "…and the ❌ says the setup line needs this release's install.sh, with the cp"
+say "$(grep -c "That line needs this release's install.sh in $F: an older one fails after the manager's step (cp $H/git/install.sh $D/$F/, then commit it)" <<<"$OUT")" "1" "…and the ❌ says the setup line needs this release's install.sh, with the cp, its folder from the top"
+# The cp, printed with the folder relative, failed when the doctor ran from a subfolder
+# (review of b64803e, B-F2): run from one, as printed there.
+mkdir -p "$D/sub"; OUTS=$(cd "$D/sub" && HOME="$D/fakehome" bash "$DOCTOR" 2>&1); RCS=$?
+CP=$(sed -n "s/.*an older one fails after the manager's step (\(cp .*\/\), then commit it)$/\1/p" <<<"$OUTS")
+(cd "$D/sub" && eval "$CP") >/dev/null 2>&1; RC=$?
+say "$RCS/$RC/$(cmp -s "$D/$F/install.sh" "$H/git/install.sh" && echo same || echo differs)" "1/0/same" "…and that cp, printed by a doctor run from a subfolder (exit 1, the ❌), runs there as printed and copies this release's install.sh in"
+cp "$H/git/install.sh" "$D/$F/install.sh"; echo '# flight-rules: adapted' >> "$D/$F/install.sh"
 (cd "$D" && HOME="$D/fakehome" eval "$CMD" >/dev/null 2>&1); RC=$?
 say "$RC/$( (cd "$D/$F" && cksum install.sh commit-msg) )/$(git -C "$D" config core.hooksPath)" "0/$A/$F" "…which runs as printed, touching neither, flight-rules in front"
 rm -rf "$D"

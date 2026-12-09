@@ -402,6 +402,11 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     # failure that costs work (fix review, F5).
     [ "$_m" -eq 2 ] && { _check=--check-only; _bad=1; }
   fi
+  # Behind is stale or missing; the rest — adapted, differing, unreadable — the command
+  # leaves alone, and listing them as behind beside it misled (fix review, F3). Said
+  # with the report of what is behind, mid-op too (run 7, F1; 0.30.0 pre-review).
+  left_of() { echo "$1" | grep -E '^   [a-z.-]+: ' | grep -vE "$BEHIND_RE" | sed 's/^  //'; }
+  left_alone() { [ -z "$_left" ] || { echo "Left alone (the command does not touch these):"; echo "$_left"; }; }
   # Decided before this exit: mid-merge on a protected branch, the plain command for
   # afterwards wrote there once the merge was done, the #99 state (full release
   # review, S5). A branch that could not be read gets the worktree form too: it is
@@ -446,6 +451,7 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
       echo "$_mo" | grep -E "$BEHIND_RE" | sed 's/^  //'
       echo "Once it is finished:"
       sync_route "$_br" "$_ohp"
+      _left=$(left_of "$_mo"); left_alone
     elif [ -n "$_where" ]; then
       # No branch to cut the route from, or mid-bisect (above): the one line, as before.
       echo "⏸️ flight-rules HOOK_SYNC=auto skipped the git hooks: a $OP is in progress$_where. Once it is finished, run this in a worktree on a branch, then commit and merge it:"
@@ -459,10 +465,8 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     exit 0
   fi
   SYNC_OUT=$(bash "$GIT_HOOKS_SRC/install.sh" --from "$GIT_HOOKS_SRC" --stale-only $_check 2>&1); SYNC_RC=$?
-  # Behind is stale or missing; the rest — adapted, differing, unreadable — the command
-  # leaves alone, and listing them as behind beside it misled (fix review, F3).
   _behind=$(echo "$SYNC_OUT" | grep -E "$BEHIND_RE" | sed 's/^  //')
-  _left=$(echo "$SYNC_OUT" | grep -E '^   [a-z.-]+: ' | grep -vE "$BEHIND_RE" | sed 's/^  //')
+  _left=$(left_of "$SYNC_OUT")
   # A hook the sync could not read, with nothing else to say: silent, the check that
   # could not run read as "current" (group A fix review, F4). Its own if, before the chain: an
   # elif in it, it kept the uncommitted-changes check below from ever running while
@@ -473,8 +477,6 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     echo "$_left" | grep 'could not check it'
     echo ""
   fi
-  # What the command leaves alone, said with the report of what is behind (run 7, F1).
-  left_alone() { [ -z "$_left" ] || { echo "Left alone (the command does not touch these):"; echo "$_left"; }; }
   if [ -n "$_check" ] && [ "$SYNC_RC" -eq 3 ]; then
     if [ -n "$_bad" ]; then
       echo "⏸️ flight-rules HOOK_SYNC=auto did not update the git hooks: PROTECTED_BRANCHES ($_prot) is not a pattern bash can read, so \"$_br\" is taken as protected. It is the project owner's to fix, in $CONF_REL (or FLIGHT_RULES_PROTECTED_BRANCHES); an assistant does not edit it. Behind or missing:"
@@ -503,8 +505,11 @@ if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
     # them" with no command (review of 45f69fa..4c6b627, V1). The cd as install's shq
     # spells the path, bare or in '…' with each ' as '\'', not `cd .*`, which took any
     # line whose path held " && git add " (review of 769ae9a and 93ee1ca, F1).
+    # Bytes, in the C locale, and text whatever they hold: a path that is not UTF-8 made
+    # GNU grep take the output for binary and drop the "updated" and git add lines, and
+    # BSD grep and BusyBox drop the quoted git add, [^'] matching no such byte (#226).
     _cdq="cd ([[:alnum:]._/@+,:-]+|'([^']|'[\\]'')*') && "
-    echo "$SYNC_OUT" | grep -E "^   (synced |[a-z.-]+: |[0-9]+ file\\(s\\) updated |(${_cdq})?git add -- )" | sed 's/^  //'
+    echo "$SYNC_OUT" | LC_ALL=C grep -aE "^   (synced |[a-z.-]+: |[0-9]+ file\\(s\\) updated |(${_cdq})?git add -- )" | LC_ALL=C sed 's/^  //'
     echo ""
   elif [ "${CLAUDE_CODE_SESSION_ATTENDED-}" != "0" ]; then
     # Asked from the directory that holds the hooks, not this checkout's top: from a

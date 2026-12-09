@@ -296,10 +296,10 @@ rm -rf "$D"
 # folder where the chain file goes: the sync then prints the restore message too, whose
 # lines start with the same cd, and a filter taking `cd .* && ` passed them into the
 # notice (review of 8be3db7, V1; aa076a3, V2).
-# This last state is reached only through an install bug (#226): with a folder at a
-# hook's path, the sync's `mv -f` moves the new file into it, says "synced" and exits 0,
-# so the restore message is printed in a sync that reaches the notice. Whoever fixes
-# #226 rebuilds this case another way, or the filter's negative case is lost.
+# A folder at the chain file's path is left alone by the sync, which names it, syncs the
+# stale hook beside it and prints the restore message: a sync that reaches the notice
+# with the restore lines in its output. (#226: it moved the new file into the folder and
+# said "synced"; the case was built on that, and holds without it.)
 AMP="x && git add -- y"
 # wt_fixture <name>: a project whose core.hooksPath is the hooks folder of a linked worktree
 # <name> under it, with a stale pre-rebase there (and, for $AMP, a folder at the chain file).
@@ -314,18 +314,37 @@ wt_fixture() {
 for wn in wt "w t'q" "$AMP"; do
   D=$(wt_fixture "$wn"); WT="$D/.flight-rules/worktrees/$wn"; WQ=$(shq "$WT")
   J=$( (cd "$D" && HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
-  say "$(ctx <<<"$J" | grep -c '^rc=0$')/$(usr <<<"$J" | grep -cF "commit them all in the checkout that holds them, $WT,")/$(usr <<<"$J" | grep -cxF " cd $WQ && git add -- ':(top).flight-rules/hooks'")" "1/1/1" "a sync of a folder in a linked worktree ($wn), from the main checkout: exit 0, commit in that checkout, and the notice prints the git add with its cd"
+  say "$(ctx <<<"$J" | grep -c '^rc=0$')/$(usr <<<"$J" | grep -cF "commit them all in the checkout that holds them, $WT,")/$(usr <<<"$J" | grep -cxF " cd $WQ && git add -- ':(top,literal).flight-rules/hooks'")" "1/1/1" "a sync of a folder in a linked worktree ($wn), from the main checkout: exit 0, commit in that checkout, and the notice prints the git add with its cd"
   if [ "$wn" = "$AMP" ]; then
     # Not vacuous: the same sync, run by hand on a second fixture built alike, prints
-    # the restore message's cd lines that the notice leaves out.
+    # the restore message's cd lines that the notice leaves out. The command is
+    # session-start.sh's own, copied by hand: its `SYNC_OUT=$(bash "$GIT_HOOKS_SRC/install.sh"
+    # --from "$GIT_HOOKS_SRC" --stale-only $_check 2>&1)` line, $_check empty off a
+    # protected branch. A change there is a change here. Each count is of lines that
+    # start with the text, as the filter's pattern is anchored.
     R=$(wt_fixture "$wn"); RQ=$(shq "$R/.flight-rules/worktrees/$wn")
     RAW=$(cd "$R" && HOME="$R/fakehome" bash "$T/hooks/git/install.sh" --from "$T/hooks/git" --stale-only 2>&1)
-    say "$(grep -cF "   cd $RQ && git checkout " <<<"$RAW")/$(grep -cF "   cd $RQ && bash " <<<"$RAW")" "1/1" "…the same sync, run by hand: install prints the restore message's cd lines"
+    starts() { p="$1" awk 'index($0, ENVIRON["p"]) == 1 { n++ } END { print n + 0 }' <<<"$RAW"; }
+    say "$(starts "   cd $RQ && git checkout ")/$(starts "   cd $RQ && bash ")" "1/1" "…the same sync, run by hand: install prints the restore message's cd lines"
     rm -rf "$R"
     say "$(usr <<<"$J" | grep -cE "^ *cd .* && (git checkout|bash) ")" "0" "…and the notice leaves them out, though they start with the same cd"
   fi
   rm -rf "$D"
 done
+# A worktree path that is not UTF-8 (Linux allows one; APFS refuses it): GNU grep in a
+# UTF-8 locale took the sync's output for binary and dropped the "updated" and git add
+# lines from the notice; BSD grep and BusyBox dropped the quoted git add (#226). The
+# counts match no path byte: jq hands the notice back with the byte replaced.
+BADN=$(printf 'w\377x'); BU8=$(utf8_locale); X=$(tmpd)
+if ! mkdir "$X/$BADN" 2>/dev/null; then
+  echo "  ⏭️  a worktree path that is not UTF-8: skipped — this file system refuses one"
+else
+  D=$(wt_fixture "$BADN")
+  J=$( (cd "$D" && LC_ALL=$BU8 HOME="$D/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+  say "$(ctx <<<"$J" | grep -c '^rc=0$')/$(usr <<<"$J" | grep -c '^ 1 file(s) updated in ')/$(usr <<<"$J" | grep -c "^ cd '.*' && git add -- ':(top,literal).flight-rules/hooks'$")" "1/1/1" "a sync of a folder in a worktree whose path is not UTF-8 ($BU8): exit 0, and the notice keeps the updated line and the git add with its cd"
+  rm -rf "$D"
+fi
+rm -rf "$X"
 # Quoted, as doctor accepts it: doctor said ✅ auto and the hook only reported (0.27.0
 # release review).
 T2=$(mkplugin); D2=$(mkrepo); stale "$D2" commit-msg
@@ -875,6 +894,20 @@ say "$(grep -c 'commit-msg: the flight-rules 0.0.1 copy — stale' <<<"$OUT")" "
 say "$(grep -c '^  git worktree add .* -b chore/flight-rules-hooks-9.9.9 trunk &&$' <<<"$OUT")" "1" "…with the whole route for once it is finished (#179)"
 say "$(grep -cxF "  bash $(shq "$T/hooks/git/install.sh") --from $(shq "$T/hooks/git") --stale-only --this-checkout &&" <<<"$OUT")" "1" "…with the command for a worktree on a branch"
 say "$(grep -cxF "  bash $(shq "$T/hooks/git/install.sh") --from $(shq "$T/hooks/git") --stale-only" <<<"$OUT")" "0" "…and not the plain one"
+# What the command leaves alone is named mid-merge too, as outside one: an adapted
+# pre-push went unsaid there (0.30.0 pre-review). Its own repo, with one copy behind and
+# one adapted; the mid-merge one above is used below.
+MD=$D; D=$(mkrepo); stale "$D" commit-msg; echo "# flight-rules: adapted" >> "$D/.flight-rules/hooks/pre-push"
+printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^(main|trunk)$\n' >> "$D/.flight-rules/conf"
+git -C "$D" add -A >/dev/null; git -C "$D" commit -qm "chore: hooks" --no-verify
+git -C "$D" checkout -qb feature/c; echo c > "$D/f.txt"; git -C "$D" add f.txt; git -C "$D" commit -qm "chore: c" --no-verify
+git -C "$D" checkout -q trunk; echo t > "$D/f.txt"; git -C "$D" add f.txt; git -C "$D" commit -qm "chore: t" --no-verify
+git -C "$D" merge --no-verify feature/c >/dev/null 2>&1
+[ -n "$(git -C "$D" rev-parse -q --verify MERGE_HEAD)" ] || die "the merge did not stop on a conflict"
+OUT=$(PRUN)
+say "$(grep -c '^rc=0$' <<<"$OUT")$(grep -c 'a merge is in progress, on "trunk", a protected branch' <<<"$OUT")$(sed -n '/Behind or missing:$/,/^Once it is finished:$/p' <<<"$OUT" | grep -c 'pre-push')" "110" "mid-merge on a protected branch, pre-push adapted: exit 0, the adapted copy not listed as behind"
+say "$(sed -n '/^Left alone (the command does not touch these):$/,$p' <<<"$OUT" | grep -c '^ pre-push: adapted')" "1" "…but under what the command leaves alone"
+rm -rf "$D"; D=$MD
 # Mid-bisect HEAD is detached, so the current branch reads as none and the plain command
 # came back on a protected branch: the branch is read from git's own state (fix review,
 # 2026-10-26, G2). Its own repo; the mid-merge one above is used below.

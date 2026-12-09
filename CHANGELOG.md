@@ -33,7 +33,11 @@ more, and nothing warns about it: until a project has moved, its conf, skill ext
 and rules are not read, and the agent guard and skills run on the built-in defaults. A
 project that used flight-rules before re-installs it, once, in this order:
 
-1. **Merge or close open branches first.** Each still carries the old paths.
+1. **Merge or close open branches first.** Each still carries the old paths. Then,
+   with the 0.29.0 plugin still installed, run its `flight-rules-doctor.sh` and fix any
+   `PROTECTED_BRANCHES` or `PR_ONLY_BRANCHES` it marks ❌ (why: *A branch pattern that
+   does not compile*, below). The 0.30.0 doctor cannot do this: it does not read a conf
+   still at `.ai/flight-rules.conf`.
 2. **Update the plugin** in every assistant that uses it, and go straight on to step 3.
    Until it is done, do not act on what the doctor or session start suggests — the
    update line, `--conf`, `WORKTREE_DIR`: it assumes the new folder, and the update
@@ -120,7 +124,10 @@ alone), or that commit's first parent where it deleted the file. When the hooks 
 is in another checkout that `git worktree list` names (from a linked worktree, the main
 checkout, for one), each command starts with a `cd` there, the plugin's whether or not a
 history line is printed, and a line says to run them on a branch that can be committed
-to.
+to. These lines, and the `git add`, name the folder as the file system spells it (a
+`core.hooksPath` typed in another case on a case-insensitive volume finds it), in
+`literal` pathspecs (a folder name holding `*`, `?` or `[` is not read as a glob), and
+`HOOK_SYNC=auto`'s notice keeps them for a path that is not UTF-8.
 The agent guard, the session-start hooks and the doctor arrive with the plugin; a hand-wired copy of
 `session-start-rules.sh` in `.flight-rules/hooks/` takes this release's too.
 
@@ -136,8 +143,9 @@ checks:
   name (`post-checkout`, …), where 0.29.0 told adopters to place it, is left alone.
 - **Hook managers** (husky): add `bash .flight-rules/hooks/install.sh` after the
   manager in the same setup script, for example `"prepare": "husky && bash
-  .flight-rules/hooks/install.sh"`. It exits 0 outside a git work tree, and with one
-  line where git is not installed.
+  .flight-rules/hooks/install.sh"`. It exits 0 outside any git repository, and with one
+  line where git is not installed; in a repository with no work tree (a bare one, or a
+  folder inside `.git`) it says so and exits 1.
 - In a repository git refuses as of **dubious ownership** (a repo mounted into a
   container or a CI job), `install.sh` now prints git's own message and its
   `safe.directory` line as a ⚠️, installs nothing and exits 0; 0.29.0 exited 128. So a
@@ -173,8 +181,8 @@ keys as well; the scan says so when it reads that way.
 `post-merge`, `pre-push` and `reference-transaction` changed how they read a pattern;
 `commit-msg`, `pre-merge-commit`, `pre-rebase` and `reference-transaction` changed what
 their refusal of one prints. All are in the sync above.
-- **Before upgrading, run `flight-rules-doctor.sh` and fix any `PROTECTED_BRANCHES` or
-  `PR_ONLY_BRANCHES` it marks ❌.** `commit-msg`, `pre-merge-commit`, the agent guard
+- **Fix any `PROTECTED_BRANCHES` or `PR_ONLY_BRANCHES` the doctor marks ❌ before
+  upgrading**, as step 1 above says. `commit-msg`, `pre-merge-commit`, the agent guard
   and the doctor already called those patterns broken; the hooks above now do too. With
   `HOOK_SYNC=auto` there is no "before": the first session after the plugin update
   writes the new copies into a checkout on a work branch, and git runs them there at
@@ -204,14 +212,18 @@ and added a pointer line to it can drop both once the conf names it there. An as
 the hook does not reach keeps the pointer route the rule's file gives.
 
 **A first install writes `.flight-rules/conf`**, commented, setting nothing, where there
-is none and the template is there: a first install is one, not `--stale-only`, that
+is none (a link to a missing file counts as one: nothing is written through it) and the
+template is there: a first install is one, not `--stale-only`, that
 finds no `pre-merge-commit` in the folder it installs into. An existing project gets one
 unasked only that way; a run that finds none and writes none, but
 copies files in or sets `core.hooksPath`, with the hooks folder in the checkout it runs in
-and their `pre-merge-commit` not yet added to git, prints how to write one (a first install that
+and their `pre-merge-commit` not yet added to git (asked of the index git finds from
+where it runs, so a relative `GIT_DIR` exported from a subfolder does not hide them),
+prints how to write one (a first install that
 stopped part-way, run again, for one); `--stale-only` never does.
 **`install.sh --conf`** writes that commented
-default conf into a project already installed, never over an existing one, and does
+default conf into a project already installed, never over an existing one (a link to
+a missing file included, which it names), and does
 nothing else. A conf turns on the open-branch warning in the day's first
 session.
 
@@ -286,7 +298,7 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
 
 - **`post-merge` printed the full command line of each process still running from a
   worktree it offered to remove**, arguments included, on screen and into
-  `.claude/post-merge-note.md`, which the next session reads. A secret passed as an
+  `.claude/post-merge-note.md`, a file left in the checkout. A secret passed as an
   argument was printed with it: on 2026-12-06, part of an access token in a status-line
   script's `curl` header. It now prints the process ID, running time and program name
   only. It still reads the arguments to tell whether a process belongs to the worktree,
@@ -342,14 +354,29 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   `$err` when that check stops the run. Both examples do so, and step 2's summary lists
   the duty.
 - **`install.sh` failed a hook manager's setup script where there is no repository**,
-  such as a Docker build: it exited non-zero outside a git work tree. It now says so in
-  one line and exits 0, and the same where git is not installed. A repository git
+  such as a Docker build: it exited non-zero outside any git repository. It now says so
+  in one line and exits 0, and the same where git is not installed. A repository git
   refuses as of dubious ownership is under *Upgrading*.
 - **A `core.hooksPath` set in a worktree's own config** (`extensions.worktreeConfig`),
   which is what git uses there, was not read by the doctor or session start, which read
   the clone's. The doctor reads it first now, as git ranks it, and so does session start
   when it decides whether a project uses flight-rules; its `HOOK_SYNC=auto` and
   uncommitted-changes checks, and `install.sh`, still read the clone's (#207).
+- **`install.sh`: a hooks folder at the checkout's top, and a directory at a file's
+  path** (#226). With
+  `core.hooksPath` naming the top, `--stale-only` (the daily sync) and `--this-checkout`
+  called it "outside this repository" and stopped. Name the top by its absolute path:
+  set relative, as `.`, git runs no hook at all (git 2.56 fails the commit with "cannot
+  run pre-commit"). And a directory, or a link to one, at the path of a file the sync
+  copies took the new file inside it, reported as synced, the file still not there. It
+  is named now and nothing is copied into it; at one of the seven hooks, the run writes
+  nothing until it is removed.
+- **A linked worktree whose `GIT_DIR` is spelled in another case**, on a
+  case-insensitive volume (macOS): git lists the main checkout in that spelling.
+  `install.sh`'s refusal to write into the main checkout from a linked worktree compared
+  it with the hooks path in the folder's own spelling, saw two places, and the plain
+  form wrote into the main checkout; 0.29.0 did the same. Every path `install.sh`
+  compares is now read in the spelling the file system gives it.
 - **In a SHA-256 repository, `pre-push` and the ref gate took git's null object ID for
   a commit** (#232). They compared IDs with SHA-1's 40 zeros; SHA-256's null ID is 64.
   On a protected branch, its first push and a push that deletes it on the remote each
@@ -413,7 +440,10 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   the doctor warns of it. `hooks/conf.example` is the template a first install and
   `install.sh --conf` write (`--conf` without `--from`, run from a project's copy with its
   own `conf.example` beside its folder, writes that file instead; such a copy is taken
-  for flight-rules' in the no-conf line and the restore message too): every key the doctor knows, commented out at its default,
+  for flight-rules' in the no-conf line and the restore message too; with the hooks
+  folder in another checkout, the restore line is then a full install from the copy,
+  and each flight-rules hook there that differs from it is replaced, reported only as
+  synced): every key the doctor knows, commented out at its default,
   with what it does and the opt-in rules there are. Two ship:
   - **`communication-style-sbar`**: replies in four parts, Situation, Background,
     Assessment, Recommendation, decisions last, each decidable from its item alone, in
