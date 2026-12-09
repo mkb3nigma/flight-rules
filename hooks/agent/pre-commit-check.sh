@@ -184,11 +184,10 @@ fi
 # `\"` and `\'` open no quote. `[^[:space:]]+` stopped at the blank inside `-c
 # user.name="A B"`, left `B"` where the verb should be, and the commit on main was let
 # through (/dg of #235, run 2; D64); without the `\` unit, `-c k=\"…` opened a quote that
-# swallowed the verb (security review of the fix). Where a quote is still left right
-# after `git` — one that never closes in the segment — the second expression drops that
-# word too, so the verb after it is read: a refusal at worst, on prose.
+# swallowed the verb (security review of the fix). A quote left unclosed after `git`
+# hides the verb from the reading, and the backstop after the judging refuses it.
 NORM_W="(\\\\.|[^[:space:]\"'\\\\]|\"([^\"\\\\]|\\\\.)*\"|'[^']*')"
-NORM_SED="s/git([[:space:]]+(-[Cc][[:space:]]+${NORM_W}+|--(git-dir|work-tree|namespace|exec-path|super-prefix|config-env|attr-source)([=]${NORM_W}*|[[:space:]]+${NORM_W}+)|-${NORM_W}+))+/git/g; s/(^|[^[:alnum:]_.-])git[\"'][^[:space:]]*/\\1git/g"
+NORM_SED="s/git([[:space:]]+(-[Cc][[:space:]]+${NORM_W}+|--(git-dir|work-tree|namespace|exec-path|super-prefix|config-env|attr-source)([=]${NORM_W}*|[[:space:]]+${NORM_W}+)|-${NORM_W}+))+/git/g"
 NORM=$(printf '%s' "$COMMAND" | sed -E "$NORM_SED")
 if [[ -n "$JOINED" ]] && [[ "$COMMAND" =~ $GIT_WORD_RE || "$JOINED" =~ $GIT_WORD_RE ]]; then CONT_GIT=1; fi
 # The rule (#239, above). No way through is printed: the guard reads only an assistant's

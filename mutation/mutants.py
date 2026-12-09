@@ -84,7 +84,6 @@ mut('P407', PCC, '        deny "⛔ BLOCKED: the flight-rules guard could not jo
 mut('P408', PCC, '''NORM_W="(\\\\\\\\.|[^[:space:]\\"'\\\\\\\\]|\\"([^\\"\\\\\\\\]|\\\\\\\\.)*\\"|'[^']*')"''', 'NORM_W="([^[:space:]])"', 'pre-commit-check', what='NORM: a quoted global-option value read as two words (D64)')
 mut('P409', PCC, 'if [[ "${JOINED:-$COMMAND}" =~ $GO_AHEAD_RE ]]; then', 'if [[ "$COMMAND" =~ $GO_AHEAD_RE ]]; then', 'pre-commit-check', what='the go-ahead read as typed: a split name passes, a 0 before a continued line is refused')
 mut('P413', PCC, '''NORM_W="(\\\\\\\\.|[^[:space:]\\"'\\\\\\\\]|''', '''NORM_W="([^[:space:]\\"']|''', 'pre-commit-check', what='NORM: an escaped quote opens a value (-c k=\\"x)')
-mut('P414', PCC, '; s/(^|[^[:alnum:]_.-])git[\\"\'][^[:space:]]*/\\\\1git/g"', '"', 'pre-commit-check', what='NORM: a quote left right after git hides the verb')
 mut('P411', PCC, 'FIRST_SEGS=$(command_segments "$COMMAND" | sed -E "$NORM_SED")', 'FIRST_SEGS=$(command_segments "$NORM")', 'pre-commit-check', what='the first pass normalises the whole command: a quote after git swallows the commit, the scan never runs')
 mut('P415', PCC, '[[ "$COMMAND" =~ $GIT_COMMIT_RE ]] && HAS_COMMIT=1\n', '', 'pre-commit-check', what='the commit trigger reads the segments only: a quoted ; hides a commit from the scan')
 mut('P417', PCC, '   && ! [[ "$COMMAND" =~ $GIT_VERB_RE ]] \\\n', '', 'pre-commit-check', what='a push behind a quoted ; exits before it is judged')

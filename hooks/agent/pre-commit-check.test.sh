@@ -1263,6 +1263,7 @@ for qr in "$QM main" "$QD dev"; do
   bs "on $qb, a quoted mention cut by a separator: refused, the accepted cost" backstop "$qdir" "$qdir" 'gh pr comment 1 --body "done; and git push"'
   bs "on $qb, a commit behind a backtick holding ;" backstop "$qdir" "$qdir" 'git -c x=`echo a;b` commit -m "fix: x"'
   bs "on $qb, a merge behind a quoted &" backstop "$qdir" "$qdir" 'git -c "a=b & c" merge feature/x'
+  bs "on $qb, a commit behind a quote that never closes" backstop "$qdir" "$qdir" 'git -c k="abc commit -m x'
   bs "on $qb, a shell rm after a git command: refused, the accepted cost" backstop "$qdir" "$qdir" 'git clean -n && rm -f /tmp/nothing'
   bs "on $qb, git log --grep commit, no cut word: allowed" allow "$qdir" "$qdir" 'git log --grep commit --oneline'
   bs "on $qb, git stash push, no cut word: allowed" allow "$qdir" "$qdir" 'git stash list && git stash push -m wip'
@@ -1272,6 +1273,8 @@ bs "on a feature worktree, a cd to main and a commit behind a quoted &" backstop
 QN=$(tmpd)
 bs "outside any repository, a commit behind a quoted &" backstop "$QN" "$QM" 'git -c "user.name=A & B" commit -m "fix: x"'
 bs "on a feature branch, a commit behind a quoted &, no directory change: allowed" allow "$QF" "$QF" 'git -c "user.name=A & B" commit -m "fix: x"'
+bs "on a feature branch, a commit behind a quote that never closes: allowed" allow "$QF" "$QF" 'git -c k="abc commit -m x'
+bs "on a feature branch with a key staged, a commit behind a quote that never closes: the scan refuses it" deny "$QK" "$QK" 'git -c k="abc commit -m x'
 # A push or a branch delete acts on the remote, or on a branch by name, whatever branch
 # the shell is on: unread, it is refused on a feature branch too (security review).
 bs "on a feature branch, a force-push of main behind a quoted ;" backstop "$QF" "$QF" "git -c 'x=a;b' push --force origin main"
