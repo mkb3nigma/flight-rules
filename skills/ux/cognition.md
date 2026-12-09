@@ -21,11 +21,11 @@ principle, a rough regularity), so make those fast and obvious before polishing 
 - **UX-C02** [rule of thumb] Each screen has one purpose and one primary action, made
   visibly the most prominent; secondary actions look secondary. With two that look
   primary, the person has to stop and work out which one moves them on. On a page that
-  sells or signs up, that is one call to action, which may repeat down a long page
-  (GOV.UK Design System, *Button*). What the task does not need is left off the screen,
-  or held back as UX-C06 says: every extra item competes with the ones that matter
-  (Nielsen's heuristic 8). It is about content, not a sparse or flat look (the
-  heuristic's own caveat): what the task needs stays.
+  sells or signs up, that is one call to action (GOV.UK Design System, *Button*), which
+  may repeat down a long page (this guide's own practice). What the task does not need is
+  left off the screen, or held back as UX-C06 says: every extra item competes with the
+  ones that matter (Nielsen's heuristic 8). It is about content, not a sparse or flat
+  look (the heuristic's own caveat): what the task needs stays.
 - **UX-C03** [finding] The item that differs is the one noticed (the isolation, or Von
   Restorff, effect, 1933): use emphasis for the one thing that matters on a screen.
   Emphasise everything and nothing stands out.

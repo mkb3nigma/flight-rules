@@ -35,17 +35,17 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   large, small, and dynamic viewports*). Where something essential sits there: a page
   that scrolls takes `min-height: 100svh`, the height with the toolbar shown; a shell
   fixed to the screen, scrolling inside, `height: 100dvh`, which resizes content as the
-  toolbar moves, so never on a page that scrolls. No fixed height on a page: zoomed text
-  spills over what follows, or `overflow: hidden` cuts it off (UX-A11, UX-A12). A control
-  pinned to the bottom pads by `env(safe-area-inset-bottom)` (MDN, `env()`). The keyboard
-  by default resizes only the visual viewport, and can cover that control;
-  `interactive-widget=resizes-content` in the viewport `<meta>` moves the layout (MDN),
+  toolbar moves, so never on a page that scrolls (MDN). No fixed height on a page: zoomed
+  text spills over what follows, or `overflow: hidden` cuts it off (UX-A11, UX-A12). A
+  control pinned to the bottom pads by `env(safe-area-inset-bottom)` (MDN, `env()`). The
+  keyboard by default resizes only the visual viewport, and can cover that control;
+  `interactive-widget=resizes-content` in the viewport `<meta>` adapts the layout (MDN),
   in Chrome for Android 108+, Firefox for Android 133+ and Safari 27.3+, a beta on
   2026-12-09: released Safari ignores it (MDN's compat data). A finding in the code: a
   full-height `vh` block with something essential at its bottom; a pinned control with no
-  safe-area padding, or nothing to keep it above the keyboard. Checked too on a phone or
-  simulator of each engine the product supports, toolbar shown and keyboard open, never
-  on the tag alone: emulation draws no toolbar.
+  safe-area padding, or one that must stay above the keyboard with nothing to keep it
+  there. Checked too on a phone or simulator of each engine the product supports, toolbar
+  shown and keyboard open, never on the tag alone: emulation draws no toolbar.
 
 ## Pointing
 
@@ -62,19 +62,19 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   spaces its words: long or tight lines lose the reader's place; justified text opens
   uneven gaps. The values are WCAG 1.4.8's (level AAA; technique C21), which asks only
   that a person can get them: missing one is no conformance failure. Checked on the
-  rendered text, never estimated from a width or by eye off a screenshot: the characters
-  on the longest line at 3840 px wide, unwrapped where a line there holds more than at
-  3600 px; the line pitch, two lines' tops apart (a one-line block narrowed until it
-  wraps), over the computed `font-size`; the computed `text-align` (`justify` a finding;
-  a script that does not space its words has none to check). In a `<foreignObject>`, or
-  under a CSS `zoom`, `scale`, `rotate`, `perspective`, `offset-path`, or a `transform`
-  not a pure translation, on the block or above it: line spacing **not checked**, nor
-  line length unless each is a `zoom`, or a `scale` or `transform` that scales evenly and
-  at most moves. In a vertical `writing-mode`, both **not checked**. Either way the block
-  is named, and `text-align` still checked. A `max-width` in `ch` holds the length but is
-  no evidence of it. A finding in any of the three decides the outcome; failing that,
-  what was checked, naming what was not; with none checked, **not checked**. Native
-  screens are outside it: an audit of them only, or no running text on the walked web
+  rendered text, never from a width or by eye off a screenshot: the characters on the
+  longest line at 3840 px wide, unwrapped where a line there holds more than at 3600 px;
+  the line pitch, two lines' tops apart (a one-line block narrowed until it wraps), over
+  the computed `font-size`; the computed `text-align` (`justify` a finding; a script that
+  does not space its words has none to check). In a `<foreignObject>`, or under a CSS
+  `zoom`, `scale`, `rotate`, `perspective`, `offset-path`, or a `transform` not a pure
+  translation, on the block or above it: line spacing **not checked**, nor line length
+  unless each is a `zoom`, or a `scale` or `transform` that scales evenly and at most
+  moves. In a vertical `writing-mode`, whose lines are columns, both **not checked**.
+  Either way the block is named, and `text-align` still checked. A `max-width` in `ch`
+  holds the length; it is no evidence. A finding in any of the three decides the outcome;
+  failing that, what was checked, naming what was not; none checked, **not checked**.
+  Native screens are outside it: an audit of them only, or no running text on walked web
   screens, **does not apply**. A person's own spacing is UX-A13.
 - **UX-V08** [rule of thumb] Text a person is meant to read — a chart's labels, a
   caption, a legal line included — is no smaller than the platform's published minimum:
@@ -98,12 +98,12 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   element (a modal dialog, an open popover) under a scaled ancestor, or a scale that
   cannot be read: **not checked**. A viewport `<meta>` setting neither
   `width=device-width` nor `initial-scale=1`, which a phone draws shrunk, is a finding
-  for the whole page unless the design record says the product is used only on desktop.
-  Natively: the size in the platform's unit at the default text size. Text that cannot be
-  read as drawn, as on a `<canvas>`, is judged from its code as above. A finding anywhere
-  decides the outcome; failing that, the text checked, naming any not checked with its
-  screen; with none checked, **not checked**. A platform with no published minimum:
-  **does not apply**, naming it. Above the floor, sizes and type are the project's.
+  for the whole page unless the design record says the product is desktop-only. Natively:
+  the size in the platform's unit at the default text size. Text that cannot be read as
+  drawn, as on a `<canvas>`, is judged from its code as above. A finding anywhere decides
+  the outcome; failing that, the text checked, naming any not checked with its screen;
+  none checked, **not checked**. Any other platform with no published minimum: **does not
+  apply**, naming it. Above the floor, sizes and type are the project's.
 - **UX-V09** [rule of thumb] Quantities compared down a table's column — amounts, counts,
   durations — are right-aligned with their header, in tabular figures
   (`font-variant-numeric: tabular-nums`) and one unit and number of decimals, so place
@@ -115,15 +115,15 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   is in sentence case: capitals only for the first word, proper names and abbreviations
   (ID, CSV, API, OK); no Title Case; no ALL CAPS, hard to read at length (GOV.UK style
   guide, *Capitalisation*; Microsoft Writing Style Guide, *Capitalization*). A word or
-  two in capitals as a design element — an overline, a tag — is allowed: this guide's
-  reading of Microsoft, which bars uppercase in text but notes that use, and of GOV.UK,
-  which warns of block capitals in large amounts. Checked on the text as drawn,
-  `text-transform` included.
+  two in capitals as a design element — an overline, a tag — is fine: this guide's
+  reading of Microsoft, which bars uppercase in text, noting that use, and of GOV.UK,
+  which warns of block capitals in bulk. Checked as drawn, `text-transform` included.
 - **UX-V14** [rule of thumb] A word that fits whole on a line is never split between
-  letters; one too long for any line, as a URL, still breaks: nothing overflows at 320 px
-  (UX-A12). Use `overflow-wrap: break-word`, not `anywhere`, which lets a flex or grid
-  item shrink until words split; no `word-break: break-all` where words are spaced (MDN);
-  `hyphens: auto` with `lang`. Checked at 320 px and 200%: a heading's longest word fits.
+  letters; one too long for any line (a URL) still breaks: nothing overflows at 320 px
+  (UX-A12). So `overflow-wrap: break-word`, not `anywhere`, which lets a flex or grid
+  item shrink till words split, with `min-width: 0` on that item, whose `auto` minimum is
+  its longest string; no `word-break: break-all` on spaced words; `hyphens: auto` with
+  `lang` (MDN). Checked at 320 px and 200%: a heading's longest word fits.
 
 ## Motion
 

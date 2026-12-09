@@ -227,11 +227,11 @@ icon swap (UX-V13) adapts `emilkowalski/skills`, `skills/emil-design-eng/SKILL.m
 read at `f2a50de0`), on blur in a crossfade, concept only; its reduced-motion clause
 rests on WCAG 2.2's errata of 2025-06-27. `cognition.md`'s one call to action (UX-C02)
 cites the GOV.UK Design System's *Button*. `perception.md`'s unsplit words (UX-V14) rest
-on MDN's `overflow-wrap`, `word-break` and `hyphens`; `visual-craft.md`'s even last row
-(UX-K14) takes only its technique from MDN's *Mastering wrapping of flex items*. Where
-a part of a rule rests on the owner's verdict from a demo and no source (UX-K02, UX-K06,
-UX-K12, UX-K14), the rule says so. No text is
-taken beyond the short quotations `UPSTREAMS.md` records.
+on MDN's `overflow-wrap`, `word-break`, `hyphens` and `min-width`; `visual-craft.md`'s
+even last row (UX-K14) takes only its technique from MDN's *Mastering wrapping of flex
+items*. Where a part of a rule rests on the owner's verdict from a demo and no source
+(UX-K02, UX-K06, UX-K12, UX-K14), the rule says so. No text is taken beyond the short
+quotations `UPSTREAMS.md` records.
 
 `theme-setup.md`, how a project chooses its theme into its design record, ships no theme:
 its starting values are this guide's, each colour pair measured for contrast. Its choices

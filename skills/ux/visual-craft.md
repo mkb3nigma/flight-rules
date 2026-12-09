@@ -35,11 +35,12 @@ this file, UX-T11).
   above content among a generated page's commonest tells. A field's label is UX-F01's and
   stays; a name only a screen reader needs is hidden from view, not removed (UX-A18).
   Checked by eye, then in the accessibility tree, that nothing lost its name.
-- **UX-K04** [rule of thumb] Italic and bold mark emphasis, a title or a term, each as
-  little as possible and never both at once (Butterick, *Practical Typography*). One word
-  of a headline set in italic, bold or another colour for looks alone is a finding:
-  *frontend-design* names it a tell of a generated page. Checked by eye, and on the
-  computed `font-style` and `font-weight` inside headings.
+- **UX-K04** [rule of thumb] Italic and bold are tools for emphasis, each used as little
+  as possible and never both at once (Butterick, *Practical Typography*); by this guide's
+  own practice they also mark a title or a term. One word of a headline set in italic,
+  bold or another colour for looks alone is a finding: *frontend-design* names it a tell
+  of a generated page. Checked by eye, and on the computed `font-style` and `font-weight`
+  inside headings.
 - **UX-K05** [rule of thumb] The headline of a page that introduces something says what
   it is or does, in plain words a person could repeat — "Send invoices and get paid on
   time", not "Supercharge your workflow": specific, not broad or generic, no puns (NN/g,
@@ -56,11 +57,11 @@ this file, UX-T11).
   practice, from a demo (2026-12-09). Inside an app, a screen's title takes its size from
   the record's type scale: no hero on a settings page. Checked on the computed
   `font-size`, and by eye.
-- **UX-K07** [rule of thumb] Icons come from one set, in one style — one size, level of
-  detail, stroke weight and perspective; all outline or all filled — and their weight
-  matches the text beside them (Apple HIG, *Icons* and *SF Symbols*). A filled icon for
-  the selected state is a state, not a second style. Checked by eye for style, and on the
-  computed `stroke-width` times the scale each icon is drawn at.
+- **UX-K07** [rule of thumb] Icons share one size, level of detail, stroke weight and
+  perspective, their weight matching the text beside them (Apple HIG, *Icons* and *SF
+  Symbols*); a fill variant marks a selection (*SF Symbols*) and is a state, not a second
+  style. One set, all outline or all filled, is this guide's own practice. Checked by eye
+  for style, and on the computed `stroke-width` times the scale each icon is drawn at.
 
 ## Details
 
@@ -81,9 +82,10 @@ this file, UX-T11).
   three lines, with accents and descenders, for collisions.
 - **UX-K10** [rule of thumb] A heading or other short block — a caption, a quotation —
   takes `text-wrap: balance`, so its last line does not hold one word. Browsers balance
-  only a few lines (six in Chromium, ten in Firefox: MDN, `text-wrap`), and a block past
-  that wraps as before: nothing may depend on it. Not for running text. Checked on the
-  computed `text-wrap`, and by narrowing the window and watching the heading's last line.
+  only a few lines (six in Chromium, ten in Firefox: MDN, `text-wrap`); a longer block
+  wraps as before (this guide's reading), so nothing may depend on it. Not for running
+  text. Checked on the computed `text-wrap`, and by narrowing the window and watching the
+  heading's last line.
 - **UX-K11** [rule of thumb] Where the measured centre looks wrong, centre by eye: a play
   triangle in a circle, an asymmetric icon, text beside an icon. Move it a pixel or two,
   or pad the asset, until it looks centred (Apple HIG, *Icons*; Vercel). The offset is a
@@ -91,16 +93,17 @@ this file, UX-T11).
   more than a few pixels is a layout problem, not an optical one. Checked by eye, on a
   screenshot at 100% and enlarged, not by measured position, which is what misleads.
 - **UX-K12** [rule of thumb] A row that scrolls sideways shows that it does: the last
-  visible item is cut off at the edge, at full contrast; items snap into place; and a
-  button scrolls it for a person who does not swipe (NN/g, Flaherty, *The Illusion of
-  Completeness*, 2016). No fade or mask over the edge, which lowers the contrast of the
-  text under it (UX-A08; declined after a demo, 2026-12-09). Snap with `proximity`, or
+  visible item is cut off at the edge, at full contrast, and a button scrolls it for a
+  person who does not swipe (NN/g, Flaherty, *The Illusion of Completeness*, 2016). No
+  fade or mask over the edge, which lowers the contrast of the text under it (UX-A08;
+  declined after a demo, 2026-12-09). Items snap into place, with `proximity`, or
   `mandatory` only where no item is wider than the row, which would put part of it out of
   reach (MDN, scroll snap). The button has a name (UX-A18) and a 24 px target (UX-A26)
-  and is disabled at the end; the row is reachable and scrolls from the keyboard
-  (UX-A01). Nothing a person must see sits only in the part scrolled off. Checked wide
-  and at 320 px: an item cut at the edge; no `mask` or gradient over the row; Tab reaches
-  the row and its buttons.
+  and at the end is marked `aria-disabled`, not `disabled`, which would drop it from the
+  Tab order (UX-S13); the row is reachable and scrolls from the keyboard (UX-A01).
+  Nothing a person must see sits only in the part scrolled off. Checked wide and at 320
+  px: an item cut at the edge; no `mask` or gradient over the row; Tab reaches the row
+  and its buttons.
 - **UX-K13** [rule of thumb] A product photograph on a white ground, placed on a light
   tinted surface, takes `mix-blend-mode: multiply`, so its white takes the surface's
   colour (MDN, `<blend-mode>`). Light surfaces only: on a dark one it darkens the whole

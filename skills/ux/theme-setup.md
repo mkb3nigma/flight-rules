@@ -52,8 +52,8 @@ check it was asked.
   text, field border, divider, one accent, and each status's fill and text. It is chosen
   for the product — its subject, its brand where it has one — not left at what an
   assistant reaches for. A cream ground with a serif display and an orange or terracotta
-  accent is the commonest such default (Anthropic's *frontend-design*): fine when chosen,
-  never by default. Starting point: the light column below.
+  accent is one such default, the first of five Anthropic's *frontend-design* lists: fine
+  when chosen, never by default. Starting point: the light column below.
 - **UX-T02** [rule of thumb] Colours are written in `oklch()`, whose lightness is the one
   the eye sees (MDN; Ottosson, *Oklab*), each colour's lightness chosen for its hue and
   its job: a yellow fill is light or it is not yellow, and its text is dark. Never one
@@ -91,11 +91,12 @@ check it was asked.
   and a pill; UX-K08 picks from it for nested boxes. Starting point: 4, 8 and 12 px, and
   999 px for a pill.
 - **UX-T08** [rule of thumb] Dividers and decorative borders are translucent — black on a
-  light surface, white on a dark one — so one value sits on any surface (Vercel). A
-  border a person needs to see a control, a field's edge, is not decorative: it meets 3:1
-  against what is next to it (UX-A09; Understanding 1.4.11), which a faint translucent
-  line does not (black at 12% on white is 1.32:1; 3:1 needs about 42%). Starting point:
-  dividers at 12%; field borders solid, the field border below.
+  light surface, white on a dark one — which improves edge clarity (Vercel), and one
+  value then sits on any surface (this guide's reading). A border a person needs to see a
+  control, a field's edge, is not decorative: it meets 3:1 against what is next to it
+  (UX-A09; Understanding 1.4.11), which a faint translucent line does not (black at 12%
+  on white is 1.32:1; 3:1 needs about 42%). Starting point: dividers at 12%; field
+  borders solid, the field border below.
 - **UX-T09** [rule of thumb] The record names two or three levels of elevation. Each
   shadow has two layers, a tight one and a soft one (Vercel), and all fall the same way,
   as from one light above (this guide's own practice, from a demo). A shadow is never a
@@ -105,10 +106,11 @@ check it was asked.
 ## Dark mode
 
 - **UX-T10** [rule of thumb] The record says whether there is a dark theme. If so,
-  surfaces get lighter as they rise, since shadows barely show on dark (Apple HIG, *Dark
-  Mode*: base colours dimmer, elevated ones brighter); colours are softened a little, not
-  washed out (this guide's own practice, from a demo); and every pair is measured again,
-  as the dark theme has its own contrast. Starting point: the dark column below.
+  surfaces get lighter as they rise (Apple HIG, *Dark Mode*: base colours dimmer,
+  elevated ones brighter), as shadows barely show on dark (this guide's reading); colours
+  are softened a little, not washed out (this guide's own practice, from a demo); and
+  every pair is measured again, as the dark theme has its own contrast. Starting point:
+  the dark column below.
 
 ## Decoration and layout
 
@@ -141,7 +143,7 @@ on the ground, surface, raised surface. "On it": text on a fill (dark: the groun
 | muted text | `oklch(0.5 0.02 255)`; 5.99, 5.73 | `oklch(0.72 0.015 255)`; 7.67, 7.10, 6.44 |
 | accent, and focus ring | `oklch(0.56 0.21 265)`; 4.86, 4.65; white text on it 4.86 | `oklch(0.72 0.14 265)`; 7.55, 6.99, 6.34; on it 7.55 |
 | field border | `oklch(0.58 0.02 255)`; 4.28, 4.10 | `oklch(0.56 0.02 255)`; 4.09, 3.79, 3.44 |
-| divider, never a field's edge | black at 12%; 1.32, 1.31 | white at 12%; 1.36, 1.41, 1.46 |
+| divider, never a field's edge | black at 12%; 1.32, 1.31 | white at 12%; 1.38, 1.43, 1.46 |
 | danger | fill `oklch(0.66 0.19 27)`, on it 5.20, alone 3.40; text `oklch(0.52 0.19 27)`; 6.08, 5.82 | fill and text `oklch(0.72 0.16 27)`; 7.20, 6.67, 6.05; on it 7.20 |
 | warning | fill `oklch(0.88 0.17 95)`, on it 12.34, alone 1.43; text `oklch(0.52 0.11 70)`; 5.62, 5.38 | fill and text `oklch(0.86 0.14 95)`; 12.53, 11.60, 10.52; on it 12.53 |
 | success | fill `oklch(0.66 0.17 150)`, on it 6.11, alone 2.89; text `oklch(0.5 0.13 150)`; 5.64, 5.40 | fill and text `oklch(0.74 0.15 150)`; 8.79, 8.14, 7.38; on it 8.79 |
