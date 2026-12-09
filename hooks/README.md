@@ -310,7 +310,7 @@ the same checks in that tool's hook protocol; the point of keeping them in
   `auto`) — does not start with a word of `CHANGE_TYPES` or `ci:` (a scope and a `!`
   before the colon allowed), and is not one of git's own: a merge's (`Merge branch '…'`,
   `Merge branches`, `Merge remote-tracking branch`, `Merge tag`, `Merge commit`, `Merge
-  pull request #`, `Merge <url or path>` (`https://…`, `/…`, `../…`, `host:repo`) — a hand-typed `Merge two parsers` is reminded),
+  pull request #`, and `Merge <url or path>` — one word holding a `/` or a `:`, then nothing but `into <branch>`: `https://…`, `/…`, `../…`, `host:repo`, `nest/o into dev` — a hand-typed `Merge two parsers` or `Merge fix:typo in parser` is reminded),
   `Revert "…"`, `Reapply "…"`, or the `fixup! `, `squash! ` and `amend! ` that
   `--fixup` and `--squash` write, which are mid-work and gone at the autosquash
   (`/pre-merge-check` item 8 refuses one left on the branch). The reminder names the subject, the
@@ -892,7 +892,8 @@ doctor says so.
 **A commit subject is read where the commit can be seen, and nowhere else** (#235).
 The agent guard reads the command as typed, as a shell would, in one pass: single-quoted,
 double-quoted (with `\"`), `$'…'` and backtick words are stepped over whole, a `$( … )`
-is read as commands of its own, a `$(( … ))` or `(( … ))` as arithmetic, and a heredoc's
+is read as commands of its own, a `$(( … ))` or `(( … ))` closed by `))` as arithmetic
+(one that is not, `((git commit …) || …)`, as a subshell in a subshell), and a heredoc's
 body (`<<EOF`, `<<'EOF'`, `<<-EOF`) is skipped to its terminator. It reads a `git commit`
 only where that is the command of its simple command — at the start, after `;` `&` `|`
 `(` `)` or a newline, a `{` or `}` word, inside `$( … )` or backticks, behind `if`,
@@ -903,20 +904,29 @@ counting as a blank. So a commit named inside quoted text — a `grep` or `rg` p
 `echo` into notes, a `gh` body, a `sed` address, a `jq` argument, a message quoting a
 route — or inside a heredoc being written to a file is not read, and a script line `git
 commit -m init` written through a heredoc is text, not a commit. Each commit it reads is
-judged where it is aimed, as the scan follows the command: each `cd` (ending at the `)`
-of a subshell) and the commit's own `-C`, with `~` and `$HOME` expanded. Only the
-commits it reads decide whether the check runs: one aimed at another repository, at a
-directory it cannot know (another variable, `cd -`), at a repository concluding a merge,
-or two aimed at worktrees whose confs set different lists, and the check stands down for
-the whole command. Not read either: a commit run through another command (`env X=1 git
+judged where it is aimed, as the scan follows the command: each `cd`, `pushd` or
+`builtin cd` (ending at the `)` of a subshell; its options, `--` and redirections before
+the path stepped over) and the commit's own `-C`, attached or apart, with `~` and `$HOME`
+expanded. Only the commits it reads decide whether the check runs: one aimed at another
+repository, at a directory it cannot know (another variable, `cd -`, after a `popd`), at
+a directory that does not exist or holds no repository, at a repository concluding a
+merge, or two aimed at worktrees whose confs set different lists, and the check stands
+down for the whole command. So `cd nope; git commit -m wip` — the `cd` fails, and the
+commit runs in the shell's own directory — is not checked: commit-msg reminds of it.
+With `CHANGE_TYPES=off` the scan does not run at all. Otherwise a scan that cannot run
+(awk failing) refuses the commit, one aimed at another repository included, since until
+the command is read the guard cannot tell where a commit is aimed. Not read either: a commit run through another command (`env X=1 git
 commit …`, `time`, `command`, `sudo`, `nohup`, `bash -c '…'`, `eval`, or a script fed
-to a shell through a heredoc, `bash <<EOF`, `sh -s <<EOF`, `ssh host <<EOF`); anything
-after a quote that does not close. A commit with no message in the command (`-F`, the
+to a shell through a heredoc, `bash <<EOF`, `sh -s <<EOF`, `ssh host <<EOF`); a commit
+inside a `function f { …; }` body (an `f() { …; }` body is read where it is defined,
+called or not), or behind a `case` pattern written with its opening paren (`case $x in
+(a) git commit …;; esac`); anything after a quote that does not close. A commit with no message in the command (`-F`, the
 editor, `--amend`, `--no-edit`, `-C`), with `--fixup` or `--squash`, or with an empty
 one, is left to `commit-msg`. Two shapes reach no check at all, as before this check
 existed: the guard's first test for a commit reads `git commit` on one line, after its
-own option stripping, so `git \<newline> commit …` and `git -c key="a b" commit …` are
-not seen as commits by the branch policy or the secret scan either. Command position was
+own option stripping, so `git \<newline> commit …`, `git -c key="a b" commit …`,
+`git -C "dir with space" commit …` and `git 2>/dev/null commit …` are not seen as
+commits by the branch policy or the secret scan either — the segment matchers' gap, handled apart from this check (#239). Command position was
 tried and rejected for the matchers that guard against destroyed work (*The agent guard
 over-blocks prose*, below), where a miss costs a file; here a miss costs a reminder and
 an amend, and the reader here knows quotes, which those matchers do not. `commit-msg`

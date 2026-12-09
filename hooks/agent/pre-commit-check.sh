@@ -1196,15 +1196,16 @@ fi
 # option stripping is blind to quotes, and `"git -C"` inside a quoted string swallowed
 # its closing quote — #235's /dg, run 2: R1), as a shell reads it: single-quoted,
 # double-quoted (with \" and \\), $'...' and backtick words are stepped over whole, a
-# $( ) is read as commands of its own, a $(( )) or (( )) as arithmetic, and a heredoc's
+# $( ) is read as commands of its own, a $(( )) or (( )) as arithmetic when a )) closes
+# it, else as a subshell in a subshell (run 3: AD1), and a heredoc's
 # body (<<EOF, <<'EOF', <<-EOF) is skipped to its terminator — so a `git commit` named
 # inside quoted text, a gh body or a file being written is not taken for one (run 1:
 # Z1). A commit is read only where `git commit` is the command of its simple command:
 # at the start, after ; & | ( ) or a newline, a { or } word, inside $( ) or backticks,
 # behind if/then/else/elif/do/while/until/!/{ and VAR=value words (quoted values too),
-# git's own options between git and commit stepped over (-C <dir>, -c <k=v>, --git-dir
-# and the other options that take a value, any other -word); a backslash-newline is a
-# blank. Its words are walked to the first message option (-m, a short cluster holding m
+# git's own options and redirections between git and commit stepped over (-C <dir> or
+# -C<dir>, -c <k=v>, --git-dir and the other options that take a value, any other
+# -word); a backslash-newline is a blank. Its words are walked to the first message option (-m, a short cluster holding m
 # with none of C c F t S u before it, --message, --message=); --fixup or --squash
 # anywhere means git writes the subject (fixup!/squash!), so there is none in the
 # command. The value's first line that is not blank is the subject, as far as it is
@@ -1213,9 +1214,12 @@ fi
 # gives its body's first line that is not blank (where the delimiter is unquoted, as far
 # as its first $ or backtick); an empty value (`-m ""`) has no subject to judge, and git
 # refuses it unless --allow-empty-message. Each commit is reported with the directory it
-# is aimed at, as the scan followed it: each `cd` (ending at the ) of a subshell), and
-# the commit's own -C, relative to the one before; ~, $HOME and ${HOME} are expanded
-# there, any other variable or `cd -` makes the directory unknown. Not read: a commit
+# is aimed at, as the scan followed it: each `cd`, `pushd` or `builtin cd` (its
+# options, -- and redirections before the path stepped over; ending at the ) of a
+# subshell), and the commit's own -C, relative to the one before; ~, $HOME and ${HOME}
+# are expanded there, and the path is read whole, past the 256-character cap on other
+# words (run 3: AD2). Any other variable, `cd -`, `pushd +N` or a `popd` makes the
+# directory unknown. Not read: a commit
 # run through another command (env, time, command, sudo, nohup, bash -c '...', eval, or
 # a script fed to a shell through a heredoc), and text after an unclosed quote. One
 # linear pass: the per-word string slicing it replaces took 8s on 114 KB and 31s on 228
@@ -1250,6 +1254,19 @@ function catdoc(   k) {
   while (c[k] == " " || c[k] == "\t") k++
   return c[k] c[k+1] == "<<" && c[k+2] != "<"
 }
+function isarith(k,   depth, last1) {
+  depth = 0; last1 = 0
+  while (k <= n) {
+    if (c[k] == "\047") { k++; while (k <= n && c[k] != "\047") k++; k++; continue }
+    if (c[k] == "\"") { k++; while (k <= n && c[k] != "\"") { if (c[k] == "\\") k++; k++ } k++; continue }
+    if (c[k] == "\\") { k += 2; continue }
+    if (c[k] == "(") depth++
+    else if (c[k] == ")") { depth--; if (depth == 1) last1 = k; if (depth == 0) return last1 == k - 1 }
+    k++
+  }
+  return 0
+}
+function isredir() { return c[i] == "<" || c[i] == ">" || (c[i] ~ /^[0-9]$/ && (c[i+1] == "<" || c[i+1] == ">")) }
 function arith(   depth) {
   depth = 0
   while (i <= n) { if (c[i] == "(") depth++; else if (c[i] == ")") { depth--; if (depth == 0) { i++; return } } i++ }
@@ -1257,7 +1274,7 @@ function arith(   depth) {
 function home(   p, h) { h = ENVIRON["HOME"]; for (p = 1; p <= length(h); p++) add(substr(h, p, 1)) }
 function dollar(indq,   d, depth, mine, p) {
   d = c[i+1]
-  if (d == "(" && c[i+2] == "(") { i++; arith(); add("\001"); return }
+  if (d == "(" && c[i+2] == "(" && isarith(i + 1)) { i++; arith(); add("\001"); return }
   if (PATHW && (c[i+1] c[i+2] c[i+3] c[i+4] == "HOME" && c[i+5] !~ /^[A-Za-z0-9_]$/)) { i += 5; home(); return }
   if (PATHW && c[i+1] c[i+2] c[i+3] c[i+4] c[i+5] c[i+6] == "{HOME}") { i += 7; home(); return }
   if (d == "(") {
@@ -1360,7 +1377,7 @@ function value(stop) {
   return judge(L)
 }
 function rel(b, p) { return (p ~ /^\// || b == "") ? p : b "/" p }
-function pathword(stop) { PATHW = 1; MSG = 0; word(stop); PATHW = 0; return L }
+function pathword(stop,   sc) { sc = CAP; CAP = 4096; PATHW = 1; MSG = 0; word(stop); PATHW = 0; CAP = sc; return L }
 function commit(stop, dir,   res, fix, k, pre, r) {
   res = ""; fix = 0
   while (1) {
@@ -1381,26 +1398,35 @@ function commit(stop, dir,   res, fix, k, pre, r) {
   if (fix || res == "") res = "N"
   print substr(res, 1, 1) "\t" dir (length(res) > 2 ? "\t" substr(res, 3) : "")
 }
-function command(stop,   t, dir) {
+function command(stop,   t, dir, k, w) {
   while (1) {
     skipbl(); if (atend(stop)) return
-    if (c[i] == "<" || c[i] == ">") { redir(stop); continue }
+    if (isredir()) { if (c[i] ~ /^[0-9]$/) i++; redir(stop); continue }
     MSG = 0; word(stop)
     if (!QUOTED && L ~ /^(if|then|else|elif|do|while|until|!|[{])$/) continue
     if (L ~ /^[A-Za-z_][A-Za-z0-9_]*=/) continue
     break
   }
-  if (L == "cd" && !QUOTED) {
-    skipbl()
-    while (!atend(stop) && c[i] == "-" && c[i+1] ~ /^[LPe@]$/ && endw(c[i+2])) { i += 2; skipbl() }
-    if (atend(stop)) { L = ""; LN = 0; PATHW = 1; home(); PATHW = 0; CWD = L }
-    else { t = pathword(stop); CWD = (t == "-" || t == "") ? "\001" : rel(CWD, t) }
+  if (L == "builtin" && !QUOTED) { skipbl(); if (atend(stop)) return; MSG = 0; word(stop) }
+  if (L == "popd" && !QUOTED) { CWD = "\001"; rest(stop); return }
+  if ((L == "cd" || L == "pushd") && !QUOTED) {
+    w = L; skipbl()
+    while (!atend(stop)) {
+      if (isredir()) { if (c[i] ~ /^[0-9]$/) i++; redir(stop); skipbl(); continue }
+      if (c[i] == "-" && c[i+1] == "-" && (endw(c[i+2]) || i + 2 > n)) { i += 2; skipbl(); break }
+      if (c[i] == "-" && c[i+1] ~ /^[LPe@]$/) { k = i + 1; while (c[k] ~ /^[LPe@]$/) k++; if (endw(c[k]) || k > n) { i = k; skipbl(); continue } }
+      break
+    }
+    if (atend(stop)) { L = ""; LN = 0; PATHW = 1; home(); PATHW = 0; CWD = (w == "pushd") ? "\001" : L }
+    else { t = pathword(stop); CWD = (t == "-" || t == "" || t ~ /^[+-]/) ? "\001" : rel(CWD, t) }
     rest(stop); return
   }
   if (L != "git" || QUOTED) { rest(stop); return }
   dir = CWD
   while (1) {
     skipbl(); if (atend(stop)) return
+    if (isredir()) { if (c[i] ~ /^[0-9]$/) i++; redir(stop); continue }
+    if (c[i] == "-" && c[i+1] == "C" && !endw(c[i+2]) && i + 2 <= n) { i += 2; t = pathword(stop); dir = (t == "") ? "\001" : rel(dir, t); continue }
     MSG = 0; word(stop)
     if (L == "-C") { skipbl(); if (atend(stop)) return; t = pathword(stop); dir = (t == "") ? "\001" : rel(dir, t); continue }
     if (L == "-c" || L ~ /^--(git-dir|work-tree|namespace|exec-path|super-prefix|config-env|attr-source)$/) { skipbl(); if (atend(stop)) return; MSG = 0; word(stop); continue }
@@ -1425,7 +1451,7 @@ function scan(stop,   at, cwd) {
     if (c[i] == "\\" && c[i+1] == "\n") { i += 2; continue }
     if (c[i] == "\n") { i++; bodies(); at = 1; continue }
     if (c[i] == ";" || c[i] == "&" || c[i] == "|" || c[i] == ")") { i++; at = 1; continue }
-    if (c[i] == "(" && c[i+1] == "(") { arith(); at = 0; continue }
+    if (c[i] == "(" && c[i+1] == "(" && isarith(i)) { arith(); at = 0; continue }
     if (c[i] == "(") { i++; scan(")"); at = 0; continue }
     if (c[i] == "#") { while (i <= n && c[i] != "\n") i++; continue }
     if ((c[i] == "{" || c[i] == "}") && (i == n || c[i+1] == " " || c[i+1] == "\t" || c[i+1] == "\n" || c[i+1] == ";")) { i++; at = 1; continue }
@@ -1443,6 +1469,14 @@ scan_failed() {
 Nothing was committed. Check that awk runs here (the secret scan needs it too), then run the command again. A person who means this commit runs it themselves: this guard reads only an assistant's commands."
   exit 0
 }
+# CHANGE_TYPES=off is the owner's "no naming rule anywhere" (D35 a): the scan does not
+# run at all, so not even its own failure stops a commit (#235's /dg, run 3: AD3). Read
+# from the project's conf, which its worktrees carry as committed. Otherwise a scan
+# that cannot run is a refusal, a commit aimed at another repository included: until
+# the scan has read the command, the guard cannot tell where a commit is aimed.
+case "$(read_conf CHANGE_TYPES "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || echo .)}/.flight-rules/conf")" in
+  off|none) exit 0 ;;
+esac
 SCAN_RC=0
 SUBJ_RECS=$(printf '%s\n' "$COMMAND" | LC_ALL=C awk "$SUBJECT_SCAN") || { SCAN_RC=$?; scan_failed; }
 # Which list judges them, from the commits the scan read and nothing else (run 2: R4a —
@@ -1496,7 +1530,7 @@ A person who means this commit runs it themselves: this guard reads only an assi
 elif [[ $CT_OFF -eq 0 ]]; then
   # The pattern is commit-msg's, byte for byte (merge-gate.test.sh compares).
   SUBJECT_TYPES="$CT_WORDS ci"
-  SUBJECT_OK_RE="^((${SUBJECT_TYPES// /|})(\\([^()]+\\))?!?:|Merge ((remote-tracking )?branch(es)? '|tags? '|commits? '|pull request #|[a-z][a-z0-9+.-]*://|/|\\.\\.?/|[^ ]+:[^ ])|Revert \"|Reapply \"|(fixup|squash|amend)! )"
+  SUBJECT_OK_RE="^((${SUBJECT_TYPES// /|})(\\([^()]+\\))?!?:|Merge ((remote-tracking )?branch(es)? '|tags? '|commits? '|pull request #|[^ ]*[/:][^ ]*( into [^ ]+)?$)|Revert \"|Reapply \"|(fixup|squash|amend)! )"
   _words=""; for _w in $SUBJECT_TYPES; do _words="$_words  $_w:"; done
   if judge_subjects; then
     _hint=""

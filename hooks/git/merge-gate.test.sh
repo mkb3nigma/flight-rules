@@ -2249,12 +2249,14 @@ say "$RC|$SUBJ|$(reminded 'feat: x')|$(grep -cxF -- "$WORDS" <<<"$ERR")|$(grep -
   "an unlisted subject by -m: committed, and reminded with the subject, the words in force and the amend"
 for s in "feature: x" "fix: x" "refactor: x" "test: x" "docs: x" "chore: x" "ci: x" "fix(hooks): x" "refactor!: x" "refactor(hooks)!: x" 'Revert "feat: x"' 'Reapply "feat: x"' \
          "Merge branch 'a' into dev" "Merge remote-tracking branch 'origin/x'" "Merge tag 'v1'" 'squash! feat: x' 'amend! feat: x' \
-         'Merge ../o' 'Merge github.com:org/repo'; do
+         'Merge ../o' 'Merge github.com:org/repo' 'Merge nest/o into dev'; do
   cm -m "$s"; say "$RC|$SUBJ|$ERR" "0|$s|" "$s: committed, nothing said"
 done
 # A hand-typed Merge subject, with no merge in progress, is a word like any other (#235 run 1, Z2).
 cm -m "Merge two parsers"
 say "$RC|$SUBJ|$(reminded 'Merge two parsers')" "0|Merge two parsers|1" "Merge two parsers, no merge in progress: committed, and reminded"
+cm -m "Merge fix:typo in parser"
+say "$RC|$SUBJ|$(reminded 'Merge fix:typo in parser')" "0|Merge fix:typo in parser|1" "Merge fix:typo in parser, a hand-typed colon: reminded (#235 run 3, AD5)"
 printf 'feat: from a file\n\nbody\n' > "$M/msg"; cm -F "$M/msg"
 say "$RC|$SUBJ|$(reminded 'feat: from a file')" "0|feat: from a file|1" "…by -F, which the agent guard leaves to this hook: reminded"
 cm --amend --no-edit

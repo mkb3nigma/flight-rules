@@ -1230,6 +1230,17 @@ git commit -m "feat: x"'
 git commit -m wip'
             'x=1; (( x <<= 2 ))
 git commit -m wip'
+            # (( or $(( with no adjacent )) is a subshell in a subshell, not arithmetic
+            # (#235 run 3, AD1); real arithmetic with a parenthesised term still is.
+            '((git add -A && git commit -m wip) || echo failed)'
+            '((git add -A && git commit -m wip) 2>&1 | tail -2)'
+            'out=$((git add -A && git commit -m wip) 2>&1); echo "$out"'
+            'x=$((git commit -m wip) 2>&1)'
+            '((cd . ; true); git commit -m wip)'
+            'x=$(( (1+2) * 3 ))
+git commit -m wip'
+            # A redirection before git hides nothing (run 3, AC2; between git and commit, below).
+            '2>/dev/null git commit -m wip'
             # $'"'"' inside double quotes is a $ and a quote, not an ANSI-C string (run 2, R4b).
             "echo \"a \$'b\" && git commit -m \"feat: y\""
             # A heredoc body that names a commit elsewhere does not stand the check down for
@@ -1277,11 +1288,15 @@ EOF
              'git commit -m "fix: the route printed was \"git add -A && git commit -m <msg>\""'
              'git commit -m "fix: say \"git add -A && git commit -m wip\" first"'
              'rg "git -c" . ; grep -n "x; git commit -m wip" f'
-             'git commit -m "docs: say git --amend" -m "Then: cd x; git commit -m wip"'
-             # A script fed to a shell through a heredoc is text to the guard (run 2, R5a).
-             "bash <<'EOF'
+             'git commit -m "docs: say git --amend" -m "Then: cd x; git commit -m wip"' )
+# A script fed to a shell through a heredoc is text to the guard (run 2, R5a). Its
+# terminator must end its line, so it is crossed only with the wrappers that put nothing
+# after it: behind a suffix the terminator became `EOF && …`, never closed the heredoc,
+# and each such case passed for a reason it did not test (run 3, DN6).
+SUBJ_ALLOW_LAST=( "bash <<'EOF'
 git commit -m wip
 EOF" )
+_n_last=0; _n_arith=0
 # Three shapes for the subject alone: a brace group, one after a keyword (run 2, R3), and
 # a quoted -C target with a space on a harmless git before the commit (run 2, R1).
 mkdir -p "$GEN_OTHER/with space" || die "could not make a folder with a space in $GEN_OTHER"
@@ -1292,8 +1307,14 @@ SUBJ_WRAP_FMT=(  '{ %s; }'
 i=0
 while [ $i -lt ${#WRAP_NAME[@]} ]; do
   fmt="${WRAP_FMT[$i]}"; wname="${WRAP_NAME[$i]}"
-  for core in "${SUBJ_DENY[@]}"; do gen_check deny feat "subject:$wname" "$(printf "$fmt" "$core")"; done
+  for core in "${SUBJ_DENY[@]}"; do
+    # (%s) around ((…) …) makes (((…) …)): a )) closes it, and bash reads it as arithmetic,
+    # fails, and runs nothing (probed, bash 3.2) — so the guard is right to read no commit.
+    case "$fmt:$core" in '(%s):(('*) _n_arith=$((_n_arith+1)); continue ;; esac
+    gen_check deny feat "subject:$wname" "$(printf "$fmt" "$core")"
+  done
   for core in "${SUBJ_ALLOW[@]}"; do gen_check allow feat "subject:$wname" "$(printf "$fmt" "$core")"; done
+  case "$fmt" in *%s) for core in "${SUBJ_ALLOW_LAST[@]}"; do gen_check allow feat "subject:$wname" "$(printf "$fmt" "$core")"; _n_last=$((_n_last+1)); done ;; esac
   i=$((i+1))
 done
 i=0
@@ -1301,6 +1322,7 @@ while [ $i -lt ${#SUBJ_WRAP_NAME[@]} ]; do
   fmt="${SUBJ_WRAP_FMT[$i]}"; wname="${SUBJ_WRAP_NAME[$i]}"
   for core in "${SUBJ_DENY[@]}"; do gen_check deny feat "subject:$wname" "$(printf "$fmt" "$core")"; done
   for core in "${SUBJ_ALLOW[@]}"; do gen_check allow feat "subject:$wname" "$(printf "$fmt" "$core")"; done
+  case "$fmt" in *%s) for core in "${SUBJ_ALLOW_LAST[@]}"; do gen_check allow feat "subject:$wname" "$(printf "$fmt" "$core")"; _n_last=$((_n_last+1)); done ;; esac
   i=$((i+1))
 done
 j=0
@@ -1310,7 +1332,8 @@ while [ $j -lt ${#PREFIX_NAME[@]} ]; do
   gen_check allow feat "subject:prefix:$pname" "$(printf "$pfmt" 'commit -m "fix: x"')"
   j=$((j+1))
 done
-printf '  ✅ %s commit-subject wrapper × core and prefix combinations\n' "$(( (${#WRAP_NAME[@]} + ${#SUBJ_WRAP_NAME[@]}) * (${#SUBJ_DENY[@]} + ${#SUBJ_ALLOW[@]}) + 2 * ${#PREFIX_NAME[@]} ))"
+[ "$_n_last" -gt 0 ] || die "no wrapper ends with its core: the heredoc-fed script was crossed with nothing"
+printf '  ✅ %s commit-subject wrapper × core and prefix combinations\n' "$(( (${#WRAP_NAME[@]} + ${#SUBJ_WRAP_NAME[@]}) * (${#SUBJ_DENY[@]} + ${#SUBJ_ALLOW[@]}) - _n_arith + _n_last + 2 * ${#PREFIX_NAME[@]} ))"
 echo "The go-ahead refusal holds where the branch policy does not reach:"
 check "with PROTECTED_BRANCHES=off"  deny feature/x "FLIGHT_RULES_GO_AHEAD=1 git commit -m test:x" FLIGHT_RULES_PROTECTED_BRANCHES=off
 guard_run "$GEN_FEAT" "FLIGHT_RULES_GO_AHEAD=1 git commit -m test:x"
@@ -1977,6 +2000,12 @@ sj allow 'fix!: allowed' 'git commit -m "fix!: x"'
 sj allow 'fix(a)!: allowed' 'git commit -m "fix(a)!: x"'
 # Only git's own merge subjects pass as Merge (#235 run 1, Z2): a hand-typed one is a word.
 sj deny  'Merge two parsers: refused' 'git commit -m "Merge two parsers"'
+# Shaped on what git writes: one token holding / or :, then the end or ` into <branch>`
+# (run 3, AD5). A hand-typed word with a colon is not one.
+sj allow 'Merge nest/o into dev: git pull of a path, allowed' 'git commit -m "Merge nest/o into dev"'
+sj allow 'Merge github.com:org/repo: allowed' 'git commit -m "Merge github.com:org/repo"'
+sj deny  'Merge fix:typo in parser: refused' 'git commit -m "Merge fix:typo in parser"'
+sj deny  'Merge PR:12 by hand: refused' 'git commit -m "Merge PR:12 by hand"'
 for s in "Merge branch 'a'" "Merge branches 'b' and 'c'" "Merge remote-tracking branch 'origin/x'" "Merge tag 'v2'" \
          "Merge commit 'a6e'" "Merge branch 'z' of /tmp/o" "Merge /tmp/o" "Merge pull request #12 from a/b"; do
   sj allow "$s: git's own, allowed" "git commit -m \"$s\""
@@ -1990,6 +2019,13 @@ sj deny  'else { … }: read' 'if false; then :; else { git commit -m wip; }; fi
 sj deny  '! { … }: read' '! { git commit -m wip; }'
 # cd - names a directory the guard cannot know: the check stands down, as for "$VAR".
 sj allow 'cd - before the commit: not read' 'cd - && git commit -m wip'
+# A redirection between git and commit hides nothing from the scan (#235 run 3, AC2).
+# Alone, `git 2>/dev/null commit …` reaches no check: the guard's first test reads `git
+# commit` after its option stripping, which stops at the redirection — the segment
+# matchers' gap, on main at 17ef101 too (#239). Beside a one-line commit, the scan reads it.
+for r in '2>/dev/null' '>/dev/null' '-C . 2>/dev/null'; do
+  sj deny "git $r commit -m wip, beside a one-line commit: read, refused" "git commit -m \"fix: a\" && git $r commit -m wip"
+done
 # In a short cluster, m after a letter that takes a value is that value: -Cmain is -C main.
 # A backslash-newline between git and commit is a blank to the subject scan. Alone, that
 # shape reaches no check: the guard's segment matchers read `git commit` on one line, and
@@ -2015,6 +2051,14 @@ guard_run "$D" 'git commit -m "fix: x"' PATH="$SHIM:$PATH"
 verdict "…a broken CHANGE_TYPES and the scan failing: refused, naming awk's status" deny 'could not read this command — awk exited 2'
 guard_run "$D" 'git commit -m "fix: x"'
 verdict "…and with awk working, the broken list's refusal" deny 'holds what is not a change type: feat:'
+# CHANGE_TYPES=off is no naming rule anywhere: the scan does not run, so its own failure
+# stops nothing (run 3, AD3).
+printf 'CHANGE_TYPES=off\n' > "$D/.flight-rules/conf"
+guard_run "$D" 'git commit -m "feat: x"' PATH="$SHIM:$PATH"
+verdict "…CHANGE_TYPES=off and the scan failing: allowed, the scan never ran" allow
+printf '' > "$D/.flight-rules/conf"
+guard_run "$D" 'git commit -m "feat: x"' PATH="$SHIM:$PATH"
+verdict "…the same with off taken out: refused, naming awk's status" deny 'could not read this command — awk exited 2'
 rm -f "$D/.flight-rules/conf"
 rm -rf "$SHIM"
 guard_run "$D" 'git commit -m "feat: add x"'
@@ -2082,6 +2126,23 @@ for t in '"$HOME/'"${D##*/}"'"' '~/'"${D##*/}" '${HOME}/'"${D##*/}"; do
   guard_run "$O" "cd $t && git commit -m wip" HOME="${D%/*}" CLAUDE_PROJECT_DIR="$D"
   verdict "…aimed back at the project by cd $t: read, refused" deny 'subject starts \"wip\"'
 done
+# From the other repository, back into the project by each way a directory is named
+# (#235 run 3): -C attached (AC1); cd --, an option cluster and a redirection before the
+# path (AC3); cd -P into a folder, and a bare cd to $HOME (AD4); pushd and builtin cd
+# (GF6). Each is refused, being aimed at the project; a popd makes the directory unknown.
+so() { guard_run "$O" "$3" CLAUDE_PROJECT_DIR="$D" HOME="${D%/*}"; verdict "$2" "$1"; }
+mkdir -p "$D/sub"
+so deny  "git -C<path> attached, aimed at the project: refused" "git -C$D commit -m wip"
+so deny  "git -C\"<path>\" attached and quoted: refused" "git -C\"$D\" commit -m wip"
+sj allow "…git -C<path> attached, aimed at the other repo: allowed" "git -C\"$O\" commit -m wip"
+so deny  "cd -- <path>: refused" "cd -- $D && git commit -m wip"
+so deny  "cd -LP <path>: refused" "cd -LP $D && git commit -m wip"
+so deny  "cd 2>/dev/null <path>: refused" "cd 2>/dev/null $D && git commit -m wip"
+so deny  "cd -P <sub>, after cd into the project: refused" "cd $D && cd -P sub && git commit -m wip"
+so deny  "a bare cd goes to \$HOME, then into the project: refused" "cd && cd ${D##*/} && git commit -m wip"
+so deny  "pushd <path>: refused" "pushd $D && git commit -m wip"
+so deny  "builtin cd <path>: refused" "builtin cd $D && git commit -m wip"
+so allow "…pushd into the project and popd out: the directory is unknown, the check stands down" "pushd $D && popd && git commit -m wip"
 sj allow "…beside a commit aimed elsewhere: allowed, the whole command skipped" "git commit -m wip && git -C $O commit -m wip"
 echo s > "$D/s"; git -C "$D" checkout -q -b side; git -C "$D" add s; git -C "$D" commit -qm s || die "could not commit on side in $D"
 git -C "$D" checkout -q feature/x; echo t > "$D/s"; git -C "$D" add s; git -C "$D" commit -qm t || die "could not commit on feature/x in $D"
@@ -2096,6 +2157,18 @@ sj deny  "two commits in two worktrees whose confs agree: refused" "git commit -
 printf 'CHANGE_TYPES=feature fix\n' > "$D/.flight-rules/worktrees/w/.flight-rules/conf"
 sj allow "…whose confs set different lists: allowed (the reader cannot tell the commits apart)" "git commit -m wip && git -C $D/.flight-rules/worktrees/w commit -m wip"
 git -C "$D" worktree remove --force "$D/.flight-rules/worktrees/w"; rm -rf "$D" "$O"
+# A cd or -C target longer than the reader's word cap is read whole (#235 run 3, AD2):
+# cut at 256 characters it named nothing, and the check stood down.
+LT=$(tmpd); LP="$LT/$(printf 'p%.0s' $(seq 1 100))/$(printf 'q%.0s' $(seq 1 100))/$(printf 'r%.0s' $(seq 1 100))"
+mkdir -p "$LP" && git -C "$LP" init -q && git -C "$LP" config user.email t@t.t && git -C "$LP" config user.name t \
+  && echo x > "$LP/f.txt" && git -C "$LP" add f.txt && git -C "$LP" commit -qm init && git -C "$LP" branch -M feature/x \
+  || die "could not make a repository at a ${#LP}-character path"
+O=$(make_repo feature/o)
+guard_run "$O" "cd $LP && git commit -m wip" CLAUDE_PROJECT_DIR="$LP"
+verdict "cd into a project at a ${#LP}-character path: read, refused" deny 'subject starts \"wip\"'
+guard_run "$O" "git -C $LP commit -m wip" CLAUDE_PROJECT_DIR="$LP"
+verdict "…git -C to it: read, refused" deny 'subject starts \"wip\"'
+rm -rf "$LT" "$O"
 check_wt "from a worktree: feat: x refused" deny  main feature/x 'git commit -m "feat: x"'
 check_wt "from a worktree: fix: x allowed"  allow main feature/x 'git commit -m "fix: x"'
 D=$(make_repo feature/x); mkdir -p "$D/.flight-rules"; printf 'PROTECTED_BRANCHES=off\n' > "$D/.flight-rules/conf"
