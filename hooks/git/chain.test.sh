@@ -328,6 +328,14 @@ D=$(mkreal t5cm); proj_hook "$D/.git/hooks/commit-msg" p; quiet_commit "$D" f
 git -C "$D" "${NOHOOKS[@]}" checkout -qb dev main || die "no dev in $D"
 run_in "$D" git merge --no-edit feat/x
 say "$([ "$RC" -ne 0 ] && echo refused)/$(nran p commit-msg)/$(grep -c 'pre-merge-check' <<<"$ERR" | sed 's/^[1-9][0-9]*$/named/')" "refused/0/named" "commit-msg, a merge into note-gated dev with no note: refused, the project's ran 0 times"
+D=$(mkreal t5pp); proj_hook "$D/.git/hooks/pre-push" p
+git -C "$D" "${NOHOOKS[@]}" push -q origin main:refs/heads/dev || die "could not push dev from $D"
+ondev() { git -C "$D" ls-remote origin refs/heads/dev | wc -l | tr -d ' '; }
+run_in "$D" git push -q origin --delete dev
+say "$([ "$RC" -ne 0 ] && echo refused)/$(nran p pre-push)/$(grep -c 'REMOTE DELETE BLOCKED' <<<"$ERR")/$(ondev)" "refused/0/1/1" "pre-push, a remote delete of dev: refused, the project's ran 0 times, dev kept"
+want=$(printf '(delete) %s refs/heads/dev %s\n' "$(printf '0%.0s' $(seq 40))" "$(git -C "$D" rev-parse main)" | cksum | tr ' \t' '::')
+run_in "$D" env FLIGHT_RULES_GO_AHEAD=1 git push -q origin --delete dev
+say "$RC/$(nran p pre-push)/$(grep -cF "stdin=$want " "$LOG")/$(ondev)" "0/1/1/0" "…with FLIGHT_RULES_GO_AHEAD=1: the project's ran, given the (delete) line, and dev deleted"
 
 echo "T6 — FLIGHT_RULES_GO_AHEAD=1 goes past the scan only: the project's pre-commit still runs:"
 D=$(mkreal t6); proj_hook "$D/.git/hooks/pre-commit" p
