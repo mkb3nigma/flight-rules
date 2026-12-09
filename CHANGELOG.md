@@ -391,9 +391,9 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   `commit`** (#239). Read line by line, `git \⏎ commit -m x` was `git`, then `commit -m
   x`, so neither the branch policy nor the secret scan ran on it, and an assistant's
   wrapped commit landed on a protected branch that is not PR-only (such as `dev` in this
-  repo), where the git hook only warns. The guard now reads such a command three ways —
-  as typed, with each continued line joined to the next, and with each run of continued
-  lines read as every join of its lines — and refuses it if any reading is refused:
+  repo), where the git hook only warns. The guard now reads such a command twice — as
+  typed, and with each run of continued lines read as every join of its lines — and
+  refuses it if either reading is refused:
   where bash joins a line depends on comments, quotes and heredocs, and the guard does
   not guess. The price is a rare refusal bash would not have needed, where a comment or
   single-quoted line ending in `\` reads, joined, as a refused git command

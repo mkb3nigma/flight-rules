@@ -1281,17 +1281,17 @@ while [ $k -lt ${#CONT_NAME[@]} ]; do
 done
 printf '  ✅ %s continued-line × wrapper × core combinations\n' "$N_CONT"
 echo "Where bash would not join a line, one reading refuses; where it would, another does:"
-# The guard reads a continued command three ways, as typed, joined, and with each line
-# after a continued one also starting a command (#239), and refuses it if any reading is
-# refused: it never guesses where bash joins. Each case runs twice, its last line ending
+# The guard reads a continued command twice, as typed and as every join of each run of
+# continued lines (#239), and refuses it if either reading is refused: it never guesses
+# where bash joins. Each case runs twice, its last line ending
 # in a refused git command, which must be denied naming the branch, then in `status`,
 # which must be allowed: the second proves the deny is that command's, and both check the
 # hook's exit status. First, lines bash keeps apart, each followed by a `cd` to the main
 # checkout and a commit there, typed from a feature worktree: the reading as typed keeps
 # the `cd`. Then shapes a hand-written comment-and-quote walk misread (security review of
-# this change, three passes), each hiding a commit on main bash would run: the joined
-# reading sees it. Then a line bash keeps apart right before a wrapped command, which bash
-# joins (/dg of this change, run 1, L1): the third reading sees it.
+# this change, three passes), each hiding a commit on main bash would run: the whole
+# run's join sees it. Then a line bash keeps apart right before a wrapped command, which
+# bash joins (/dg of this change, run 1, L1): a join of part of the run sees it.
 CJ=$(make_repo main)
 git -C "$CJ" worktree add -q "$CJ/wt" -b feature/x >/dev/null 2>&1 || die "worktree add failed in $CJ"
 git -C "$CJ" worktree add -q "$CJ/dev" -b dev >/dev/null 2>&1 || die "worktree add failed in $CJ"
@@ -1342,7 +1342,7 @@ cj "a comment ending my-\\, then a wrapped commit" "$CJ" $'# see my-\\\ngit \\' 
 cj "a comment ending C:\\dir\\, then a wrapped commit" "$CJ" $'# path C:\\dir\\\ngit \\' '  %s'
 cjv "a comment ending my-\\, then a wrapped reset --hard" "$CJ" $'# see my-\\\ngit \\' '  %s' 'reset --hard' main
 cjv "a comment ending my-\\, then a wrapped force-push of main" "$CJ/wt" $'# see my-\\\ngit \\' '  %s' 'push --force origin main' main
-# The secret scan reads the third reading's directories too: a key staged on a feature
+# The secret scan reads the joins' directories too: a key staged on a feature
 # branch, the same wrapped commit with nothing staged as its control.
 CK=$(make_repo feature/x)
 printf '%s\n' "$AKIA" > "$CK/k.txt"; git -C "$CK" add k.txt || die "could not stage the key in $CK"
@@ -1853,7 +1853,7 @@ echo "A long heredoc and a commit are judged well inside the hook's timeout (#73
 # segment per line, and the guard forked once or twice per segment: 64 KB took ~17s on
 # macOS before #73 and ~1.5s after. The bound is loose on purpose — this catches the
 # per-segment fork coming back, not a slow CI runner. One body line is continued and
-# names git, so the guard's other readings of a continued command (#239) are judged
+# names git, so the guard's joins of a continued command (#239) are judged
 # too, and the bound covers them.
 D=$(make_repo feature/x)
 printf '%s\n' "$AKIA" > "$D/leak.txt"; git -C "$D" add leak.txt >/dev/null 2>&1 || die "could not stage the key"
