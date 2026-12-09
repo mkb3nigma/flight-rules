@@ -1351,6 +1351,22 @@ mut('C243', CM, '    [ "$CT_OFF" -eq 0 ] || return 0\n', '', 'merge-gate', what=
 mut('C244', CM, '        case "$line" in "$cc"*) continue ;; *[![:space:]]*) subj=$line; break ;; esac', '        case "$line" in *[![:space:]]*) subj=$line; break ;; esac', 'merge-gate', what="commit-msg: an editor comment line is read as the subject (#235)")
 mut('C245', CM, '    if ! change_types "$(read_conf_at_head CHANGE_TYPES "$CONF_PATH")"; then', '    if ! change_types "$(sed -n \'s/^CHANGE_TYPES=//p\' "$CONF_PATH" 2>/dev/null)"; then', 'merge-gate', what="commit-msg: the list is read from the working tree, not HEAD (#235)")
 mut('D420', DOC, '          bad "$key=\'$val\' holds what is not a change type', '          ok "$key=\'$val\' holds what is not a change type', 'flight-rules-doctor', what="doctor: a broken CHANGE_TYPES is a ✅ (#235)")
+# ---- #235's /dg, run 1: the subject scan's own decisions (DN5).
+mut('P260', PCC, 'if (c[k] == "m" && pre !~ /[CcFtSu]/)', 'if (c[k] == "m")', 'pre-commit-check', what="scan: an m after a value-taking letter (-Cmain) is read as -m (#235 run 1, DN5)")
+mut('P261', PCC, '    if (c[i] == "\\n") { i++; bodies(); at = 1; continue }', '    if (c[i] == "\\n") { i++; at = 1; continue }', 'pre-commit-check', what="scan: a heredoc body is read as commands (#235 run 1, Z1)")
+mut('P262', PCC, '    if (c[i] == "\\047") { QUOTED = 1; i++; while (i <= n && c[i] != "\\047") { add(c[i]); i++ } i++; continue }', '    if (0) { QUOTED = 1; i++; while (i <= n && c[i] != "\\047") { add(c[i]); i++ } i++; continue }', 'pre-commit-check', what="scan: a single-quoted word is not stepped over (#235 run 1, Z1)")
+mut('P263', PCC, '    if (c[i] == "\\"") { QUOTED = 1; i++; dq(stop); continue }', '    if (0) { QUOTED = 1; i++; dq(stop); continue }', 'pre-commit-check', what="scan: a double-quoted word is not stepped over (#235 run 1, Z1)")
+mut('P264', PCC, '      if (d == "\\"" || d == "\\\\" || d == "$" || d == "`") { add(d); i += 2; continue }', '      if (d == "\\\\" || d == "$" || d == "`") { add(d); i += 2; continue }', 'pre-commit-check', what="scan: \\\" ends a double-quoted word (#235 run 1, K2)")
+mut('P265', PCC, ')(\\\\([^()]+\\\\))?!?:|Merge (', ')(\\\\([^()]+\\\\))?:|Merge (', 'pre-commit-check merge-gate', what="pattern: a ! before the colon is refused (#235 run 1, DN5)")
+mut('P266', PCC, "|Revert \\\"|Reapply \\\"|(fixup", "|Revert \\\"|(fixup", 'pre-commit-check merge-gate', what="pattern: git's Reapply subject is refused (#235 run 1, DN5)")
+mut('P267', PCC, "Merge ((remote-tracking )?branch(es)? '|tags? '|commits? '|pull request #|[a-z][a-z0-9+.-]*://|/)|Revert", "Merge |Revert", 'pre-commit-check merge-gate', what="pattern: any Merge subject passes the guard (#235 run 1, Z2)")
+mut('C260', CM, "Merge ((remote-tracking )?branch(es)? '|tags? '|commits? '|pull request #|[a-z][a-z0-9+.-]*://|/)|Revert", "Merge |Revert", 'merge-gate', what="pattern: any Merge subject passes commit-msg (#235 run 1, Z2)")
+mut('P268', PCC, '    if (L ~ /^--(fixup|squash)(=|$)/) fix = 1', '    :', 'pre-commit-check', what="scan: --fixup/--squash -m is judged by the -m text (#235 run 1, b)")
+mut('P269', PCC, '    else if (c[i] == "\\\\" && c[i+1] == "\\n") i += 2\n    else break', '    else break', 'pre-commit-check', what="scan: a backslash-newline after commit hides the message (#235 run 1, a)")
+mut('P270', PCC, '    if (L ~ /^[A-Za-z_][A-Za-z0-9_]*=/) continue', '    :', 'pre-commit-check', what="scan: VAR=value before git hides the commit (#235 run 1, a)")
+mut('P271', PCC, '  bad_subject "$NORM"; _bad=$?; [[ $SCAN_RC -eq 0 ]] || scan_failed', '  bad_subject "$NORM"; _bad=$?', 'pre-commit-check', what="guard: a subject scan that cannot run lets the commit through (#235 run 1)")
+mut('P272', PCC, '  return line == "" ? "N" : "S\\t" line', '  return line == "" ? "U" : "S\\t" line', 'pre-commit-check', what="scan: an empty -m is called unreadable (#235 run 1, d)")
+mut('P273', PCC, '    if (MSG && LN == 0 && !CAPTURE && catdoc())', '    if (0)', 'pre-commit-check', what="scan: a $(cat <<EOF) message is unreadable (#235 run 1)")
 
 def _check_data():
     seen = set()

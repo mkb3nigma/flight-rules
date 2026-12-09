@@ -1925,6 +1925,24 @@ done
 for s in 'fixup! feat: x' 'squash! feat: x' 'amend! feat: x'; do sj allow "$s: allowed until the squash" "git commit -m \"$s\""; done
 # A backtick after the message drops no later commit (run 1, c).
 sj deny  'a backtick after a message: the next commit is still read' 'git commit -m "fix: a" `true` && git commit -m wip'
+# In a short cluster, m after a letter that takes a value is that value: -Cmain is -C main.
+# A backslash-newline between git and commit is a blank to the subject scan. Alone, that
+# shape reaches no check: the guard's segment matchers read `git commit` on one line, and
+# miss it on any branch, a gap that predates the scan (#235's /dg run 1 report). Beside a
+# one-line commit, the scan reads both.
+sj deny  'git \<newline> commit -m wip beside a one-line commit: read, refused' 'git commit -m "fix: a" && git \
+  commit -m wip'
+sj allow '-Cmain: the m is -C'"'"'s value, no message in the command' 'git commit -Cmain'
+sj deny  '…while -am holds the message' 'git commit -amwip'
+# A scan that cannot run is a refusal, not a pass (engineering-principles.md §2): an awk
+# that fails on the subject scan alone, the secret scan's awk left working.
+SHIM=$(tmpd); REAL_AWK=$(command -v awk)
+printf '#!/bin/sh\ncase "$*" in *catdoc*) exit 2 ;; esac\nexec %s "$@"\n' "$REAL_AWK" > "$SHIM/awk"; chmod +x "$SHIM/awk"
+guard_run "$D" 'git commit -m "fix: x"' PATH="$SHIM:$PATH"
+verdict "the subject scan failing: refused, naming awk's status" deny 'could not read this command — awk exited 2'
+guard_run "$D" 'git commit -m "fix: x"'
+verdict "…and with awk working, the same command allowed" allow
+rm -rf "$SHIM"
 guard_run "$D" 'git commit -m "feat: add x"'
 verdict "the refusal names the subject, the words in force, the hint for feat, CHANGE_TYPES and the person's way" deny \
   'subject starts \"feat: add x\", and a subject here starts with one of:' \
@@ -2045,6 +2063,7 @@ fix: x
 git commit -m wip was wrong
 EOF"
 sj allow "a message quoting a route with && inside it" 'git commit -m "fix: the route printed was \"git add -A && git commit -m <msg>\""'
+sj allow "…and one whose quoted route carries an unlisted word" 'git commit -m "fix: say \"git add -A && git commit -m wip\" first"'
 BIG=$(for i in $(seq 1 1000); do printf 'echo "line %04d of a long script, some words here"\n' "$i"; done)
 CMD=$(printf '%s\ngit commit -m wip' "$BIG"); [ "${#CMD}" -gt 30000 ] || die "the long command is only ${#CMD} bytes"
 START=$SECONDS; guard_run "$D" "$CMD"; TOOK=$((SECONDS - START))
