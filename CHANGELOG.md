@@ -590,8 +590,8 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   no longer leaves it to a design skill. The record's Tokens hold each colour's measured
   contrast pairs, its borders and shadows; its Patterns, each signature moment and where
   it appears. A page that sells or signs up has one call to action (UX-C02).
-  `sources.md` says a rule goes in the file its subject belongs to, within the 120- and
-  150-line limits, never placed elsewhere to fit.
+  `sources.md` says a rule goes in the file its subject belongs to, within the 150- and
+  200-line limits, never placed elsewhere to fit.
 - **A full install replaces a file that is not flight-rules' under one of its hook
   names, and keeps it** as `<hook>.orig`, the first free name, saying so; 0.29.0
   refused the install. The sync (`--stale-only`) still leaves such a file alone and

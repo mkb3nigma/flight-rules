@@ -16,15 +16,15 @@ A rule ID's letter names its file. An ID is never reused: UX-S07 and every UX-P 
 (`principles.md` until 0.29.0) are retired. A rule that moves to another file takes
 that file's letter and a new number, and the CHANGELOG's *Upgrading* maps old to new.
 
-A rule goes in the file its subject belongs to. `SKILL.md` holds at most 120 lines and a
-topic file 150: a topic file loads whole, so its length is what every task that needs it
-pays (owner, 2026-12-09). When the file a rule belongs in is full, tighten it or split it
-by topic; a rule is never put in another file to fit. UX-V11, motion timing, went into
-`perception.md` on 2026-12-08 only because `accessibility.md` was full. It stays there, as
-the owner chose on 2026-12-09, for the reason put to them: how long a change takes to
-watch is perception, which that file's row routes ("or animates anything"), and beside
-UX-A32 it would load on every task. Advisory: the catalogue test checks the sizes; no
-check knows a rule's subject.
+A rule goes in the file its subject belongs to. `SKILL.md` holds at most 150 lines and a
+topic file 200: a topic file loads whole, so its length is what every task that needs it
+pays (owner, 2026-12-09, raised from 120 and 150 the same day). When the file a rule
+belongs in is full, tighten it or split it by topic; a rule is never put in another file
+to fit. UX-V11, motion timing, went into `perception.md` on 2026-12-08 only because
+`accessibility.md` was full. It stays there, as the owner chose on 2026-12-09, for the
+reason put to them: how long a change takes to watch is perception, which that file's row
+routes ("or animates anything"), and beside UX-A32 it would load on every task. Advisory:
+the catalogue test checks the sizes; no check knows a rule's subject.
 
 A rule that rests on taste — how a screen looks, how it moves — is judged from a
 before-and-after demo, the same screen with and without it, before it goes in; argued

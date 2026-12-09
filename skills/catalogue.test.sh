@@ -181,14 +181,18 @@ echo "A guide's topic files: rule shape, unique IDs, size, and the source map:"
 # ways (owner, 2026-11-12). guide_verdict <dir>: one line per problem. Lines are counted
 # by awk, not wc -l, which skips a last line with no newline after it: perception.md
 # passed the limit at 151 lines that way (Gemini's review of feature/ux-rules, 2026-12-09).
+# The limits are the owner's: 120 and 150 until D42 (2026-12-09) raised them, when a
+# review fix to a rule in a full file could not fit without cutting other rules' clauses.
+# Each is written here once; the fixture's expected messages below pin the values.
+GUIDE_SKILL_MAX=150 GUIDE_TOPIC_MAX=200
 GID='([A-Z]{2,4}-)?[A-Z][0-9]+'
 nlines() { awk 'END{print NR}' "$1"; }
 guide_verdict() {
   local d="$1" f n ids dup mapped
-  [ -f "$d/SKILL.md" ] && [ "$(nlines "$d/SKILL.md")" -gt 120 ] && echo "$d/SKILL.md is over 120 lines"
+  [ -f "$d/SKILL.md" ] && [ "$(nlines "$d/SKILL.md")" -gt "$GUIDE_SKILL_MAX" ] && echo "$d/SKILL.md is over $GUIDE_SKILL_MAX lines"
   for f in "$d"/*.md; do
     case "$(basename "$f")" in SKILL.md|sources.md) continue ;; esac
-    n=$(nlines "$f"); [ "$n" -gt 150 ] && echo "$f is $n lines, over 150"
+    n=$(nlines "$f"); [ "$n" -gt "$GUIDE_TOPIC_MAX" ] && echo "$f is $n lines, over $GUIDE_TOPIC_MAX"
     grep -n '^- \*\*' "$f" | grep -vE '^[0-9]+:- \*\*'"$GID"'\*\* \[(standard|finding|rule of thumb)\] [^ ]' \
       | sed "s|^|$f:|; s|$| — not a rule line: - **<ID>** [standard\|finding\|rule of thumb] <rule>|"
   done
@@ -212,18 +216,18 @@ done
 # Each check, shown to fail on a fixture that breaks it: a check no input reaches is none.
 T=$(mktemp -d) || { bad "could not make a temp dir for the guide fixture"; T=""; }
 if [ -n "$T" ]; then
-  { printf -- '---\nname: g\n---\n'; for i in $(seq 120); do echo filler; done; } > "$T/SKILL.md"
+  { printf -- '---\nname: g\n---\n'; for i in $(seq "$GUIDE_SKILL_MAX"); do echo filler; done; } > "$T/SKILL.md"
   { printf -- '- **A1** [standard] Fine.\n- **A2** [opinion] Not a kind.\n- **A1** [finding] Twice.\n- **B9** [finding] Unsourced.\n'
     # The prefixed form: well formed, and caught twice and unsourced; a prefix in lower
     # case, or a prefix with no letter and number after it, is no ID.
     printf -- '- **UX-A01** [standard] Fine.\n- **UX-A01** [finding] Twice.\n- **UX-B09** [finding] Unsourced.\n'
     printf -- '- **ux-A03** [standard] Lower-case prefix.\n- **UX-** [standard] Bare prefix.\n- **UXABC-A04** [standard] Long prefix.\n'
-    for i in $(seq 150); do echo filler; done; } > "$T/topic.md"
-  # 151 lines, the last with no newline after it: wc -l counts 150.
-  { for i in $(seq 150); do echo filler; done; printf 'last'; } > "$T/unended.md"
+    for i in $(seq "$GUIDE_TOPIC_MAX"); do echo filler; done; } > "$T/topic.md"
+  # One line over, the last with no newline after it: wc -l counts the limit itself.
+  { for i in $(seq "$GUIDE_TOPIC_MAX"); do echo filler; done; printf 'last'; } > "$T/unended.md"
   printf '| Src | Kind | Rules |\n|---|---|---|\n| X | fixed | A1 Z7 UX-A01 UX-Z07 |\n' > "$T/sources.md"
   v=$(guide_verdict "$T")
-  for want in "SKILL.md is over 120" "topic.md is 160 lines, over 150" "unended.md is 151 lines, over 150" "A2" "used twice: A1 UX-A01" "names Z7" "B9 is a" \
+  for want in "SKILL.md is over 150" "topic.md is 210 lines, over 200" "unended.md is 201 lines, over 200" "A2" "used twice: A1 UX-A01" "names Z7" "B9 is a" \
       "names UX-Z07" "UX-B09 is a" "Lower-case prefix" "Bare prefix" "Long prefix"; do
     grep -q -- "$want" <<<"$v" && ok "the fixture's \"$want\" is caught" || bad "the fixture's \"$want\" was not caught: $v"
   done
