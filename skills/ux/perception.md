@@ -119,11 +119,14 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   reading of Microsoft, which bars uppercase in text, noting that use, and of GOV.UK,
   which warns of block capitals in bulk. Checked as drawn, `text-transform` included.
 - **UX-V14** [rule of thumb] A word that fits whole on a line is never split between
-  letters; one too long for any line (a URL) still breaks: nothing overflows at 320 px
+  letters; one too long for any line, as a URL, still breaks: nothing overflows at 320 px
   (UX-A12). So `overflow-wrap: break-word`, not `anywhere`, which lets a flex or grid
-  item shrink till words split, with `min-width: 0` on that item, whose `auto` minimum is
-  its longest string; no `word-break: break-all` on spaced words; `hyphens: auto` with
-  `lang` (MDN). Checked at 320 px and 200%: a heading's longest word fits.
+  item shrink until words split, with `min-width: 0` on that item, whose automatic
+  minimum is its longest string; no `word-break: break-all` where words are spaced;
+  `hyphens: auto`, which may break any word, only where long words cannot fit in a
+  language that hyphenates, `lang` set (MDN). Checked at 320 px and 200%: no word that
+  fits split, no sideways scroll, each heading's longest word whole; and on the computed
+  `word-break` and `overflow-wrap`.
 
 ## Motion
 
