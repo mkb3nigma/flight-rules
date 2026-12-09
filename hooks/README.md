@@ -703,10 +703,20 @@ Guards that fire on the assistant's own events, before git ever runs:
   assistant's commands, so a person is never refused by it and can run the command as it
   stands. A global option's value is one shell word, quotes and `\`-escapes
   included: `git -c user.name="A B" commit` is read as a commit, and `-c k=\"x` opens no
-  quote. Because a quoted value can hold a separator (`-c "x=a;b"`) or a quote can close
-  past one, the command is judged both split then normalised and normalised then split,
-  and refused if either is; and any command whose words name git and later commit is
-  scanned for secrets, a false hit costing only a scan. A redirect is not a
+  quote. A quoted value can still hide a verb from the reading (`-c "x=a;b"`, a
+  quote closing past a separator), so two checks fail closed: any command whose words name
+  git and later commit is scanned for secrets, a false hit costing only a scan; and where
+  the reading cut a word (an odd number of quotes in a segment, or one ending in `\` or
+  `$`) and the words name git and a verb the branch policy guards (commit, push, reset,
+  branch, rm, restore, clean, checkout, switch, rebase) that no part of the command
+  reads as `git <verb>`, the command is refused when the shell's repository is on a protected or
+  PR-only branch (or on none the guard can read), or when the command changes directory
+  or repository — saying the guard could not read where it runs, and to write it plainly
+  on one line. On a protected branch, or beside a `cd` or `-C`, that refuses a command
+  whose quoted text, cut by a separator, mentions such a verb after git (`gh pr comment
+  1 --body "done; then git push"`); the owner accepts that, as the prose trade below. It does not refuse, on a feature branch with no
+  directory change, a force-push or branch delete of a protected branch hidden that way,
+  nor a second commit hidden beside one the reading does see. A redirect is not a
   split point: glued to a word the guard reads — the git verb, a flag or the target
   (`git commit>/dev/null`, `… main>/dev/null`) — it hides that word, and the command gets
   through; `git commit -m x>/dev/null` is still refused. An open gap (#138).
