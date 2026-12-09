@@ -1258,6 +1258,7 @@ for qr in "$QM main" "$QD dev"; do
   bs "on $qb, a commit behind a \$( in a value" backstop "$qdir" "$qdir" 'git -c user.name=$(whoami) commit -m "fix: x"'
   bs "on $qb, a quoted mention cut by a separator: refused, the accepted cost" backstop "$qdir" "$qdir" 'gh pr comment 1 --body "done; then git push"'
   bs "on $qb, a commit behind a backtick holding ;" backstop "$qdir" "$qdir" 'git -c x=`echo a;b` commit -m "fix: x"'
+  bs "on $qb, a merge behind a quoted &" backstop "$qdir" "$qdir" 'git -c "a=b & c" merge feature/x'
   bs "on $qb, a shell rm after a git command: refused, the accepted cost" backstop "$qdir" "$qdir" 'git clean -n && rm -f /tmp/nothing'
   bs "on $qb, git log --grep commit, no cut word: allowed" allow "$qdir" "$qdir" 'git log --grep commit --oneline'
   bs "on $qb, git stash push, no cut word: allowed" allow "$qdir" "$qdir" 'git stash list && git stash push -m wip'

@@ -473,7 +473,12 @@ _any_segment() {
 # so this also holds every commit either of them finds. A false hit costs a scan, silent
 # with nothing staged — and with a key staged, a refusal: `git log --grep commit`.
 GIT_COMMIT_RE='(^|[^[:alnum:]_.-])git[^[:alnum:]_.-](.*[^[:alnum:]_.-])?commit([^[:alnum:]_.-]|$)'
-GIT_VERB_RE='(^|[^[:alnum:]_.-])git[^[:alnum:]_.-](.*[^[:alnum:]_.-])?(push|branch|checkout|switch|rm|restore|reset|clean|rebase)([^[:alnum:]_.-]|$)'
+# The verbs the backstop after the judging reads (it says which class does what), defined
+# once here: the gate below lets a command naming any of them through to it.
+BACKSTOP_REMOTE='push branch'
+BACKSTOP_LOCAL='commit merge reset rm restore clean checkout switch rebase'
+_bv="$BACKSTOP_REMOTE $BACKSTOP_LOCAL"
+GIT_VERB_RE="(^|[^[:alnum:]_.-])git[^[:alnum:]_.-](.*[^[:alnum:]_.-])?(${_bv// /|})([^[:alnum:]_.-]|\$)"
 HAS_COMMIT=0
 _any_segment is_commit && HAS_COMMIT=1
 [[ "$COMMAND" =~ $GIT_COMMIT_RE ]] && HAS_COMMIT=1
@@ -865,8 +870,6 @@ done < <(command_segments_marked "$COMMAND")
 # or branch, and on a protected branch for the others, a shell `rm` after a git command
 # included (`git status && rm -f x`). Not where PROTECTED_BRANCHES is off: no branch
 # policy reaches the checkout verbs there; push and branch are still read.
-BACKSTOP_REMOTE='push branch'
-BACKSTOP_LOCAL='commit merge reset rm restore clean checkout switch rebase'
 DIR_CHANGE_RE='(^|[^[:alnum:]_-])(cd|pushd)([^[:alnum:]_-]|$)|(^|[^[:alnum:]_])-C|--git-dir|--work-tree|GIT_DIR|GIT_WORK_TREE'
 GIT_CMD_RE='^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*git[[:space:]]+[a-z]'
 # unread <verb>: 0 when the command's words name git and later <verb>, and a segment
