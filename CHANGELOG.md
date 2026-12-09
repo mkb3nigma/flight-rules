@@ -592,7 +592,7 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   contrast pairs, its borders and shadows; its Patterns, each signature moment and where
   it appears. A page that sells or signs up has one call to action (UX-C02).
   `sources.md` says a rule goes in the file its subject belongs to, within the 150- and
-  200-line limits, never placed elsewhere to fit.
+  200-line limits (0.29.0's were 120 and 150), never placed elsewhere to fit.
 - **A full install replaces a file that is not flight-rules' under one of its hook
   names, and keeps it** as `<hook>.orig`, the first free name, saying so; 0.29.0
   refused the install. The sync (`--stale-only`) still leaves such a file alone and
@@ -629,7 +629,9 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   tracks only, and runs the CI scan's choice of range; `catalogue.test.sh` checks the
   `code-design` IDs, the `/mission-ready` items' sources and the three copies of the key
   patterns, that a guide's audit scores every topic file's letter, and counts a guide
-  file's last line when no newline ends it. The suites
+  file's last line when no newline ends it. Its guide size limits rise from 0.29.0's
+  120 lines for `SKILL.md` and 150 for a topic file to 150 and 200 (owner, 2026-12-09),
+  when a review fix could not fit without cutting other rules' words. The suites
   share one UTF-8 locale picker.
 - `UPSTREAMS.md` and `ATTRIBUTIONS.md` pin and credit the sources of `/mission-ready`,
   the new `/ux` rules, `code-design`'s CD13 and UX-S01's worst-case content, and record

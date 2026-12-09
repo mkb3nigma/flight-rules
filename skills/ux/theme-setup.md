@@ -36,21 +36,23 @@ what was chosen ("UX-T08: solid field borders").
 ## Colour
 
 - **UX-T01** [rule of thumb] The record names the palette: ground, surface, text, muted
-  text, field border, divider, one accent, and each status's fill and text. It is chosen
-  for the product — its subject, its brand where it has one — not left at what an
-  assistant reaches for. A cream ground with a serif display and an orange or terracotta
-  accent is one such default, the first of five Anthropic's *frontend-design* lists: fine
-  when chosen, never by default. Starting point: the light column below.
+  text, field border, divider, one accent (its jobs in UX-T03), and each status's fill
+  and its text colour. It is chosen for the product — its subject, its brand where it has
+  one — not left at what an assistant reaches for. A cream ground with a serif display
+  and an orange or terracotta accent is one such default, the first of five Anthropic's
+  *frontend-design* lists: fine when chosen, never by default. Starting point: the light
+  column below.
 - **UX-T02** [rule of thumb] Colours are written in `oklch()`, whose lightness is the one
   the eye sees (MDN; Ottosson, *Oklab*), each colour's lightness chosen for its hue and
   its job: a yellow fill is light or it is not yellow, and its text is dark. Never one
   lightness for every hue. Equal OKLCH lightness is not equal contrast: every pair is
   still measured (UX-A08). Choosing lightness per hue is this guide's own practice, from
   a demo (2026-12-09).
-- **UX-T03** [rule of thumb] One accent, kept for the primary action and the current
-  selection; one hue per status — danger, warning, success, information — and no hue
-  doing two jobs (UX-C03, UX-V02). Colour is never the only signal (UX-A10): a status
-  fill carries text or an icon, as most fills below fall under 3:1 against the surface.
+- **UX-T03** [rule of thumb] One accent, kept for the primary action, the current
+  selection, links and the focus ring; one hue per status — danger, warning, success,
+  information — none shared with another status or the accent (UX-C03, UX-V02). Colour is
+  never the only signal (UX-A10): a status fill carries text or an icon, as most fills
+  below fall under 3:1 against the surface.
 - **UX-T04** [rule of thumb] Greys lean slightly toward one hue rather than sitting at
   pure neutral; cool, a little blue, is the starting point. Text, borders and shadows on
   a coloured surface lean toward that surface's hue (Vercel, *Web Interface Guidelines*).
@@ -87,8 +89,9 @@ what was chosen ("UX-T08: solid field borders").
 - **UX-T09** [rule of thumb] The record names two or three levels of elevation. Each
   shadow has two layers, a tight one and a soft one (Vercel), and all fall the same way,
   as from one light above (this guide's own practice, from a demo). A shadow is never a
-  control's only edge (UX-A09). Starting point, in `rgb(16 24 40)`: a card, `0 1px 2px`
-  and `0 2px 6px` at 6%; a menu or dialog, `0 2px 4px` at 6% and `0 12px 28px` at 14%.
+  control's only edge (UX-A09). Starting point, each layer `oklch(0.21 0.034 263 / a)` at
+  the alpha given: a card, `0 1px 2px` and `0 2px 6px`, both at 6%; a menu or dialog, `0
+  2px 4px` at 6% and `0 12px 28px` at 14%.
 
 ## Dark mode
 
@@ -119,8 +122,9 @@ what was chosen ("UX-T08: solid field borders").
 
 Measured on 2026-12-09 (WCAG 2 contrast, as an sRGB screen shows the colours): text and
 the accent against 4.5:1, a field border 3:1; light on the surface, then the ground; dark
-on the ground, surface, raised surface. "On it": text on a fill (dark: the ground colour);
-"alone": a fill against the surface, never the only signal (UX-T03).
+on the ground, surface, raised surface. "On it": the `text` token on that fill (dark: the
+ground colour); a status's text colour is for the surface and the ground, never its own
+fill. "Alone": a fill against the surface, never the only signal (UX-T03).
 
 | Token | Light: value; measured | Dark: value; measured |
 |---|---|---|
@@ -129,10 +133,10 @@ on the ground, surface, raised surface. "On it": text on a fill (dark: the groun
 | raised surface | the surface, with a shadow | `oklch(0.25 0.014 255)` |
 | text | `oklch(0.21 0.015 255)`; 17.67, 16.92 | `oklch(0.95 0.005 255)`; 16.52, 15.29, 13.87 |
 | muted text | `oklch(0.5 0.02 255)`; 5.99, 5.73 | `oklch(0.72 0.015 255)`; 7.67, 7.10, 6.44 |
-| accent, and focus ring | `oklch(0.56 0.21 265)`; 4.86, 4.65; white text on it 4.86 | `oklch(0.72 0.14 265)`; 7.55, 6.99, 6.34; on it 7.55 |
+| accent: primary action, selection, links, focus ring | `oklch(0.56 0.21 265)`; 4.86, 4.65; white text on it 4.86 | `oklch(0.72 0.14 265)`; 7.55, 6.99, 6.34; on it 7.55 |
 | field border | `oklch(0.58 0.02 255)`; 4.28, 4.10 | `oklch(0.56 0.02 255)`; 4.09, 3.79, 3.44 |
 | divider, never a field's edge | black at 12%; 1.32, 1.31 | white at 12%; 1.38, 1.43, 1.46 |
-| danger | fill `oklch(0.66 0.19 27)`, on it 5.20, alone 3.40; text `oklch(0.52 0.19 27)`; 6.08, 5.82 | fill and text `oklch(0.72 0.16 27)`; 7.20, 6.67, 6.05; on it 7.20 |
-| warning | fill `oklch(0.88 0.17 95)`, on it 12.34, alone 1.43; text `oklch(0.5 0.1 95)`; 5.99, 5.73 | fill and text `oklch(0.86 0.14 95)`; 12.53, 11.60, 10.52; on it 12.53 |
-| success | fill `oklch(0.66 0.17 150)`, on it 6.11, alone 2.89; text `oklch(0.5 0.13 150)`; 5.64, 5.40 | fill and text `oklch(0.74 0.15 150)`; 8.79, 8.14, 7.38; on it 8.79 |
-| information | fill `oklch(0.78 0.13 215)`, on it 9.21, alone 1.92; text `oklch(0.5 0.08 215)`; 5.78, 5.54 | fill and text `oklch(0.8 0.11 215)`; 10.59, 9.81, 8.89; on it 10.59 |
+| danger | fill `oklch(0.66 0.19 27)`, on it 5.20, alone 3.40; status text `oklch(0.52 0.19 27)`, 6.08, 5.82 | fill and text `oklch(0.72 0.16 27)`; 7.20, 6.67, 6.05; on it 7.20 |
+| warning | fill `oklch(0.88 0.17 95)`, on it 12.34, alone 1.43; status text `oklch(0.5 0.1 95)`, 5.99, 5.73 | fill and text `oklch(0.86 0.14 95)`; 12.53, 11.60, 10.52; on it 12.53 |
+| success | fill `oklch(0.66 0.17 150)`, on it 6.11, alone 2.89; status text `oklch(0.5 0.13 150)`, 5.64, 5.40 | fill and text `oklch(0.74 0.15 150)`; 8.79, 8.14, 7.38; on it 8.79 |
+| information | fill `oklch(0.78 0.13 215)`, on it 9.21, alone 1.92; status text `oklch(0.5 0.08 215)`, 5.78, 5.54 | fill and text `oklch(0.8 0.11 215)`; 10.59, 9.81, 8.89; on it 10.59 |

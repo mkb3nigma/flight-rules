@@ -28,10 +28,12 @@ the catalogue test checks the sizes; no check knows a rule's subject.
 
 A rule that rests on taste — how a screen looks, how it moves — is judged from a
 before-and-after demo, the same screen with and without it, before it goes in; argued
-only on paper, it is not decided (owner, 2026-12-08). Its row names the published
-source; the demo decides whether, and at what values, the guide takes it, and the issue
-that proposed the rule records the outcome. Advisory: no check can tell whether a demo
-was held, or what it showed.
+only on paper, it is not decided (owner, 2026-12-08). Its row names the published source;
+the demo decides whether, and at what values, the guide takes it, and the issue that
+proposed the rule records the outcome. Advisory: no check can tell whether a demo was
+held, or what it showed. On 2026-12-08 and 09 three rules argued on paper were decided
+otherwise once seen — the edge fade, the muted colours, the lead feature — which is why
+Build mode offers a sample (`before-after.md`).
 
 | Source | Kind | Rules |
 |---|---|---|
@@ -59,7 +61,8 @@ was held, or what it showed.
 | MDN, the `hover` media feature (a primary input that cannot hover) — https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/hover | living | UX-A01 |
 | Understanding WCAG 2.2, 1.3.3 Sensory Characteristics — https://www.w3.org/WAI/WCAG22/Understanding/sensory-characteristics.html | living | UX-A10 |
 | MDN, `aria-disabled` — https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-disabled | living | UX-S13 |
-| Understanding WCAG 2.2, 1.4.10 Reflow (a table in its own scrollable container) — https://www.w3.org/WAI/WCAG22/Understanding/reflow.html | living | UX-A12 |
+| Understanding WCAG 2.2, 1.4.10 Reflow (a table in its own scrollable container; a carousel whose panels each fit 320 px) — https://www.w3.org/WAI/WCAG22/Understanding/reflow.html | living | UX-A12 UX-K12 |
+| WCAG 2.2 technique G225, section panels that scroll horizontally, each fitting 320 CSS pixels — https://www.w3.org/WAI/WCAG22/Techniques/general/G225 | living | UX-K12 |
 | W3C ACT rule b4f0c3, Meta viewport allows for zoom — https://www.w3.org/WAI/standards-guidelines/act/rules/b4f0c3/ | living | UX-A11 |
 | WCAG 2.2 technique ARIA21, Using `aria-invalid` to indicate an error field — https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA21 | living | UX-F16 |
 | GOV.UK Design System, Error summary — https://design-system.service.gov.uk/components/error-summary/ | living | UX-F16 |

@@ -103,9 +103,10 @@ uses, and where, its design record says (`theme-setup.md` beside this file, UX-T
   Tab order (UX-S13); the row is reachable and scrolls from the keyboard (UX-A01).
   Nothing a person must see sits only in the part scrolled off. At 320 px such a row
   scrolls sideways, which UX-A12 allows here: each item fits the width, nothing essential
-  is off-screen, and the button scrolls it (owner, 2026-12-09). Checked at 320 px and
-  wide: an item cut at the edge; no `mask` or gradient over the row; Tab reaches the row
-  and its buttons.
+  is off-screen, and the button scrolls it (owner, 2026-12-09; Understanding 1.4.10, on
+  carousels, and technique G225: each panel fits 320 px). Checked wherever it scrolls, at
+  320 px and wide: an item cut at the edge; no `mask` or gradient over the row; Tab
+  reaches the row and its buttons.
 - **UX-K13** [rule of thumb] A product photograph on a white ground, placed on a light
   tinted surface, takes `mix-blend-mode: multiply`, so its white takes the surface's
   colour (MDN, `<blend-mode>`). Light surfaces only: on a dark one it darkens the whole
