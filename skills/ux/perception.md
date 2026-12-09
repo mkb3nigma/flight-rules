@@ -1,12 +1,12 @@
 # Perception
 
 How a person takes in a screen before they think about it: which things the eye sees as
-belonging together, how hard a button or link is to hit, and whether text can be read
-at all. Get these wrong and a screen looks cluttered, a target is missed, or text is
-skimmed or squinted at, however good the rest of the design. The rules come from
-research on how people see and point, and from published guidance on text size and
-spacing. Several are popularly called "laws" (Fitts's law); they are measured
-tendencies, each with its limit, not laws.
+belonging together, how hard a button or link is to hit, whether text can be read at
+all, and whether motion helps them follow a change. Get these wrong and a screen looks
+cluttered, a target is missed, or text is skimmed or squinted at, however good the rest
+of the design. The rules come from research on how people see and point, and from
+published guidance on text, layout and motion. Several are popularly called "laws"
+(Fitts's law); they are measured tendencies, each with its limit, not laws.
 
 ## Grouping and layout
 
@@ -14,7 +14,7 @@ From Gestalt psychology (Wertheimer 1923, and later work):
 
 - **UX-V01** [finding] Things close together are seen as related (proximity): space
   between groups larger than space within them. Spacing is the cheapest grouping there
-  is.
+  is. A heading sits closer to what it introduces than to what came before it.
 - **UX-V02** [finding] Things that look alike are taken to work alike (similarity): give
   things that behave the same the same look, and things that behave differently a
   different one. A link styled like a heading is a finding.
@@ -26,6 +26,27 @@ From Gestalt psychology (Wertheimer 1923, and later work):
 - **UX-V05** [finding] People read a layout in the simplest shape it can have
   (Prägnanz): aligned edges, a few consistent sizes and a clear grid read as order;
   near-misses — 13 px here, 15 px there — read as mistakes.
+
+## Fitting a phone's screen
+
+- **UX-V10** [rule of thumb] On a phone, nothing essential sits under the browser's
+  toolbar. Browsers size `vh` as the toolbar-hidden height (`lvh`), so while it shows, a
+  `100vh` layout's bottom is hidden (MDN, `<length>`; web.dev, *The large, small, and
+  dynamic viewports*). Where something essential sits there, a scrolling page takes
+  `min-height: 100svh`, stable, the height with the toolbar shown; a shell fixed to the
+  screen, scrolling inside, takes `height: 100dvh`, which follows the toolbar but resizes
+  content as it moves, never on a scrolling page (MDN). A fixed height on a page lets
+  zoomed text spill over what follows, or with `overflow: hidden` cuts it off (UX-A11,
+  UX-A12). A control pinned to the bottom pads by `env(safe-area-inset-bottom)`, clear of
+  what the phone draws there (MDN, `env()`). By default the on-screen keyboard resizes
+  the visual viewport, not the layout, so it can cover that control; in the viewport
+  `<meta>`, `interactive-widget=resizes-content` adapts the layout (MDN), in Chrome for
+  Android 108+, Firefox for Android 133+ and Safari 27.3+, a beta on 2026-12-09, so
+  released Safari ignores it (MDN's compat data). Checked in the code — a full-height
+  `vh` block with something essential at its bottom, a pinned control without safe-area
+  padding, or one that must stay above the keyboard with nothing to move it, is a finding
+  — and on a phone or simulator of each engine the product supports, toolbar shown and
+  keyboard open, never on the tag alone; device emulation draws no toolbar.
 
 ## Pointing
 
@@ -89,3 +110,41 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   the text checked decides it, and any text not checked is named, with its screen; with
   no text checked, **not checked**. Any other platform that publishes no minimum: **does
   not apply**, naming it. Above the floor, sizes and type are the project's.
+- **UX-V09** [rule of thumb] Quantities a person compares down a column — amounts,
+  counts, durations in a table — are right-aligned, their header with them, and set in
+  tabular figures (`font-variant-numeric: tabular-nums`), every digit the same width, so
+  units sit under units and tens under tens (GOV.UK Design System, *Table*, and its
+  stylesheet; MDN, `font-variant-numeric`). Digits that name rather than count — an ID, a
+  phone number, a postcode, a year — align as text. Place values line up only with the
+  same unit and decimal places: give them the same. A font with no tabular figures
+  ignores the property: checked on the rendered column, digits lined up. Only the look
+  changes: a screen reader reads them as before; table headers stay UX-A21's.
+- **UX-V12** [rule of thumb] Interface text — a label, a button, a heading, a menu item —
+  is in sentence case: capitals only for the first word, proper names and abbreviations
+  (ID, CSV, API, OK); no Title Case, and no ALL CAPS, hard to read at length (GOV.UK
+  style guide, *Capitalisation*: "Always use sentence case"; its abbreviations BBC, ID,
+  URL; Microsoft Writing Style Guide, *Capitalization*, for a UI label, a button's name
+  included). A word or two in capitals as a design element — an overline, a tag — is
+  allowed: this guide's reading of Microsoft, which bars all uppercase in text but notes
+  its use "as a design element", and of GOV.UK, which calls block capitals "quite hard to
+  read" in large amounts. Checked on the text as drawn, `text-transform` included.
+
+## Motion
+
+- **UX-V11** [rule of thumb] A transition — something entering, leaving, moving or
+  changing state — is as short as it can be without jarring, longer only for a larger
+  move: a small one — a toggle, a menu, a tooltip — about 100–250 ms, and simple
+  feedback, such as a toggle's, about 100 ms; a large one — a drawer, a panel, a sheet —
+  up to about 350 ms, and 400 ms only for a big move across a large screen. Most fall
+  within 100–500 ms, and too long is far more common than too short (NN/g, *Executing UX
+  Animations*, guidance rather than a study). The ranges are this guide's, from a
+  before-and-after demo (2026-12-08), within NN/g's. What enters eases out, fast then
+  settling; what stays on screen throughout — moving, or changing in place, as a switch
+  does — eases in and out (IBM Carbon's standard easing); what leaves may ease in (NN/g).
+  None runs at a constant speed, which looks unnatural (NN/g). The more often something
+  is used, the shorter and subtler its motion (NN/g; Carbon keeps expressive motion for
+  occasional moments). Feedback motion — a press, a save confirmed — stays; decoration
+  goes first. A loop — a spinner, an indeterminate progress bar, a skeleton's shimmer —
+  is outside it. Checked on the computed duration and easing of `transition-*` and
+  `animation-*`, keyframes included, or in the browser's animation tools, never by eye.
+  Under reduced motion, UX-A32 decides, whatever the duration: a fade or nothing.

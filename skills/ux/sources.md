@@ -16,9 +16,16 @@ A rule ID's letter names its file. An ID is never reused: UX-S07 and every UX-P 
 (`principles.md` until 0.29.0) are retired. A rule that moves to another file takes
 that file's letter and a new number, and the CHANGELOG's *Upgrading* maps old to new.
 
+A rule that rests on taste — how a screen looks, how it moves — is judged from a
+before-and-after demo, the same screen with and without it, before it goes in; argued
+only on paper, it is not decided (owner, 2026-12-08). Its row names the published
+source; the demo decides whether, and at what values, the guide takes it, and the issue
+that proposed the rule records the outcome. Advisory: no check can tell whether a demo
+was held, or what it showed.
+
 | Source | Kind | Rules |
 |---|---|---|
-| WCAG 2.2, W3C Recommendation, 12 December 2024 — https://www.w3.org/TR/WCAG22/ | living | UX-A01 UX-A02 UX-A03 UX-A04 UX-A05 UX-A06 UX-A07 UX-A08 UX-A09 UX-A10 UX-A11 UX-A12 UX-A13 UX-A14 UX-A15 UX-A16 UX-A17 UX-A18 UX-A19 UX-A20 UX-A21 UX-A22 UX-A23 UX-A24 UX-A25 UX-A26 UX-A27 UX-A28 UX-A29 UX-A30 UX-A31 UX-A33 UX-A34 UX-A35 UX-A37 UX-A38 UX-F01 UX-F02 UX-F04 UX-F09 UX-F13 UX-F14 UX-F15 UX-F20 UX-V07 UX-V08 |
+| WCAG 2.2, W3C Recommendation, 12 December 2024 — https://www.w3.org/TR/WCAG22/ | living | UX-A01 UX-A02 UX-A03 UX-A04 UX-A05 UX-A06 UX-A07 UX-A08 UX-A09 UX-A10 UX-A11 UX-A12 UX-A13 UX-A14 UX-A15 UX-A16 UX-A17 UX-A18 UX-A19 UX-A20 UX-A21 UX-A22 UX-A23 UX-A24 UX-A25 UX-A26 UX-A27 UX-A28 UX-A29 UX-A30 UX-A31 UX-A33 UX-A34 UX-A35 UX-A37 UX-A38 UX-F01 UX-F02 UX-F04 UX-F09 UX-F13 UX-F14 UX-F15 UX-F20 UX-F28 UX-V07 UX-V08 |
 | WAI-ARIA Authoring Practices, Dialog (Modal) pattern — https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/ | living | UX-A02 UX-A06 |
 | WAI-ARIA Authoring Practices, Developing a Keyboard Interface (persistence of focus; focusability of disabled controls) — https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/ | living | UX-A06 UX-S13 |
 | MDN, `<dialog>`: the Dialog element (`showModal()`) — https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/dialog | living | UX-A06 |
@@ -47,7 +54,25 @@ that file's letter and a new number, and the CHANGELOG's *Upgrading* maps old to
 | WCAG 2.2 technique ARIA21, Using `aria-invalid` to indicate an error field — https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA21 | living | UX-F16 |
 | GOV.UK Design System, Error summary — https://design-system.service.gov.uk/components/error-summary/ | living | UX-F16 |
 | GOV.UK Design System, Validation pattern (disputes UX-F18's validating on leaving a field; `novalidate`) — https://design-system.service.gov.uk/patterns/validation/ | living | UX-F16 UX-F18 |
+| GOV.UK Design System, Button (text "describing the action it performs", in sentence case) — https://design-system.service.gov.uk/components/button/ | living | UX-F28 UX-V12 |
+| Understanding WCAG 2.2, 2.4.6 Headings and Labels (labels describe purpose; none required) — https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html | living | UX-F28 |
+| Understanding WCAG 2.2, 2.5.3 Label in Name (buttons; the name contains the visible text) — https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html | living | UX-F28 |
+| Understanding WCAG 2.2, 2.4.4 Link Purpose (In Context) (links only) — https://www.w3.org/WAI/WCAG22/Understanding/link-purpose-in-context.html | living | UX-F28 |
+| NVDA User Guide, the elements list (links, headings, form fields, buttons, landmarks) — https://download.nvaccess.org/documentation/userGuide.html | living | UX-F28 |
+| MDN, `Window.alert()` and `Window.confirm()` (a message is the only parameter) — https://developer.mozilla.org/en-US/docs/Web/API/Window/alert, https://developer.mozilla.org/en-US/docs/Web/API/Window/confirm | living | UX-F28 |
 | HTML Living Standard, form submission and interactive constraint validation — https://html.spec.whatwg.org/multipage/form-control-infrastructure.html | living | UX-F16 |
+| GOV.UK Design System, Table (right-align numbers compared down a column) — https://design-system.service.gov.uk/components/table/ | living | UX-V09 |
+| GOV.UK Frontend, the table's stylesheet (`alphagov/govuk-frontend`, `packages/govuk-frontend/src/govuk/components/table/_mixin.scss`: a numeric header and cell right-aligned, the cell in tabular numbers) — https://github.com/alphagov/govuk-frontend | living | UX-V09 |
+| MDN, `font-variant-numeric` (`tabular-nums`) — https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/font-variant-numeric | living | UX-V09 |
+| MDN, `<length>`, viewport-percentage lengths (`vh` is `lvh`; small, large and dynamic viewports) — https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/length | living | UX-V10 |
+| web.dev, *The large, small, and dynamic viewports* — https://web.dev/blog/viewport-units | living | UX-V10 |
+| MDN, `env()` (`safe-area-inset-bottom`) — https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/env | living | UX-V10 |
+| MDN, the viewport `<meta>` (`interactive-widget`: by default the on-screen keyboard resizes only the visual viewport; `resizes-content` makes the layout adapt) — https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meta/name/viewport | living | UX-V10 |
+| GOV.UK style guide, *A to Z style guide*, Capitalisation and abbreviations — https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/style-guides/a-to-z-style-guide/ | living | UX-V12 |
+| Microsoft Writing Style Guide, *Capitalization* — https://learn.microsoft.com/en-us/style-guide/capitalization | living | UX-V12 |
+| MDN browser compatibility data, `interactive-widget` (`mdn/browser-compat-data`, `html/elements/meta/name/viewport/interactive-widget.json`) — https://github.com/mdn/browser-compat-data | living | UX-V10 |
+| Nielsen Norman Group, Laubheimer, *Executing UX Animations: Duration and Motion Characteristics* (2020) — https://www.nngroup.com/articles/animation-duration/ | living | UX-V11 |
+| IBM Carbon Design System, *Motion* (productive and expressive motion; duration by distance and size; standard easing for what stays on screen) — https://carbondesignsystem.com/elements/motion/overview/ | living | UX-V11 |
 | GDPR (Regulation (EU) 2016/679), recital 32 — https://gdpr-info.eu/recitals/no-32/ | fixed | UX-F07 |
 | web.dev, *Optimize Cumulative Layout Shift* — https://web.dev/articles/optimize-cls | living | UX-S06 |
 | Nielsen Norman Group, *10 Usability Heuristics for User Interface Design*, heuristics 2, 6 and 8 — https://www.nngroup.com/articles/ten-usability-heuristics/ | living | UX-C02 UX-C10 UX-C13 |
