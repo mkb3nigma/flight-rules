@@ -86,8 +86,8 @@ A Markdown file in the project, under four headings:
 - **Tokens** — colours with their measured contrast pairs, type scale, spacing, radii,
   borders, shadows: names and values.
 - **Components** — each one, and when it is used instead of another.
-- **Patterns** — how an error is shown, a form laid out, a destructive action
-  confirmed, an empty or loading state drawn.
+- **Patterns** — how an error is shown, a form laid out, a destructive action confirmed,
+  an empty or loading state drawn; each signature moment, an effect and where it appears.
 - **Decisions** — one dated line each, with the reason.
 
 The consistency check reads it: a value not in **Tokens**, a second way of doing what

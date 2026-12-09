@@ -7,6 +7,13 @@ same screen with and without it, before it went in (`sources.md` beside this fil
 differs from one product to the next — palette, typefaces, radii, shadows, how much
 decoration — is not here: it is the project's, in its design record.
 
+An effect is decoration: it never carries content on its own (UX-A01), works without a
+pointer (UX-A01, UX-A27), can be paused (UX-A29), and stops under reduced motion (UX-V11,
+UX-A32); while it runs, text stays readable (UX-V07, UX-V08) and nothing flashes
+(UX-A30). This is not a rule of its own: a failure is filed under the rule it breaks.
+Which effects a product uses, and where, its design record says (`theme-setup.md` beside
+this file, UX-T11).
+
 ## What the screen shows
 
 - **UX-K01** [rule of thumb] A page that presents a product shows the product: a real

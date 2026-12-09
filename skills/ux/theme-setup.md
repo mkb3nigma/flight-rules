@@ -28,7 +28,7 @@ what was chosen ("UX-T08: solid field borders").
   the measured ratio; type families, scale, weights, line heights; radii; borders;
   shadows; the dark theme's values, if any.
 - Under **Patterns**, the feature layout (UX-T12) and when it is used; where monospace is
-  used (UX-T06); the level and places of decoration (UX-T11).
+  used (UX-T06); the signature moments, each effect and where it appears (UX-T11).
 - Under **Decisions**, one dated line per group, with the IDs chosen and the reason.
   **Components** is left to Build mode step 7, which fills it as components are built.
 
@@ -112,14 +112,12 @@ check it was asked.
 
 ## Decoration and layout
 
-- **UX-T11** [rule of thumb] The record says how much decoration the product carries —
-  plain, some or rich — of what kinds (illustration, gradient, texture, motion) and
-  where. Decoration is not banned: a product may want to catch the eye (this guide's own
-  practice, from a demo). An effect is decoration: it never carries content on its own
-  (UX-A01, UX-A17), works without a pointer (UX-A01, UX-A27), can be paused (UX-A29), and
-  stops under reduced motion (UX-V11, UX-A32); while it runs, text stays readable
-  (UX-V07, UX-V08) and nothing flashes (UX-A30). Starting point: some — an image or
-  illustration where a page introduces the product, and motion only as feedback.
+- **UX-T11** [rule of thumb] The record says how much decoration the product uses: none,
+  one or two signature moments, or lively. Decoration is not banned: a product may want
+  to catch the eye (this guide's own practice, from a demo). Under **Patterns**, the
+  record lists each signature moment — the effect and where it appears — so they stay
+  rare and the same each time. What any effect must still do is in `visual-craft.md`.
+  Starting point: one or two signature moments, which the person names.
 - **UX-T12** [rule of thumb] Where a page shows a set of features, one leads and the
   others are smaller but still readable (UX-V08, UX-A08). The record's Patterns names
   which layout the others take, and when: rows, one bordered box per row; or a filled
