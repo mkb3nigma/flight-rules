@@ -233,15 +233,16 @@ if [ -n "$T" ]; then
   done
   # At the limits exactly, nothing is said of size: a SKILL.md of $GUIDE_SKILL_MAX lines,
   # front matter counted, and a topic file of $GUIDE_TOPIC_MAX. A file with a malformed
-  # rule line sits beside them, so the same run must say something: a check that died
-  # before deciding says nothing, and would pass the silence alone.
+  # rule line sits beside them, read after topic.md (zz.md sorts last), so the same run
+  # must say something past topic.md's size check: a check that died or returned before
+  # deciding says nothing, and would pass the silence alone.
   mkdir -p "$T/at"
   { printf -- '---\nname: g\n---\n'; for i in $(seq $((GUIDE_SKILL_MAX - 3))); do echo filler; done; } > "$T/at/SKILL.md"
   for i in $(seq "$GUIDE_TOPIC_MAX"); do echo filler; done > "$T/at/topic.md"
-  printf -- '- **A1** [opinion] Not a kind.\n' > "$T/at/bad.md"
+  printf -- '- **A1** [opinion] Not a kind.\n' > "$T/at/zz.md"
   v=$(guide_verdict "$T/at")
   say "$(nlines "$T/at/SKILL.md") $(nlines "$T/at/topic.md")" "$GUIDE_SKILL_MAX $GUIDE_TOPIC_MAX" "…the at-limit fixture is built at the limits"
-  grep -q "bad.md" <<<"$v" && ok "…the at-limit run says something (its malformed line)" || bad "the at-limit run said nothing: the check may have died: $v"
+  grep -q "zz.md" <<<"$v" && ok "…the at-limit run says something (its malformed line)" || bad "the at-limit run said nothing: the check may have died: $v"
   grep -qE "SKILL.md is over|topic.md is [0-9]+ lines" <<<"$v" && bad "a file at the limit was reported over it: $v" || ok "…and a SKILL.md and a topic file at the limits are not reported"
   rm -rf "$T"
 fi
