@@ -125,7 +125,7 @@ JOINED=""; CONT_GIT=0
 GIT_WORD_RE='(^|[^[:alnum:]_.-])git([^[:alnum:]_.-]|$)'
 case "$COMMAND" in
   *\\$'\n'*)
-    if ! JOINED=$(printf '%s\n' "$COMMAND" | LC_ALL=C awk '{ if (match($0, /\\+$/) && RLENGTH % 2 == 1) printf "%s", substr($0, 1, length($0) - 1); else print }'); then
+    if ! JOINED=$(LC_ALL=C awk '{ if (match($0, /\\+$/) && RLENGTH % 2 == 1) printf "%s", substr($0, 1, length($0) - 1); else print }' <<<"$COMMAND"); then
       JOINED=""
       if [[ "$COMMAND" == *git* ]]; then
         deny "⛔ BLOCKED: the flight-rules guard could not join this command's continued lines (awk failed), so it cannot tell what the command runs. Check that awk runs here (the secret scan needs it too), then run the command again. A person who means the command runs it themselves: this guard reads only an assistant's commands."
