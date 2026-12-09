@@ -1377,6 +1377,21 @@ mut('P281', PCC, '    else { t = pathword(stop); CWD = (t == "-" || t == "" || t
 mut('P282', PCC, '    if (stop != "" && c[i] == stop) { i++; CWD = cwd; return }', '    if (stop != "" && c[i] == stop) { i++; return }', 'pre-commit-check', what="scan: a cd inside ( ) outlives its subshell (#235 run 2, R4a)")
 mut('P283', PCC, '  if (PATHW && (c[i+1] c[i+2] c[i+3] c[i+4] == "HOME"', '  if (0 && (c[i+1] c[i+2] c[i+3] c[i+4] == "HOME"', 'pre-commit-check', what="scan: cd $HOME/r before a commit is unknown, and the check stands down (#235 run 2, R4a)")
 mut('C261', CM, "git config --get-regexp '^core\\.comment(char|string)$'", "git config --get-regexp '^core\\.commentchar$'", 'merge-gate', what="commit-msg: core.commentString is not read (#235 run 2, R5e)")
+# ---- #235's /dg, run 3: arithmetic told from subshells, the paths the scan follows.
+mut('P284', PCC, 'if (depth == 0) return last1 == k - 1 }', 'if (depth == 0) return 1 }', 'pre-commit-check', what='scan: every (( or $(( is arithmetic, ((git commit …) || …) included (#235 run 3, AD1)')
+mut('P285', PCC, 'function pathword(stop,   sc) { sc = CAP; CAP = 4096;', 'function pathword(stop,   sc) { sc = CAP; CAP = 256;', 'pre-commit-check', what='scan: a cd or -C target is cut at 256 characters (#235 run 3, AD2)')
+mut('P286', PCC, '    if (c[i] == "-" && c[i+1] == "C" && !endw(c[i+2]) && i + 2 <= n) { i += 2; t = pathword(stop); dir = (t == "") ? "\\001" : rel(dir, t); continue }\n', '', 'pre-commit-check', what='scan: git -C<path>, attached, is not followed (#235 run 3, AC1)')
+mut('P287', PCC, '    if (isredir()) { if (c[i] ~ /^[0-9]$/) i++; redir(stop); continue }\n    if (c[i] == "-" && c[i+1] == "C"', '    if (c[i] == "-" && c[i+1] == "C"', 'pre-commit-check', what='scan: a redirection between git and commit hides the commit (#235 run 3, AC2)')
+mut('P288', PCC, '      if (c[i] == "-" && c[i+1] == "-" && (endw(c[i+2]) || i + 2 > n)) { i += 2; skipbl(); break }\n', '', 'pre-commit-check', what='scan: cd -- <dir> is not followed (#235 run 3, AC3)')
+mut('P289', PCC, '      if (c[i] == "-" && c[i+1] ~ /^[LPe@]$/) { k = i + 1; while (c[k] ~ /^[LPe@]$/) k++; if (endw(c[k]) || k > n) { i = k; skipbl(); continue } }\n', '', 'pre-commit-check', what='scan: cd -P or -LP <dir> is not followed (#235 run 3, AC3, AD4)')
+mut('P290', PCC, '      if (isredir()) { if (c[i] ~ /^[0-9]$/) i++; redir(stop); skipbl(); continue }\n', '', 'pre-commit-check', what='scan: cd 2>/dev/null <dir> is not followed (#235 run 3, AC3)')
+mut('P291', PCC, '    if (atend(stop)) { L = ""; LN = 0; PATHW = 1; home(); PATHW = 0; CWD = (w == "pushd") ? "\\001" : L }', '    if (atend(stop)) { CWD = "\\001" }', 'pre-commit-check', what='scan: a bare cd is not read as $HOME (#235 run 3, AD4)')
+mut('P292', PCC, '  if ((L == "cd" || L == "pushd") && !QUOTED) {', '  if (L == "cd" && !QUOTED) {', 'pre-commit-check', what='scan: pushd <dir> is not followed (#235 run 3, GF6)')
+mut('P293', PCC, '  if (L == "builtin" && !QUOTED) { skipbl(); if (atend(stop)) return; MSG = 0; word(stop) }\n', '', 'pre-commit-check', what='scan: builtin cd <dir> is not followed (#235 run 3, GF6)')
+mut('P294', PCC, '  if (L == "popd" && !QUOTED) { CWD = "\\001"; rest(stop); return }\n', '', 'pre-commit-check', what='scan: popd leaves the directory pushd set (#235 run 3, GF6)')
+mut('P295', PCC, '  off|none) exit 0 ;;\nesac\nSCAN_RC=0', '  off|none) ;;\nesac\nSCAN_RC=0', 'pre-commit-check', what='guard: CHANGE_TYPES=off still runs the scan, and its failure stops a commit (#235 run 3, AD3)')
+mut('P296', PCC, '|[^ ]*[/:][^ ]*( into [^ ]+)?$)|Revert', '|[^ ]*[/:])|Revert', 'pre-commit-check merge-gate', what='pattern: Merge fix:typo in parser passes the guard (#235 run 3, AD5)')
+mut('C262', CM, '|[^ ]*[/:][^ ]*( into [^ ]+)?$)|Revert', '|[^ ]*[/:])|Revert', 'merge-gate', what='pattern: Merge fix:typo in parser passes commit-msg (#235 run 3, AD5)')
 
 def _check_data():
     seen = set()
