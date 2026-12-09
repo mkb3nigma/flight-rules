@@ -204,6 +204,32 @@ elements list, and MDN's `Window.alert()` and `Window.confirm()`. No text is tak
 beyond the short quotations `UPSTREAMS.md` records; each is summarised in this skill's
 own words and named beside its rule.
 
+`visual-craft.md`, how a finished screen is put together, rests on Nielsen Norman Group's
+*Photos as Web Content* (Nielsen, 2010), *Microcontent* (Loranger and Nielsen, 2017),
+*113 Design Guidelines for Homepage Usability* (Nielsen, 2001) and *The Illusion of
+Completeness* (Flaherty, 2016); Apple's **[Human Interface
+Guidelines](https://developer.apple.com/design/human-interface-guidelines/icons)**
+(*Icons*, *SF Symbols*); Butterick's **[Practical
+Typography](https://practicaltypography.com/bold-or-italic.html)** (*Bold or italic*);
+the GOV.UK Design System's *Type scale*; CSS Backgrounds and Borders Level 3 (§4.2, by
+analogy); and MDN's `text-wrap`, scroll snap, `<blend-mode>` and `mix-blend-mode`. Two
+rule lists give ideas only, no text: Anthropic's
+**[`frontend-design`](https://github.com/anthropics/skills)** skill (`anthropics/skills`,
+Apache 2.0, `skills/frontend-design/SKILL.md` read at `c82f95bc`), for the tells of a
+generated page (UX-K03, UX-K04); and Vercel's **[Web Interface
+Guidelines](https://github.com/vercel-labs/web-interface-guidelines)**
+(`vercel-labs/web-interface-guidelines`, MIT, read at `434b7f91`), for concentric nested
+radii and optical alignment (UX-K08, UX-K11). Not taken from them: the rest of
+`frontend-design`'s process and traits; Vercel's Title Case for headings and buttons,
+against UX-V12, and its preference for APCA over WCAG 2 contrast, against UX-A08;
+GOV.UK's "Do not use italics" (its style guide), stricter than UX-K04. `perception.md`'s
+icon swap (UX-V13) adapts `emilkowalski/skills`, `skills/emil-design-eng/SKILL.md` (MIT,
+read at `f2a50de0`), on blur in a crossfade, concept only; its reduced-motion clause
+rests on WCAG 2.2's errata of 2025-06-27. `cognition.md`'s one call to action (UX-C02)
+cites the GOV.UK Design System's *Button*. Where a part of a rule rests on the owner's
+verdict from a demo and no source (UX-K02, UX-K06, UX-K12), the rule says so. No text is
+taken beyond the short quotations `UPSTREAMS.md` records.
+
 `perception.md`, `cognition.md`, `states.md` and `forms.md` restate published findings in their own
 words, each named with its source: Hick (1952) and Hyman (1953); Fitts (1954); the
 isolation effect (von Restorff 1933); the Gestalt principles, with common region (Palmer 1992) and

@@ -136,3 +136,10 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   bar, a skeleton's shimmer — are outside it. Checked on the computed duration and easing
   of `transition-*` and `animation-*`, keyframes included, or in the browser's animation
   tools, never by eye. Under reduced motion, UX-A32 decides, whatever the duration.
+- **UX-V13** [rule of thumb] Where one icon replaces another in place — copy to a tick,
+  play to pause — the old one fades out with a slight blur, about 2 px, as the new one
+  fades in, so the eye reads one change, not two shapes (Emil Kowalski,
+  *emil-design-eng*). It takes UX-V11's time for a small move; under reduced motion, a
+  plain swap, as WCAG 2.2's 2025 errata count blur as motion (UX-A32). The name or state
+  changes with the icon (UX-A18, UX-A20). Checked on the computed `filter`, `opacity` and
+  duration, reduced motion on, and in the accessibility tree.
