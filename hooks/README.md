@@ -693,8 +693,8 @@ Guards that fire on the assistant's own events, before git ever runs:
   A command string is split at `;`, `&`, `|`, `(`, `)` and newlines before any matcher
   reads it, so a subshell, brace group or loop body hides nothing. A command
   that continues a line with `\` is read three ways (#239): as typed; with every line
-  ending in an odd run of `\` joined to the next; and with each line after such a line
-  also starting a command, joined forward, for a run bash joins only in part. It is
+  ending in an odd run of `\` joined to the next; and with each run of such lines read
+  as every join of its contiguous lines, for a run bash joins only in part. It is
   refused if any reading is: `git \⏎ commit`, `git \⏎ -C <dir> \⏎ commit` and a
   wrapped command after a comment that ends in `\` are each read as bash runs them. The
   cost is a refusal bash would not have needed, where a comment or single-quoted line
@@ -703,7 +703,12 @@ Guards that fire on the assistant's own events, before git ever runs:
   delete or the go-ahead variable. The guard reads only an assistant's commands, so a
   person is never refused by it. A reading that holds the same git and `cd` segments
   as the typed command is not judged again, so a long command with a continued line costs
-  about what it did. A redirect is not a
+  about what it did. A run is read every way only where it names git or `cd`, up to 12
+  lines in a run and 256 KB of joins in all — the joins grow with the cube of a run's
+  length, and a hook killed by its timeout lets the command through — and past either
+  bound a command naming git is refused, saying why. A global option's value is one
+  shell word, quotes and `\`-escapes included: `git -c user.name="A B" commit` is read as
+  a commit, and `-c k=\"x` opens no quote. A redirect is not a
   split point: glued to a word the guard reads — the git verb, a flag or the target
   (`git commit>/dev/null`, `… main>/dev/null`) — it hides that word, and the command gets
   through; `git commit -m x>/dev/null` is still refused. An open gap (#138).

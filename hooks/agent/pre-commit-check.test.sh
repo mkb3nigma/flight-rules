@@ -1163,8 +1163,12 @@ printf '  ✅ %s git-invocation-prefix combinations\n' \
 # the verb should be (/dg of #235, run 2; D64). Each prefix crossed with every wrapper,
 # from a repository whose path holds a blank (the `-C` prefix names it), on main and dev,
 # refused, and on a feature branch allowed. The subject is one a subject check passes.
-QV_NAME=( c-double c-single C-spaced-dir )
-QV_FMT=( 'git -c user.name="A B" %s' "git -c 'user.name=A B' %s" 'git -C "%s" %s' )
+# An escaped quote opens no quoted span: read as one, `-c k=\"x` swallowed the verb
+# (security review of the fix). @DIR@ and @CORE@ are filled by substitution, not printf,
+# which would read the backslashes as its own escapes.
+QV_NAME=( c-double c-single C-spaced-dir c-escaped-dq c-escaped-sq c-dq-holding-escaped-dq )
+QV_FMT=( 'git -c user.name="A B" @CORE@' "git -c 'user.name=A B' @CORE@" 'git -C "@DIR@" @CORE@'
+         'git -c k=\"x @CORE@' "git -c k=O\\'B @CORE@" 'git -c k="a\"b" @CORE@' )
 qv_repo() {   # qv_repo <branch>: a repository on <branch> at a path holding a blank
   local d; d="$(tmpd)/a b"
   mkdir "$d" && git -C "$d" init -q && git -C "$d" config user.email t@t && git -C "$d" config user.name t \
@@ -1177,8 +1181,7 @@ for qb in main dev feature/x; do
   QD=$(qv_repo "$qb"); qe=deny; [ "$qb" = feature/x ] && qe=allow
   j=0
   while [ $j -lt ${#QV_NAME[@]} ]; do
-    if [ "${QV_NAME[$j]}" = C-spaced-dir ]; then qcore=$(printf "${QV_FMT[$j]}" "$QD" 'commit -m "fix: x"')
-    else qcore=$(printf "${QV_FMT[$j]}" 'commit -m "fix: x"'); fi
+    qcore=${QV_FMT[$j]//@DIR@/$QD}; qcore=${qcore//@CORE@/commit -m \"fix: x\"}
     i=0
     while [ $i -lt ${#WRAP_NAME[@]} ]; do
       guard_run "$QD" "$(printf "${WRAP_FMT[$i]}" "$qcore")"
@@ -1353,6 +1356,29 @@ rm -rf "$CK"
 # judged on main.
 guard_run "$CJ" $'echo a\\\\\n'"cd $CJ/wt && git commit -m \"fix: x\"" CLAUDE_PROJECT_DIR="$CJ"
 verdict "an escaped backslash, then a cd to a worktree and a commit there, from main: allowed" allow
+# A join bash ends early, at a line it keeps apart: `git \⏎rebase #\⏎--abort` runs `git
+# rebase`, a comment swallowing the `\`; joined whole, the `--abort` read as the way
+# out (security review of the fix). Every contiguous join of a run is read.
+guard_run "$CJ" $'git \\\nrebase #\\\n--abort' CLAUDE_PROJECT_DIR="$CJ"
+verdict "a join ended early by a comment: git rebase, refused" deny 'protected branch \"main\"'
+guard_run "$CJ" $'git \\\nstatus #\\\n--abort' CLAUDE_PROJECT_DIR="$CJ"
+verdict "…and with status, allowed" allow
+guard_run "$CJ" $'git \\\ncommit -m x # \\\necho y' CLAUDE_PROJECT_DIR="$CJ"
+verdict "a commit, a comment ending in \\, then a line: refused" deny 'protected branch \"main\"'
+guard_run "$CJ" $'git \\\nstatus # \\\necho y' CLAUDE_PROJECT_DIR="$CJ"
+verdict "…and with status, allowed" allow
+# The joins grow with the cube of a run's length, so a run is read every way only up to
+# 12 lines, and 256 KB of joins in all; past either, a command naming git is refused.
+RUN13=$(printf 'git \\\n'; for i in $(seq 1 11); do printf '  -c a.b=%d \\\n' "$i"; done; printf '  status')
+guard_run "$CJ" "$RUN13" CLAUDE_PROJECT_DIR="$CJ"
+verdict "a run of 13 lines naming git: refused, saying why" deny "will not read every way bash may join it"
+guard_run "$CJ" "$(printf '%s\n' "$RUN13" | sed 1d | sed '1s/^  -c a\.b=1 /git /')" CLAUDE_PROJECT_DIR="$CJ"
+verdict "…and of 12, a status, allowed" allow
+RUNS=$(for r in $(seq 1 80); do printf 'git \\\n'; for i in $(seq 1 10); do printf '  -c a.b=%d \\\n' "$i"; done; printf '  status\n'; done)
+guard_run "$CJ" "$RUNS" CLAUDE_PROJECT_DIR="$CJ"
+verdict "80 runs of 12 lines naming git, past 256 KB of joins: refused, saying why" deny "more than 256 KB of joins"
+guard_run "$CJ" "$(printf 'printf "%%s\\n" \\\n'; for i in $(seq 1 19); do printf '  a%d \\\n' "$i"; done; printf '  end')" CLAUDE_PROJECT_DIR="$CJ"
+verdict "a run of 20 lines naming neither git nor cd: allowed" allow
 # Each reading starts from the shell's directory, not where the one before it ended
 # (/dg of this change, run 1, L6): here the typed reading ends in the worktree.
 cjv "a wrapped commit, then a cd to a worktree, from dev" "$CJ/dev" 'git \' "%s && cd $CJ/wt" 'commit -m x' dev
@@ -1849,6 +1875,21 @@ if [ "$TOOK" -le 8 ]; then
 else
   FAIL=$((FAIL+1)); printf '  ❌ 64 KB heredoc + commit: took %ss (bound 8s)\n' "$TOOK"
 fi
+rm -rf "$D"
+
+echo "A long continued run in a heredoc, then a commit, is judged inside the timeout (#239):"
+# One run of 2000 continued lines naming neither git nor cd is not enumerated; joined, it
+# is one line of 40 KB. The bound is #73's.
+D=$(make_repo feature/x)
+printf '%s\n' "$AKIA" > "$D/leak.txt"; git -C "$D" add leak.txt >/dev/null 2>&1 || die "could not stage the key"
+CMD=$(printf 'cat > s.sh <<EOF\nrun \\\n'; for i in $(seq 1 2000); do printf '  --opt value_%04d \\\n' "$i"; done
+      printf '  end\nEOF\ngit add s.sh && git commit -m x')
+START=$SECONDS
+guard_run "$D" "$CMD"
+TOOK=$((SECONDS - START))
+verdict "40 KB continued run in a heredoc + commit: a verdict was reached (the staged key denied)" deny "Possible secret"
+if [ "$TOOK" -le 8 ]; then PASS=$((PASS+1)); printf '  ✅ …judged in %ss (bound 8s)\n' "$TOOK"
+else FAIL=$((FAIL+1)); printf '  ❌ …took %ss (bound 8s)\n' "$TOOK"; fi
 rm -rf "$D"
 
 echo "A git read that fails is a deny, not a clean scan (2026-10-12):"

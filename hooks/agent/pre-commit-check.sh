@@ -111,10 +111,16 @@ fi
 # were each beaten by the next shape (security review of this change, three passes). So
 # the guard does not guess. Beside COMMAND, as typed, it reads:
 #   JOINED — every line ending in an odd run of `\` joined to the next;
-#   THIRD  — as typed, except that each line after such a line also starts a command,
-#            joined forward to the end of its run: bash may keep one line of a run apart
-#            (`# note \⏎cd /main && git \⏎commit`) and join the rest (/dg of this change,
-#            run 1, L1).
+#   THIRD  — as typed, except that each run of continued lines is read as every join
+#            of its contiguous lines, Ai..Aj, each in its own `( … )` so that a `cd` in
+#            one does not carry into the next: bash may keep one line of a run apart and
+#            join the rest (`# note \⏎cd /main && git \⏎commit`, /dg of this change,
+#            run 1, L1), or end a join early (`git \⏎rebase #\⏎--abort` runs `git
+#            rebase`; security review of the fix). Only a run that names git or a `cd`
+#            is enumerated — no other can change a verdict — and only up to 12 lines in
+#            a run and 256 KB of joins in all: the joins grow with the cube of a run's
+#            length, and a hook killed by its timeout lets the command through. Past
+#            either bound the command is refused where it names git, saying why.
 # A command is refused if any reading is: the go-ahead check, the branch policy with its
 # `cd`/`-C` targets, and the secret scan's directories read all three. A wrong reading
 # then costs a refusal bash would not have needed, never a commit let through, as MISSION
@@ -132,23 +138,37 @@ fi
 # that fails is refused where the command names git, as an unread input is; elsewhere
 # there is nothing to judge but the go-ahead, read as typed.
 READINGS_AWK='
-function flush(   k, j, t) { for (k = 1; k <= n; k++) { t = ""; for (j = k; j <= n; j++) t = t run[j]; print t } n = 0 }
+function named(t) { return t ~ /git/ || t ~ /(^|[^A-Za-z0-9_])cd([^A-Za-z0-9_]|$)/ }
+function flush(   k, j, t, all) {
+  all = ""; for (k = 1; k <= n; k++) all = all run[k]
+  if (!over && named(all)) {
+    if (n > cap) over = 1
+    else for (k = 1; k <= n; k++) { t = ""; for (j = k; j <= n; j++) { t = t run[j]; print "("; print t; print ")"; size += length(t) } }
+    if (size > max) over = 1
+  }
+  n = 0
+}
 {
   c = match($0, /\\+$/) && RLENGTH % 2 == 1
   l = c ? substr($0, 1, length($0) - 1) : $0
   if (r == 2) { if (c) printf "%s", l; else print; next }
-  if (pc) run[++n] = l; else print l
+  if (c || pc) run[++n] = l; else print l
   if (pc && !c) flush()
   pc = c
 }
-END { if (r == 3 && n) flush() }'
-JOINED=""; THIRD=""
+END { if (r == 3) { if (n) flush(); exit over ? 3 : 0 } }'
+JOINED=""; THIRD=""; _rrc=0
 case "$COMMAND" in
   *\\$'\n'*)
-    if ! JOINED=$(printf '%s\n' "$COMMAND" | LC_ALL=C awk -v r=2 "$READINGS_AWK") \
-       || ! THIRD=$(printf '%s\n' "$COMMAND" | LC_ALL=C awk -v r=3 "$READINGS_AWK"); then
+    JOINED=$(printf '%s\n' "$COMMAND" | LC_ALL=C awk -v r=2 "$READINGS_AWK") || _rrc=$?
+    [[ $_rrc -ne 0 ]] \
+      || THIRD=$(printf '%s\n' "$COMMAND" | LC_ALL=C awk -v r=3 -v cap=12 -v max=262144 "$READINGS_AWK") || _rrc=$?
+    if [[ $_rrc -ne 0 ]]; then
       JOINED=""; THIRD=""
-      if [[ "$COMMAND" == *git* ]]; then
+      if [[ "$COMMAND" == *git* && $_rrc -eq 3 ]]; then
+        deny "⛔ BLOCKED: this command continues lines with \\ in a run the flight-rules guard will not read every way bash may join it — more than 12 lines in one run that names git or cd, or more than 256 KB of joins in all — so it cannot tell what the command runs. Split it into shorter commands, each git command on its own. A person who means the command runs it themselves: this guard reads only an assistant's commands."
+        exit 0
+      elif [[ "$COMMAND" == *git* ]]; then
         deny "⛔ BLOCKED: the flight-rules guard could not join this command's continued lines (awk failed), so it cannot tell what the command runs. Check that awk runs here (the secret scan needs it too), then run the command again. A person who means the command runs it themselves: this guard reads only an assistant's commands."
         exit 0
       fi
@@ -203,11 +223,15 @@ fi
 # Nothing AFTER the verb is touched: `git log -p` and `git push --force` are untouched,
 # because the run must begin immediately after `git`.
 # A value is one shell word: a run of anything but a blank, where "…" and '…' count as
-# one character whatever they hold. `[^[:space:]]+` stopped at the blank inside `-c
+# one character whatever they hold, and `\` and the character after it as one, so that
+# `\"` and `\'` open no quote. `[^[:space:]]+` stopped at the blank inside `-c
 # user.name="A B"`, left `B"` where the verb should be, and the commit on main was let
-# through (/dg of #235, run 2; D64).
-NORM_W="([^[:space:]\"']|\"[^\"]*\"|'[^']*')"
-NORM_SED="s/git([[:space:]]+(-[Cc][[:space:]]+${NORM_W}+|--(git-dir|work-tree|namespace|exec-path|super-prefix|config-env|attr-source)([=]${NORM_W}*|[[:space:]]+${NORM_W}+)|-${NORM_W}+))+/git/g"
+# through (/dg of #235, run 2; D64); without the `\` unit, `-c k=\"…` opened a quote that
+# swallowed the verb (security review of the fix). Where a quote is still left right
+# after `git` — one that never closes in the segment — the second expression drops that
+# word too, so the verb after it is read: a refusal at worst, on prose.
+NORM_W="(\\\\.|[^[:space:]\"'\\\\]|\"([^\"\\\\]|\\\\.)*\"|'[^']*')"
+NORM_SED="s/git([[:space:]]+(-[Cc][[:space:]]+${NORM_W}+|--(git-dir|work-tree|namespace|exec-path|super-prefix|config-env|attr-source)([=]${NORM_W}*|[[:space:]]+${NORM_W}+)|-${NORM_W}+))+/git/g; s/(^|[^[:alnum:]_.-])git[\"'][^[:space:]]*/\\1git/g"
 NORM=$(printf '%s' "$COMMAND" | sed -E "$NORM_SED")
 
 # $B is what may precede the `git` word. It is a NEGATED class rather than a list
