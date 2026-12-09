@@ -291,6 +291,11 @@ push until it does one or the other: the default list protects `release/*`, `sta
 `PROTECTED_BRANCHES` is `off`, and the box names the pattern. No conf value is changed
 or read differently.
 
+**A token 0.29.0's `pre-push` may have printed** (*Fixed*, below): where a push under
+0.29.0 named a URL that carries a token (`git push https://x-access-token:…@host/…`,
+as CI jobs do) and put a direct commit on a protected branch, the terminal or CI log of
+that push may hold the token. Rotate it.
+
 **Rules changed**: `rules/engineering-principles.md`, injected into every session, gains
 one bullet in §4 (below); `rules/multi-ai-setup.md` and `rules/git-worktree-workflow.md`
 name `.flight-rules/` for what `.ai/` held, and the second's Forbidden 5 names `pre-push`
@@ -401,6 +406,14 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   branch that is not PR-only, its `origin/` copy fetched, printed "<branch> moves to ,
   which no merge brought in". Both hooks now take an ID of all zeros, at any length, as the
   null one. In a SHA-1 repository nothing changes.
+- **`pre-push` printed a token in a remote URL whole** (#234 review). 0.29.0's warning
+  of a direct commit on a protected branch, "this push puts N commit(s) on <branch> at
+  <remote>", and its two "could not check this push" lines printed the remote as git
+  gave it; for a push that named a URL carrying a token
+  (`https://x-access-token:TOKEN@host/…`, a CI job's shape) that put the token in the
+  terminal or the CI log (probed against 0.29.0's hook). 0.30.0 prints the remote
+  without a URL's user and password part or its query string, in those lines and in
+  the new stop; a named remote (`origin`) prints as before.
 
 ### Added
 
@@ -537,8 +550,7 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   `-d`, `origin :main`, `:refs/heads/main`, `--prune` — for every protected branch and
   every PR-only one, names the repository it came from, and prints
   `FLIGHT_RULES_GO_AHEAD=1 <the same command>`. Deleting any other branch says nothing.
-  The remote is printed without a URL's user and password part or query string, in
-  the stop and in `pre-push`'s warning of a direct commit, which printed it whole.
+  The remote is printed without a URL's user and password part or query string.
   Not seen, and said in `hooks/README.md`: a `--mirror` push, for whose deletions git
   gives the hook no line, and a delete through the host's API.
 
