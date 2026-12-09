@@ -1235,7 +1235,7 @@ echo "A line is continued only where bash continues it:"
 # read: from the main checkout itself. Each is denied naming main, so the hook decided.
 CJ=$(make_repo main)
 git -C "$CJ" worktree add -q "$CJ/wt" -b feature/x >/dev/null 2>&1 || die "worktree add failed in $CJ"
-cj() {   # cj <description> <run from> <first line, ending in its \> <second line>
+cj() {   # cj <description> <run from> <lines, the last ending in its \> <the line after>
   guard_run "$2" "$3"$'\n'"$4" CLAUDE_PROJECT_DIR="$CJ"
   verdict "$1" deny 'protected branch \"main\"'
 }
@@ -1253,6 +1253,20 @@ cj "an escaped # (a=\\#b): not a comment, joined" "$CJ" \
    'echo a=\#b && git \' 'commit -m x'
 cj "a # inside double quotes: not a comment, joined" "$CJ" \
    'echo "a #b" && git \' 'commit -m x'
+# A quote opened on an earlier line is still open on the line with the `#`: the walk
+# carries it from line to line (security review, second pass: a walk that started each
+# line outside quotes read these as comments, and the commit stayed hidden).
+cj "a # in a double quote opened a line earlier: not a comment, joined" "$CJ" \
+   $'echo "first\nsecond #x" && git \\' 'commit -m x'
+cj "a # in a single quote opened a line earlier: not a comment, joined" "$CJ" \
+   $'echo \'first\nsecond #x\' && git \\' 'commit -m x'
+cj "a # against a quote closed from a line earlier: not a comment, joined" "$CJ" \
+   $'echo "first\nsecond"#x && git \\' 'commit -m x'
+# A heredoc body is not read as code, so from a `<<` on nothing is taken for a comment:
+# here the body's quote would turn the walk inside out, and a `#` inside a real quote
+# would read as a comment.
+cj "after a heredoc, a # is not taken for a comment" "$CJ" \
+   $'x="$(cat <<EOF\na"b\nEOF\n)"\necho "y\n #z" && git \\' 'commit -m x'
 rm -rf "$CJ"
 
 # The way through a stop is the person's (#155): an assistant's command that sets it is

@@ -694,7 +694,9 @@ Guards that fire on the assistant's own events, before git ever runs:
   reads it, so a subshell, brace group or loop body hides nothing. Before that, a line
   ending in `\` is joined to the next, as bash joins it, so `git \⏎ commit` is read as
   `git commit` (#239); the join also runs inside single quotes and a quoted heredoc,
-  where bash keeps the line break, and not after a `\` that ends a comment. A redirect is not a
+  where bash keeps the line break, and not after a `\` that ends a comment — read as bash
+  reads one, quotes carried from line to line; from a line holding `<<` on, such a line
+  is joined too, as a heredoc body is not read as code. A redirect is not a
   split point: glued to a word the guard reads — the git verb, a flag or the target
   (`git commit>/dev/null`, `… main>/dev/null`) — it hides that word, and the command gets
   through; `git commit -m x>/dev/null` is still refused. An open gap (#138).

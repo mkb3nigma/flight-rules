@@ -116,25 +116,28 @@ fi
 # prose reads as a commit: the prose trade hooks/README.md accepts. A comment is the
 # exception, as in bash: a `\` ends a comment, not the line, and joined, the line after
 # it would lose its command position — `# note \⏎cd /x && git commit` would be judged in
-# the repo the shell is in, not in /x. comment() walks the line as bash reads it: a `#`
-# that starts a word (at the line's start, or after an unescaped blank or `;&|()`),
-# outside '…', "…", $'…' and `…`, with `\` escaping the next character. Unsure, it says
-# no, and the line is joined: a join too many costs a refusal on a mention at worst, one
-# too few lets a commit through. A regex that gave up on any quote before the `#` erred
-# both ways, and read `a=\ #b` as a comment (security review of this change). Each line
-# is walked as if it starts outside quotes; one that starts inside a quote or a heredoc
-# body holds no command to hide. awk, in the C locale: bash 3.2's own string replacement
-# runs super-linearly under UTF-8 (command_segments_marked says how far), and the fork is
+# the repo the shell is in, not in /x. comment() reads the command as bash does, in one
+# pass from its first line, carrying the quote it is in from line to line: a `#` that
+# starts a word (at a line's start, or after an unescaped blank or `;&|()`), outside
+# '…', "…", $'…' and `…`, with `\` escaping the next character. Where it cannot be sure
+# it says no, and the line is joined: inside a quote not yet closed, and on every line
+# from one holding `<<` on, since a heredoc body is not read as code. A join too many
+# costs a refusal on a mention at worst; one too few hides the commit it was asked to
+# see, the failure #239 is about. A regex that gave up on any quote before the `#` erred
+# both ways, and read `a=\ #b` as a comment; a walk that started each line outside
+# quotes read a `#` inside a quote opened on an earlier line as one (security review of
+# this change, twice). awk, in the C locale: bash 3.2's own string replacement runs
+# super-linearly under UTF-8 (command_segments_marked says how far), and the fork is
 # spent only on a command that holds a continuation. A join that fails is refused, as an
 # unread input is.
 JOIN_AWK='
-function comment(s,   i, n, c, q, w) {
-  n = length(s); q = ""; w = 1
+function comment(s,   i, n, c) {
+  n = length(s)
   for (i = 1; i <= n; i++) {
     c = substr(s, i, 1)
-    if (q == "s") { if (c == "\047") q = ""; continue }
-    if (c == "\\") { i++; w = 0; continue }
-    if (q != "") { if ((q == "d" && c == "\"") || (q == "a" && c == "\047") || (q == "b" && c == "`")) q = ""; continue }
+    if (q == "s") { if (c == "\047") { q = ""; w = 0 } continue }
+    if (c == "\\") { if (i < n) w = 0; i++; continue }
+    if (q != "") { if ((q == "d" && c == "\"") || (q == "a" && c == "\047") || (q == "b" && c == "`")) { q = ""; w = 0 } continue }
     if (c == "#" && w) return 1
     if (c == "\047") q = "s"
     else if (c == "\"") q = "d"
@@ -144,9 +147,14 @@ function comment(s,   i, n, c, q, w) {
   }
   return 0
 }
-{ b = match($0, /\\+$/) ? RLENGTH : 0 }
-b % 2 == 1 && !comment($0) { printf "%s", substr($0, 1, length($0) - 1); next }
-{ print }'
+{
+  if (!joined) w = 1
+  if (index($0, "<<")) here = 1
+  k = comment($0)
+  b = match($0, /\\+$/) ? RLENGTH : 0
+  joined = b % 2 == 1 && (!k || here)
+  if (joined) printf "%s", substr($0, 1, length($0) - 1); else print
+}'
 case "$COMMAND" in
   *\\$'\n'*)
     if ! _joined=$(printf '%s\n' "$COMMAND" | LC_ALL=C awk "$JOIN_AWK"); then
