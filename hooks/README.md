@@ -692,23 +692,21 @@ Guards that fire on the assistant's own events, before git ever runs:
   and of a PR-only one, whatever `PROTECTED_BRANCHES` names (#128).
   A command string is split at `;`, `&`, `|`, `(`, `)` and newlines before any matcher
   reads it, so a subshell, brace group or loop body hides nothing. A command
-  that continues a line with `\` is read twice (#239): as typed, and with each run of
-  continued lines (each ending in an odd run of `\`) read as every join of its
-  contiguous lines — the whole run, and each part bash may join when it keeps a line
-  apart. It is refused if either reading is: `git \⏎ commit`, `git \⏎ -C <dir> \⏎ commit` and a
-  wrapped command after a comment that ends in `\` are each read as bash runs them. The
-  cost is a refusal bash would not have needed, where a comment or single-quoted line
-  ending in `\` reads, joined to the next, as a refused git command or takes a `cd` out
-  of its place: on a protected branch, and from any branch for a force-push, a branch
-  delete or the go-ahead variable. The guard reads only an assistant's commands, so a
-  person is never refused by it. The joins are judged on their git and `cd` segments
-  only, and not at all where those are the typed command's, so a long command with a
-  continued line costs about what it did. A run is read every way only where it names git or `cd`, up to 12
-  lines in a run and 256 KB of joins in all — the joins grow with the cube of a run's
-  length, and a hook killed by its timeout lets the command through — and past either
-  bound a command naming git is refused, saying why. A global option's value is one
-  shell word, quotes and `\`-escapes included: `git -c user.name="A B" commit` is read as
-  a commit, and `-c k=\"x` opens no quote. A redirect is not a
+  that continues a line with `\` (one ending in an odd run of them) and names git is not
+  read for what it does (#239): where bash joins such a line depends on comments, quotes
+  and heredocs, and every reading tried was beaten. It is refused on a protected or
+  PR-only branch, on no branch the guard can read, and wherever it changes directory or
+  repository (`cd`, `pushd`, `-C`, `--git-dir`, `--work-tree`, `GIT_DIR`,
+  `GIT_WORK_TREE`, typed or joined), the message saying to write the git command on one
+  line. Elsewhere, on a feature branch in the one repository, it is judged as typed and
+  with its continued lines joined, so a wrapped force-push or delete of a protected
+  branch, or a staged key, is still refused. The cost: any wrapped git command on a
+  protected branch, or with a directory change, is refused even where bash would run
+  something harmless — a `git log \⏎ --oneline` on `dev`, a `grep -C 3` beside a wrapped
+  git command. The guard reads only an assistant's commands, so a person is never
+  refused by it. A global option's value is one shell word, quotes and `\`-escapes
+  included: `git -c user.name="A B" commit` is read as a commit, and `-c k=\"x` opens no
+  quote. A redirect is not a
   split point: glued to a word the guard reads — the git verb, a flag or the target
   (`git commit>/dev/null`, `… main>/dev/null`) — it hides that word, and the command gets
   through; `git commit -m x>/dev/null` is still refused. An open gap (#138).
@@ -834,7 +832,9 @@ Neither happens by accident. Nor do two continued lines the agent guard does not
 (#239): one inside a string another shell runs, `bash -c "git \\⏎commit"`, where the
 guard sees the `\\` bash -c then reads as one; and one splitting a word, `g\⏎it`,
 where awk is missing: the guard then refuses a continued command only where it names
-git, and this one does not.
+git, and this one does not. Nor, on a feature branch with no directory change, a wrapped
+force-push or branch delete of a protected branch whose target a comment ending in `\`
+keeps from the joined reading (`git \⏎branch -D main # \⏎-r` reads as a remote-tracking delete). Reached only on purpose.
 
 A third, confirmed by test: **`git merge --squash` lands on a note-gated branch without
 a `pre-merge-check` note.** The note gate reads `MERGE_HEAD`, and a squash writes

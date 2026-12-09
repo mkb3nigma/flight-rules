@@ -289,7 +289,9 @@ plugin's copy needs nothing.
 `/code-design-check` and `/mission-ready`. Plugin users need do nothing; a project that
 copied one runs `/rules-sync`.
 
-**The agent guard joins continued lines** (#239): nothing to do.
+**The agent guard refuses a wrapped git command where a protected branch could be
+reached** (#239): nothing to do. An assistant that wrapped git commands with `\` on a
+protected branch writes them on one line.
 
 **Beta** (#213): nothing to do. The README carries a "status: beta" badge and a note
 that rules, skills and rule IDs can change in any release, each entry's *Upgrading*
@@ -391,15 +393,14 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   `commit`** (#239). Read line by line, `git \⏎ commit -m x` was `git`, then `commit -m
   x`, so neither the branch policy nor the secret scan ran on it, and an assistant's
   wrapped commit landed on a protected branch that is not PR-only (such as `dev` in this
-  repo), where the git hook only warns. The guard now reads such a command twice — as
-  typed, and with each run of continued lines read as every join of its lines — and
-  refuses it if either reading is refused:
-  where bash joins a line depends on comments, quotes and heredocs, and the guard does
-  not guess. The price is a rare refusal bash would not have needed, where a comment or
-  single-quoted line ending in `\` reads, joined, as a refused git command
-  (`hooks/README.md` lists them), and a command naming git whose run of continued
-  lines naming git or `cd` is longer than 12 lines. A command with a continued line takes
-  about as long to judge as before.
+  repo), where the git hook only warns. A command that continues a line with `\` and
+  names git is now refused on a protected or PR-only branch, and wherever it changes
+  directory or repository (`cd`, `-C` and the like); the refusal says to write the git
+  command on one line, or pass a long message with `-F <file>`. Elsewhere it is judged as
+  typed and joined. Where bash joins a line depends on comments, quotes and heredocs,
+  and the guard no longer tries to work it out (owner, 2026-12-09). The price: any
+  wrapped git command on a protected branch, or with a directory change, is refused,
+  even one bash would run harmlessly.
 - **The agent guard missed `git -c user.name="A B" commit` on a protected branch**: a
   quoted global-option value with a blank in it was read as two words, and the commit
   was not recognised. `-c`, `-C` and the other global options now take a quoted value as
