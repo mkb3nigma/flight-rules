@@ -2248,7 +2248,8 @@ cm -m "feat: x"
 say "$RC|$SUBJ|$(reminded 'feat: x')|$(grep -cxF -- "$WORDS" <<<"$ERR")|$(grep -c 'git commit --amend -m "<type>: <what changed>"' <<<"$ERR")" "0|feat: x|1|1|1" \
   "an unlisted subject by -m: committed, and reminded with the subject, the words in force and the amend"
 for s in "feature: x" "fix: x" "refactor: x" "test: x" "docs: x" "chore: x" "ci: x" "fix(hooks): x" "refactor!: x" "refactor(hooks)!: x" 'Revert "feat: x"' 'Reapply "feat: x"' \
-         "Merge branch 'a' into dev" "Merge remote-tracking branch 'origin/x'" "Merge tag 'v1'" 'squash! feat: x' 'amend! feat: x'; do
+         "Merge branch 'a' into dev" "Merge remote-tracking branch 'origin/x'" "Merge tag 'v1'" 'squash! feat: x' 'amend! feat: x' \
+         'Merge ../o' 'Merge github.com:org/repo'; do
   cm -m "$s"; say "$RC|$SUBJ|$ERR" "0|$s|" "$s: committed, nothing said"
 done
 # A hand-typed Merge subject, with no merge in progress, is a word like any other (#235 run 1, Z2).
@@ -2275,6 +2276,15 @@ printf '; a comment\n#feat: kept by this git\n' > "$M/m3"
 git -C "$D" config core.commentChar ';' || die "could not set core.commentChar in $D"
 OUT=$(cd "$D" && bash "$CMH" "$M/m3" 2>&1); RC=$?; git -C "$D" config --unset core.commentChar
 say "$RC|$(grep -c 'subject starts "#feat: kept by this git"' <<<"$OUT")" "0|1" "core.commentChar=;: a ; line is skipped, and a # line is the subject"
+# core.commentString, git 2.45's longer form, is read too; auto is read as # (run 2, R5e).
+printf '// a comment\n# kept\n' > "$M/m5"
+git -C "$D" config core.commentString '//' || die "could not set core.commentString in $D"
+OUT=$(cd "$D" && bash "$CMH" "$M/m5" 2>&1); RC=$?; git -C "$D" config --unset core.commentString
+say "$RC|$(grep -c 'subject starts "# kept"' <<<"$OUT")" "0|1" "core.commentString=//: a // line is skipped, and a # line is the subject"
+printf '# a comment\nfeat: x\n' > "$M/m6"
+git -C "$D" config core.commentChar auto || die "could not set core.commentChar in $D"
+OUT=$(cd "$D" && bash "$CMH" "$M/m6" 2>&1); RC=$?; git -C "$D" config --unset core.commentChar
+say "$RC|$(grep -c 'subject starts "feat: x"' <<<"$OUT")" "0|1" "core.commentChar=auto: read as #, the # line skipped and feat: x named"
 # The limit, pinned as hooks/README.md states it: with -m or -F a real first line that
 # starts with the comment character is kept by git, and this hook names a later line.
 printf '#123 fix: x\n\nbody\n' > "$M/m4"

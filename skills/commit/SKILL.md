@@ -41,7 +41,7 @@ The hooks enforce the hard gates; this skill covers what a hook cannot judge.
   `git revert` writes, `Reapply "<subject>"`, which reverting a revert writes, and a
   merge's — `Merge branch '<name>'` and the others `git merge` and `git pull` write
   (`Merge remote-tracking branch '…'`, `Merge tag '…'`, `Merge commit '…'`,
-  `Merge pull request #…`, `Merge <url>`); a hand-typed `Merge …` is not one. A
+  `Merge pull request #…`, `Merge <url or path>`); a hand-typed `Merge …` is not one. A
   `fixup!`, `squash!` or `amend!` commit passes the hooks and is squashed before the
   merge: `pre-merge-check` 8 refuses it
 - Commits happen on feature worktrees, not `{PROTECTED_BRANCHES}` (hook-enforced)

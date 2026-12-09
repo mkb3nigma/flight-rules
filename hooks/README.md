@@ -310,7 +310,7 @@ the same checks in that tool's hook protocol; the point of keeping them in
   `auto`) — does not start with a word of `CHANGE_TYPES` or `ci:` (a scope and a `!`
   before the colon allowed), and is not one of git's own: a merge's (`Merge branch '…'`,
   `Merge branches`, `Merge remote-tracking branch`, `Merge tag`, `Merge commit`, `Merge
-  pull request #`, `Merge <url>` — a hand-typed `Merge two parsers` is reminded),
+  pull request #`, `Merge <url or path>` (`https://…`, `/…`, `../…`, `host:repo`) — a hand-typed `Merge two parsers` is reminded),
   `Revert "…"`, `Reapply "…"`, or the `fixup! `, `squash! ` and `amend! ` that
   `--fixup` and `--squash` write, which are mid-work and gone at the autosquash
   (`/pre-merge-check` item 8 refuses one left on the branch). The reminder names the subject, the
@@ -890,35 +890,43 @@ turns flight-rules off until flight-rules' install runs again; until then only
 doctor says so.
 
 **A commit subject is read where the commit can be seen, and nowhere else** (#235).
-The agent guard reads the command as a shell would, in one pass: single-quoted,
+The agent guard reads the command as typed, as a shell would, in one pass: single-quoted,
 double-quoted (with `\"`), `$'…'` and backtick words are stepped over whole, a `$( … )`
-is read as commands of its own, and a heredoc's body (`<<EOF`, `<<'EOF'`, `<<-EOF`) is
-skipped to its terminator. It reads a `git commit` only where that is the command of
-its simple command — at the start, after `;` `&` `|` `(` `)` or a newline, a `{` or `}`
-word, inside `$( … )` or backticks, behind `if`, `then`, `else`, `elif`, `do`, `while`,
-`until`, `!` and `VAR=value` words (a quoted value too), a backslash-newline counting
-as a blank — and only one aimed at this project, at a repository it resolves, with no
-merge in progress. So a commit named inside quoted text — a `grep` or `rg` pattern, an
+is read as commands of its own, a `$(( … ))` or `(( … ))` as arithmetic, and a heredoc's
+body (`<<EOF`, `<<'EOF'`, `<<-EOF`) is skipped to its terminator. It reads a `git commit`
+only where that is the command of its simple command — at the start, after `;` `&` `|`
+`(` `)` or a newline, a `{` or `}` word, inside `$( … )` or backticks, behind `if`,
+`then`, `else`, `elif`, `do`, `while`, `until`, `!`, `{` and `VAR=value` words (a quoted
+value too), with git's own options before `commit` stepped over (`-C <dir>`, `-c
+<key=value>`, `--git-dir` and the others that take a value) and a backslash-newline
+counting as a blank. So a commit named inside quoted text — a `grep` or `rg` pattern, an
 `echo` into notes, a `gh` body, a `sed` address, a `jq` argument, a message quoting a
-route — or inside a heredoc being written to a file is not read, and a script line
-`git commit -m init` written through a heredoc is text, not a commit. Not read either:
-a commit run through another command (`env X=1 git commit …`, `time`, `command`, `sudo`,
-`nohup`, `bash -c '…'`, `eval`); anything after a quote that does not close; a commit
-aimed at another repository or at a directory it cannot resolve (`cd "$d" && git commit
-…`, `git -C "$REPO" commit …`); and a command with two commits where one is aimed
-elsewhere, or the two at worktrees whose confs set different lists. A commit with no
-message in the command (`-F`, the editor, `--amend`, `--no-edit`, `-C`), with
-`--fixup` or `--squash`, or with an empty one, is left to `commit-msg`. Command position
-was tried and rejected for the matchers that guard against destroyed work (*The agent
-guard over-blocks prose*, below), where a miss costs a file; here a miss costs a
-reminder and an amend, and the reader here knows quotes, which those matchers do not.
-`commit-msg` reads every commit, a person's too, but git runs it for no cherry-pick,
-revert or rebase pick, so a subject those carry is first seen by `/pre-merge-check` item
-8; and it skips a line that starts with the comment character, so with `-m` or `-F`,
-where git keeps such a line, a real first line starting with it (`#123 fix: …`) is
-skipped and a later line named. With the plugin alone and no git hooks installed there
-is no reminder at all. No hook reads a branch's name: only `/feature-start` step 3
-checks its prefix, and a `git worktree add -b` typed by hand skips it.
+route — or inside a heredoc being written to a file is not read, and a script line `git
+commit -m init` written through a heredoc is text, not a commit. Each commit it reads is
+judged where it is aimed, as the scan follows the command: each `cd` (ending at the `)`
+of a subshell) and the commit's own `-C`, with `~` and `$HOME` expanded. Only the
+commits it reads decide whether the check runs: one aimed at another repository, at a
+directory it cannot know (another variable, `cd -`), at a repository concluding a merge,
+or two aimed at worktrees whose confs set different lists, and the check stands down for
+the whole command. Not read either: a commit run through another command (`env X=1 git
+commit …`, `time`, `command`, `sudo`, `nohup`, `bash -c '…'`, `eval`, or a script fed
+to a shell through a heredoc, `bash <<EOF`, `sh -s <<EOF`, `ssh host <<EOF`); anything
+after a quote that does not close. A commit with no message in the command (`-F`, the
+editor, `--amend`, `--no-edit`, `-C`), with `--fixup` or `--squash`, or with an empty
+one, is left to `commit-msg`. Two shapes reach no check at all, as before this check
+existed: the guard's first test for a commit reads `git commit` on one line, after its
+own option stripping, so `git \<newline> commit …` and `git -c key="a b" commit …` are
+not seen as commits by the branch policy or the secret scan either. Command position was
+tried and rejected for the matchers that guard against destroyed work (*The agent guard
+over-blocks prose*, below), where a miss costs a file; here a miss costs a reminder and
+an amend, and the reader here knows quotes, which those matchers do not. `commit-msg`
+reads every commit, a person's too, but git runs it for no cherry-pick, revert or rebase
+pick, so a subject those carry is first seen by `/pre-merge-check` item 8; and it skips a
+line that starts with the comment character, so with `-m` or `-F`, where git keeps such
+a line, a real first line starting with it (`#123 fix: …`) is skipped and a later line
+named. With the plugin alone and no git hooks installed there is no reminder at all. No
+hook reads a branch's name: only `/feature-start` step 3 checks its prefix, and a `git
+worktree add -b` typed by hand skips it.
 
 **The design rule follows: close the paths reachable by accident; do not contort the
 design to stop someone acting deliberately.** A guard that catches the careless case

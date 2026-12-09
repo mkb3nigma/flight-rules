@@ -590,7 +590,7 @@ moves them to `CHANGE_TYPES`, or the hooks and that extension disagree.
   note. **git's `Reapply "…"` subject passes**, as `Revert "…"` does: item 8 refused it
   (#235). **So do git's own merge subjects** (`Merge branch '…'`, `Merge remote-tracking
   branch '…'`, `Merge tag '…'`, `Merge commit '…'`, `Merge pull request #…`, `Merge
-  <url>`): item 8 refused the merge of the destination its own item 0 asks for. A
+  <url or path>`): item 8 refused the merge of the destination its own item 0 asks for. A
   hand-typed `Merge …` is not one, and a `fixup!`, `squash!` or `amend!` commit, which
   the hooks let through, is refused by item 8 until it is squashed.
 

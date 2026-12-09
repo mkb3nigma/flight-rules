@@ -1213,7 +1213,33 @@ EOF
             # A quoted VAR="a b" assignment before git is one word (#235 run 1, a).
             'GIT_AUTHOR_NAME="a b" git commit -m "feat: x"'
             # A backtick in an option before the message is a word, not unreadable (run 1, c).
-            'git commit --date=`date +%s` -m "feat: x"' )
+            'git commit --date=`date +%s` -m "feat: x"'
+            # Quoted text that names git's own options does not turn the quotes around: the
+            # scan reads the raw command, not NORM (#235 run 2, R1).
+            'grep -n "git -C" README.md; git commit -m wip'
+            'gh issue comment 5 --body "done with git --no-ff" && git commit -m "feat: x"'
+            'rg -n "git --no-pager" hooks/ ; git add -A && git commit -m "feat: x"'
+            'git -c user.name=ab --git-dir=.git -C . commit -m wip'
+            # Arithmetic is not a heredoc (run 2, R2).
+            'x=$((1<<2))
+git commit -m wip'
+            'echo $((1 << 20))
+git add -A
+git commit -m "feat: x"'
+            'if (( x << 2 )); then :; fi
+git commit -m wip'
+            'x=1; (( x <<= 2 ))
+git commit -m wip'
+            # $'"'"' inside double quotes is a $ and a quote, not an ANSI-C string (run 2, R4b).
+            "echo \"a \$'b\" && git commit -m \"feat: y\""
+            # A heredoc body that names a commit elsewhere does not stand the check down for
+            # the real one (run 2, R4a).
+            "git commit -m \"\$(cat <<'EOF'
+wip
+
+run git -C \"\$d\" commit -m wip there
+EOF
+)\"" )
 SUBJ_ALLOW=( 'git commit -m "feature(ux)!: x (y); z"'
              "git commit -m 'fix: x'"
              'git commit --message "ci: x"'
@@ -1236,10 +1262,43 @@ EOF
              'git commit --squash HEAD -m "extra note"'
              # An empty message has no first word to judge; git refuses it unless allowed (d).
              'git commit --allow-empty-message -m ""'
-             "git commit -m \"Merge branch 'feature/x' into dev\"" )
+             "git commit -m \"Merge branch 'feature/x' into dev\""
+             # A commit named inside another command's quoted argument is not one (run 1, Z1;
+             # crossed with the wrappers in run 2, R5d), nor one in a quoted -m.
+             "grep -E 'foo|git commit -m wip' f.txt"
+             'grep -n "git add .; git commit -m wip" notes.md'
+             'echo "(git commit -m wip)"'
+             "echo \"tip: git add -A; git commit -m 'Initial commit'\" >> NOTES.md"
+             'gh pr create --body "Then: git add -A && git commit -m wip"'
+             'git log --grep="(git commit -m wip)"'
+             "sed -n '/git add && git commit -m init/p' t.sh"
+             "rg -n '&& git commit -m \"\\\$MSG\"' hooks/"
+             "jq -n --arg c \"git add . && git commit -m wip\" '{}'"
+             'git commit -m "fix: the route printed was \"git add -A && git commit -m <msg>\""'
+             'git commit -m "fix: say \"git add -A && git commit -m wip\" first"'
+             'rg "git -c" . ; grep -n "x; git commit -m wip" f'
+             'git commit -m "docs: say git --amend" -m "Then: cd x; git commit -m wip"'
+             # A script fed to a shell through a heredoc is text to the guard (run 2, R5a).
+             "bash <<'EOF'
+git commit -m wip
+EOF" )
+# Three shapes for the subject alone: a brace group, one after a keyword (run 2, R3), and
+# a quoted -C target with a space on a harmless git before the commit (run 2, R1).
+mkdir -p "$GEN_OTHER/with space" || die "could not make a folder with a space in $GEN_OTHER"
+SUBJ_WRAP_NAME=( brace-group if-then-brace other-C-space-before )
+SUBJ_WRAP_FMT=(  '{ %s; }'
+                 'if true; then { %s; }; fi'
+                 "git -C \"$GEN_OTHER/with space\" status && %s" )
 i=0
 while [ $i -lt ${#WRAP_NAME[@]} ]; do
   fmt="${WRAP_FMT[$i]}"; wname="${WRAP_NAME[$i]}"
+  for core in "${SUBJ_DENY[@]}"; do gen_check deny feat "subject:$wname" "$(printf "$fmt" "$core")"; done
+  for core in "${SUBJ_ALLOW[@]}"; do gen_check allow feat "subject:$wname" "$(printf "$fmt" "$core")"; done
+  i=$((i+1))
+done
+i=0
+while [ $i -lt ${#SUBJ_WRAP_NAME[@]} ]; do
+  fmt="${SUBJ_WRAP_FMT[$i]}"; wname="${SUBJ_WRAP_NAME[$i]}"
   for core in "${SUBJ_DENY[@]}"; do gen_check deny feat "subject:$wname" "$(printf "$fmt" "$core")"; done
   for core in "${SUBJ_ALLOW[@]}"; do gen_check allow feat "subject:$wname" "$(printf "$fmt" "$core")"; done
   i=$((i+1))
@@ -1251,7 +1310,7 @@ while [ $j -lt ${#PREFIX_NAME[@]} ]; do
   gen_check allow feat "subject:prefix:$pname" "$(printf "$pfmt" 'commit -m "fix: x"')"
   j=$((j+1))
 done
-printf '  ✅ %s commit-subject wrapper × core and prefix combinations\n' "$(( ${#WRAP_NAME[@]} * (${#SUBJ_DENY[@]} + ${#SUBJ_ALLOW[@]}) + 2 * ${#PREFIX_NAME[@]} ))"
+printf '  ✅ %s commit-subject wrapper × core and prefix combinations\n' "$(( (${#WRAP_NAME[@]} + ${#SUBJ_WRAP_NAME[@]}) * (${#SUBJ_DENY[@]} + ${#SUBJ_ALLOW[@]}) + 2 * ${#PREFIX_NAME[@]} ))"
 echo "The go-ahead refusal holds where the branch policy does not reach:"
 check "with PROTECTED_BRANCHES=off"  deny feature/x "FLIGHT_RULES_GO_AHEAD=1 git commit -m test:x" FLIGHT_RULES_PROTECTED_BRANCHES=off
 guard_run "$GEN_FEAT" "FLIGHT_RULES_GO_AHEAD=1 git commit -m test:x"
@@ -1925,6 +1984,12 @@ done
 for s in 'fixup! feat: x' 'squash! feat: x' 'amend! feat: x'; do sj allow "$s: allowed until the squash" "git commit -m \"$s\""; done
 # A backtick after the message drops no later commit (run 1, c).
 sj deny  'a backtick after a message: the next commit is still read' 'git commit -m "fix: a" `true` && git commit -m wip'
+# A brace group after while/do, else and ! is read too (run 2, R3; if/then is crossed above).
+sj deny  'while false; do { git commit -m wip; }; done: read' 'while false; do { git commit -m wip; }; done'
+sj deny  'else { … }: read' 'if false; then :; else { git commit -m wip; }; fi'
+sj deny  '! { … }: read' '! { git commit -m wip; }'
+# cd - names a directory the guard cannot know: the check stands down, as for "$VAR".
+sj allow 'cd - before the commit: not read' 'cd - && git commit -m wip'
 # In a short cluster, m after a letter that takes a value is that value: -Cmain is -C main.
 # A backslash-newline between git and commit is a blank to the subject scan. Alone, that
 # shape reaches no check: the guard's segment matchers read `git commit` on one line, and
@@ -1942,6 +2007,15 @@ guard_run "$D" 'git commit -m "fix: x"' PATH="$SHIM:$PATH"
 verdict "the subject scan failing: refused, naming awk's status" deny 'could not read this command — awk exited 2'
 guard_run "$D" 'git commit -m "fix: x"'
 verdict "…and with awk working, the same command allowed" allow
+# The same under a CHANGE_TYPES that is not a list: the scan runs before the list is
+# read, so its failure is said first, and the broken list's refusal follows once it runs
+# (run 2, R5c).
+mkdir -p "$D/.flight-rules"; printf 'CHANGE_TYPES=feat:\n' > "$D/.flight-rules/conf"
+guard_run "$D" 'git commit -m "fix: x"' PATH="$SHIM:$PATH"
+verdict "…a broken CHANGE_TYPES and the scan failing: refused, naming awk's status" deny 'could not read this command — awk exited 2'
+guard_run "$D" 'git commit -m "fix: x"'
+verdict "…and with awk working, the broken list's refusal" deny 'holds what is not a change type: feat:'
+rm -f "$D/.flight-rules/conf"
 rm -rf "$SHIM"
 guard_run "$D" 'git commit -m "feat: add x"'
 verdict "the refusal names the subject, the words in force, the hint for feat, CHANGE_TYPES and the person's way" deny \
@@ -2000,6 +2074,11 @@ sj deny  "in the project: refused" 'git commit -m wip'
 sj allow "…aimed at another repo by cd: allowed (commit-msg reads it there)" "cd $O && git commit -m wip"
 sj allow "…aimed at another repo by -C: allowed" "git -C $O commit -m wip"
 sj allow "…aimed at a directory the guard cannot resolve: allowed" 'cd "$REPO_ROOT" && git commit -m wip'
+# ~, $HOME and ${HOME} are expanded in a cd target, as the shell would (#235 run 2, R4a).
+for t in '"$HOME/'"${D##*/}"'"' '~/'"${D##*/}" '${HOME}/'"${D##*/}"; do
+  guard_run "$O" "cd $t && git commit -m wip" HOME="${D%/*}" CLAUDE_PROJECT_DIR="$D"
+  verdict "…aimed back at the project by cd $t: read, refused" deny 'subject starts \"wip\"'
+done
 sj allow "…beside a commit aimed elsewhere: allowed, the whole command skipped" "git commit -m wip && git -C $O commit -m wip"
 echo s > "$D/s"; git -C "$D" checkout -q -b side; git -C "$D" add s; git -C "$D" commit -qm s || die "could not commit on side in $D"
 git -C "$D" checkout -q feature/x; echo t > "$D/s"; git -C "$D" add s; git -C "$D" commit -qm t || die "could not commit on feature/x in $D"
@@ -2040,11 +2119,6 @@ EOF"
 sj allow "…and one whose message is a variable" "cat > s.sh <<'EOF'
 git commit -m \"\$MSG\"
 EOF"
-sj allow "a grep whose pattern holds | before a commit" "grep -E 'foo|git commit -m wip' f.txt"
-sj allow "a grep whose pattern holds ; before one" 'grep -n "git add .; git commit -m wip" notes.md'
-sj allow "an echo of a parenthesised one" 'echo "(git commit -m wip)"'
-sj allow "an echo of a tip into notes" "echo \"tip: git add -A; git commit -m 'Initial commit'\" >> NOTES.md"
-sj allow "a gh body with && before one" 'gh pr create --body "Then: git add -A && git commit -m wip"'
 sj allow "a multi-line gh body in a heredoc" "gh pr create --title t --body \"\$(cat <<'EOF'
 Steps:
 git add -A && git commit -m \"wip\"
@@ -2053,17 +2127,11 @@ EOF
 sj allow "a heredoc writing a Markdown row" "cat >> README.md <<'EOF'
 | step | git commit -m wip |
 EOF"
-sj allow "git log --grep with a parenthesised one" 'git log --grep="(git commit -m wip)"'
-sj allow "a sed address naming one" "sed -n '/git add && git commit -m init/p' t.sh"
-sj allow "an rg pattern naming one with a variable" "rg -n '&& git commit -m \"\\\$MSG\"' hooks/"
-sj allow "a jq argument naming one" "jq -n --arg c \"git add . && git commit -m wip\" '{}'"
 sj allow "a commit by -F - whose heredoc body names one" "git commit -F - <<'EOF'
 fix: x
 
 git commit -m wip was wrong
 EOF"
-sj allow "a message quoting a route with && inside it" 'git commit -m "fix: the route printed was \"git add -A && git commit -m <msg>\""'
-sj allow "…and one whose quoted route carries an unlisted word" 'git commit -m "fix: say \"git add -A && git commit -m wip\" first"'
 BIG=$(for i in $(seq 1 1000); do printf 'echo "line %04d of a long script, some words here"\n' "$i"; done)
 CMD=$(printf '%s\ngit commit -m wip' "$BIG"); [ "${#CMD}" -gt 30000 ] || die "the long command is only ${#CMD} bytes"
 START=$SECONDS; guard_run "$D" "$CMD"; TOOK=$((SECONDS - START))

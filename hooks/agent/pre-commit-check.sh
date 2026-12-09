@@ -755,7 +755,6 @@ CWD_STACK=()                    # CWD_NOW at each open `(`, restored at its `)`
 CWD_NAIVE=""                    # the same, with every `cd` lasting forever (the old reading)
 SCAN_DIRS=()                    # where every commit is aimed, under the scoped reading
 SCAN_ALSO=("")                  # every other directory the command could be committing in
-SUBJECT_SEEN=0; SUBJECT_SKIP=0; SUBJECT_CT=""   # the commit subject check's gates (#235)
 # Each directory once, by its spelling — every entry costs git calls in the scan, and a
 # heredoc'd script can carry hundreds of `cd` lines (/dg security pass, 2026-10-05).
 also() { local d; for d in "$@"; do
@@ -786,21 +785,6 @@ while IFS= read -r _raw; do
   case "$_raw" in *git*) _seg=$(printf '%s' "$_raw" | sed -E "$NORM_SED") ;; *) _seg=$_raw ;; esac
   is_commit "$_seg" && { SCAN_DIRS+=("$_dir"); also "$_ndir"; }
   resolve_target "$_dir"
-  # The commit subject check (#235, section 3 below) reads a commit aimed at this project,
-  # at a repository it resolved, with no merge in progress, under one list. A commit aimed
-  # anywhere else — another repo, a directory it cannot resolve (`cd "$d"`), a merge —
-  # or a second one aimed at a worktree whose conf sets another list, skips the check
-  # for the whole command, since the subject reader cannot tell which commit is which:
-  # commit-msg and item 8 read those. Before the line below: PROTECTED_BRANCHES=off is
-  # no worktree workflow, not no commit words.
-  if is_commit "$_seg"; then
-    if [[ $IN_THIS_PROJECT -eq 1 && -n "$TARGET_ROOT" && $MERGE_IN_PROGRESS -eq 0 ]]; then
-      if [[ $SUBJECT_SEEN -eq 0 ]]; then SUBJECT_SEEN=1; SUBJECT_CT=$CT_RAW
-      elif [[ "$CT_RAW" != "$SUBJECT_CT" ]]; then SUBJECT_SKIP=1; fi
-    else
-      SUBJECT_SKIP=1
-    fi
-  fi
   # Another repo's branches are not ours to police, and a repo that turned the policy off
   # has none — but only for the segment aimed there, not for its neighbours.
   [[ $IN_THIS_PROJECT -eq 0 || $GUARD_OFF -eq 1 ]] && continue
@@ -1208,29 +1192,37 @@ fi
 # person's commit is never stopped: git's commit-msg reminds them, and reads what this
 # cannot see (-F, the editor, --amend).
 #
-# The subject is read by one pass of awk over the whole command (NORM), as a shell
-# reads it: single-quoted, double-quoted (with \" and \\), $'...' and backtick words are
-# stepped over whole, a $( ) is read as commands of its own, and a heredoc's body
-# (<<EOF, <<'EOF', <<-EOF) is skipped to its terminator — so a `git commit` named inside
-# quoted text, a gh body or a file being written is not taken for one (#235's /dg, run
-# 1: Z1). A commit is read only where `git commit` is the command of its simple
-# command: at the start, after ; & | ( ) or a newline, a { or } word, inside $( ) or
-# backticks, behind if/then/else/elif/do/while/until/! and VAR=value words (quoted
-# values too); a backslash-newline is a blank. Its words are walked to the first
-# message option (-m, a short cluster holding m with none of C c F t S u before it,
-# --message, --message=); --fixup or --squash anywhere means git writes the subject
-# (fixup!/squash!), so there is none in the command. The value's first line that is
-# not blank is the subject, as far as it is literal: a value that starts with a
-# variable, a command substitution or a backtick, or whose literal head before one
-# holds no blank or colon, is unreadable; `"$(cat <<EOF` gives its body's first line
-# that is not blank (where the delimiter is unquoted, as far as its first $ or
-# backtick); an empty value (`-m ""`) has no subject to judge, and git refuses it unless
-# --allow-empty-message. Not read: a commit run through another command (env, time,
-# command, sudo, nohup, bash -c '...', eval), and text after an unclosed quote. One
-# linear pass: the per-word string slicing it replaces took 8s on 114 KB and 31s on
-# 228 KB (Z3), and a hook killed by its timeout lets the command through. Output, one
-# line per commit read: N (no message in the command), U (unreadable), or S, a tab
-# and the subject. Kept free of the single quote so it can sit in one here.
+# The subject is read by one pass of awk over the raw command (COMMAND, not NORM: NORM's
+# option stripping is blind to quotes, and `"git -C"` inside a quoted string swallowed
+# its closing quote — #235's /dg, run 2: R1), as a shell reads it: single-quoted,
+# double-quoted (with \" and \\), $'...' and backtick words are stepped over whole, a
+# $( ) is read as commands of its own, a $(( )) or (( )) as arithmetic, and a heredoc's
+# body (<<EOF, <<'EOF', <<-EOF) is skipped to its terminator — so a `git commit` named
+# inside quoted text, a gh body or a file being written is not taken for one (run 1:
+# Z1). A commit is read only where `git commit` is the command of its simple command:
+# at the start, after ; & | ( ) or a newline, a { or } word, inside $( ) or backticks,
+# behind if/then/else/elif/do/while/until/!/{ and VAR=value words (quoted values too),
+# git's own options between git and commit stepped over (-C <dir>, -c <k=v>, --git-dir
+# and the other options that take a value, any other -word); a backslash-newline is a
+# blank. Its words are walked to the first message option (-m, a short cluster holding m
+# with none of C c F t S u before it, --message, --message=); --fixup or --squash
+# anywhere means git writes the subject (fixup!/squash!), so there is none in the
+# command. The value's first line that is not blank is the subject, as far as it is
+# literal: a value that starts with a variable, a command substitution or a backtick, or
+# whose literal head before one holds no blank or colon, is unreadable; `"$(cat <<EOF`
+# gives its body's first line that is not blank (where the delimiter is unquoted, as far
+# as its first $ or backtick); an empty value (`-m ""`) has no subject to judge, and git
+# refuses it unless --allow-empty-message. Each commit is reported with the directory it
+# is aimed at, as the scan followed it: each `cd` (ending at the ) of a subshell), and
+# the commit's own -C, relative to the one before; ~, $HOME and ${HOME} are expanded
+# there, any other variable or `cd -` makes the directory unknown. Not read: a commit
+# run through another command (env, time, command, sudo, nohup, bash -c '...', eval, or
+# a script fed to a shell through a heredoc), and text after an unclosed quote. One
+# linear pass: the per-word string slicing it replaces took 8s on 114 KB and 31s on 228
+# KB (run 1: Z3), and a hook killed by its timeout lets the command through. Output, one
+# line per commit read: N (no message in the command), U (unreadable) or S, then a tab
+# and the directory (empty for the shell's own, \001 in it where unknown), then for S a
+# tab and the subject. Kept free of the single quote so it can sit in one here.
 SUBJECT_SCAN='function cut(x) { return x == ";" || x == "&" || x == "|" || x == "\n" || x == "(" || x == ")" }
 function endw(x) { return x == " " || x == "\t" || cut(x) || x == "<" || x == ">" }
 function add(x) { if (LN < CAP) { L = L x; LN++ } }
@@ -1258,8 +1250,16 @@ function catdoc(   k) {
   while (c[k] == " " || c[k] == "\t") k++
   return c[k] c[k+1] == "<<" && c[k+2] != "<"
 }
-function dollar(   d, depth, mine, p) {
+function arith(   depth) {
+  depth = 0
+  while (i <= n) { if (c[i] == "(") depth++; else if (c[i] == ")") { depth--; if (depth == 0) { i++; return } } i++ }
+}
+function home(   p, h) { h = ENVIRON["HOME"]; for (p = 1; p <= length(h); p++) add(substr(h, p, 1)) }
+function dollar(indq,   d, depth, mine, p) {
   d = c[i+1]
+  if (d == "(" && c[i+2] == "(") { i++; arith(); add("\001"); return }
+  if (PATHW && (c[i+1] c[i+2] c[i+3] c[i+4] == "HOME" && c[i+5] !~ /^[A-Za-z0-9_]$/)) { i += 5; home(); return }
+  if (PATHW && c[i+1] c[i+2] c[i+3] c[i+4] c[i+5] c[i+6] == "{HOME}") { i += 7; home(); return }
   if (d == "(") {
     i += 2; mine = 0
     if (MSG && LN == 0 && !CAPTURE && catdoc()) { mine = 1; CAPTURE = 1; HD = ""; HDQ = 0 }
@@ -1274,7 +1274,7 @@ function dollar(   d, depth, mine, p) {
     while (i <= n && depth > 0) { if (c[i] == "{") depth++; else if (c[i] == "}") depth--; i++ }
     add("\001"); return
   }
-  if (d == "\047") {
+  if (d == "\047" && !indq) {
     i += 2; QUOTED = 1
     while (i <= n && c[i] != "\047") {
       if (c[i] == "\\") { if (c[i+1] == "n") add("\n"); else if (c[i+1] == "t") add("\t"); else add(c[i+1]); i += 2 }
@@ -1296,19 +1296,20 @@ function dq(stop,   d) {
       add("\\"); i++; continue
     }
     if (c[i] == "`") { i++; nest("`"); add("\001"); continue }
-    if (c[i] == "$") { dollar(); continue }
+    if (c[i] == "$") { dollar(1); continue }
     add(c[i]); i++
   }
 }
 function word(stop) {
   L = ""; LN = 0; QUOTED = 0
+  if (PATHW && c[i] == "~" && (c[i+1] == "/" || endw(c[i+1]) || i == n)) { i++; home() }
   while (i <= n) {
     if (endw(c[i]) || (stop != "" && c[i] == stop)) return
     if (c[i] == "`") { i++; QUOTED = 1; nest("`"); add("\001"); continue }
     if (c[i] == "\\") { if (c[i+1] == "\n") { i += 2; continue } QUOTED = 1; add(c[i+1]); i += 2; continue }
     if (c[i] == "\047") { QUOTED = 1; i++; while (i <= n && c[i] != "\047") { add(c[i]); i++ } i++; continue }
     if (c[i] == "\"") { QUOTED = 1; i++; dq(stop); continue }
-    if (c[i] == "$") { dollar(); continue }
+    if (c[i] == "$") { dollar(0); continue }
     add(c[i]); i++
   }
 }
@@ -1358,7 +1359,9 @@ function value(stop) {
   MSG = 1; CAP = 4096; word(stop); MSG = 0; CAP = 256
   return judge(L)
 }
-function commit(stop,   res, fix, k, pre, r) {
+function rel(b, p) { return (p ~ /^\// || b == "") ? p : b "/" p }
+function pathword(stop) { PATHW = 1; MSG = 0; word(stop); PATHW = 0; return L }
+function commit(stop, dir,   res, fix, k, pre, r) {
   res = ""; fix = 0
   while (1) {
     skipbl(); if (atend(stop)) break
@@ -1375,22 +1378,38 @@ function commit(stop,   res, fix, k, pre, r) {
     MSG = 0; word(stop)
     if (L ~ /^--(fixup|squash)(=|$)/) fix = 1
   }
-  print (fix || res == "") ? "N" : res
+  if (fix || res == "") res = "N"
+  print substr(res, 1, 1) "\t" dir (length(res) > 2 ? "\t" substr(res, 3) : "")
 }
-function command(stop) {
+function command(stop,   t, dir) {
   while (1) {
     skipbl(); if (atend(stop)) return
     if (c[i] == "<" || c[i] == ">") { redir(stop); continue }
+    if (c[i] == "(" && c[i+1] == "(") { arith(); continue }
     MSG = 0; word(stop)
-    if (!QUOTED && L ~ /^(if|then|else|elif|do|while|until|!)$/) continue
+    if (!QUOTED && L ~ /^(if|then|else|elif|do|while|until|!|[{])$/) continue
     if (L ~ /^[A-Za-z_][A-Za-z0-9_]*=/) continue
     break
   }
+  if (L == "cd" && !QUOTED) {
+    skipbl()
+    while (!atend(stop) && c[i] == "-" && c[i+1] ~ /^[LPe@]$/ && endw(c[i+2])) { i += 2; skipbl() }
+    if (atend(stop)) { L = ""; LN = 0; PATHW = 1; home(); PATHW = 0; CWD = L }
+    else { t = pathword(stop); CWD = (t == "-" || t == "") ? "\001" : rel(CWD, t) }
+    rest(stop); return
+  }
   if (L != "git" || QUOTED) { rest(stop); return }
-  skipbl(); if (atend(stop)) return
-  MSG = 0; word(stop)
+  dir = CWD
+  while (1) {
+    skipbl(); if (atend(stop)) return
+    MSG = 0; word(stop)
+    if (L == "-C") { skipbl(); if (atend(stop)) return; t = pathword(stop); dir = (t == "") ? "\001" : rel(dir, t); continue }
+    if (L == "-c" || L ~ /^--(git-dir|work-tree|namespace|exec-path|super-prefix|config-env|attr-source)$/) { skipbl(); if (atend(stop)) return; MSG = 0; word(stop); continue }
+    if (L ~ /^-/) continue
+    break
+  }
   if (L != "commit" || QUOTED) { rest(stop); return }
-  commit(stop)
+  commit(stop, dir)
 }
 function rest(stop) {
   while (1) {
@@ -1399,14 +1418,15 @@ function rest(stop) {
     MSG = 0; word(stop)
   }
 }
-function scan(stop,   at) {
-  at = 1
+function scan(stop,   at, cwd) {
+  at = 1; cwd = CWD
   while (i <= n) {
-    if (stop != "" && c[i] == stop) { i++; return }
+    if (stop != "" && c[i] == stop) { i++; CWD = cwd; return }
     if (c[i] == " " || c[i] == "\t") { i++; continue }
     if (c[i] == "\\" && c[i+1] == "\n") { i += 2; continue }
     if (c[i] == "\n") { i++; bodies(); at = 1; continue }
     if (c[i] == ";" || c[i] == "&" || c[i] == "|" || c[i] == ")") { i++; at = 1; continue }
+    if (c[i] == "(" && c[i+1] == "(") { arith(); at = 0; continue }
     if (c[i] == "(") { i++; scan(")"); at = 0; continue }
     if (c[i] == "#") { while (i <= n && c[i] != "\n") i++; continue }
     if ((c[i] == "{" || c[i] == "}") && (i == n || c[i+1] == " " || c[i+1] == "\t" || c[i+1] == "\n" || c[i+1] == ";")) { i++; at = 1; continue }
@@ -1416,22 +1436,6 @@ function scan(stop,   at) {
 }
 { k = split($0, t, ""); for (j = 1; j <= k; j++) c[++n] = t[j]; c[++n] = "\n" }
 END { CAP = 256; i = 1; scan("") }'
-# bad_subject <command>: 0 with BAD_SUBJ, the first subject SUBJECT_OK_RE refuses; 1
-# when there is none; 2 when the scan itself failed (SCAN_RC, awk's status). UNREADABLE
-# is 1 if a message could not be read, and MSG_SEEN 1 if any message is in the command.
-bad_subject() {
-  local out rec subj
-  BAD_SUBJ=""; UNREADABLE=0; MSG_SEEN=0; SCAN_RC=0
-  out=$(printf '%s\n' "$1" | LC_ALL=C awk "$SUBJECT_SCAN") || { SCAN_RC=$?; return 2; }
-  while IFS= read -r rec; do
-    case "$rec" in
-      U) MSG_SEEN=1; UNREADABLE=1 ;;
-      S*) MSG_SEEN=1; subj=${rec#S?}
-          [[ "$subj" =~ $SUBJECT_OK_RE || -n "$BAD_SUBJ" ]] || BAD_SUBJ=$subj ;;
-    esac
-  done <<<"$out"
-  [ -n "$BAD_SUBJ" ]
-}
 # A scan that could not run fails loud (engineering-principles.md §2): read as "nothing
 # found", it would let every subject through.
 scan_failed() {
@@ -1440,32 +1444,67 @@ scan_failed() {
 Nothing was committed. Check that awk runs here (the secret scan needs it too), then run the command again. A person who means this commit runs it themselves: this guard reads only an assistant's commands."
   exit 0
 }
-if [[ $SUBJECT_SEEN -eq 1 && $SUBJECT_SKIP -eq 0 ]]; then
-  if ! change_types "$SUBJECT_CT"; then
-    # The list cannot be read, so no subject can be judged: a commit that carries its
-    # message is stopped, naming the value, never checked against a guess (owner, D37 a).
-    SUBJECT_OK_RE='^'                       # every subject passes: only MSG_SEEN is wanted
-    bad_subject "$NORM"; [[ $SCAN_RC -eq 0 ]] || scan_failed
-    if [[ $MSG_SEEN -eq 1 ]]; then
-      deny "⛔ BLOCKED: CHANGE_TYPES in $CONF_NAME holds what is not a change type: $CT_BAD. A change type is a word of lowercase letters, digits and hyphens that starts with a letter (CHANGE_TYPES=feature fix feat; or off, alone), so this commit's subject cannot be checked until the value is fixed.
+SCAN_RC=0
+SUBJ_RECS=$(printf '%s\n' "$COMMAND" | LC_ALL=C awk "$SUBJECT_SCAN") || { SCAN_RC=$?; scan_failed; }
+# Which list judges them, from the commits the scan read and nothing else (run 2: R4a —
+# the quote-blind segment loop let a `git -C "$d" commit` named in a heredoc body turn
+# the check off for the real commit). Each is resolved where it is aimed. One aimed at
+# another repository, at a directory the guard cannot resolve, at a repository
+# concluding a merge, or two aimed at worktrees whose confs set different lists, and the
+# check stands down for the whole command: the records do not say which subject is
+# whose. commit-msg and item 8 read those. PROTECTED_BRANCHES=off is no worktree
+# workflow, not no commit words, so it is not consulted here.
+SUBJ_N=0; SUBJ_SKIP=0; SUBJ_CT=""
+while IFS= read -r _rec; do
+  [ -n "$_rec" ] || continue
+  _rest=${_rec#?$'\t'}; _dir=${_rest%%$'\t'*}
+  case "$_dir" in *$'\001'*) SUBJ_SKIP=1; break ;; esac
+  resolve_target "$_dir"
+  if [[ $IN_THIS_PROJECT -eq 0 || -z "$TARGET_ROOT" || $MERGE_IN_PROGRESS -eq 1 ]]; then SUBJ_SKIP=1; break; fi
+  SUBJ_N=$((SUBJ_N+1))
+  if [[ $SUBJ_N -eq 1 ]]; then SUBJ_CT=$CT_RAW
+  elif [[ "$CT_RAW" != "$SUBJ_CT" ]]; then SUBJ_SKIP=1; break; fi
+done <<<"$SUBJ_RECS"
+[[ $SUBJ_N -gt 0 && $SUBJ_SKIP -eq 0 ]] || exit 0
+# judge_subjects: 0 with BAD_SUBJ, the first subject SUBJECT_OK_RE refuses; 1 when there
+# is none. UNREADABLE is 1 if a message could not be read, MSG_SEEN 1 if any is there.
+judge_subjects() {
+  local rec rest subj
+  BAD_SUBJ=""; UNREADABLE=0; MSG_SEEN=0
+  while IFS= read -r rec; do
+    rest=${rec#?$'\t'}
+    case "$rec" in
+      U*) MSG_SEEN=1; UNREADABLE=1 ;;
+      S*) MSG_SEEN=1; subj=${rest#*$'\t'}
+          [[ "$subj" =~ $SUBJECT_OK_RE || -n "$BAD_SUBJ" ]] || BAD_SUBJ=$subj ;;
+    esac
+  done <<<"$SUBJ_RECS"
+  [ -n "$BAD_SUBJ" ]
+}
+if ! change_types "$SUBJ_CT"; then
+  # The list cannot be read, so no subject can be judged: a commit that carries its
+  # message is stopped, naming the value, never checked against a guess (owner, D37 a).
+  SUBJECT_OK_RE='^'                       # every subject passes: only MSG_SEEN is wanted
+  judge_subjects
+  if [[ $MSG_SEEN -eq 1 ]]; then
+    deny "⛔ BLOCKED: CHANGE_TYPES in $CONF_NAME holds what is not a change type: $CT_BAD. A change type is a word of lowercase letters, digits and hyphens that starts with a letter (CHANGE_TYPES=feature fix feat; or off, alone), so this commit's subject cannot be checked until the value is fixed.
 
 Nothing was committed. Tell the project owner what is wrong with the value; fixing it is their call — do not edit it yourself to get past this block.
 
 A person who means this commit runs it themselves: this guard reads only an assistant's commands, and git's commit-msg hook warns them of the value and stops nothing."
-      exit 0
-    fi
-  elif [[ $CT_OFF -eq 0 ]]; then
-    # The pattern is commit-msg's, byte for byte (merge-gate.test.sh compares).
-    SUBJECT_TYPES="$CT_WORDS ci"
-    SUBJECT_OK_RE="^((${SUBJECT_TYPES// /|})(\\([^()]+\\))?!?:|Merge ((remote-tracking )?branch(es)? '|tags? '|commits? '|pull request #|[a-z][a-z0-9+.-]*://|/)|Revert \"|Reapply \"|(fixup|squash|amend)! )"
-    _words=""; for _w in $SUBJECT_TYPES; do _words="$_words  $_w:"; done
-    bad_subject "$NORM"; _bad=$?; [[ $SCAN_RC -eq 0 ]] || scan_failed
-    if [[ $_bad -eq 0 ]]; then
-      _hint=""
-      case "$BAD_SUBJ" in feat:*|feat\(*|feat!*)
-        case " $CT_WORDS " in *" feature "*) case " $CT_WORDS " in *" feat "*) ;; *) _hint=" For feat, write feature." ;; esac ;; esac ;;
-      esac
-      deny "⛔ BLOCKED: this commit's subject starts \"${BAD_SUBJ:0:60}\", and a subject here starts with one of:
+    exit 0
+  fi
+elif [[ $CT_OFF -eq 0 ]]; then
+  # The pattern is commit-msg's, byte for byte (merge-gate.test.sh compares).
+  SUBJECT_TYPES="$CT_WORDS ci"
+  SUBJECT_OK_RE="^((${SUBJECT_TYPES// /|})(\\([^()]+\\))?!?:|Merge ((remote-tracking )?branch(es)? '|tags? '|commits? '|pull request #|[a-z][a-z0-9+.-]*://|/|\\.\\.?/|[^ ]+:[^ ])|Revert \"|Reapply \"|(fixup|squash|amend)! )"
+  _words=""; for _w in $SUBJECT_TYPES; do _words="$_words  $_w:"; done
+  if judge_subjects; then
+    _hint=""
+    case "$BAD_SUBJ" in feat:*|feat\(*|feat!*)
+      case " $CT_WORDS " in *" feature "*) case " $CT_WORDS " in *" feat "*) ;; *) _hint=" For feat, write feature." ;; esac ;; esac ;;
+    esac
+    deny "⛔ BLOCKED: this commit's subject starts \"${BAD_SUBJ:0:60}\", and a subject here starts with one of:
 $_words
 A scope and a ! may sit between the word and its colon: fix(hooks):  refactor(hooks)!:  — the ! marks a change that those who use the project must act on when they take it.$_hint
 
@@ -1474,17 +1513,15 @@ Nothing was committed. Run the command again with the subject's first word chang
 It is refused now because, once the commit is on the branch, renaming it means rewriting the branch: /pre-merge-check item 8 refuses a branch that carries it.
 
 A person who means this subject runs the commit themselves: this guard reads only an assistant's commands, and git's commit-msg hook reminds them and stops nothing. If this project uses another word, the project owner can add it to CHANGE_TYPES in $CONF_NAME. That is the owner's call — do not add it yourself to get past this block; ask."
-      exit 0
-    elif [[ $UNREADABLE -eq 1 ]]; then
-      deny "⛔ BLOCKED: this commit's message is in the command, but its first line is not written out there — it starts with a variable or a command substitution — so the guard cannot read the subject's first word, which must be one of:
+    exit 0
+  elif [[ $UNREADABLE -eq 1 ]]; then
+    deny "⛔ BLOCKED: this commit's message is in the command, but its first line is not written out there — it starts with a variable or a command substitution — so the guard cannot read the subject's first word, which must be one of:
 $_words
 
 Nothing was committed. Write the first line out — git commit -m \"<type>: <what changed>\" -m \"\$BODY\" — or put the message in a file and commit with -F <file>: git's commit-msg hook reads that one.
 
 A person runs the commit themselves if they mean it as written: this guard reads only an assistant's commands. If this project uses another word, the project owner can add it to CHANGE_TYPES in $CONF_NAME. That is the owner's call — do not add it yourself to get past this block; ask."
-      exit 0
-    fi
+    exit 0
   fi
 fi
-
 exit 0

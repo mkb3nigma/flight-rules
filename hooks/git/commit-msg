@@ -138,7 +138,7 @@ subject_reminder() {
     [ -n "$subj" ] || return 0
     # The pattern is the agent guard's, byte for byte (merge-gate.test.sh compares).
     SUBJECT_TYPES="$CT_WORDS ci"
-    SUBJECT_OK_RE="^((${SUBJECT_TYPES// /|})(\\([^()]+\\))?!?:|Merge ((remote-tracking )?branch(es)? '|tags? '|commits? '|pull request #|[a-z][a-z0-9+.-]*://|/)|Revert \"|Reapply \"|(fixup|squash|amend)! )"
+    SUBJECT_OK_RE="^((${SUBJECT_TYPES// /|})(\\([^()]+\\))?!?:|Merge ((remote-tracking )?branch(es)? '|tags? '|commits? '|pull request #|[a-z][a-z0-9+.-]*://|/|\\.\\.?/|[^ ]+:[^ ])|Revert \"|Reapply \"|(fixup|squash|amend)! )"
     if [[ "$subj" =~ $SUBJECT_OK_RE ]]; then return 0; fi
     for w in $SUBJECT_TYPES; do words="$words  $w:"; done
     {
