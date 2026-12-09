@@ -1218,10 +1218,11 @@ while [ $k -lt ${#CONT_NAME[@]} ]; do
     for core in "${DANGER_ANY[@]}"; do cont_check deny feat "$name" "$shape" "$fmt" "$core"; done
     for core in "${SAFE[@]}"; do cont_check allow main "$name" "$shape" "$fmt" "$core"; done
     # The secret scan: the same continued commit, from the repo with the key staged and
-    # from its control.
-    c=$(cont "$shape" 'git commit -m x' "$GEN_KEY"); N_CONT=$((N_CONT+1))
+    # from its control. Its subject is one a commit-subject check would pass, so the
+    # control's allow is the scan's alone.
+    c=$(cont "$shape" 'git commit -m "fix: x"' "$GEN_KEY"); N_CONT=$((N_CONT+1))
     gen_check_key deny feat "$name:key staged" "$(printf "$fmt" "$c")"
-    cont_check allow feat "$name:nothing staged" "$shape" "$fmt" 'git commit -m x'
+    cont_check allow feat "$name:nothing staged" "$shape" "$fmt" 'git commit -m "fix: x"'
     i=$((i+1))
   done
   k=$((k+1))
