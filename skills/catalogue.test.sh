@@ -181,7 +181,7 @@ echo "A guide's topic files: rule shape, unique IDs, size, and the source map:"
 # ways (owner, 2026-11-12). guide_verdict <dir>: one line per problem. Lines are counted
 # by awk, not wc -l, which skips a last line with no newline after it: perception.md
 # passed the limit at 151 lines that way (Gemini's review of feature/ux-rules, 2026-12-09).
-# The limits are the owner's: 120 and 150 until D42 (2026-12-09) raised them, when a
+# The limits are the owner's: 120 and 150 until the owner raised them (2026-12-09), when a
 # review fix to a rule in a full file could not fit without cutting other rules' clauses.
 # Each is written here once; the fixture's expected messages below pin the values.
 GUIDE_SKILL_MAX=150 GUIDE_TOPIC_MAX=200
@@ -231,6 +231,18 @@ if [ -n "$T" ]; then
       "names UX-Z07" "UX-B09 is a" "Lower-case prefix" "Bare prefix" "Long prefix"; do
     grep -q -- "$want" <<<"$v" && ok "the fixture's \"$want\" is caught" || bad "the fixture's \"$want\" was not caught: $v"
   done
+  # At the limits exactly, nothing is said of size: a SKILL.md of $GUIDE_SKILL_MAX lines,
+  # front matter counted, and a topic file of $GUIDE_TOPIC_MAX. A file with a malformed
+  # rule line sits beside them, so the same run must say something: a check that died
+  # before deciding says nothing, and would pass the silence alone.
+  mkdir -p "$T/at"
+  { printf -- '---\nname: g\n---\n'; for i in $(seq $((GUIDE_SKILL_MAX - 3))); do echo filler; done; } > "$T/at/SKILL.md"
+  for i in $(seq "$GUIDE_TOPIC_MAX"); do echo filler; done > "$T/at/topic.md"
+  printf -- '- **A1** [opinion] Not a kind.\n' > "$T/at/bad.md"
+  v=$(guide_verdict "$T/at")
+  say "$(nlines "$T/at/SKILL.md") $(nlines "$T/at/topic.md")" "$GUIDE_SKILL_MAX $GUIDE_TOPIC_MAX" "…the at-limit fixture is built at the limits"
+  grep -q "bad.md" <<<"$v" && ok "…the at-limit run says something (its malformed line)" || bad "the at-limit run said nothing: the check may have died: $v"
+  grep -qE "SKILL.md is over|topic.md is [0-9]+ lines" <<<"$v" && bad "a file at the limit was reported over it: $v" || ok "…and a SKILL.md and a topic file at the limits are not reported"
   rm -rf "$T"
 fi
 
@@ -279,6 +291,10 @@ if [ -n "$T" ]; then
   grep -qF 'UX-A,' <<<"$v" && bad "a letter the score names was reported: $v" || ok "…and a letter the score names is not reported"
   printf 'no table\n' > "$T/n/SKILL.md"; printf '## The score\n' > "$T/n/audit.md"
   grep -qF 'reading the wrong thing' <<<"$(audit_verdict "$T/n")" && ok "…and a SKILL.md with no table is named as read wrong" || bad "a SKILL.md with no table passed"
+  # A table, and an audit.md with no score section: the guard after the table's is reached.
+  mkdir -p "$T/s"; cp "$T/g/SKILL.md" "$T/g/a.md" "$T/g/z.md" "$T/g/none.md" "$T/s/"
+  printf '## Findings\n\n`UX-A` `UX-Z`\n' > "$T/s/audit.md"
+  grep -qF "no '## The score' section read" <<<"$(audit_verdict "$T/s")" && ok "…and an audit.md with no score section is named as read wrong" || bad "an audit.md with no score section passed"
   rm -rf "$T"
 fi
 
