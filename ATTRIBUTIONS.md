@@ -167,7 +167,7 @@ practice they add beyond a criterion, and the markup they ask for, rest on W3C's
 supporting documents: the **[WAI-ARIA Authoring Practices](https://www.w3.org/WAI/ARIA/apg/)**
 (the modal dialog pattern, the keyboard interface, *Read Me First*, the sortable table),
 the **[WAI Tables Tutorial](https://www.w3.org/WAI/tutorials/tables/)**, *Understanding
-WCAG 2.2* for 1.3.2, 1.3.3, 1.4.10, 1.4.13, 2.1.4, 2.4.2 and 2.5.2, techniques ARIA21 and G212,
+WCAG 2.2* for 1.3.2, 1.3.3, 1.4.10, 1.4.13, 2.1.4, 2.4.2 and 2.5.2, techniques ARIA21, G212 and G225,
 failures F54 and F101, and ACT rule b4f0c3; and on MDN's pages on the `dialog` element,
 the `hover` media feature and `aria-disabled`. `forms.md` also follows the **[GOV.UK
 Design System](https://design-system.service.gov.uk/)** (the error summary and the
@@ -203,6 +203,52 @@ Style Guide](https://learn.microsoft.com/en-us/style-guide/capitalization)**
 elements list, and MDN's `Window.alert()` and `Window.confirm()`. No text is taken
 beyond the short quotations `UPSTREAMS.md` records; each is summarised in this skill's
 own words and named beside its rule.
+
+`visual-craft.md`, how a finished screen is put together, rests on Nielsen Norman Group's
+*Photos as Web Content* (Nielsen, 2010), *Microcontent* (Loranger and Nielsen, 2017),
+*113 Design Guidelines for Homepage Usability* (Nielsen, 2001) and *The Illusion of
+Completeness* (Flaherty, 2016); Apple's **[Human Interface
+Guidelines](https://developer.apple.com/design/human-interface-guidelines/icons)**
+(*Icons*, *SF Symbols*); Butterick's **[Practical
+Typography](https://practicaltypography.com/bold-or-italic.html)** (*Bold or italic*);
+the GOV.UK Design System's *Type scale*; *Understanding WCAG 2.2* for 1.4.10, on
+carousels, with technique G225 (UX-K12); CSS Backgrounds and Borders Level 3 (§4.2, by
+analogy); and MDN's `text-wrap`, scroll snap, `<blend-mode>` and `mix-blend-mode`. Two
+rule lists give ideas only, no text: Anthropic's
+**[`frontend-design`](https://github.com/anthropics/skills)** skill (`anthropics/skills`,
+Apache 2.0, `skills/frontend-design/SKILL.md` read at `c82f95bc`), for the tells of a
+generated page (UX-K03, UX-K04); and Vercel's **[Web Interface
+Guidelines](https://github.com/vercel-labs/web-interface-guidelines)**
+(`vercel-labs/web-interface-guidelines`, MIT, read at `434b7f91`), for concentric nested
+radii and optical alignment (UX-K08, UX-K11). Not taken from them: the rest of
+`frontend-design`'s process and traits; Vercel's Title Case for headings and buttons,
+against UX-V12, and its preference for APCA over WCAG 2 contrast, against UX-A08;
+GOV.UK's "Do not use italics" (its style guide), stricter than UX-K04. `perception.md`'s
+icon swap (UX-V13) adapts `emilkowalski/skills`, `skills/emil-design-eng/SKILL.md` (MIT,
+read at `f2a50de0`), on blur in a crossfade, concept only; its reduced-motion clause
+rests on WCAG 2.2's errata of 2025-06-27. `cognition.md`'s one call to action (UX-C02)
+cites the GOV.UK Design System's *Button*. `perception.md`'s unsplit words (UX-V14) rest
+on MDN's `overflow-wrap`, `word-break`, `hyphens` and `min-width`; `visual-craft.md`'s
+even last row (UX-K14) takes only its technique from MDN's *Mastering wrapping of flex
+items*. Where a part of a rule rests on the owner's verdict from a demo and no source
+(UX-K02, UX-K06, UX-K12, UX-K14), the rule says so. No text is taken beyond the short
+quotations `UPSTREAMS.md` records.
+
+`theme-setup.md`, how a project chooses its theme into its design record, ships no theme:
+its starting values are this guide's, each colour pair measured for contrast. Its choices
+rest on MDN's `oklch()` and Björn Ottosson's *[A perceptual color space for image
+processing](https://bottosson.github.io/posts/oklab/)* (Oklab, 2020) for perceived
+lightness; Butterick's *Monospaced fonts*; *Understanding WCAG 2.2* for 1.4.11, on a
+field's border; Apple's *Dark Mode* guidelines, on elevated surfaces; MDN's *Mastering
+wrapping of flex items*, for the filled grid's technique; and, for ideas only, the same
+two rule lists as `visual-craft.md`: `frontend-design`, for the default palette and type
+an assistant reaches for and the monospace label as template chrome (UX-T01, UX-T05,
+UX-T06), and Vercel's guidelines, for tinted greys, translucent borders and layered
+shadows (UX-T04, UX-T08, UX-T09). Changed in the taking: Vercel's translucent borders are
+kept for dividers only, as a field's edge must meet 3:1 (UX-A09). Choosing lightness per
+hue, cool-tinted greys, one light source, softened dark colours, the level of decoration
+and the two feature layouts rest on the owner's verdicts from demos, and each item says
+so. No text is taken beyond the short quotations `UPSTREAMS.md` records.
 
 `perception.md`, `cognition.md`, `states.md` and `forms.md` restate published findings in their own
 words, each named with its source: Hick (1952) and Hyman (1953); Fitts (1954); the

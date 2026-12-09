@@ -69,8 +69,8 @@ even where accessibility scores 5.
 
 One score per area, from that area's findings in the register: **accessibility** (the
 `UX-A` rules), **states** (`UX-S`), **forms** (`UX-F`; a criterion its findings carry or
-keep counts here), **perception** (`UX-V`), **cognition** (`UX-C`) and the **design
-record** (the "record" findings).
+keep counts here), **perception** (`UX-V`), **visual craft** (`UX-K`), **cognition**
+(`UX-C`) and the **design record** (the "record" findings).
 Take the worst Rating among the area's findings, and whether a finding at that Rating
 is on the main task:
 

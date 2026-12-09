@@ -88,18 +88,17 @@ failures sit. WCAG numbers in brackets: https://www.w3.org/TR/WCAG22/
   sit where the safe action usually is, and is kept away from the control used most
   often: distance prevents the slip that a large target invites.
 - **UX-F28** [rule of thumb] A button's visible text says what it does — "Save changes",
-  "Delete project", "Pay" — not "OK" or "Submit", so it is understood out of context
-  (GOV.UK Design System, *Button*: text "describing the action it performs"). A screen
-  reader reaches a button out of its context, by Tab or from a list of the page's
-  buttons (NVDA's elements list). A button repeated on each row keeps its short visible
-  text ("Edit") and names its row in its accessible name ("Edit invoice 42"), the
-  visible text first (UX-A19; Understanding 2.5.3); an icon-only button needs no visible
-  text, and its name is UX-A18's. A message that only asks to be acknowledged may say
-  "OK", and the browser's own `alert()` and `confirm()` take only a message, so their
-  buttons cannot be renamed (MDN): `confirm()` is acceptable only where the action can
-  be undone, and a confirmation of what cannot be is UX-F21's. WCAG asks less: a label
-  describes its purpose (2.4.6, UX-A22), and a control's accessible name contains its
-  visible text (2.5.3, UX-A19); 2.4.4 (UX-A24) is for links and covers no button.
+  "Delete project", "Pay" — not "OK" or "Submit", so it is understood out of context, as
+  a screen reader meets it by Tab or in a list of the page's buttons (GOV.UK Design
+  System, *Button*; NVDA's elements list). A button repeated on each row keeps short
+  visible text ("Edit") and names its row in its accessible name, visible text first
+  ("Edit invoice 42": UX-A19; Understanding 2.5.3); an icon-only button needs no visible
+  text, its name is UX-A18's. A message that only asks to be acknowledged may say "OK";
+  the browser's `alert()` and `confirm()` take only a message, so their buttons cannot be
+  renamed (MDN), and `confirm()` serves only an action that can be undone: confirming
+  what cannot be is UX-F21's. WCAG asks less: a label describes its purpose (2.4.6,
+  UX-A22), the accessible name contains the visible text (2.5.3, UX-A19); 2.4.4 (UX-A24)
+  is for links and covers no button.
 - **UX-F23** [rule of thumb] Leaving a form with unsaved changes warns the person, or the
   form saves a draft as it goes.
 
