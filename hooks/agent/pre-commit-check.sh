@@ -589,21 +589,21 @@ worktree_route() {
     printf '%s is checked out in no live worktree. These bring in the commits origin/%s has that it lacks, if any; if git refuses, read its message (diverged, never pushed, or unreachable) and stop and ask.\n' \
       "$int" "$int"
   fi
-  printf '  cd %s && \\\n' "$(shq "${root:-.}")"
+  printf '  cd %s &&\n' "$(shq "${root:-.}")"
   if [ -z "$remotes" ]; then
     :
   elif [ -n "$holder" ] && [ "$holder" = "$root" ]; then
-    printf '    git pull --ff --no-rebase origin %s && \\\n' "$(shq "$int")"
+    printf '    git pull --ff --no-rebase origin %s &&\n' "$(shq "$int")"
   elif [ -n "$holder" ]; then
-    printf '    git -C %s pull --ff --no-rebase origin %s && \\\n' "$(shq "$holder")" "$(shq "$int")"
+    printf '    git -C %s pull --ff --no-rebase origin %s &&\n' "$(shq "$holder")" "$(shq "$int")"
   elif ! "${GIT[@]}" show-ref --verify --quiet "refs/heads/$int"; then
-    printf '    git fetch origin && \\\n    git branch --track %s origin/%s && \\\n' "$(shq "$int")" "$(shq "$int")"
+    printf '    git fetch origin &&\n    git branch --track %s origin/%s &&\n' "$(shq "$int")" "$(shq "$int")"
   else
-    printf '    git fetch origin && \\\n'
-    printf '    { git merge-base --is-ancestor origin/%s %s || git fetch origin %s:%s; } && \\\n' \
+    printf '    git fetch origin &&\n'
+    printf '    { git merge-base --is-ancestor origin/%s %s || git fetch origin %s:%s; } &&\n' \
       "$(shq "$int")" "$(shq "$int")" "$(shq "$int")" "$(shq "$int")"
   fi
-  printf '    git worktree add %s/<name> -b %s %s && \\\n' "$(shq "$WORKTREE_DIR")" "$1" "$(shq "$int")"
+  printf '    git worktree add %s/<name> -b %s %s &&\n' "$(shq "$WORKTREE_DIR")" "$1" "$(shq "$int")"
   printf '    cd %s/<name>' "$(shq "$WORKTREE_DIR")"
 }
 resolve_target() {

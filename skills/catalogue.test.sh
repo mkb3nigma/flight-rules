@@ -416,6 +416,40 @@ if [ -n "$T" ]; then
   rm -rf "$T"
 fi
 
+# A command a skill or rule gives the assistant must be one the agent guard lets it run.
+# The guard refuses a command that continues a line with `\` and names git (#239), and
+# the skills' own stamp, feature-start's three steps and pr-create's body did, as
+# written (0.30.0 release review, P3-1). Read as the guard reads it: a block holding a
+# line that ends in an odd run of `\` and naming git as a word anywhere.
+# continued_git <file>…: "<file>:<line of the fence>" for each such fenced block.
+continued_git() {
+  awk '
+    FNR == 1 { inb = 0 }
+    /^[[:space:]]*```/ {
+      if (inb) { if (cont && git) print FILENAME ":" start; inb = 0 }
+      else { inb = 1; cont = 0; git = 0; start = FNR }
+      next
+    }
+    inb {
+      if (match($0, /\\+$/) && RLENGTH % 2 == 1) cont = 1
+      if ($0 ~ /(^|[^[:alnum:]_.-])git([^[:alnum:]_.-]|$)/) git = 1
+    }' "$@"
+}
+echo "No command in a skill or rule continues a line with \\ and names git (#239):"
+CG_FILES=$(find skills rules .flight-rules/skills -name '*.md' 2>/dev/null | sort)
+[ -n "$CG_FILES" ] || bad "no skill or rule files found — this test is reading the wrong thing"
+# shellcheck disable=SC2086
+cg=$(continued_git $CG_FILES)
+[ -z "$cg" ] && ok "$(wc -l <<<"$CG_FILES" | tr -d ' ') files, none" || bad "the guard refuses these blocks as written: $(tr '\n' ' ' <<<"$cg")"
+T=$(mktemp -d) || { bad "could not make a temp dir for the continuation fixture"; T=""; }
+if [ -n "$T" ]; then
+  printf '%s\n' 'Run:' '  ```bash' '  git notes add -f \' '    HEAD' '  ```' > "$T/wrapped.md"
+  printf '%s\n' '```bash' 'git notes add -f -m x HEAD &&' '  ls \\' '```' '```sh' 'ls \' '  -la' '```' > "$T/fine.md"
+  say "$(continued_git "$T/wrapped.md")" "$T/wrapped.md:2" "…a wrapped git command in an indented fence is caught"
+  say "$(continued_git "$T/fine.md")" "" "…and a line ending in &&, an even run of \\, or a wrapped command naming no git is not"
+  rm -rf "$T"
+fi
+
 echo "Plugin description names every skill that has a slash command in it:"
 for s in $(grep -oE '/[a-z-]+' .claude-plugin/plugin.json | tr -d / | sort -u); do
   grep -q "^$s\$" <<<"$SKILLS" || bad "plugin.json mentions /$s, which does not ship"

@@ -68,8 +68,8 @@ Project parameters: `{PROTECTED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_D
      work included, though git prints an error as it does — then run this step again.
      Otherwise origin's commits it lacks come in by fast-forward, if there are any:
      ```bash
-     git merge-base --is-ancestor origin/{INTEGRATION_BRANCH} {INTEGRATION_BRANCH} \
-       || git fetch origin {INTEGRATION_BRANCH}:{INTEGRATION_BRANCH}
+     git merge-base --is-ancestor origin/{INTEGRATION_BRANCH} {INTEGRATION_BRANCH} ||
+       git fetch origin {INTEGRATION_BRANCH}:{INTEGRATION_BRANCH}
      ```
      Equal or ahead, nothing moves; behind, it fast-forwards. Refused — diverged
      (merging them needs a checkout of it), never pushed, or unreachable; git's message
@@ -86,9 +86,9 @@ Project parameters: `{PROTECTED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_D
      a project that promotes by PR this range is never empty, and the reverse range
      below read every such repo as diverged (0.27.0 release review):
      ```bash
-     t=$(git merge-tree --write-tree {INTEGRATION_BRANCH} origin/main) \
-       && [ "$t" = "$(git rev-parse '{INTEGRATION_BRANCH}^{tree}')" ] \
-       && echo "NOTHING TO RECONCILE"
+     t=$(git merge-tree --write-tree {INTEGRATION_BRANCH} origin/main) &&
+       [ "$t" = "$(git rev-parse '{INTEGRATION_BRANCH}^{tree}')" ] &&
+       echo "NOTHING TO RECONCILE"
      ```
      `NOTHING TO RECONCILE` → merging `main` in would change no file: say so in one
      line and go on to step 5. Anything else — a conflict, or git older than 2.38, which
@@ -132,17 +132,16 @@ Project parameters: `{PROTECTED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_D
    p=${FLIGHT_RULES_PROTECTED_BRANCHES-}; [ -n "$p" ] || p='{PROTECTED_BRANCHES}'
    [ -n "$p" ] || p='^(main|master|dev|develop|development|staging|stage|qa|uat|prod|production)$|^release(/|$)'
    case $p in off|none) p='^$' ;; esac   # protects nothing: only the integration branch is left out
-   git rev-parse -q --verify refs/heads/{INTEGRATION_BRANCH} >/dev/null \
-     || git rev-parse -q --verify refs/remotes/origin/{INTEGRATION_BRANCH} >/dev/null \
-     || echo "COULD NOT COUNT: no {INTEGRATION_BRANCH}, local or origin/"
+   git rev-parse -q --verify refs/heads/{INTEGRATION_BRANCH} >/dev/null ||
+     git rev-parse -q --verify refs/remotes/origin/{INTEGRATION_BRANCH} >/dev/null ||
+     echo "COULD NOT COUNT: no {INTEGRATION_BRANCH}, local or origin/"
    printf '' | grep -E -e "$p" >/dev/null 2>&1 || [ $? -eq 1 ] || echo "COULD NOT COUNT: the protected pattern does not compile"
    l=$(git worktree list --porcelain) || echo "COULD NOT COUNT: git worktree list failed"
-   printf '%s\n' "$l" | sed -n 's|^branch refs/heads/||p' \
-     | grep -vixF '{INTEGRATION_BRANCH}' | grep -viE -e "$p" \
-     | while IFS= read -r b; do
-         n=$(git rev-list --count "refs/heads/$b" --ignore-missing \
-               --not refs/heads/{INTEGRATION_BRANCH} refs/remotes/origin/{INTEGRATION_BRANCH}) \
-           || { echo "COULD NOT COUNT: $b"; continue; }
+   printf '%s\n' "$l" | sed -n 's|^branch refs/heads/||p' |
+     grep -vixF '{INTEGRATION_BRANCH}' | grep -viE -e "$p" |
+     while IFS= read -r b; do
+         n=$(git rev-list --count "refs/heads/$b" --ignore-missing --not refs/heads/{INTEGRATION_BRANCH} refs/remotes/origin/{INTEGRATION_BRANCH}) ||
+           { echo "COULD NOT COUNT: $b"; continue; }
          [ "$n" -gt 0 ] && echo "$b"
        done
    ```

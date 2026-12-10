@@ -751,7 +751,9 @@ Guards that fire on the assistant's own events, before git ever runs:
   file with another tool. The cost: every wrapped git
   command an assistant writes is refused, `git log \⏎ --oneline` on a feature branch
   included, and so is a command that continues any line and names git on another. A
-  continued command with no git in it is judged as before. The guard reads only an
+  continued command with no git in it is judged as before. flight-rules' own skills,
+  rules and printed routes write none (`skills/catalogue.test.sh` checks the skills and
+  rules; `pre-commit-check.test.sh` feeds the route back). The guard reads only an
   assistant's commands, so a person is never refused by it and can run the command as it
   stands. A redirect is not a
   split point: glued to a word the guard reads — the git verb, a flag or the target

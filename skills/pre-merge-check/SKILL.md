@@ -197,10 +197,7 @@ green to a human and red to CI — then:
   `"`, `$` or backtick in a command or its output is written as it is (a `'` in it is
   written `'\''`):
   ```bash
-  git notes --ref=pre-merge-check add -f \
-    -m "passed: $(date -u +%Y-%m-%dT%H:%M:%SZ) branch:$(git branch --show-current) tree:$(git rev-parse 'HEAD^{tree}')" \
-    -m 'ran: <command> → exit 0, <last line>' \
-    HEAD
+  git notes --ref=pre-merge-check add -f -m "passed: $(date -u +%Y-%m-%dT%H:%M:%SZ) branch:$(git branch --show-current) tree:$(git rev-parse 'HEAD^{tree}')" -m 'ran: <command> → exit 0, <last line>' HEAD
   ```
 
 Always end with: this command does not merge or push; warnings are non-blocking but

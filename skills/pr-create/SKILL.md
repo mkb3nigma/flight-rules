@@ -70,11 +70,18 @@ platform guarantees and the failure in full — read it before stacking.
 3. Summarize `git log <base>..HEAD` (one user-facing bullet per commit) and
    `git diff <base>...HEAD --stat` (files-changed summary), then create the PR:
 
+Write the body below to a file outside the work tree (a temporary file), then create
+the PR from it, on one line. A body given inline (`--body "$(cat <<'EOF' …)"`) on lines
+continued with `\` is refused by the agent guard whenever it names git, as this one
+does:
+
 ```bash
-gh pr create \
-  --base <base> \
-  --title "<title>" \
-  --body "$(cat <<'EOF'
+gh pr create --base <base> --title "<title>" --body-file <the body file>
+```
+
+The body:
+
+```markdown
 <STACK MEMBERS ONLY — delete this line otherwise:>
 > 📚 Layer <i> of a `gh stack`. Merges bottom-up with the layers below it.
 <HOTFIX PRs ONLY — delete this line otherwise:>
@@ -105,8 +112,6 @@ gh pr create \
 - [ ] (UI changes) responsive layout + keyboard navigation verified
 
 <the assistant's attribution footer, if the environment specifies one — else omit>
-EOF
-)"
 ```
 
 Do not open a PR with ❌ rows unless the user overrides. The **Testing** rows ship
