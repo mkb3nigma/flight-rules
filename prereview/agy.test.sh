@@ -45,7 +45,9 @@ if mode == "respint": res["response"] = 5
 if mode == "resplist": res["response"] = ["PRE-REVIEW COMPLETE: 1 findings"]
 if mode == "error": res["status"], res["error"] = "ERROR", "stub error"
 if mode == "nostatus": del res["status"], res["error"]
-if mode == "truncated": res["response"] = "The subject was cut: <truncated 41033 bytes>.\nPRE-REVIEW COMPLETE: 0 findings"
+# The marker built at run time: written out, it sat in this file, and a review of a diff
+# holding the file would quote it and fail (0.30.0 fix review, XF2).
+if mode == "truncated": res["response"] = "The subject was cut: <%s %d bytes>.\nPRE-REVIEW COMPLETE: 0 findings" % ("truncated", 41033)
 out = [json.dumps(e) for e in run]
 if mode == "noinit": out.pop(0)
 if mode == "noresult": out.pop()

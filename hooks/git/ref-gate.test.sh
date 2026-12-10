@@ -239,7 +239,7 @@ conf_case "a pattern starting with - is a pattern"   "PR_ONLY_BRANCHES=-x|^nope\
 D=$(make_repo "PR_ONLY_BRANCHES=^(main" armed); off_main "$D"
 OUT=$(git -C "$D" branch -f main "$(git -C "$D" rev-parse feature/x)" 2>&1); RC=$?
 if [ "$RC" -ne 0 ] && grep -qF 'PR_ONLY_BRANCHES DOES NOT COMPILE' <<<"$OUT" && grep -qF '^(main' <<<"$OUT" \
-   && grep -A1 -F "FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' \\" <<<"$OUT" | grep -qF '<the same command>' \
+   && grep -qF "FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' <the same command>" <<<"$OUT" \
    && grep -qF 'if main is not a branch it means' <<<"$OUT"; then
     PASS=$((PASS+1)); printf '  ✅ …refused naming the pattern, with the command that lands its fix\n'
 else
@@ -305,7 +305,7 @@ git -C "$D" commit -qm "feature: p" >/dev/null 2>&1 || die "could not commit on 
 git -C "$D" checkout -q feature/x
 OUT=$(git -C "$D" cherry-pick pick 2>&1); RC=$?
 say "$([ "$RC" -ne 0 ] && git -C "$D" rev-parse feature/x)" "$AHEAD" "…a cherry-pick onto it is refused"
-say "$(grep -A1 -F "FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' \\" <<<"$OUT" | grep -c 'git cherry-pick --continue')" "1" "…naming its --continue, with the pattern meant"
+say "$(grep -cF "FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' git cherry-pick --continue" <<<"$OUT")" "1" "…naming its --continue, with the pattern meant"
 FLIGHT_RULES_PR_ONLY_BRANCHES='^main$' GIT_EDITOR=true git -C "$D" cherry-pick --continue >/dev/null 2>&1
 say "$?" "0" "…which, with the pattern meant, lands it"
 say "$(git -C "$D" rev-parse feature/x^)" "$AHEAD" "…on feature/x"
@@ -318,7 +318,7 @@ git -C "$D" checkout -q feature/x
 OUT=$(git -C "$D" merge --no-ff mrg -m "merge mrg" 2>&1); RC=$?
 say "$([ "$RC" -ne 0 ] && git -C "$D" rev-parse feature/x)" "$AHEAD" "…a merge into it is refused"
 [ -f "$(git -C "$D" rev-parse --absolute-git-dir)/MERGE_HEAD" ] || die "the refused merge left no MERGE_HEAD: the case below tests nothing"
-say "$(grep -A1 -F "FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' \\" <<<"$OUT" | grep -c 'git commit --no-edit')$(grep -c 'What it refused is still in progress' <<<"$OUT")" "11" "…naming the commit that concludes it, and saying it is in progress"
+say "$(grep -cF "FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' git commit --no-edit" <<<"$OUT")$(grep -c 'What it refused is still in progress' <<<"$OUT")" "11" "…naming the commit that concludes it, and saying it is in progress"
 FLIGHT_RULES_PR_ONLY_BRANCHES='^main$' git -C "$D" merge --no-ff mrg -m "merge mrg" >/dev/null 2>&1
 say "$?" "128" "…as the same command again fails"
 FLIGHT_RULES_PR_ONLY_BRANCHES='^main$' git -C "$D" commit --no-edit >/dev/null 2>&1
@@ -948,7 +948,7 @@ say "$RC$(blocked "$OUT")$(grep -c '^║   dev  *║$' <<<"$OUT")$(grep -c '^║
 D=$(rdrepo)
 for pat in '^(dev' '*-prod' '^(?:dev)$'; do
     OUT=$(FLIGHT_RULES_PROTECTED_BRANCHES=$pat git -C "$D" push origin --delete feature/a 2>&1); RC=$?
-    say "$RC$(blocked "$OUT")$(grep -c '^║ PROTECTED_BRANCHES is not a pattern that compiles:' <<<"$OUT")$(grep -cF "║   FLIGHT_RULES_PROTECTED_BRANCHES='<pattern>' \\" <<<"$OUT")$(grep -ci 'regular expression\|unmatched\|parenthes' <<<"$OUT")$(has_remote "$D" feature/a)" "111101" "PROTECTED_BRANCHES=$pat: feature/a stopped, the pattern named with its way past"
+    say "$RC$(blocked "$OUT")$(grep -c '^║ PROTECTED_BRANCHES is not a pattern that compiles:' <<<"$OUT")$(grep -cF "║   FLIGHT_RULES_PROTECTED_BRANCHES='<pattern>' " <<<"$OUT")$(grep -ci 'regular expression\|unmatched\|parenthes' <<<"$OUT")$(has_remote "$D" feature/a)" "111101" "PROTECTED_BRANCHES=$pat: feature/a stopped, the pattern named with its way past"
 done
 OUT=$(FLIGHT_RULES_PR_ONLY_BRANCHES='(' git -C "$D" push origin --delete feature/a 2>&1); RC=$?
 say "$RC$(grep -c '^║ PR_ONLY_BRANCHES is not a pattern that compiles:' <<<"$OUT")$(grep -c 'PROTECTED_BRANCHES is not' <<<"$OUT")$(has_remote "$D" feature/a)" "1101" "PR_ONLY_BRANCHES=(: feature/a stopped, that pattern named and not the other"
@@ -1087,7 +1087,7 @@ finishes() {
     # The broken-pattern box prints the pattern meant before each command, in turn, as
     # the go-ahead rows do: every one of them, not the first alone (#176 fix review, Y1).
     if [ -n "${FINISH_CONF:-}" ]; then
-        say "$(grep -A1 -F "FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' \\" <<<"$OUT" | sed -n 's/^║     \(.*[^ ]\)  *║$/\1/p')" "$printed" "…and the pattern row comes before each of them"
+        say "$(sed -n -e 's/ *║$//' -e "s/^║   FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' \(.*\)\$/\1/p" <<<"$OUT")" "$printed" "…and the pattern row comes before each of them"
     fi
     RC=0
     while IFS= read -r c; do

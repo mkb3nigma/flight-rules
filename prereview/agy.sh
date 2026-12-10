@@ -117,7 +117,7 @@ if result.get("status") != "SUCCESS":
     fail("agy's status is %r: %s" % (result.get("status"), result.get("error") or "no error given"))
 reply = result.get("response") or ""
 if re.search(r"<truncated [0-9]+ bytes>", reply):
-    fail("the reply quotes agy's <truncated N bytes> marker: the reviewer saw part of the subject, so the run does not count")
+    fail("the reply quotes agy's <truncated N bytes> marker: the reviewer saw part of the subject, so the run does not count (or the subject itself holds the marker, quoted back: split it, or reword that line)")
 lines = [l for l in reply.splitlines() if l.strip()]
 if not lines or not re.fullmatch(r"PRE-REVIEW COMPLETE: [0-9]+ findings", lines[-1].strip()):
     fail("the reply does not end with the completion line: the run does not count")
