@@ -11,9 +11,9 @@
 # - the prompt goes on stdin as one stream-json message, never as an argument, which a
 #   release-size diff overflows (1.24 MB against macOS's 1 MB; Linux caps one argument
 #   at 128 KiB) (K5);
-# - a prompt over AGY_MAX_PROMPT_BYTES (default 180000) is refused before it is sent,
-#   and a reply quoting agy's "<truncated N bytes>" fails: agy keeps about 190 KB and
-#   the run still counted (0.30.0 release review, P2-4);
+# - a prompt over AGY_MAX_PROMPT_BYTES (its default below) is refused before it is
+#   sent, and a reply quoting agy's "<truncated N bytes>" fails: agy kept part of a
+#   release-size prompt and the run still counted (0.30.0 release review, P2-4);
 # - the model comes from this run's own --log-file, not a glob over every agy log (K7);
 # - agy's permission mode must be request-review, under which a headless tool call
 #   errors and writes nothing, and any tool step fails the run: --sandbox restricts the
@@ -59,7 +59,8 @@ if size > cap:
     print("agy-prereview: the brief and subject come to %d bytes, over the %d agy reads "
           "whole (AGY_MAX_PROMPT_BYTES): split the subject by subsystem or file and run "
           "each part" % (size, cap), file=sys.stderr)
-    sys.exit(3)
+    sys.exit(3)   # 3, not 1: the shell line above reads 3 as said already, and any other
+                  # failure, a Python crash included, still reaches its die
 print(json.dumps({"event": "user", "message": {"content": text}}))
 PY
 
