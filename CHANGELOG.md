@@ -320,6 +320,9 @@ plugin's copy needs nothing.
 `/code-design-check` and `/mission-ready`. Plugin users need do nothing; a project that
 copied one runs `/rules-sync`.
 
+**The agent guard refuses an assistant's command that continues a line and names git**
+(#239): nothing to do. Such an assistant writes the command with no `\` at a line's end.
+
 **Beta** (#213): nothing to do. The README carries a "status: beta" badge and a note
 that rules, skills and rule IDs can change in any release, each entry's *Upgrading*
 saying what an adopter must do; `plugin.json` and `marketplace.json` descriptions start
@@ -433,6 +436,18 @@ the hook and that extension disagree.
   branch that is not PR-only, its `origin/` copy fetched, printed "<branch> moves to ,
   which no merge brought in". Both hooks now take an ID of all zeros, at any length, as the
   null one. In a SHA-1 repository nothing changes.
+- **The agent guard did not see a commit continued across lines between `git` and
+  `commit`** (#239). Read line by line, `git \⏎ commit -m x` was `git`, then `commit -m
+  x`, so neither the branch policy nor the secret scan ran on it, and an assistant's
+  wrapped commit landed on a protected branch that is not PR-only (such as `dev` in this
+  repo), where the git hook only warns. An assistant's command that continues a line
+  with `\` and names git is now refused, on any branch; the refusal says to write the
+  command with no `\` at a line's end, put a long commit message or PR body in a file
+  (`-F <file>`, `--body-file <file>`), and write text that only mentions git to a file
+  with another tool. Where bash joins a
+  line depends on comments, quotes and heredocs, and the guard no longer tries to work
+  it out (owner, 2026-12-09). A person is never refused by the guard, which reads only
+  an assistant's commands.
 - **`pre-push` printed a token in a remote URL whole** (#234 review). 0.29.0's warning
   of a direct commit on a protected branch, "this push puts N commit(s) on <branch> at
   <remote>", and its two "could not check this push" lines printed the remote as git

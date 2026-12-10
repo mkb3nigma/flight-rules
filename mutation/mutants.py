@@ -77,6 +77,11 @@ mut('P002', PCC, "printf '%s\\n' '{", ": '{", 'pre-commit-check', what='no parse
 mut('P005', PCC, '-[Cc][[:space:]]+[^[:space:]]+|', '', 'pre-commit-check', what='NORM: -C/-c value not consumed')
 mut('P006', PCC, '--(git-dir|work-tree|namespace|exec-path|super-prefix|config-env|attr-source)([=][^[:space:]]*|[[:space:]]+[^[:space:]]+)|', '', 'pre-commit-check', what='NORM: named value options not consumed')
 mut('P192', PCC, '|-[^[:space:]]+))+', '|--[^[:space:]]+))+', 'pre-commit-check', what='NORM: generic only for long options')
+mut('P400', PCC, 'if [[ $CONT_GIT -eq 1 ]]; then\n  deny', 'if false; then\n  deny', 'pre-commit-check', what='a continued git command not refused (#239, D70)')
+mut('P403', PCC, 'if [[ -n "$JOINED" ]] && [[ "$COMMAND" =~ $GIT_WORD_RE || "$JOINED" =~ $GIT_WORD_RE ]]; then CONT_GIT=1; fi', 'if [[ -n "$JOINED" ]] && [[ "$COMMAND" =~ $GIT_WORD_RE ]]; then CONT_GIT=1; fi', 'pre-commit-check', what='continued git: git named only once joined (gi\\t) not seen')
+mut('P406', PCC, '(match($0, /\\\\+$/) && RLENGTH % 2 == 1)', '(match($0, /\\\\+$/) && RLENGTH > 0)', 'pre-commit-check', what='an even run of backslashes read as a continuation')
+mut('P407', PCC, '        deny "⛔ BLOCKED: the flight-rules guard could not join', '        : "⛔ BLOCKED: the flight-rules guard could not join', 'pre-commit-check', what='join: awk failing lets the command through')
+mut('P409', PCC, 'if [[ "${JOINED:-$COMMAND}" =~ $GO_AHEAD_RE ]]; then', 'if [[ "$COMMAND" =~ $GO_AHEAD_RE ]]; then', 'pre-commit-check', what='the go-ahead read as typed: a split name passes, a 0 before a continued line is refused')
 mut('P008', PCC, "B='(^|[^[:alnum:]_.-])'", "B='(^|[[:space:];&|({])'", 'pre-commit-check', what='B as an enumerated list (no backtick, =, $)')
 mut('P009', PCC, "B='(^|[^[:alnum:]_.-])'", "B='(^|[^[:alnum:]_])'", 'pre-commit-check', expect='survives: not held — a word ending in . or - before git (`my-git commit`) is read as git', what='B: . and - count as boundary')
 mut('P013', PCC, 'commit${E}', 'commitX${E}', 'pre-commit-check', what='is_commit never matches')
@@ -1071,7 +1076,7 @@ mut('D143', DOC, 'if [[ "${FLIGHT_RULES_GO_AHEAD-}" == 1 ]]; then', 'if false; t
 mut('C76', CM, '        git interpret-trailers --in-place --if-exists replace \\\n', '        git interpret-trailers --in-place --if-exists doNothing \\\n', 'merge-gate secret-scan', what='note gate: going ahead keeps a Merge-authorisation line already in the message')
 
 # ---- #155: the agent guard refuses an assistant's command that sets the way through.
-mut('P227', PCC, 'if [[ "$COMMAND" =~ $GO_AHEAD_RE ]]; then', 'if false; then', 'pre-commit-check', what='guard: an assistant may set the way through')
+mut('P227', PCC, 'if [[ "${JOINED:-$COMMAND}" =~ $GO_AHEAD_RE ]]; then', 'if false; then', 'pre-commit-check', what='guard: an assistant may set the way through')
 mut('P228', PCC, "GO_AHEAD_RE='"+'FLIGHT_RULES_GO_AHEAD'+"[+]?=([^0[:space:];&|)]|0[^[:space:];&|)])'", "GO_AHEAD_RE='"+'FLIGHT_RULES_GO_AHEAD'+"=1'", 'pre-commit-check', what='guard: only an unquoted =1 is matched')
 mut('P229', PCC, "GO_AHEAD_RE='"+'FLIGHT_RULES_GO_AHEAD'+"[+]?=([^0[:space:];&|)]|0[^[:space:];&|)])'", "GO_AHEAD_RE='"+'FLIGHT_RULES_GO_AHEAD'+"'", 'pre-commit-check', what='guard: =0 and unset refused too')
 mut('P230', PCC, "FLIGHT_RULES_GO_AHEAD[+]?=(", "FLIGHT_RULES_GO_AHEAD=(", 'pre-commit-check', what='guard: += is not read as an assignment')

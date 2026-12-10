@@ -127,6 +127,42 @@ if ! COMMAND=$(printf '%s' "$INPUT" | json_command); then
   exit 0
 fi
 
+# ── A command that continues a line (#239) ───────────────────────────────────
+# Bash removes a `\` and the newline after it, so `git \⏎ commit -m x` runs `git commit`;
+# read line by line, it was `git` and then `commit -m x`, no section saw a commit, and an
+# assistant's wrapped commit landed on a protected branch that is not PR-only. Where bash
+# joins a line depends on its whole grammar — not in a comment, inside single quotes or a
+# quoted heredoc body — and five rounds of security review each beat the reading before
+# (comment and quote walks, every join of every run from every directory, then a joined
+# reading on a feature branch). So the guard does not read such a command at all: an
+# assistant's command that continues a line and names git is refused, on any branch
+# (owner, D70 a, 2026-12-09). The refusal gives the routes: no `\` at a line's end, a long
+# message or body in a file, and text that only mentions git written by another tool
+# (D81 a: "write the git command on one line" was wrong for a heredoc or a gh body).
+# A continued line is one ending in an odd run of `\`; an even run is an escaped
+# backslash. JOINED is the command with every continued line joined to the next, read
+# for two things only: whether git is named (`gi\⏎t` is git), and the go-ahead variable,
+# whose name or value a continuation can split. CONT_GIT is 1 for a continued command
+# that names git as a word, typed or joined; a continued command with no git in it is not
+# this rule's, and is judged as typed. awk, in the C locale: bash 3.2's own string
+# replacement runs super-linearly under UTF-8 (command_segments_marked says how far), and
+# the fork is spent only on a command that holds a continuation. A join that fails is
+# refused where the command names git, as an unread input is.
+JOINED=""; CONT_GIT=0
+GIT_WORD_RE='(^|[^[:alnum:]_.-])git([^[:alnum:]_.-]|$)'
+case "$COMMAND" in
+  *\\$'\n'*)
+    if ! JOINED=$(LC_ALL=C awk '{ if (match($0, /\\+$/) && RLENGTH % 2 == 1) printf "%s", substr($0, 1, length($0) - 1); else print }' <<<"$COMMAND"); then
+      JOINED=""
+      if [[ "$COMMAND" == *git* ]]; then
+        deny "⛔ BLOCKED: the flight-rules guard could not join this command's continued lines (awk failed), so it cannot tell what the command runs. Check that awk runs here (the secret scan needs it too), then run the command again. A person who means the command runs it themselves: this guard reads only an assistant's commands."
+        exit 0
+      fi
+    fi
+    # Only even runs of `\`: an escaped backslash, and no line is continued.
+    [[ "$JOINED" == "$COMMAND" ]] && JOINED="" ;;
+esac
+
 # ── The way through every stop is the person's (#155) ─────────────────────────
 # Every git hook that stops prints `FLIGHT_RULES_GO_AHEAD=1 <the command>`, and an assistant
 # reads the same box. Going ahead is the person's decision (MISSION.md): an assistant
@@ -138,7 +174,9 @@ fi
 # — so text that names it with a value is refused too: the prose trade the guard
 # already accepts (hooks/README.md). A name built at run time is reached only on purpose.
 GO_AHEAD_RE='FLIGHT_RULES_GO_AHEAD[+]?=([^0[:space:];&|)]|0[^[:space:];&|)])'
-if [[ "$COMMAND" =~ $GO_AHEAD_RE ]]; then
+# A continued command is matched joined, not as typed: `=0\⏎` is a 0 to bash, and a `\`
+# to the pattern; `FLIGHT_RULES_GO_\⏎AHEAD=1` is the variable.
+if [[ "${JOINED:-$COMMAND}" =~ $GO_AHEAD_RE ]]; then
   deny "⛔ BLOCKED: this command sets FLIGHT_RULES_GO_AHEAD.
 
 That variable is the way through a flight-rules stop, and going ahead is the person's decision, not an assistant's — even when they tell you to go ahead. Tell them what the stop said and what it would pass, and give them the command to run themselves:
@@ -170,6 +208,15 @@ fi
 # because the run must begin immediately after `git`.
 NORM_SED='s/git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--(git-dir|work-tree|namespace|exec-path|super-prefix|config-env|attr-source)([=][^[:space:]]*|[[:space:]]+[^[:space:]]+)|-[^[:space:]]+))+/git/g'
 NORM=$(printf '%s' "$COMMAND" | sed -E "$NORM_SED")
+if [[ -n "$JOINED" ]] && [[ "$COMMAND" =~ $GIT_WORD_RE || "$JOINED" =~ $GIT_WORD_RE ]]; then CONT_GIT=1; fi
+# The rule (#239, above). No way through is printed: the guard reads only an assistant's
+# commands, so a person is never refused by it and runs the command as it stands.
+if [[ $CONT_GIT -eq 1 ]]; then
+  deny "⛔ BLOCKED: This command continues a line with a backslash and names git, so the flight-rules guard cannot tell what it runs. Write the command with no \\ at the end of a line. Put a long commit message or PR body in a file and pass the file: git commit -F <file>, gh … --body-file <file>. Text that only mentions git — a Dockerfile, a script, a heredoc — goes to a file through another tool, not through this command.
+
+A person is never refused by this guard, which reads only an assistant's commands, and can run the command as it stands."
+  exit 0
+fi
 
 # $B is what may precede the `git` word. It is a NEGATED class rather than a list
 # of separators: the first version enumerated space/;/&/| and so missed `(git rm)`

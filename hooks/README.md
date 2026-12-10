@@ -741,7 +741,19 @@ Guards that fire on the assistant's own events, before git ever runs:
   2026-12-09). `pre-push` stops both (#234); a gap in the guard is closed by the git
   hooks, not by another matcher (the layering lesson, below).
   A command string is split at `;`, `&`, `|`, `(`, `)` and newlines before any matcher
-  reads it, so a subshell, brace group or loop body hides nothing. A redirect is not a
+  reads it, so a subshell, brace group or loop body hides nothing. A command
+  that continues a line with `\` (one ending in an odd run of them) and names git —
+  typed, or once joined, so `gi\⏎t` counts — is refused, on any branch (#239; owner,
+  2026-12-09): where bash joins such a line depends on comments, quotes and heredocs,
+  and every reading tried was beaten. The message says to write the command with no `\`
+  at a line's end, to put a long commit message or PR body in a file (`git commit -F
+  <file>`, `gh … --body-file <file>`), and to write text that only mentions git to a
+  file with another tool. The cost: every wrapped git
+  command an assistant writes is refused, `git log \⏎ --oneline` on a feature branch
+  included, and so is a command that continues any line and names git on another. A
+  continued command with no git in it is judged as before. The guard reads only an
+  assistant's commands, so a person is never refused by it and can run the command as it
+  stands. A redirect is not a
   split point: glued to a word the guard reads — the git verb, a flag or the target
   (`git commit>/dev/null`, `… main>/dev/null`) — it hides that word, and the command gets
   through; `git commit -m x>/dev/null` is still refused. An open gap (#138).
@@ -866,7 +878,11 @@ This is deliberate, because the failures worth preventing are the accidental one
 - an assistant taking a shortcut past a block it does not understand
 
 Known blind spots, by the same logic: a git alias (`git ci`) and `$(which git) rm`.
-Neither happens by accident.
+Neither happens by accident. Nor do two continued lines the agent guard does not read
+(#239): one inside a string another shell runs, `bash -c "git \\⏎commit"`, where the
+guard sees the `\\` bash -c then reads as one; and one splitting a word, `g\⏎it`,
+where awk is missing: the guard then refuses a continued command only where it names
+git, and this one does not.
 
 A third, confirmed by test: **`git merge --squash` lands on a note-gated branch without
 a `pre-merge-check` note.** The note gate reads `MERGE_HEAD`, and a squash writes
