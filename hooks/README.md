@@ -723,8 +723,10 @@ Guards that fire on the assistant's own events, before git ever runs:
   that continues a line with `\` (one ending in an odd run of them) and names git —
   typed, or once joined, so `gi\⏎t` counts — is refused, on any branch (#239; owner,
   2026-12-09): where bash joins such a line depends on comments, quotes and heredocs,
-  and every reading tried was beaten. The message says to write the git command on one
-  line, and to pass a long commit message with `-F <file>`. The cost: every wrapped git
+  and every reading tried was beaten. The message says to write the command with no `\`
+  at a line's end, to put a long commit message or PR body in a file (`git commit -F
+  <file>`, `gh … --body-file <file>`), and to write text that only mentions git to a
+  file with another tool. The cost: every wrapped git
   command an assistant writes is refused, `git log \⏎ --oneline` on a feature branch
   included, and so is a command that continues any line and names git on another. A
   continued command with no git in it is judged as before. The guard reads only an

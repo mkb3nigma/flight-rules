@@ -318,8 +318,8 @@ plugin's copy needs nothing.
 `/code-design-check` and `/mission-ready`. Plugin users need do nothing; a project that
 copied one runs `/rules-sync`.
 
-**The agent guard refuses a git command an assistant wraps across lines** (#239):
-nothing to do. An assistant that wrapped git commands with `\` writes them on one line.
+**The agent guard refuses an assistant's command that continues a line and names git**
+(#239): nothing to do. Such an assistant writes the command with no `\` at a line's end.
 
 **Beta** (#213): nothing to do. The README carries a "status: beta" badge and a note
 that rules, skills and rule IDs can change in any release, each entry's *Upgrading*
@@ -423,7 +423,9 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   wrapped commit landed on a protected branch that is not PR-only (such as `dev` in this
   repo), where the git hook only warns. An assistant's command that continues a line
   with `\` and names git is now refused, on any branch; the refusal says to write the
-  git command on one line, or pass a long message with `-F <file>`. Where bash joins a
+  command with no `\` at a line's end, put a long commit message or PR body in a file
+  (`-F <file>`, `--body-file <file>`), and write text that only mentions git to a file
+  with another tool. Where bash joins a
   line depends on comments, quotes and heredocs, and the guard no longer tries to work
   it out (owner, 2026-12-09). A person is never refused by the guard, which reads only
   an assistant's commands.

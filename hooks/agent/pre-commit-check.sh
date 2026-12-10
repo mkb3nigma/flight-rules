@@ -111,7 +111,9 @@ fi
 # (comment and quote walks, every join of every run from every directory, then a joined
 # reading on a feature branch). So the guard does not read such a command at all: an
 # assistant's command that continues a line and names git is refused, on any branch
-# (owner, D70 a, 2026-12-09), the refusal saying to write the git command on one line.
+# (owner, D70 a, 2026-12-09). The refusal gives the routes: no `\` at a line's end, a long
+# message or body in a file, and text that only mentions git written by another tool
+# (D81 a: "write the git command on one line" was wrong for a heredoc or a gh body).
 # A continued line is one ending in an odd run of `\`; an even run is an escaped
 # backslash. JOINED is the command with every continued line joined to the next, read
 # for two things only: whether git is named (`gi\⏎t` is git), and the go-ahead variable,
@@ -185,7 +187,7 @@ if [[ -n "$JOINED" ]] && [[ "$COMMAND" =~ $GIT_WORD_RE || "$JOINED" =~ $GIT_WORD
 # The rule (#239, above). No way through is printed: the guard reads only an assistant's
 # commands, so a person is never refused by it and runs the command as it stands.
 if [[ $CONT_GIT -eq 1 ]]; then
-  deny "⛔ BLOCKED: This command continues a line with a backslash and runs git. Write the git command on one line; put a long commit message in a file and pass it with -F <file>.
+  deny "⛔ BLOCKED: This command continues a line with a backslash and names git, so the flight-rules guard cannot tell what it runs. Write the command with no \\ at the end of a line. Put a long commit message or PR body in a file and pass the file: git commit -F <file>, gh … --body-file <file>. Text that only mentions git — a Dockerfile, a script, a heredoc — goes to a file through another tool, not through this command.
 
 A person is never refused by this guard, which reads only an assistant's commands, and can run the command as it stands."
   exit 0

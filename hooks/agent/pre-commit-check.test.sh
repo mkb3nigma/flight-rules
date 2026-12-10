@@ -1189,7 +1189,7 @@ GEN_DEV=$(make_repo dev)
 GEN_KEY=$(make_repo feature/x)
 printf '%s\n' "$AKIA" > "$GEN_KEY/k.txt"
 git -C "$GEN_KEY" add k.txt || die "could not stage the key in $GEN_KEY"
-CONT_MSG='continues a line with a backslash and runs git'
+CONT_MSG='continues a line with a backslash and names git'
 # cont_check <expect: rule|deny|allow> <dir> <name> <shape> <wrapper fmt> <core>: the core
 # continued (aimed with -C at <dir>) and wrapped, judged from <dir>. `rule` is a deny
 # carrying the rule's words. An allow checks the hook's exit status.
