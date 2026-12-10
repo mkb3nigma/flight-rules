@@ -83,7 +83,7 @@ keeps it.
 
 A fourth check (2026-12-06, `4ae2317d` to `f72828b1`, 39 commits) found no commit
 touching `skills/engineering/diagnosing-bugs/` or `skills/engineering/codebase-design/`:
-nothing to fold.
+nothing to fold. A fifth (2026-12-10, to `1fffdf0c`, 7 commits) found the same.
 
 **This credit was missing until 2026-08-15.** It was recorded correctly in the source
 project when the skill was first written (AppliHawk commit `c307e69c`, 2026-06-11 —
@@ -98,7 +98,8 @@ CD13 (*Pass in the outside*) takes two ideas from the `codebase-design` skill in
 **[mattpocock/skills](https://github.com/mattpocock/skills)** by
 **[@mattpocock](https://github.com/mattpocock)**, licensed under
 **[MIT](https://github.com/mattpocock/skills/blob/main/LICENSE)**, read at `4ae2317d`
-(unchanged at `f72828b1`, the ref `UPSTREAMS.md` now pins, 2026-12-06): *"Accept
+(unchanged at `f72828b1`, 2026-12-06, and at `1fffdf0c`, the ref `UPSTREAMS.md` now
+pins, 2026-12-10): *"Accept
 dependencies, don't create them"*, and the limit on it, *"One adapter means a
 hypothetical seam. Two adapters means a real one."* Wording original. Upstream counts an
 in-memory fake as an adapter; CD13 does not, since a test is not a user (owner,
@@ -190,10 +191,15 @@ the rule it backs.
 System](https://design-system.service.gov.uk/)**'s *Table* and its stylesheet in
 `alphagov/govuk-frontend` (read at `619e1675`), and MDN's `font-variant-numeric`; its
 full-height layout on MDN's viewport-percentage lengths, `env()`, viewport `<meta>`
-and its compatibility data (`mdn/browser-compat-data`, read at `a008d7a6`),
+and its compatibility data (`mdn/browser-compat-data`, read at `0d5c37f2`),
 and web.dev's *The large, small, and dynamic viewports*; its motion on Nielsen Norman
 Group's *Executing UX Animations* (Laubheimer, 2020) and IBM's **[Carbon Design
-System](https://carbondesignsystem.com/elements/motion/overview/)**, *Motion*; its
+System](https://carbondesignsystem.com/elements/motion/overview/)**, *Motion*, with two
+clauses of UX-V11, ideas only, no text: a transition started again turns back from
+where it is, and a popover grows from the control that opened it, from Emil Kowalski's
+`skills/emil-design-eng/SKILL.md` (`emilkowalski/skills`, MIT, read at `5feb4747`) and
+Vercel's *Web Interface Guidelines* (`vercel-labs/web-interface-guidelines`, MIT, read at
+`434b7f91`; *Interruptible*, *Correct transform origin*); its
 sentence case on the **[GOV.UK style
 guide](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/style-guides/a-to-z-style-guide/)**
 (*Capitalisation*), the GOV.UK Design System's *Button* and the **[Microsoft Writing
@@ -210,7 +216,8 @@ own words and named beside its rule.
 Completeness* (Flaherty, 2016); Apple's **[Human Interface
 Guidelines](https://developer.apple.com/design/human-interface-guidelines/icons)**
 (*Icons*, *SF Symbols*); Butterick's **[Practical
-Typography](https://practicaltypography.com/bold-or-italic.html)** (*Bold or italic*);
+Typography](https://practicaltypography.com/bold-or-italic.html)** (*Bold or italic*;
+*Letterspacing*, for UX-K09's spacing of capitals);
 the GOV.UK Design System's *Type scale*; *Understanding WCAG 2.2* for 1.4.10, on
 carousels, with technique G225 (UX-K12); CSS Backgrounds and Borders Level 3 (§4.2, by
 analogy); and MDN's `text-wrap`, scroll snap, `<blend-mode>` and `mix-blend-mode`. Two
@@ -225,7 +232,7 @@ radii and optical alignment (UX-K08, UX-K11). Not taken from them: the rest of
 against UX-V12, and its preference for APCA over WCAG 2 contrast, against UX-A08;
 GOV.UK's "Do not use italics" (its style guide), stricter than UX-K04. `perception.md`'s
 icon swap (UX-V13) adapts `emilkowalski/skills`, `skills/emil-design-eng/SKILL.md` (MIT,
-read at `f2a50de0`), on blur in a crossfade, concept only; its reduced-motion clause
+read at `f2a50de0`, unchanged there at `5feb4747`), on blur in a crossfade, concept only; its reduced-motion clause
 rests on WCAG 2.2's errata of 2025-06-27. `cognition.md`'s one call to action (UX-C02)
 cites the GOV.UK Design System's *Button*. `perception.md`'s unsplit words (UX-V14) rest
 on MDN's `overflow-wrap`, `word-break`, `hyphens` and `min-width`; `visual-craft.md`'s
@@ -278,7 +285,8 @@ razor.
 
 The structure of `audit.md`, the scored audit of an existing interface, is adapted from
 **[Impeccable](https://github.com/pbakaus/impeccable)** (`pbakaus/impeccable`, Apache 2.0),
-`skill/reference/audit.md` and `skill/reference/critique.md` read at `b4bff162`; the
+`skill/reference/audit.md` and `skill/reference/critique.md` read at `b4bff162` (the
+ideas taken unchanged at `4cab92d9`, 2026-12-10); the
 idea only, no text taken. Taken: an audit documents and does not fix; one score per
 area beside the findings, with the key finding's ID; patterns, one problem recurring
 across the interface (a section, "Patterns & Systemic Issues", there; a rule under the
@@ -293,7 +301,7 @@ and integrity areas, which have no rules here yet, and its saved-report scripts.
 UX-S01's worst-case content is adapted from
 **[`break-ui`](https://github.com/emilkowalski/skills)** by Emil Kowalski
 (`emilkowalski/skills`, MIT), `skills/break-ui/SKILL.md` read at `64eb3deb` (unchanged
-at `f2a50de0`, 2026-12-06); the idea and a few short phrases ("1 members", "a count of
+at `f2a50de0`, 2026-12-06, and at `5feb4747`, 2026-12-10); the idea and a few short phrases ("1 members", "a count of
 exactly 1"). Taken: worst-case values enter where the real data does (the fixture, the
 mock, the API stub), never edited into the page; each is plausible or at the real limit
 from the schema, column or API, never nonsense; the short and odd cases beside the long

@@ -11,6 +11,9 @@
 # - the prompt goes on stdin as one stream-json message, never as an argument, which a
 #   release-size diff overflows (1.24 MB against macOS's 1 MB; Linux caps one argument
 #   at 128 KiB) (K5);
+# - a prompt over AGY_MAX_PROMPT_BYTES (its default below) is refused before it is
+#   sent, and a reply quoting agy's "<truncated N bytes>" fails: agy kept part of a
+#   release-size prompt and the run still counted (0.30.0 release review, P2-4);
 # - the model comes from this run's own --log-file, not a glob over every agy log (K7);
 # - agy's permission mode must be request-review, under which a headless tool call
 #   errors and writes nothing, and any tool step fails the run: --sandbox restricts the
@@ -38,12 +41,26 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/agy-prereview.XXXXXX") || die "mktemp failed"
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/cwd"   # agy's workspace: empty, nothing of ours in it
 
-python3 -I - "$brief" "$subject" > "$work/in.jsonl" <<'PY' || die "could not build the prompt"
+# agy keeps about 190 KB of a prompt and drops the rest with a "<truncated N bytes>"
+# marker, and the run still ended in the completion line: all four pre-reviews of the
+# 0.30.0 release counted while each saw part of its subject (release review, P2-4). A
+# prompt over AGY_MAX_PROMPT_BYTES is refused before it is sent, and a reply that
+# quotes the marker does not count (below).
+max=${AGY_MAX_PROMPT_BYTES:-180000}
+case $max in ''|*[!0-9]*) echo "agy-prereview: AGY_MAX_PROMPT_BYTES='$max' is not a whole number" >&2; exit 2 ;; esac
+python3 -I - "$brief" "$subject" "$max" > "$work/in.jsonl" <<'PY' || { [ $? -eq 3 ] && exit 1; die "could not build the prompt"; }
 import json, sys
 NO_TOOLS = ("Review from the text above alone. Use no tools: no file reads, no terminal, "
             "no search. A tool call makes this run not count.")
 text = (open(sys.argv[1], encoding="utf-8").read() + "\n\n"
         + open(sys.argv[2], encoding="utf-8").read() + "\n\n" + NO_TOOLS + "\n")
+size, cap = len(text.encode("utf-8")), int(sys.argv[3])
+if size > cap:
+    print("agy-prereview: the brief and subject come to %d bytes, over the %d agy reads "
+          "whole (AGY_MAX_PROMPT_BYTES): split the subject by subsystem or file and run "
+          "each part" % (size, cap), file=sys.stderr)
+    sys.exit(3)   # 3, not 1: the shell line above reads 3 as said already, and any other
+                  # failure, a Python crash included, still reaches its die
 print(json.dumps({"event": "user", "message": {"content": text}}))
 PY
 
@@ -99,6 +116,8 @@ if tools:
 if result.get("status") != "SUCCESS":
     fail("agy's status is %r: %s" % (result.get("status"), result.get("error") or "no error given"))
 reply = result.get("response") or ""
+if re.search(r"<truncated [0-9]+ bytes>", reply):
+    fail("the reply quotes agy's <truncated N bytes> marker: the reviewer saw part of the subject, so the run does not count (or the subject itself holds the marker, quoted back: split it, or reword that line)")
 lines = [l for l in reply.splitlines() if l.strip()]
 if not lines or not re.fullmatch(r"PRE-REVIEW COMPLETE: [0-9]+ findings", lines[-1].strip()):
     fail("the reply does not end with the completion line: the run does not count")

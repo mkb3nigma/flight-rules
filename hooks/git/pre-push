@@ -235,8 +235,7 @@ if [ -n "$DEL" ] && ! go_ahead "a push that deletes$DEL at $AT, protected in thi
             box_row "  $PROT_RE"
             box_row "so every branch is taken as protected until it is fixed."
             box_row "For a branch it does not mean, give the pattern meant:"
-            box_row "  FLIGHT_RULES_PROTECTED_BRANCHES='<pattern>' \\"
-            box_row "    <the same command>"
+            box_row "  FLIGHT_RULES_PROTECTED_BRANCHES='<pattern>' <the same command>"
             box_row ""
         fi
         if [ "$BAD_PRO" -eq 1 ]; then
@@ -244,8 +243,7 @@ if [ -n "$DEL" ] && ! go_ahead "a push that deletes$DEL at $AT, protected in thi
             box_row "  $PR_ONLY_RE"
             box_row "so every branch is taken as PR-only until it is fixed."
             box_row "For a branch it does not mean, give the pattern meant:"
-            box_row "  FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' \\"
-            box_row "    <the same command>"
+            box_row "  FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' <the same command>"
             box_row ""
         fi
         # To delete one finished branch the go-ahead is the route: no pattern can leave

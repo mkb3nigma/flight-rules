@@ -614,6 +614,9 @@ perl_escapes() {
   done
   printf '%s' "$out"
 }
+# commit-msg's defaults, for the note-gate line below.
+DEFAULT_PROTECTED='^(main|master|dev|develop|development|staging|stage|qa|uat|prod|production)$|^release(/|$)'
+DEFAULT_PR_ONLY='^main$'
 KNOWN='PROTECTED_BRANCHES PR_ONLY_BRANCHES NOTE_GATED_BRANCHES INTEGRATION_BRANCH WORKTREE_DIR MERGE_NEEDS_INSTRUCTION HOOK_SYNC OPEN_BRANCH_LIMIT DG_COMIC DG_COMIC_PR DG_WAIT_MINUTES DOCS_DIR OPT_IN_RULES CHANGE_TYPES'
 if [[ ! -f "$CONF" ]]; then
   warn "$CONF absent — every hook and skill is on its built-in default (fine for main-only trunk; otherwise create it). A first install (not --stale-only; no pre-merge-commit in the folder it installs into) writes it from flight-rules' template where there is one, every setting commented out at its default; to write it now, and nothing else: bash $INS_CMD --conf"
@@ -743,10 +746,14 @@ else
   # an owner cannot tell from the conf whether their second protected branch needs a
   # stamp. Silence about a rule that IS in force is the "looks installed" failure
   # this script exists to catch, so say what the derivation came to.
+  # A key left unset is on the hooks' default, as commit-msg reads it: the template conf
+  # install writes has every key commented out, and read raw, the doctor said "nothing
+  # is note-gated" while commit-msg gated dev (0.30.0 release review, P2-3). The two
+  # defaults are commit-msg's, compared by flight-rules-doctor.test.sh.
   if ! [[ -n "$(read_conf NOTE_GATED_BRANCHES "$CONF")" ]]; then
-    _prot=$(read_conf PROTECTED_BRANCHES "$CONF")
-    _pronly=$(read_conf PR_ONLY_BRANCHES "$CONF")
-    if [[ -z "$_prot" || "$_prot" == "off" || "$_prot" == "none" ]]; then
+    _prot=$(read_conf PROTECTED_BRANCHES "$CONF"); _pronly=$(read_conf PR_ONLY_BRANCHES "$CONF")
+    _prot=${_prot:-$DEFAULT_PROTECTED}; _pronly=${_pronly:-$DEFAULT_PR_ONLY}
+    if [[ "$_prot" == "off" || "$_prot" == "none" ]]; then
       ok "NOTE_GATED_BRANCHES unset — nothing is note-gated (no protected set)"
     elif [[ "$_prot" == "$_pronly" ]]; then
       ok "NOTE_GATED_BRANCHES unset — nothing is note-gated (every protected branch is PR-only)"

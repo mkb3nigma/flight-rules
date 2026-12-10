@@ -794,7 +794,7 @@ for c in 'git checkout -b feature/y|main|checkout -b on main' 'git commit -m x|m
   if grep -q '"permissionDecision": *"deny"' <<<"$OUT" && grep -q '/feature-start' <<<"$OUT" && grep -q 'open-branch limit\|OPEN_BRANCH_LIMIT' <<<"$OUT" \
      && grep -q 'raw worktree add skips\|by hand, which skips' <<<"$OUT" \
      && grep -q 'git pull --ff --no-rebase origin main' <<<"$OUT" \
-     && grep -qE 'worktree add [^ ]+ -b [^ ]+ main && ' <<<"$OUT" && ! grep -qE ' -b [^ ]+ origin/main|<integration-branch>' <<<"$OUT"; then
+     && grep -qE 'worktree add [^ ]+ -b [^ ]+ main &&' <<<"$OUT" && ! grep -qE ' -b [^ ]+ origin/main|<integration-branch>' <<<"$OUT"; then
     PASS=$((PASS+1)); printf '  ✅ %s: the block points at /feature-start and its branch count, and labels the raw add as skipping it, based on the local integration branch after a pull\n' "$(cut -d'|' -f3 <<<"$c")"
   else
     FAIL=$((FAIL+1)); printf '  ❌ %s: the block does not point at /feature-start and its branch count\n' "$(cut -d'|' -f3 <<<"$c")"
@@ -816,30 +816,34 @@ reason_of() { python3 -I -c 'import json,sys; print(json.load(sys.stdin)["hookSp
 route_rows() { reason_of "$1" | sed -n '/^  cd /,/^    cd .*<name>$/p'; }
 route_lines() { route_rows "$1" | sed '1d;$d'; }
 route_of() { route_lines "$1" | tr '\n' '|'; }
-CHAIN="    git fetch origin && \\|    { git merge-base --is-ancestor origin/dev dev || git fetch origin dev:dev; } && \\|    git worktree add .flight-rules/worktrees/<name> -b feature/<name> dev && \\|"
+CHAIN="    git fetch origin &&|    { git merge-base --is-ancestor origin/dev dev || git fetch origin dev:dev; } &&|    git worktree add .flight-rules/worktrees/<name> -b feature/<name> dev &&|"
 # With no remote, nothing to pull or fetch: the route's first step failed there and
 # stopped the chain. The branch is cut from the local one, and the rows, run as printed,
 # make it (0.29.0 release review, second pass, V15).
 D=$(make_repo main); mkdir -p "$D/.flight-rules"; printf 'INTEGRATION_BRANCH=dev\n' > "$D/.flight-rules/conf"
 git -C "$D" branch dev || die "could not make dev in $D"
 OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m x"}}' 2>/dev/null)
-say "$(route_of "$OUT")|$(reason_of "$OUT" | grep -c '^This repository has no remote, so nothing is pulled: the branch is cut from the local dev as it stands\.$')|$(route_rows "$OUT" | grep -c 'origin')" "    git worktree add .flight-rules/worktrees/<name> -b feature/<name> dev && \\||1|0" "no remote: the route is the add from the local dev alone, said so, no row naming origin"
+say "$(route_of "$OUT")|$(reason_of "$OUT" | grep -c '^This repository has no remote, so nothing is pulled: the branch is cut from the local dev as it stands\.$')|$(route_rows "$OUT" | grep -c 'origin')" "    git worktree add .flight-rules/worktrees/<name> -b feature/<name> dev &&||1|0" "no remote: the route is the add from the local dev alone, said so, no row naming origin"
 (cd "$D" && bash -c "$(route_rows "$OUT" | sed 's|<name>|nr|g')") >/dev/null 2>&1
 say "$?$(git -C "$D" rev-parse -q --verify feature/nr)" "0$(git -C "$D" rev-parse dev)" "…and its rows, run as printed, cut the branch from it"
 rm -rf "$D"
 D=$(make_repo main); mkdir -p "$D/.flight-rules"; printf 'INTEGRATION_BRANCH=dev\n' > "$D/.flight-rules/conf"; with_origin "$D"
 OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m x"}}' 2>/dev/null)
-say "$(route_of "$OUT")" "    git fetch origin && \\|    git branch --track dev origin/dev && \\|    git worktree add .flight-rules/worktrees/<name> -b feature/<name> dev && \\|" "no local dev (a clone): the route makes one from origin's, tracking it, then adds from it"
-say "$(route_rows "$OUT" | sed -n '1p;$p' | sed "s|^  cd '*$D'* |  cd <root> |" | tr '\n' '|')" "  cd <root> && \\|    cd .flight-rules/worktrees/<name>|" "…the first cd chained to the rest, the last after the add (T-1)"
+say "$(route_of "$OUT")" "    git fetch origin &&|    git branch --track dev origin/dev &&|    git worktree add .flight-rules/worktrees/<name> -b feature/<name> dev &&|" "no local dev (a clone): the route makes one from origin's, tracking it, then adds from it"
+say "$(route_rows "$OUT" | sed -n '1p;$p' | sed "s|^  cd '*$D'* |  cd <root> |" | tr '\n' '|')" "  cd <root> &&|    cd .flight-rules/worktrees/<name>|" "…the first cd chained to the rest, the last after the add (T-1)"
 git -C "$D" branch dev || die "could not make dev in $D"
 OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m x"}}' 2>/dev/null)
 say "$(route_of "$OUT")" "$CHAIN" "…a local dev no worktree holds: origin's commits brought in if any, the fetch and the add chained"
+# The route is a command the assistant is told to run, so the guard must let it through:
+# printed with a `\` at each line's end, the continuation rule (#239) refused it (0.30.0
+# release review, P2-1). Fed back as printed, a name filled in, it is allowed.
+guard_run "$D" "$(route_rows "$OUT" | sed 's|<name>|fb|g')"; verdict "…and the route, fed back to the guard as printed, is allowed" allow
 # What the rows need said is prose above them: interactive zsh, the macOS default, reads
 # a `#` in a pasted row as an argument and an apostrophe as an open quote (V-1).
 say "$(reason_of "$OUT" | grep -c '^dev is checked out in no live worktree\. .*stop and ask\.$') $(route_lines "$OUT" | grep -c "[#']")" "1 0" "…said in a prose line above the commands, which carry no # or apostrophe"
 git -C "$D" worktree add -q "$D/dev wt" dev || die "could not add a worktree for dev in $D"
 OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git checkout -b feature/y"}}' 2>/dev/null)
-say "$(route_of "$OUT" | sed "s|'$D/dev wt'|<devwt>|")" "    git -C <devwt> pull --ff --no-rebase origin dev && \\|    git worktree add .flight-rules/worktrees/<name> -b <prefix>/<name> dev && \\|" "…dev held by a linked worktree: the pull runs there, by path"
+say "$(route_of "$OUT" | sed "s|'$D/dev wt'|<devwt>|")" "    git -C <devwt> pull --ff --no-rebase origin dev &&|    git worktree add .flight-rules/worktrees/<name> -b <prefix>/<name> dev &&|" "…dev held by a linked worktree: the pull runs there, by path"
 # A pull in a checkout merges a diverged dev, and a conflict leaves the merge in progress,
 # where git says to fix and commit: the prose says to stop and ask (T-2), and to abort
 # nothing, since a merge there may be the person's: each way tried to tell one the pull
@@ -849,7 +853,7 @@ say "$(reason_of "$OUT" | grep -c "^dev is checked out at '$D/dev wt', so the pu
 # Named with git -C from outside the repo, as assistants write it: the lookup reads the
 # target repo, not the shell's (W-4).
 O=$(tmpd); OUT=$(cd "$O" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<"$(jq -n --arg c "git -C $D commit -m x" '{tool_input:{command:$c}}')" 2>/dev/null)
-say "$(route_of "$OUT" | sed "s|'$D/dev wt'|<devwt>|")" "    git -C <devwt> pull --ff --no-rebase origin dev && \\|    git worktree add .flight-rules/worktrees/<name> -b feature/<name> dev && \\|" "…the same, named with git -C from outside the repo"
+say "$(route_of "$OUT" | sed "s|'$D/dev wt'|<devwt>|")" "    git -C <devwt> pull --ff --no-rebase origin dev &&|    git worktree add .flight-rules/worktrees/<name> -b feature/<name> dev &&|" "…the same, named with git -C from outside the repo"
 rm -rf "$O"
 # Moved, with work staged in it: the rows, run whole, leave it for git worktree repair,
 # which a prune they once ran first had put past (B-1). The prose names the pull to run

@@ -855,8 +855,10 @@ conf_on() {
   mkdir -p "$1/.flight-rules"; printf '%s\n' "$3" > "$1/.flight-rules/conf"
   git -C "$1" add -A >/dev/null; git -C "$1" commit -qm "chore: conf" --no-verify >/dev/null || die "could not commit the conf"
 }
-# route <output> <key>: the two-line route a refusal prints, its frame stripped.
-route() { grep -A1 -F "FLIGHT_RULES_$2='<pattern>' \\" <<<"$1" | head -2 | sed -e 's/^║ *//' -e 's/ *║$//'; }
+# route <output> <key>: the one-line route a refusal prints, its frame stripped. One line:
+# split with a `\` at its end, the agent guard refused it as printed (#239; 0.30.0 fix
+# review, XF1).
+route() { grep -F "FLIGHT_RULES_$2='<pattern>' " <<<"$1" | head -1 | sed -e 's/^║ *//' -e 's/ *║$//'; }
 feature() {   # <repo> <name> <base>: a one-commit branch off <base>, stamped
   git -C "$1" checkout -q -b "$2" "$3" || die "could not branch $2"
   echo "$2" > "$1/$(echo "$2" | tr / _)"; git -C "$1" add -A; git -C "$1" commit -qm "feature: $2" >/dev/null || die "could not commit on $2"
@@ -873,7 +875,7 @@ say "$(grep -c 'invalid regular expression' <<<"$OUT")" "0" "…and no warning o
 say "$(grep -cF '  ^(main' <<<"$OUT")" "1" "…naming the pattern"
 say "$(grep -c 'fixes it in .flight-rules/conf, on a' <<<"$OUT")" "1" "…naming the conf as the file to fix"
 say "$(git -C "$D" rev-parse dev)" "$BEFORE" "…and dev does not move"
-say "$(route "$OUT" PR_ONLY_BRANCHES | tail -1)" "git commit --no-edit" "…printing the command that finishes the merge it left"
+say "$(route "$OUT" PR_ONLY_BRANCHES)" "FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' git commit --no-edit" "…printing the command that finishes the merge it left, on one line"
 # The route is for a branch the pattern does not mean: following it on main lands a
 # local merge there (#103 review).
 say "$(grep -cF 'if dev is not a branch it means' <<<"$OUT")" "1" "…for a branch the pattern does not mean"
@@ -1003,7 +1005,7 @@ say "$RC" "1" "e2e: the owner's merge of the fix into dev is refused by the brok
 # refused command carried, as the box says to keep.
 CMD=$(route "$OUT" PR_ONLY_BRANCHES)
 P='^main$'; CMD=${CMD//"<pattern>"/$P}
-say "$(tail -1 <<<"$CMD")" "git commit --no-edit" "…printing the command that finishes it"
+say "$CMD" "FLIGHT_RULES_PR_ONLY_BRANCHES='^main$' git commit --no-edit" "…printing the command that finishes it"
 (cd "$D" && eval "FLIGHT_RULES_MERGE_AUTHORISED=1 $CMD") >/dev/null 2>&1
 say "$?" "0" "…which lands it"
 say "$(git -C "$D" rev-parse -q --verify dev^2)" "$(git -C "$D" rev-parse fix/conf)" "…as a merge of fix/conf"

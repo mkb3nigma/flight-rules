@@ -939,6 +939,21 @@ say "$(head -1 <<<"$OUT"):$(grep -c 'not a valid regex' <<<"$OUT"):$(grep -c '�
 grep -qF "NOTE_GATED_BRANCHES unset — derived" <<<"$OUT"; say "$?" 0 "…with the derived set it comes to"
 rm -rf "$D"
 
+# A key left unset is on the hooks' default: the template conf install writes has every
+# key commented out, and read raw it gave "nothing is note-gated" while commit-msg gated
+# dev (0.30.0 release review, P2-3).
+echo "An unset PROTECTED_BRANCHES or PR_ONLY_BRANCHES is read at commit-msg's default for the note-gate line:"
+D=$(mkrepo); cp "$H/conf.example" "$D/.flight-rules/conf"
+OUT=$(run "$D")
+say "$(grep -c 'nothing is note-gated' <<<"$OUT")$(grep -cF 'derived: protected (^(main|master|dev|develop|development|staging|stage|qa|uat|prod|production)$|^release(/|$)) minus PR-only (^main$)' <<<"$OUT")" "01" "the template conf, every key commented out: the default protected set minus main"
+printf 'PROTECTED_BRANCHES=^(main|dev)$\n' > "$D/.flight-rules/conf"
+OUT=$(run "$D")
+say "$(grep -cF 'derived: protected (^(main|dev)$) minus PR-only (^main$)' <<<"$OUT")" "1" "…PROTECTED_BRANCHES set, PR_ONLY_BRANCHES unset: main is PR-only, as commit-msg reads it"
+rm -rf "$D"
+dflt() { sed -n -E "s/^($1=.*)\$/\1/p" "$2"; }
+say "$(dflt DEFAULT_PROTECTED "$DOCTOR")|$(dflt DEFAULT_PR_ONLY "$DOCTOR")" "$(dflt DEFAULT_PROTECTED "$H/git/commit-msg")|$(dflt DEFAULT_PR_ONLY "$H/git/commit-msg")" "…the two defaults are commit-msg's, verbatim"
+say "$(dflt DEFAULT_PROTECTED "$DOCTOR" | grep -c .)$(dflt DEFAULT_PR_ONLY "$DOCTOR" | grep -c .)" "11" "…each defined once in the doctor"
+
 echo "PROTECTED_BRANCHES=off empties the note gate, and doctor says so:"
 # The note gate's default set is DERIVED from PROTECTED_BRANCHES — "protected but not
 # PR-only" — so turning protection off empties it. Measured 2026-09-13: a merge landed
