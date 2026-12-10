@@ -1036,9 +1036,11 @@ mut('I128', INS, '    conf_effect\n}\n\n# run_conf_only', '}\n\n# run_conf_only'
 mut('D136', DOC, '    warn "WORKTREE_DIR is not set, so new worktrees go to', '    : "WORKTREE_DIR is not set, so new worktrees go to', 'install flight-rules-doctor', what='doctor: a worktree folder git does not ignore is not said')
 mut('D137', DOC, '_wtd="${FLIGHT_RULES_WORKTREE_DIR:-$(read_conf WORKTREE_DIR "$CONF")}"', '_wtd="${FLIGHT_RULES_WORKTREE_DIR:-}"', 'install flight-rules-doctor', what='doctor: the old worktree folder is said though WORKTREE_DIR is set')
 # ---- #127: the doctor reads the conf with the hooks' reader.
-mut('D140', DOC, 'if [[ -z "$_prot" || "$_prot" == "off" || "$_prot" == "none" ]]; then', 'if [[ -z "$_prot" || "$_prot" == "off" ]]; then', 'install flight-rules-doctor', what='doctor: none derives a note gate')
+mut('D140', DOC, 'if [[ "$_prot" == "off" || "$_prot" == "none" ]]; then', 'if [[ "$_prot" == "off" ]]; then', 'install flight-rules-doctor', what='doctor: none derives a note gate')
 mut('D141', DOC, '_prot=$(read_conf PROTECTED_BRANCHES "$CONF")', '_prot=$(grep PROTECTED_BRANCHES "$CONF" | cut -d= -f2-)', 'install flight-rules-doctor', what='doctor: the protected set read raw, quotes and comment kept')
 mut('D142', DOC, '_pronly=$(read_conf PR_ONLY_BRANCHES "$CONF")', '_pronly=$(grep PR_ONLY_BRANCHES "$CONF" | cut -d= -f2-)', 'install flight-rules-doctor', what='doctor: the PR-only set read raw')
+mut('D421', DOC, '_prot=${_prot:-$DEFAULT_PROTECTED};', '_prot=${_prot:-off};', 'install flight-rules-doctor', what='doctor: an unset protected set read as none, so the template conf says nothing is note-gated')
+mut('D422', DOC, '_pronly=${_pronly:-$DEFAULT_PR_ONLY}', '_pronly=${_pronly:-}', 'install flight-rules-doctor', what='doctor: an unset PR-only set read as empty, not main')
 
 # ---- #145: a fetch that moves a PR-only branch and its upstream in one transaction.
 mut('T80', RT, '    [ -n "$_up" ] && git merge-base --is-ancestor "$new" "$_up" 2>/dev/null && continue', '    :', 'ref-gate merge-gate', what='ref gate: fetch origin main:main refused when origin is ahead')
