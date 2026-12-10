@@ -91,8 +91,9 @@ locally with no PR, its commit messages.
    the fix word, `fix:` at the default; `ci:`, a change to the CI, has no branch prefix
    of its own). The six before `ci:` are `{CHANGE_TYPES}` at its default: the conf's
    `CHANGE_TYPES` words replace them; a value that is not a list of words is ❌, naming
-   it (the doctor says what is wrong with it); with `off` (or `none`), alone, this item
-   passes, saying the check is off. A prefix may carry a scope, `<type>(<scope>):`
+   it (the doctor says what is wrong with it); with `off` (or `none`), alone, no first
+   word is checked and the item says so, but a `fixup!`, `squash!` or `amend!` commit
+   is still ❌ (below). A prefix may carry a scope, `<type>(<scope>):`
    (`fix(hooks):`), and a `!` before the colon (`refactor(hooks)!:`, a change its users
    must act on). git's own subjects pass as they are: `Revert "<subject>"`, which
    `git revert` writes and the rule's revert route makes, `Reapply "<subject>"`, which

@@ -4,7 +4,7 @@ What changes for someone who installs a new version — behaviour first, because
 what arrives without being asked for. Each entry says what the old version did and what
 this one does; every verdict below was run against both, not reasoned about.
 
-## 0.30.0 — 2026-12-06
+## 0.30.0 — 2026-12-10
 
 **Breaking change:** flight-rules' folder in a project is now `.flight-rules/`, and
 `.ai/` is no longer read: a project that used flight-rules before re-installs it, as
@@ -80,7 +80,10 @@ project that used flight-rules before re-installs it, once, in this order:
    From the `git config` line on, git runs no hooks in a checkout of a branch the move
    has not reached: the main checkout until step 4's merge, and a release branch such
    as `main` until the move is promoted to it. Commit nothing there until then, and
-   promote the move next. A conf that sets
+   promote the move next. There, the doctor and session start show a ❌ for the missing
+   `.flight-rules/hooks`, with a line to install the hooks: leave it until step 4's
+   merge lands the folder. Run there, it writes `.flight-rules/` untracked into that
+   checkout, and the merge then aborts over the untracked files. A conf that sets
    `WORKTREE_DIR=.ai/worktrees` keeps that folder; drop the line to use the new one.
 4. **Review the diff, commit it all, run `/pre-merge-check` and merge the branch** the
    usual way. The install replaces every hook copy that differs from this release's,
@@ -90,7 +93,11 @@ project that used flight-rules before re-installs it, once, in this order:
    has no `.flight-rules/conf` until this merge lands one. Where your conf gates that
    branch more tightly than the defaults (`PR_ONLY_BRANCHES` naming it, a note gate on
    a branch the defaults do not protect), merge it as your conf asks, not as the
-   defaults allow.
+   defaults allow. Where it gates it more loosely (`PR_ONLY_BRANCHES=off`, or a PR-only
+   pattern that leaves that branch out), the merge is stopped as PR-only on the
+   defaults: for this one merge, give your conf's values in front of it,
+   `FLIGHT_RULES_PR_ONLY_BRANCHES=<yours> FLIGHT_RULES_NOTE_GATED_BRANCHES=<yours> git
+   merge …`, or open the PR the stop names.
 5. **In every other clone**, after pulling: `git config core.hooksPath
    .flight-rules/hooks && git config merge.ff false` (the second is set already in a
    clone that had flight-rules; a fresh clone needs it, or a fast-forward merge runs
@@ -200,7 +207,8 @@ their refusal of one prints. All are in the sync above.
   and printing the command that goes ahead anyway. In `PROTECTED_BRANCHES`: the ref
   gate and `pre-push` warn of a direct change on every pushed branch, and `post-merge`
   keeps every branch (none listed for cleanup) and names the pattern on each merge into
-  the integration branch; warnings only, nothing is stopped.
+  the integration branch. In either: `pre-push` stops every push that deletes a branch
+  on the remote, with the go-ahead printed (#234, below); the rest are warnings.
 - Which patterns: on Linux, a glob typed for a regex (`*-prod`) or an unclosed `{`
   (`^release-{1`), which GNU grep read literally, so they protected nothing; on Linux
   and macOS, Perl-style `(?i)` and `(?:`; on macOS, lazy `+?`, `*?`, `??` and `{1,2}?`.
@@ -290,7 +298,8 @@ did.
 (*Git hooks changed*, above). To delete one such branch on purpose — a
 `release/1.0` train that is finished, say — a person runs the command the box prints,
 `FLIGHT_RULES_GO_AHEAD=1 <the same command>`: no pattern can leave out one branch of
-the `release/*` it names. Taking a name out of `PROTECTED_BRANCHES` retires it
+the `release/*` it names. Taking a name out of each pattern that names it
+(`PROTECTED_BRANCHES`, and `PR_ONLY_BRANCHES` where it names it too) retires it
 altogether, and counts from a checkout whose HEAD has the change. A script or CI job
 that deletes one (a release job that removes its `release/x` branch) now fails at that
 push until it does one or the other: the default list protects `release/*`, `staging`,
@@ -309,14 +318,18 @@ that push may hold the token. Rotate it.
 **Rules changed**: `rules/engineering-principles.md`, injected into every session, gains
 one bullet in §4 (below); `rules/multi-ai-setup.md` and `rules/git-worktree-workflow.md`
 name `.flight-rules/` for what `.ai/` held, and the second's Forbidden 5 names `pre-push`
-as what stops a remote delete; and two opt-in rules are new,
+as what stops a remote delete, and its items 2 and 3 read the change types from
+`CHANGE_TYPES`: the `!` marker, git's `Reapply` and merge subjects, `fixup!` commits
+squashed before the merge, and item 3 enforced by `commit-msg`'s warning as well as the
+skills; and two opt-in rules are new,
 `rules/opt-in/communication-style-sbar.md` and `rules/opt-in/code-design.md`. A project
 that copied the rules runs `/rules-sync` to fold the changes in; one that reads the
 plugin's copy needs nothing.
 
 **Skills changed**: every skill reads its extension from
-`.flight-rules/skills/<name>/EXTENSIONS.md`; `/dg`, `/pr-create`, `/pre-merge-check`,
-`/rules-sync` and `/ux` change beyond that (below), and two are new,
+`.flight-rules/skills/<name>/EXTENSIONS.md`; `/commit`, `/dg`, `/feature-start`,
+`/pr-create`, `/pre-merge-check`, `/rules-sync` and `/ux` change beyond that (below;
+`/commit` and `/feature-start` read `CHANGE_TYPES`), and two are new,
 `/code-design-check` and `/mission-ready`. Plugin users need do nothing; a project that
 copied one runs `/rules-sync`.
 
@@ -344,8 +357,8 @@ project adds it, with the whole list, to `.flight-rules/conf`:
 `CHANGE_TYPES=feature fix refactor test docs chore feat` — the owner's decision, not the
 assistant's. That also makes `feat/` a branch prefix for `/feature-start` and the PR
 routing. Setting the key replaces the list; it does not add to it. A project with no
-naming convention sets `CHANGE_TYPES=off`: no warning, and item 8 passes saying the
-check is off. `commit-msg` reads the line once it is committed. `PROTECTED_BRANCHES=off`
+naming convention sets `CHANGE_TYPES=off`: no warning, and item 8 checks no first word,
+saying so, though it still refuses a `fixup!` commit left unsquashed. `commit-msg` reads the line once it is committed. `PROTECTED_BRANCHES=off`
 does not turn the warning off. A project that lists its own commit words in
 `.flight-rules/skills/pre-merge-check/EXTENSIONS.md` moves them to `CHANGE_TYPES`, or
 the hook and that extension disagree.
@@ -397,8 +410,8 @@ the hook and that extension disagree.
   instead the notice says to merge it, gives the pull if it was merged upstream and the
   delete if it was abandoned, or the commit if the update is still uncommitted in its
   worktree. It and the doctor's hint say the printed plugin paths are this version's.
-  Mid-merge or -rebase on a protected branch it compares first and prints the route
-  only when a copy is behind; mid-bisect, whose working tree is an old commit, it prints
+  Mid-operation on a protected branch (a merge, rebase, `git am`, cherry-pick or revert)
+  it compares first and prints the route only when a copy is behind; mid-bisect, whose working tree is an old commit, it prints
   the one update line uncompared. `hooks/README.md`'s `HOOK_SYNC` row, `conf.example`,
   the README and `/rules-sync` say the same.
 - **`/dg`: a wired pre-review could pass on the brief alone.** Both examples in
