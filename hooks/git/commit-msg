@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 [ "${FLIGHT_RULES_OWN_CHECK:-}" = commit-msg ] || { [ -r "${0%"${0##*/}"}./flight-rules-chain.sh" ] && . "${0%"${0##*/}"}./flight-rules-chain.sh"; } || echo "flight-rules: ${0%"${0##*/}"}flight-rules-chain.sh is missing or unreadable, so no project hook named ${0##*/} runs after this one — restore it (flight-rules' install.sh --from <its hooks/git>) and commit it with the hooks" >&2; unset FLIGHT_RULES_OWN_CHECK
-# commit-msg hook — the note gate (merge-gate mechanism 2), plus the squash guard.
+# commit-msg hook — the note gate (merge-gate mechanism 2), plus the squash guard, and
+# a reminder of a commit subject that starts with an unlisted word (#235).
 #
 # Lives here rather than in pre-merge-commit because modern git (verified on
 # 2.55) writes MERGE_HEAD *after* pre-merge-commit runs. The note lookup there
@@ -8,8 +9,8 @@
 # kind of guard, one that reports nothing and enforces nothing. commit-msg runs
 # while the merge is in progress with MERGE_HEAD present, so the check works.
 #
-# For a NON-merge commit MERGE_HEAD is absent and this hook exits 0 immediately:
-# it gates merges only, never ordinary commits. PR-only branches (default `main`)
+# For a NON-merge commit MERGE_HEAD is absent and this hook exits 0 once the subject
+# reminder has run: it gates merges only, never ordinary commits. PR-only branches (default `main`)
 # are handled by pre-merge-commit and blocked before reaching this hook — except
 # for a squash merge, which creates no merge commit and so never fires
 # pre-merge-commit; that case is caught here (see below).
@@ -84,6 +85,83 @@ CURRENT_BRANCH=$(git branch --show-current)
 # Ask git for the git-dir rather than assuming ./.git — the path differs between
 # the main worktree and supplementary worktrees.
 GIT_DIR=$(git rev-parse --git-dir)
+
+# --- The commit subject's first word (#235) -----------------------------------
+# change_types <value>: pre-commit-check.sh's, verbatim (merge-gate.test.sh compares).
+change_types() {
+  local def='feature fix refactor test docs chore' w IFS=$' \t\n'
+  CT_WORDS=""; CT_OFF=0; CT_BAD=""
+  set -f; set -- ${1//,/ }; [ $# -gt 0 ] || set -- $def; set +f
+  if [ $# -eq 1 ]; then case "$1" in off|none) CT_OFF=1; return 0 ;; esac; fi
+  for w in "$@"; do
+    case "$w" in
+      off|none|[!abcdefghijklmnopqrstuvwxyz]*|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) CT_BAD="$CT_BAD $w" ;;
+      *) CT_WORDS="$CT_WORDS $w" ;;
+    esac
+  done
+  CT_WORDS="${CT_WORDS# }"; CT_BAD="${CT_BAD# }"
+  [ -z "$CT_BAD" ]
+}
+# subject_reminder <message file>: a subject whose first word is not on the project's
+# list (CHANGE_TYPES) is reminded of, on stderr, and the commit goes ahead — a hygiene
+# slip is reminded of, never stopped (MISSION.md). It reads the message git is about to
+# record, whatever command made it, so an assistant meets the same warning as a person,
+# in its tool output, and amends; the agent guard reads no subject (owner, 2026-12-10:
+# reading it out of shell text failed four reviews). Silent on an allowed subject —
+# git's own merge subjects among them, with the comment lines git adds after a
+# conflict skipped — and with CHANGE_TYPES=off. A merge whose message was typed by hand
+# (`git merge -m "merge work in"`) is reminded like any commit: item 8 refuses it later,
+# when the remedy is rewriting a merge commit (cuts review, V2).
+# The list is the conf at HEAD, as the gates read theirs. It returns 0 on every path and
+# never exits: the many exit 0s below must still run. Called here, before them.
+# The subject is the first line that is not blank and not a comment: this hook runs
+# before git strips the editor's comment lines. A real first line that starts with the
+# comment character (kept by -m or -F) is skipped too, and a later line named.
+subject_reminder() {
+    local line subj="" words="" w cc
+    [ -n "$1" ] && [ -r "$1" ] || return 0
+    if ! change_types "$(read_conf_at_head CHANGE_TYPES "$CONF_PATH")"; then
+        {
+        echo "⚠️  flight-rules: CHANGE_TYPES in $CONF_PATH, as committed, holds what is not a change type: $CT_BAD"
+        echo "    A change type is a word of lowercase letters, digits and hyphens that starts with a letter:"
+        echo "      CHANGE_TYPES=feature fix feat        (or off, alone)"
+        echo "    Until it is fixed no commit subject is checked. The commit goes ahead."
+        } >&2
+        return 0
+    fi
+    [ "$CT_OFF" -eq 0 ] || return 0
+    # The comment character git strips, core.commentChar or core.commentString (the last
+    # set wins), `#` when neither is set. `auto` picks one per message, which this hook
+    # cannot know, so it is read as `#`.
+    cc=$( { git config --get-regexp '^core\.comment(char|string)$' 2>/dev/null || true; } | tail -1 | sed 's/^[^ ]* //')
+    case "$cc" in ''|auto) cc='#' ;; esac
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in "$cc"*) continue ;; *[![:space:]]*) subj=$line; break ;; esac
+    done < "$1"
+    [ -n "$subj" ] || return 0
+    # git's own subjects pass as git writes them. A merge's: `Merge branch '…'` and its
+    # kin; `Merge <path>` for a pull from a local folder, which starts / ./ or ../ and
+    # may hold spaces (`Merge /Users/me/My Projects/x into dev`); and `Merge <url>` or
+    # `Merge host:repo`, one word with a / or : and something after it, then nothing but
+    # ` into <branch>` — so a hand-typed `Merge fix:` or `Merge two parsers` is not one
+    # (#235's /dg, runs 3 and 4).
+    # ci: is always a subject word; named in the list too, it is listed once (cuts review, V3).
+    case " $CT_WORDS " in *" ci "*) SUBJECT_TYPES=$CT_WORDS ;; *) SUBJECT_TYPES="$CT_WORDS ci" ;; esac
+    SUBJECT_OK_RE="^((${SUBJECT_TYPES// /|})(\\([^()]+\\))?!?:|Merge ((remote-tracking )?branch(es)? '|tags? '|commits? '|pull request #|(\\.\\.?)?/|[^ ]*[/:][^ ]+( into [^ ]+)?$)|Revert \"|Reapply \"|(fixup|squash|amend)! )"
+    if [[ "$subj" =~ $SUBJECT_OK_RE ]]; then return 0; fi
+    for w in $SUBJECT_TYPES; do words="$words  $w:"; done
+    {
+    echo "⚠️  flight-rules: this commit's subject starts \"${subj:0:60}\", and a subject here starts with one of:"
+    echo "    ${words#  }"
+    echo "    with, if wanted, a scope and a ! before the colon: fix(hooks):  refactor(hooks)!:"
+    echo "    The commit goes ahead. To rename it now, before it is pushed or merged:"
+    echo "      git commit --amend -m \"<type>: <what changed>\"     (or --amend alone, to edit it)"
+    echo "    /pre-merge-check item 8 refuses the branch while it carries this subject. A project that"
+    echo "    uses another word adds it to CHANGE_TYPES in $CONF_PATH."
+    } >&2
+    return 0
+}
+subject_reminder "${1:-}"
 
 # --- Box drawing --------------------------------------------------------------
 # A blocked merge scrolls past in a wall of terminal output; the box makes it

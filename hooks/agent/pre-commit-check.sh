@@ -41,6 +41,31 @@ shq() {
     *) printf '%s' "$1" ;;
   esac
 }
+# change_types <CHANGE_TYPES value>: the project's change types, the words a branch name
+# (<type>/<slug>) and a commit subject (<type>:) start with (#235). Sets CT_WORDS (the
+# list, single-spaced; the default where the value is empty), CT_OFF (1 for `off` or
+# `none` alone) and CT_BAD (the words that are not a change type); returns 1 when CT_BAD
+# is not empty, so under set -e it is called only inside an `if`. One bad word breaks the
+# whole value: a list missing the word its owner meant to add is a guess, not the
+# project's rule. Letters spelled out, as shq's are: a range follows the locale. set -f:
+# a `*` in the value stays a word, not file names. The one definition of the default
+# list; commit-msg and the doctor carry this function verbatim (merge-gate.test.sh and
+# flight-rules-doctor.test.sh compare), and docs-consistency.test.sh ties the prose
+# copies of the default to the def= line.
+change_types() {
+  local def='feature fix refactor test docs chore' w IFS=$' \t\n'
+  CT_WORDS=""; CT_OFF=0; CT_BAD=""
+  set -f; set -- ${1//,/ }; [ $# -gt 0 ] || set -- $def; set +f
+  if [ $# -eq 1 ]; then case "$1" in off|none) CT_OFF=1; return 0 ;; esac; fi
+  for w in "$@"; do
+    case "$w" in
+      off|none|[!abcdefghijklmnopqrstuvwxyz]*|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) CT_BAD="$CT_BAD $w" ;;
+      *) CT_WORDS="$CT_WORDS $w" ;;
+    esac
+  done
+  CT_WORDS="${CT_WORDS# }"; CT_BAD="${CT_BAD# }"
+  [ -z "$CT_BAD" ]
+}
 #
 # The default covers the branch names teams protect in practice, across the common
 # conventions (git-flow's develop, release trains, QA/UAT gates), because the guard
@@ -545,6 +570,10 @@ resolve_target() {
   CONF_FILE="${target_root:-${CLAUDE_PROJECT_DIR:-.}}/$CONF_NAME"
   PROTECTED_RE="${FLIGHT_RULES_PROTECTED_BRANCHES:-$(read_conf PROTECTED_BRANCHES "$CONF_FILE")}"
   PROTECTED_RE="${PROTECTED_RE:-$DEFAULT_PROTECTED}"
+  # The working tree's, as PROTECTED_BRANCHES is read, and with no environment variable:
+  # the skills read the list from the conf alone, and a variable would let the hooks and
+  # the skills disagree about it (#235).
+  CT_RAW=$(read_conf CHANGE_TYPES "$CONF_FILE")
   WORKTREE_DIR="${FLIGHT_RULES_WORKTREE_DIR:-$(read_conf WORKTREE_DIR "$CONF_FILE")}"
   WORKTREE_DIR="${WORKTREE_DIR:-$DEFAULT_WORKTREE_DIR}"
   # Escape hatch. Installing the plugin now activates this guard, so a project whose
@@ -786,15 +815,25 @@ if [[ -n "$PATTERN_BAD" && "$IS_PROTECTED" == "1" && "$BLOCKED_BRANCH" != "every
 The pattern is set in $CONF_NAME, or in FLIGHT_RULES_PROTECTED_BRANCHES. Tell the project owner what is wrong with it; fixing it is their call — do not edit it yourself to get past this block."
   exit 0
 elif [[ "$ACTION" == "branch-create" ]]; then
+  # The prefixes are the project's change types, from the conf of the repository the
+  # command is aimed at, then hotfix/; none with CHANGE_TYPES=off (#235).
+  _prefixes=""
+  if ! change_types "$CT_RAW"; then
+    _prefixes="Prefixes: CHANGE_TYPES in $CONF_NAME holds what is not a change type ($CT_BAD), so they cannot be listed — tell the project owner."
+  elif [[ $CT_OFF -eq 0 ]]; then
+    # hotfix/ is always a prefix; named in the list too, it is listed once (cuts review, V3).
+    _prefixes="Prefixes: "; for _w in $CT_WORDS; do _prefixes="$_prefixes$_w/ "; done
+    case " $CT_WORDS " in *" hotfix "*) _prefixes="${_prefixes% }." ;; *) _prefixes="${_prefixes}hotfix/." ;; esac
+  fi
   deny "⛔ BLOCKED: branches are created as worktrees, not with checkout -b / switch -c.
 
 A branch created in place puts feature work in this checkout — the drift the worktree workflow exists to prevent.
 
 Instead, run /feature-start <prefix>/<name>: it checks how many branches are already open (OPEN_BRANCH_LIMIT) and asks at the limit, which a raw worktree add skips. By hand — from the local integration branch, origin's work brought into it, since it also holds merges not yet pushed:
 $(worktree_route "<prefix>/<name>")
-
-Prefixes: feature/ fix/ refactor/ test/ docs/ chore/ hotfix/.
-
+${_prefixes:+
+$_prefixes
+}
 If this project does not use the worktree workflow, the owner can set PROTECTED_BRANCHES=off in $CONF_NAME. That is the owner's call — do not add it yourself to get past this block; ask."
   exit 0
 elif [[ "$IS_PROTECTED" == "1" ]]; then

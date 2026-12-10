@@ -61,6 +61,23 @@ read_conf() {
     | sed -E 's/[[:space:]]+#.*$//; s/[[:space:]]+$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/' \
     | tail -1
 }
+# change_types <value>: pre-commit-check.sh's, verbatim (flight-rules-doctor.test.sh
+# compares), so the list reads here as the hooks read it: CT_WORDS, CT_OFF, CT_BAD, and
+# 1 for a value that is not a list of change types (#235).
+change_types() {
+  local def='feature fix refactor test docs chore' w IFS=$' \t\n'
+  CT_WORDS=""; CT_OFF=0; CT_BAD=""
+  set -f; set -- ${1//,/ }; [ $# -gt 0 ] || set -- $def; set +f
+  if [ $# -eq 1 ]; then case "$1" in off|none) CT_OFF=1; return 0 ;; esac; fi
+  for w in "$@"; do
+    case "$w" in
+      off|none|[!abcdefghijklmnopqrstuvwxyz]*|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) CT_BAD="$CT_BAD $w" ;;
+      *) CT_WORDS="$CT_WORDS $w" ;;
+    esac
+  done
+  CT_WORDS="${CT_WORDS# }"; CT_BAD="${CT_BAD# }"
+  [ -z "$CT_BAD" ]
+}
 
 # Which flight-rules release shipped this exact file? Searches the plugin cache and
 # prints the version directory's name, or nothing. The same function sits in
@@ -597,7 +614,7 @@ perl_escapes() {
   done
   printf '%s' "$out"
 }
-KNOWN='PROTECTED_BRANCHES PR_ONLY_BRANCHES NOTE_GATED_BRANCHES INTEGRATION_BRANCH WORKTREE_DIR MERGE_NEEDS_INSTRUCTION HOOK_SYNC OPEN_BRANCH_LIMIT DG_COMIC DG_COMIC_PR DG_WAIT_MINUTES DOCS_DIR OPT_IN_RULES'
+KNOWN='PROTECTED_BRANCHES PR_ONLY_BRANCHES NOTE_GATED_BRANCHES INTEGRATION_BRANCH WORKTREE_DIR MERGE_NEEDS_INSTRUCTION HOOK_SYNC OPEN_BRANCH_LIMIT DG_COMIC DG_COMIC_PR DG_WAIT_MINUTES DOCS_DIR OPT_IN_RULES CHANGE_TYPES'
 if [[ ! -f "$CONF" ]]; then
   warn "$CONF absent — every hook and skill is on its built-in default (fine for main-only trunk; otherwise create it). A first install (not --stale-only; no pre-merge-commit in the folder it installs into) writes it from flight-rules' template where there is one, every setting commented out at its default; to write it now, and nothing else: bash $INS_CMD --conf"
 else
@@ -671,6 +688,11 @@ else
       OPEN_BRANCH_LIMIT)
         if [[ "$val" =~ ^0*[1-9][0-9]*$ || "$val" == off ]]; then ok "$key=$val"
         else warn "$key='$val' is neither a positive whole number nor off — session-start treats it as 5 and warns when that many branches are open"; fi ;;
+      CHANGE_TYPES)
+        if ! change_types "$val"; then
+          bad "$key='$val' holds what is not a change type: $CT_BAD — a change type is a word of lowercase letters, digits and hyphens that starts with a letter (CHANGE_TYPES=feature fix feat; or off, alone). Until it is fixed commit-msg warns on every commit once the value is committed, and /pre-merge-check item 8 fails"
+        elif [[ $CT_OFF -eq 1 ]]; then ok "$key=off — no branch name and no commit subject is checked for its first word"
+        else ok "$key=$CT_WORDS — a branch is <one of these>/<slug> or hotfix/<slug>; a commit subject starts <one of these>: or ci:"; fi ;;
       DG_COMIC)
         case "$val" in
           always|never) ok "$key=$val" ;;

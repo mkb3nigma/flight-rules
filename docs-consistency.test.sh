@@ -757,6 +757,15 @@ for c in "skills/commit/SKILL.md|- Message starts with|- Commits happen on" \
   if [ -z "$T" ]; then bad "$f: the prefix bullet ('$from') was not found"; continue; fi
   case $T in *'`<type>(<scope>):`'*) ok "$f allows a scoped prefix" ;; *) bad "$f's prefix bullet does not allow \`<type>(<scope>):\`" ;; esac
   case $T in *'`Revert "'*) ok "$f lets git's own Revert subject pass" ;; *) bad "$f's prefix bullet does not let git's \`Revert \"…\"\` subject pass" ;; esac
+  # And the two the hooks pass too (#235; owner, D4 b): a `!` before the colon, and the
+  # `Reapply "…"` git 2.43 and later writes when a revert is reverted, which item 8 refused.
+  case $T in *')!:`'*) ok "$f allows a ! before the colon" ;; *) bad "$f's prefix bullet does not allow a \`!\` before the colon (\`<type>(<scope>)!:\`)" ;; esac
+  case $T in *'`Reapply "'*) ok "$f lets git's own Reapply subject pass" ;; *) bad "$f's prefix bullet does not let git's \`Reapply \"…\"\` subject pass" ;; esac
+  # And git's own merge subjects, which item 0's merge of the destination writes, while a
+  # fixup!, squash! or amend! commit-msg passes is refused at item 8 until squashed (#235's
+  # /dg, run 1: Z2). The pattern itself is commit-msg's alone.
+  case $T in *"\`Merge branch '<name>'\`"*) ok "$f lets git's own merge subjects pass" ;; *) bad "$f's prefix bullet does not name git's own merge subject, \`Merge branch '<name>'\`" ;; esac
+  case $T in *'`fixup!`'*'pre-merge-check` 8'*|*'`fixup!`'*'is ❌'*) ok "$f says a fixup! commit is refused at the merge check" ;; *) bad "$f's prefix bullet does not say a \`fixup!\` commit is refused at pre-merge-check 8 until squashed" ;; esac
 done
 # The rule's branch prefixes are feature-start's, which step 3 checks a name against: a
 # prefix added to or dropped from Required 2 alone passed every suite (#137). Its list
@@ -765,6 +774,21 @@ RL=$(awk 'index($0, "2. Branch names prefixed") { f = 1 } f { printf "%s ", $0 }
   | sed 's/ — .*//' | grep -oE '`[a-z]+/`' | tr -d '`' | sort -u | tr '\n' ' ')
 FL=$(printf '%s\n' "$BL" | grep -oE '`[a-z]+/`' | tr -d '`' | sort -u | tr '\n' ' ')
 [ -n "$RL" ] && [ "$RL" = "$FL" ] && ok "the rule's Required 2 lists feature-start's branch prefixes ($RL)" || bad "Required 2 lists '$RL', feature-start '$FL'"
+# The default CHANGE_TYPES is defined once, the def= line of the guard's change_types,
+# which commit-msg and the doctor carry verbatim (#235). The prose copies of it — the
+# template's line, the Configuration row, feature-start's branch prefixes less hotfix/,
+# to which the commit skill, item 8 and the rule are tied above — are compared with it.
+words() { tr ' ' '\n' | grep . | sort | tr '\n' ' '; }
+CT_DEF=$(sed -n "s/^  local def='\([^']*\)'.*/\1/p" hooks/agent/pre-commit-check.sh | words)
+CT_TPL=$(sed -n 's/^# CHANGE_TYPES=//p' hooks/conf.example | words)
+CT_ROW=$(grep -E '^\|[^|]*\| `CHANGE_TYPES` \|' hooks/README.md | sed -n 's/.*Default `\([^`]*\)`.*/\1/p' | words)
+CT_FS=$(printf '%s' "$FL" | tr ' ' '\n' | grep -vx 'hotfix/' | sed 's|/$||' | words)
+if [ -z "$CT_DEF" ]; then bad "could not read change_types' def= line in hooks/agent/pre-commit-check.sh"
+else
+  for c in "hooks/conf.example's CHANGE_TYPES line|$CT_TPL" "the Configuration row's default|$CT_ROW" "feature-start's branch prefixes less hotfix/|$CT_FS"; do
+    [ "${c#*|}" = "$CT_DEF" ] && ok "${c%%|*} is change_types' default ($CT_DEF)" || bad "${c%%|*} is '${c#*|}', change_types' default '$CT_DEF'"
+  done
+fi
 
 echo "Shipped rules and skills cite no issue of this repo's:"
 # They are read in adopters' projects, where `#125` reads as the adopter's own issue

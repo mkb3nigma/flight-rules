@@ -11,9 +11,9 @@ argument-hint: "[PR title]"
 Read `.flight-rules/skills/pr-create/EXTENSIONS.md` first if the project has one: extra or
 replacement steps, project rules, and `{PLACEHOLDER}` values. It overrides the
 defaults below. Branch and path parameters (`{PROTECTED_BRANCHES}`,
-`{PR_ONLY_BRANCHES}`, `{NOTE_GATED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_DIR}`)
-come **only** from the conf the hooks read, `.flight-rules/conf`: an extension restating
-one is invisible to enforcement, so the conf wins.
+`{PR_ONLY_BRANCHES}`, `{NOTE_GATED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_DIR}`,
+`{CHANGE_TYPES}`) come **only** from the conf the hooks read, `.flight-rules/conf`: an
+extension restating one is invisible to enforcement, so the conf wins.
 
 Open a GitHub PR for the current feature branch. Project parameters:
 `{INTEGRATION_BRANCH}`, `{PROTECTED_BRANCHES}`, `{WORKTREE_DIR}`, `{TEST_COMMANDS}`
@@ -24,7 +24,8 @@ Open a GitHub PR for the current feature branch. Project parameters:
   head is `{INTEGRATION_BRANCH}` and whose base is `main`. On a two-branch project the
   integration branch is usually protected too, so without this exception the skill
   forbids the release it describes in step 2a.
-- Base-branch routing: `feature/ fix/ refactor/ test/ docs/ chore/` branches target
+- Base-branch routing: a branch with a `{CHANGE_TYPES}` prefix (default `feature/ fix/
+  refactor/ test/ docs/ chore/`; with `CHANGE_TYPES=off` or `none`, every branch but `hotfix/*`) targets
   `{INTEGRATION_BRANCH}`; `hotfix/*` targets `main`, and its body links the issue filed
   for it when it was approved (`feature-start` 3) — none filed, file it first; anything
   else → ask the user.
