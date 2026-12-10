@@ -394,23 +394,29 @@ say "$([ "$RC" -ne 0 ] && ! escaped "$d" && echo refused)" "refused" "a commit o
 # A clone has only main locally, so dev is made from origin's, tracking it, as
 # /feature-start 4 does — a pull printed for "where dev is checked out" had nowhere to
 # run, and run on main it moved main (0.29.0 release-fix review, X-1, Z-1).
-say "$(route "$OUT")" "git fetch origin && \\ git branch --track dev origin/dev && \\ git worktree add wt/<name> \\ -b <prefix>/<name> dev" "…routing to a branch off a local dev, made from origin's where there is none, in WORKTREE_DIR"
+say "$(route "$OUT")" "git fetch origin && git branch --track dev origin/dev && git worktree add wt/<name> -b <prefix>/<name> dev" "…routing to a branch off a local dev, made from origin's where there is none, in WORKTREE_DIR"
 say "$(offline "$d" "$OUT")" "refused none" "…offline, nothing past the fetch runs"
-say "$(cd_row "$OUT" | sed "s|'$(cd "$d" && pwd -P)'|<root>|; s|$(cd "$d" && pwd -P)|<root>|")" "cd <root> && \\" "…from the repo root, which it names, chained to the rest (Z-4, T-1)"
+say "$(cd_row "$OUT" | sed "s|'$(cd "$d" && pwd -P)'|<root>|; s|$(cd "$d" && pwd -P)|<root>|")" "cd <root> &&" "…from the repo root, which it names, chained to the rest (Z-4, T-1)"
 OUT=$(cd "$d" && FLIGHT_RULES_WORKTREE_DIR=elsewhere/ git commit -q --allow-empty -m "chore: direct" 2>&1)
-say "$(route "$OUT")" "git fetch origin && \\ git branch --track dev origin/dev && \\ git worktree add elsewhere/<name> \\ -b <prefix>/<name> dev" "…and FLIGHT_RULES_WORKTREE_DIR first, as the guard reads it"
+say "$(route "$OUT")" "git fetch origin && git branch --track dev origin/dev && git worktree add elsewhere/<name> -b <prefix>/<name> dev" "…and FLIGHT_RULES_WORKTREE_DIR first, as the guard reads it"
 OUT=$(cd "$d" && FLIGHT_RULES_WORKTREE_DIR="my wt" git commit -q --allow-empty -m "chore: direct" 2>&1)
-say "$(route "$OUT")" "git fetch origin && \\ git branch --track dev origin/dev && \\ git worktree add 'my wt'/<name> \\ -b <prefix>/<name> dev" "…a directory with a space, quoted to paste (fix review, 2026-10-26)"
+say "$(route "$OUT")" "git fetch origin && git branch --track dev origin/dev && git worktree add 'my wt'/<name> -b <prefix>/<name> dev" "…a directory with a space, quoted to paste (fix review, 2026-10-26)"
 # A local dev no live worktree holds gets origin's commits only if there are any, chained
 # so a refusal (the two diverged) stops the add (W-1; owner, 2026-11-08); a worktree that
 # held it and is gone is named, never pruned: git cannot tell one moved from one
 # deleted, and a prune clears every worktree it cannot find (W-2, W-3, B-1, C-1..C-4).
-CHAIN="git fetch origin && \\ { git merge-base --is-ancestor origin/dev dev || git fetch origin dev:dev; } && \\ git worktree add wt/<name> \\ -b <prefix>/<name> dev"
+CHAIN="git fetch origin && { git merge-base --is-ancestor origin/dev dev || git fetch origin dev:dev; } && git worktree add wt/<name> -b <prefix>/<name> dev"
 git -C "$d" branch dev 2>/dev/null
 OUT=$(cd "$d" && git commit -q --allow-empty -m "chore: direct" 2>&1)
 say "$(route "$OUT")" "$CHAIN" "…a local dev no worktree holds: origin's commits brought in if any, the fetch and the add chained"
 say "$(offline "$d" "$OUT")" "refused none" "…offline, nothing past the fetch runs"
 say "$(grep -c 'dev is checked out in no live worktree\.' <<<"$OUT") $(grep -c 'stop and ask\.' <<<"$OUT")" "1 1" "…said in prose above the commands, which carry no # or apostrophe (V-1)"
+# The route is what an assistant stopped here is told to run, so the agent guard must let
+# it through: each row ending in `\`, the continuation rule (#239) refused it (0.30.0
+# fix review, Z1). Its rows, the cd included and a name filled in, fed to the guard.
+RROWS=$(sed -n '/Do this instead/,/# commit there/p' <<<"$OUT" | sed -e '1d' -e '$d' -e 's/^║ *//' -e 's/ *║$//' -e 's/<name>/fb/g; s/<prefix>/feature/g')
+GOUT=$(jq -n --arg c "$RROWS" '{tool_input:{command:$c}}' | (cd "$d" && CLAUDE_PROJECT_DIR="$d" bash "$(dirname "$HOOK_SRC")/../agent/pre-commit-check.sh") 2>/dev/null); GRC=$?
+say "$GRC$(grep -c '"permissionDecision": *"deny"' <<<"$GOUT")$(grep -c 'git worktree add' <<<"$RROWS")" "001" "…and the route, fed to the agent guard as printed, is allowed"
 # The rows pasted into interactive zsh, the macOS default, where a `#` is an argument and
 # an apostrophe opens a quote (V-1): with origin's dev a commit ahead, it is brought in
 # and the branch cut from it. No hooks in this paste: the gate's own run is above.
@@ -430,7 +436,7 @@ fi
 # dev held by a linked worktree: the pull runs there, by path, quoted to paste.
 git -C "$d" worktree add -q "$d/../dev wt" dev || die "could not add a worktree for dev in $d"
 OUT=$(cd "$d" && git commit -q --allow-empty -m "chore: direct" 2>&1)
-say "$(route "$OUT" | sed "s|'$(cd "$d/.." && pwd -P)/dev wt'|<devwt>|; s|'$(cd "$d/.." && pwd)/dev wt'|<devwt>|")" "git -C <devwt> \\ pull --ff --no-rebase origin dev && \\ git worktree add wt/<name> \\ -b <prefix>/<name> dev" "…dev held by a linked worktree: the pull runs there"
+say "$(route "$OUT" | sed "s|'$(cd "$d/.." && pwd -P)/dev wt'|<devwt>|; s|'$(cd "$d/.." && pwd)/dev wt'|<devwt>|")" "git -C <devwt> pull --ff --no-rebase origin dev && git worktree add wt/<name> -b <prefix>/<name> dev" "…dev held by a linked worktree: the pull runs there"
 say "$(offline "$d" "$OUT")" "refused none" "…offline, nothing past the pull runs"
 # A pull in a checkout merges a diverged dev, and a conflict leaves the merge in progress,
 # where git says to fix and commit: the prose says to stop and ask (T-2), and to abort
@@ -482,7 +488,7 @@ say "$(route "$OUT") $(grep -c 'which is gone: moved' <<<"$OUT")" "$CHAIN 1" "�
 say "$(offline "$d" "$OUT")" "refused none" "…offline, nothing past the fetch runs"
 d=$(make_repo default armed)
 OUT=$(cd "$d" && git commit -q --allow-empty -m "chore: direct" 2>&1)
-say "$(route "$OUT")" "git pull --ff --no-rebase origin main && \\ git worktree add .flight-rules/worktrees/<name> \\ -b <prefix>/<name> main" "…with neither set: .flight-rules/worktrees, off the local main, pulled where the root holds it"
+say "$(route "$OUT")" "git pull --ff --no-rebase origin main && git worktree add .flight-rules/worktrees/<name> -b <prefix>/<name> main" "…with neither set: .flight-rules/worktrees, off the local main, pulled where the root holds it"
 say "$(offline "$d" "$OUT")" "refused none" "…offline, nothing past the pull runs"
 # The `cd` failing — the repo moved, a slip — stops the rows too: unchained, the pull and
 # the add ran in whatever repo the shell was in, and cut a branch there (T-1).
@@ -494,9 +500,11 @@ mv "$d.moved" "$d" || die "could not move $d back"
 # The prose rows above the route, the longest the box holds, stay inside it.
 say "$(sed -n '/is checked out, so the pull/,/Do this instead/p' <<<"$OUT" | awk '{ print length($0) }' | sort -u | wc -l | tr -d ' ')" "1" "…and its prose rows stay inside the box"
 # Width in bytes, of the framed rows between the frames: the route rows against the row
-# above them. On one row the default route ran 4 columns past the frame. The `cd` row
-# names a temporary path, so it is left out here and has the case below.
-say "$(grep -A4 'Do this instead' <<<"$OUT" | grep -v '^║   cd ' | awk '{ print length($0) }' | sort -u | wc -l | tr -d ' ')" "1" "…and its rows stay inside the box"
+# above them. The `cd` row names a temporary path, so it is left out here and has the
+# case below. The add is one row, 4 columns past the frame at the default: split with a
+# `\`, the agent guard refused the route as printed (#239; 0.30.0 fix review, Z1), and a
+# row too long for the box runs past it (the case below).
+say "$(grep -A4 'Do this instead' <<<"$OUT" | grep -v -e '^║   cd ' -e 'worktree add ' | awk '{ print length($0) }' | sort -u | wc -l | tr -d ' ')" "1" "…and its rows but the add stay inside the box"
 # A row longer than the box runs on past it unframed; the frame stays where it is (Z-4:
 # a long linked-worktree path ran to 161 columns, pushing that row's edge out).
 LONG=$(printf 'w%.0s' $(seq 1 80))

@@ -335,8 +335,9 @@ copied one runs `/rules-sync`.
 
 **The agent guard refuses an assistant's command that continues a line and names git**
 (#239). Such an assistant writes the command with no `\` at a line's end, and the
-shipped skills and the guard's own printed route now end such lines on `&&`, `||` or
-`|` instead. A project that copied `/feature-start`, `/pre-merge-check` or `/pr-create`
+shipped skills, the guard's printed route and the git hooks' (the ref gate's route, a
+broken pattern's override, which now prints on one row) end such lines on `&&`, `||` or
+`|` instead, or do not split them. A project that copied `/feature-start`, `/pre-merge-check` or `/pr-create`
 runs `/rules-sync` to take the rewritten commands: the old ones are refused as written.
 A project's own skill, extension or rule that gives the assistant a git command
 continued with `\` is refused the same way; rewrite it so.
