@@ -501,7 +501,7 @@ mv "$d.moved" "$d" || die "could not move $d back"
 say "$(sed -n '/is checked out, so the pull/,/Do this instead/p' <<<"$OUT" | awk '{ print length($0) }' | sort -u | wc -l | tr -d ' ')" "1" "…and its prose rows stay inside the box"
 # Width in bytes, of the framed rows between the frames: the route rows against the row
 # above them. The `cd` row names a temporary path, so it is left out here and has the
-# case below. The add is one row, 4 columns past the frame at the default: split with a
+# case below. The add is one row, past the frame at the default: split with a
 # `\`, the agent guard refused the route as printed (#239; 0.30.0 fix review, Z1), and a
 # row too long for the box runs past it (the case below).
 say "$(grep -A4 'Do this instead' <<<"$OUT" | grep -v -e '^║   cd ' -e 'worktree add ' | awk '{ print length($0) }' | sort -u | wc -l | tr -d ' ')" "1" "…and its rows but the add stay inside the box"
