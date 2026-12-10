@@ -2227,13 +2227,8 @@ done
 
 echo "commit-msg reminds of a subject whose first word is not on the list, and stops nothing (#235):"
 say "$(sed -n '/^change_types() {/,/^}/p' "$H/commit-msg")" "$(sed -n '/^change_types() {/,/^}/p' "$H/../agent/pre-commit-check.sh")" "change_types is pre-commit-check.sh's, verbatim"
-# The pattern the subject is judged by: the agent guard's two lines, byte for byte, so
-# the guard never refuses what commit-msg passes, or the reverse.
-subject_lines() { grep -E '^[[:space:]]*SUBJECT_(TYPES=|OK_RE=")' "$1" | sed 's/^[[:space:]]*//'; }
-say "$(subject_lines "$H/commit-msg")" "$(subject_lines "$H/../agent/pre-commit-check.sh")" "…and its SUBJECT_TYPES and SUBJECT_OK_RE lines are the guard's, byte for byte"
-say "$(subject_lines "$H/commit-msg" | grep -c .)" "2" "…the two lines, each once"
 # Extracted text, not only equal text: both renamed or both gone compares "" with "" (J6).
-say "$(sed -n '/^change_types() {/,/^}/p' "$H/commit-msg" | grep -c "local def='feature fix refactor test docs chore'")/$(subject_lines "$H/../agent/pre-commit-check.sh" | grep -c .)" "1/2" "…and what was compared is there: the function's def= line, the guard's two lines"
+say "$(sed -n '/^change_types() {/,/^}/p' "$H/commit-msg" | grep -c "local def='feature fix refactor test docs chore'")" "1" "…and what was compared is there: the function's def= line"
 # cm <git commit args…>: a change committed in $D, hooks on. $RC, $ERR (its stderr) and
 # $SUBJ (HEAD's subject after). Every case that says nothing is in a fixture where an
 # earlier commit was reminded, so a hook that never ran cannot pass for a silent one.
@@ -2249,16 +2244,18 @@ say "$RC|$SUBJ|$(reminded 'feat: x')|$(grep -cxF -- "$WORDS" <<<"$ERR")|$(grep -
   "an unlisted subject by -m: committed, and reminded with the subject, the words in force and the amend"
 for s in "feature: x" "fix: x" "refactor: x" "test: x" "docs: x" "chore: x" "ci: x" "fix(hooks): x" "refactor!: x" "refactor(hooks)!: x" 'Revert "feat: x"' 'Reapply "feat: x"' \
          "Merge branch 'a' into dev" "Merge remote-tracking branch 'origin/x'" "Merge tag 'v1'" 'squash! feat: x' 'amend! feat: x' \
-         'Merge ../o' 'Merge github.com:org/repo' 'Merge nest/o into dev'; do
+         'Merge ../o' 'Merge github.com:org/repo' 'Merge nest/o into dev' 'Merge /Users/me/My Projects/x into dev'; do
   cm -m "$s"; say "$RC|$SUBJ|$ERR" "0|$s|" "$s: committed, nothing said"
 done
 # A hand-typed Merge subject, with no merge in progress, is a word like any other (#235 run 1, Z2).
 cm -m "Merge two parsers"
 say "$RC|$SUBJ|$(reminded 'Merge two parsers')" "0|Merge two parsers|1" "Merge two parsers, no merge in progress: committed, and reminded"
+cm -m "Merge fix:"
+say "$RC|$SUBJ|$(reminded 'Merge fix:')" "0|Merge fix:|1" "Merge fix:, a word and a colon with nothing after it: reminded (#235's /dg, run 4: Q4)"
 cm -m "Merge fix:typo in parser"
 say "$RC|$SUBJ|$(reminded 'Merge fix:typo in parser')" "0|Merge fix:typo in parser|1" "Merge fix:typo in parser, a hand-typed colon: reminded (#235 run 3, AD5)"
 printf 'feat: from a file\n\nbody\n' > "$M/msg"; cm -F "$M/msg"
-say "$RC|$SUBJ|$(reminded 'feat: from a file')" "0|feat: from a file|1" "…by -F, which the agent guard leaves to this hook: reminded"
+say "$RC|$SUBJ|$(reminded 'feat: from a file')" "0|feat: from a file|1" "…by -F: reminded, as by -m"
 cm --amend --no-edit
 say "$RC|$SUBJ|$(reminded 'feat: from a file')" "0|feat: from a file|1" "…--amend --no-edit over it: reminded again, as it is still unlisted"
 cm --fixup HEAD
@@ -2319,6 +2316,14 @@ cconf "feat"
 cm -m "fix: x"
 say "$RC|$(reminded 'fix: x')|$(grep -cxF '    feat:  ci:' <<<"$ERR")" "0|1|1" "CHANGE_TYPES=feat replaces the list: fix: x is reminded, the words feat: and ci:"
 cconf "off"; cm -m "feat: x"; say "$RC|$SUBJ|$ERR" "0|feat: x|" "off: feat: x says nothing"
+# The conf read is HEAD's in the checkout git runs the hook in: a linked worktree on a
+# branch whose conf says otherwise is judged by its own (#235's /dg, run 4: Q3).
+git -C "$D" worktree add -q "$D/wt" -b feature/w dev >/dev/null 2>&1 || die "could not add a worktree in $D"
+[ "$(git -C "$D/wt" rev-parse --show-toplevel)" = "$D/wt" ] || die "the worktree in $D is not its own checkout"
+DM=$D; D="$D/wt"
+cm -m "feat: x"
+say "$RC|$(reminded 'feat: x')" "0|1" "…a worktree on a branch without the off: reminded, its own HEAD's conf read, not the main checkout's"
+D=$DM; git -C "$D" worktree remove --force "$D/wt"
 cconf "none"; cm -m "wip"; say "$RC|$SUBJ|$ERR" "0|wip|" "none, as off: wip says nothing"
 for v in 'feat:|feat:' 'feature off|off' 'feature *|*'; do
   cconf "${v%|*}"

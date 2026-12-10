@@ -21,8 +21,8 @@ code-design rules, the second with a skill that checks code against them,
 is deployed. A merge of a stamped branch that lacks the destination's newest commits is
 now warned of. A push that deletes a protected branch on the remote is now stopped, with
 its way through printed. `/dg` says what holds up a merge, and when a run of fix reviews ends.
-A commit subject is checked when the commit is made, against one list of change types a
-project can change.
+A commit whose subject starts with a word not on one list of change types, which a
+project can change, is warned of when it is made.
 `/ux` splits its principles into perception and cognition, renames those rule IDs, and
 gains rules for readable text, load time, numbers in a column, a phone's full-height
 layout, motion, button text and sentence case; a topic on how a finished screen is put
@@ -325,20 +325,22 @@ that rules, skills and rule IDs can change in any release, each entry's *Upgradi
 saying what an adopter must do; `plugin.json` and `marketplace.json` descriptions start
 "Beta."; and v0.30.0 is published as a GitHub pre-release.
 
-**Commit subjects are checked at commit time, against `CHANGE_TYPES`** (#235). A
+**Commit subjects are warned of at commit time, against `CHANGE_TYPES`** (#235). A
 project that sets nothing gets the default list, `feature fix refactor test docs
 chore` — the same words the skills named in 0.29, so a project already on them does
-nothing. From this release an assistant's commit whose subject starts with another
-word is refused, and, once the git hooks are synced, every such commit prints a
-reminder and goes ahead. A project that writes `feat:` (or `perf:`, or any word of its
-own) adds it, with the whole list, to `.flight-rules/conf`:
+nothing. A project whose commits start with another word (`feat:`, `perf:`, any word of
+its own) gets, from 0.30.0 on and once its git hooks are synced, a warning on every
+such commit, a person's or an assistant's — the commit goes ahead — and
+`/pre-merge-check` item 8 flags the branch, as it did before. To keep its word, the
+project adds it, with the whole list, to `.flight-rules/conf`:
 `CHANGE_TYPES=feature fix refactor test docs chore feat` — the owner's decision, not the
 assistant's. That also makes `feat/` a branch prefix for `/feature-start` and the PR
-routing. Setting the key replaces the list; it does not add to it. `CHANGE_TYPES=off`
-turns the checks off. The guard reads the line at once; `commit-msg` reads it once it
-is committed. `PROTECTED_BRANCHES=off` does not turn the subject check off. A project
-that lists its own commit words in `.flight-rules/skills/pre-merge-check/EXTENSIONS.md`
-moves them to `CHANGE_TYPES`, or the hooks and that extension disagree.
+routing. Setting the key replaces the list; it does not add to it. A project with no
+naming convention sets `CHANGE_TYPES=off`: no warning, and item 8 passes saying the
+check is off. `commit-msg` reads the line once it is committed. `PROTECTED_BRANCHES=off`
+does not turn the warning off. A project that lists its own commit words in
+`.flight-rules/skills/pre-merge-check/EXTENSIONS.md` moves them to `CHANGE_TYPES`, or
+the hook and that extension disagree.
 
 ### Fixed
 
@@ -605,16 +607,17 @@ moves them to `CHANGE_TYPES`, or the hooks and that extension disagree.
   on the branches it names. The ⚠️ names each escape, with its POSIX form where there is one (`[0-9]`, …).
 - **The doctor warns where a hand-wired `session-start-rules.sh` has no
   `.flight-rules/rules/engineering-principles.md`** to inject, and prints the copy.
-- **A commit subject is checked when the commit is made** (#235). Until now only
+- **A commit subject is warned of when the commit is made** (#235). Until now only
   `/pre-merge-check` item 8 read it, when the remedy is rewriting the branch: 15 `feat`
-  subjects reached `dev`. The agent guard refuses an assistant's `git commit` whose
-  message, written in the command, starts with a word not on the list, or is there and
-  cannot be read; git's `commit-msg` hook reminds anyone, at commit time, and stops
-  nothing. What neither sees is in `hooks/README.md`.
+  subjects reached `dev`. git's `commit-msg` hook now reads the message git is about to
+  record and warns, on stderr, when its first word is not on the list — a person and an
+  assistant alike, which sees the warning in its output and amends. It stops nothing.
+  What it does not see is in `hooks/README.md`.
 - **`CHANGE_TYPES`: one list for branch names and commit subjects** (#235). The words a
   branch name and a commit subject start with were written out in four skills and a
   rule, with no setting. They are now one conf key, default `feature fix refactor test
-  docs chore`, read by both hooks, the doctor, `/feature-start`, `/commit`,
+  docs chore`, read by `commit-msg`, the agent guard (the branch prefixes its
+  branch-creation refusal lists), the doctor, `/feature-start`, `/commit`,
   `/pre-merge-check` and `/pr-create`. `hotfix/` branches and `ci:` subjects are always
   allowed beside it. `off` turns the naming checks off. A value that is not a list of
   words is reported by every reader and never guessed at.
@@ -681,9 +684,9 @@ moves them to `CHANGE_TYPES`, or the hooks and that extension disagree.
   note. **git's `Reapply "…"` subject passes**, as `Revert "…"` does: item 8 refused it
   (#235). **So do git's own merge subjects** (`Merge branch '…'`, `Merge remote-tracking
   branch '…'`, `Merge tag '…'`, `Merge commit '…'`, `Merge pull request #…`, `Merge
-  <url or path>`, one word, then nothing but ` into <branch>`): item 8 refused the merge of the destination its own item 0 asks for. A
-  hand-typed `Merge …` is not one, and a `fixup!`, `squash!` or `amend!` commit, which
-  the hooks let through, is refused by item 8 until it is squashed.
+  <url or path>`): item 8 refused the merge of the destination its own item 0 asks for.
+  A hand-typed `Merge …` is not one, and a `fixup!`, `squash!` or `amend!` commit, which
+  `commit-msg` lets through, is refused by item 8 until it is squashed.
 
 ### Changed — this repo
 

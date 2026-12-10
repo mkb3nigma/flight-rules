@@ -762,9 +762,8 @@ for c in "skills/commit/SKILL.md|- Message starts with|- Commits happen on" \
   case $T in *')!:`'*) ok "$f allows a ! before the colon" ;; *) bad "$f's prefix bullet does not allow a \`!\` before the colon (\`<type>(<scope>)!:\`)" ;; esac
   case $T in *'`Reapply "'*) ok "$f lets git's own Reapply subject pass" ;; *) bad "$f's prefix bullet does not let git's \`Reapply \"…\"\` subject pass" ;; esac
   # And git's own merge subjects, which item 0's merge of the destination writes, while a
-  # fixup!, squash! or amend! the hooks pass is refused at item 8 until squashed (#235's
-  # /dg, run 1: Z2). The hooks' pattern is one definition, compared byte for byte by
-  # merge-gate.test.sh.
+  # fixup!, squash! or amend! commit-msg passes is refused at item 8 until squashed (#235's
+  # /dg, run 1: Z2). The pattern itself is commit-msg's alone.
   case $T in *"\`Merge branch '<name>'\`"*) ok "$f lets git's own merge subjects pass" ;; *) bad "$f's prefix bullet does not name git's own merge subject, \`Merge branch '<name>'\`" ;; esac
   case $T in *'`fixup!`'*'pre-merge-check` 8'*|*'`fixup!`'*'is ❌'*) ok "$f says a fixup! commit is refused at the merge check" ;; *) bad "$f's prefix bullet does not say a \`fixup!\` commit is refused at pre-merge-check 8 until squashed" ;; esac
 done

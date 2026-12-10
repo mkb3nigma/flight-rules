@@ -91,7 +91,7 @@ whitespace, so a `#` inside a value (`^feature#1$`) is kept.
 | Go ahead | — | `FLIGHT_RULES_GO_AHEAD` (per-command) | every git hook that stops | The way through every stop: `FLIGHT_RULES_GO_AHEAD=1` in front of the stopped command passes that stop, and the hook says, on the screen, what was passed. A merge taken past the note gate or the instruction check records it in its `Merge-authorisation:` trailer. Only the value `1` counts. It is the person's decision, and they type it: the agent guard refuses an assistant's command that sets it. Left set in the environment it passes every stop, which the doctor reports as a ❌. |
 | Integration branch | `INTEGRATION_BRANCH` | — | `post-merge`, `session-start.sh`, skills; the routes the guard prints (the working-tree conf), and `pre-merge-commit` and the ref gate (the conf at `HEAD`) | Where features merge. Default `main` everywhere. |
 | Worktree path | `WORKTREE_DIR` | `FLIGHT_RULES_WORKTREE_DIR` | agent guard, `session-start.sh`, ref gate's message, skills (the conf only) | Where worktrees live; suggested in the block message. Default `.flight-rules/worktrees`. |
-| Change types | `CHANGE_TYPES` | — | agent guard, `commit-msg`, doctor, `feature-start`, `commit`, `pre-merge-check`, `pr-create` | The project's change types: the words a branch name (`<type>/<slug>`) and a commit subject (`<type>:`) start with. Default `feature fix refactor test docs chore`; `hotfix/` branches and `ci:` subjects are always allowed beside them. Words of lowercase letters, digits and hyphens, separated by spaces or commas; setting it replaces the list, so a project that writes `feat` as well sets all seven words. `off` (or `none`), alone: no branch name or commit subject is checked for its first word — `/feature-start` takes any name, `/pre-merge-check` item 8 passes saying the check is off, and every branch but `hotfix/*` is routed to `INTEGRATION_BRANCH`. A value that is not a list of change types is never guessed at, nor its good words used alone: the doctor reports it ❌, `/feature-start` and item 8 stop naming it, `commit-msg` warns of it on every commit, the agent guard refuses an assistant's commit that carries its message, and the guard's branch-creation refusal says the prefixes cannot be listed. The agent guard reads the working tree's conf and `commit-msg` the conf at `HEAD`, so the commit that adds a word is itself reminded once if it uses that word; no environment variable: the skills read the conf alone. The agent guard refuses an assistant's commit whose subject, written in the command, starts with a word not on the list; `commit-msg` reminds anyone, and stops nothing. `PROTECTED_BRANCHES=off` does not turn either off. The daily hook sync's printed route names a `chore/` branch and a `chore:` subject whatever the list holds (`session-start.sh`), so a project that drops `chore` renames them by hand. |
+| Change types | `CHANGE_TYPES` | — | agent guard, `commit-msg`, doctor, `feature-start`, `commit`, `pre-merge-check`, `pr-create` | The project's change types: the words a branch name (`<type>/<slug>`) and a commit subject (`<type>:`) start with. Default `feature fix refactor test docs chore`; `hotfix/` branches and `ci:` subjects are always allowed beside them. Words of lowercase letters, digits and hyphens, separated by spaces or commas; setting it replaces the list, so a project that writes `feat` as well sets all seven words. `off` (or `none`), alone: no branch name or commit subject is checked for its first word — `/feature-start` takes any name, `/pre-merge-check` item 8 passes saying the check is off, and every branch but `hotfix/*` is routed to `INTEGRATION_BRANCH`. A value that is not a list of change types is never guessed at, nor its good words used alone: the doctor reports it ❌, `/feature-start` and item 8 stop naming it, `commit-msg` warns of it on every commit, and the agent guard's branch-creation refusal says the prefixes cannot be listed. `commit-msg` reads the conf at `HEAD` of the checkout it runs in — a worktree's own — so the commit that adds a word is itself reminded once if it uses that word; the agent guard reads the working tree's, for its `Prefixes:` line; no environment variable: the skills read the conf alone. `commit-msg` reminds anyone — a person or an assistant, whose tool output shows the warning — of a subject whose first word is not on the list, and stops nothing; the agent guard reads no commit subject. `PROTECTED_BRANCHES=off` does not turn the reminder off. The daily hook sync's printed route names a `chore/` branch and a `chore:` subject whatever the list holds (`session-start.sh`), so a project that drops `chore` renames them by hand. |
 | Git-hook sync | `HOOK_SYNC` | — | `session-start.sh` | `auto`: the first session each day, and the first after a plugin update, runs `install.sh --from <plugin>/hooks/git --stale-only`, replacing hooks that are byte-identical to an older cached release and copying in missing ones (not a missing `install.sh`: nothing needs it to run the hooks, so doctor names it with the `cp` that restores it), then names the new files and prints the `git add` that stages them all, for you to commit. **So in the worktree workflow the main checkout, where sessions usually open, is never synced:** it rests on a protected branch (below), where `auto` only reports, and the copies change when a person runs the route it prints (#179; AppliHawk's stayed three releases behind under `auto`, 2026-11). Only a **local** `core.hooksPath` inside the checkout the session runs in is touched (inside its folder: a linked worktree nested in it, as under `.flight-rules/worktrees/`, is written into; a sibling one is not) — from a linked worktree, hooks in the main checkout are not synced (the write would land in that checkout's working tree); when one there is stale or missing the session says so and prints the command that updates this worktree's own copy instead (`--this-checkout`), to commit on its branch and merge, and when all are current it says nothing — never during a merge, rebase, `git am`, cherry-pick, revert or bisect — that skip is said, with the command to run once it is finished; on a protected branch it first compares (writing nothing), says nothing when every copy is current (one it could not read is said), and otherwise prints the route below; mid-bisect, whose working tree is an old commit, it keeps the one command — nor on a protected branch, where the diff could not be committed — protected as the agent guard decides it, `FLIGHT_RULES_PROTECTED_BRANCHES` first and case-insensitively, and a `PROTECTED_BRANCHES` pattern that does not compile counts as protected, said as such: there it only compares, names what is behind or missing, lists apart what the command leaves alone, and prints the whole route a person runs, as one `&&` chain that stops at the first command that fails — from the project's top, a worktree on a new branch cut from this one, the update there, the commit of the hooks folder — then the project's own merge, saying its paths are this plugin version's, as doctor's hint does; once this version's branch exists and is not merged, it says only that the branch waits to merge, the pull to paste if it was merged upstream (`git pull --ff-only`, as the gates print), and the commands that delete it, its worktree first, if it is abandoned; an older version's unmerged branch is named beside the route, which replaces it (silent when all are current); with `--this-checkout` it updates that worktree's copy even when git runs the hooks from the main checkout (without `--stale-only`, replacing what differs there too), and the merge brings it there — and the config is never rewritten. A headless session (`CLAUDE_CODE_SESSION_ATTENDED=0`) syncs until an attended session has run that day, spending no flag, and its notice reaches no screen — so an attended session says on screen when the hook directory has uncommitted changes, whoever made them, and when git cannot fully tell (it shows what git said). A hook you adapted on purpose carries a line `# flight-rules: adapted` and is left alone and accepted; one the sync cannot read is said to be unreadable and left alone, on screen even when nothing else was synced. Default `report`: `flight-rules-doctor.sh` names each stale or missing hook and prints the sync command, and nothing is written. |
 | Open-branch limit | `OPEN_BRANCH_LIMIT` | `FLIGHT_RULES_OPEN_BRANCH_LIMIT` | `session-start.sh`, `feature-start` | When this many branches are open at once — checked out in a worktree, with commits not yet in `INTEGRATION_BRANCH`, a protected one aside — the session's first run each day warns, on screen and to the assistant, naming which have passed `pre-merge-check` and wait to merge and which have not, and where the limit is set; when it cannot count (no integration branch, local or `origin/`; a git failure) it tells the assistant so. `session-start` only warns and never blocks; `/feature-start` asks before opening another (step 5) and opens it only once you say it is okay — with no one to ask, it reports the count and creates nothing. Merged means in the local `INTEGRATION_BRANCH` or in `origin/`'s as last fetched — so a branch merged by PR stops counting once fetched, while a squash-merged one counts until its worktree goes. Default `5`; `off` stands it down; any other value is taken as 5 (doctor says so). Only in a project with a conf (`.flight-rules/conf`). |
 | `/dg` comic | `DG_COMIC` | — | `/dg` (an instruction, not a hook) | `always` (default): every verdict carries an ASCII comic of the best banter, with the banter score, right after its header — the decisions close the reply. `never`: no comic and no score. |
@@ -310,7 +310,7 @@ the same checks in that tool's hook protocol; the point of keeping them in
   `auto`) — does not start with a word of `CHANGE_TYPES` or `ci:` (a scope and a `!`
   before the colon allowed), and is not one of git's own: a merge's (`Merge branch '…'`,
   `Merge branches`, `Merge remote-tracking branch`, `Merge tag`, `Merge commit`, `Merge
-  pull request #`, and `Merge <url or path>` — one word holding a `/` or a `:`, then nothing but `into <branch>`: `https://…`, `/…`, `../…`, `host:repo`, `nest/o into dev` — a hand-typed `Merge two parsers` or `Merge fix:typo in parser` is reminded),
+  pull request #`, and `Merge <url or path>` — a local folder's path starting `/`, `./` or `../`, spaces and all (`Merge /Users/me/My Projects/x into dev`), or one word holding a `/` or a `:` with something after it, then nothing but `into <branch>` (`https://…`, `host:repo`, `nest/o into dev`) — a hand-typed `Merge two parsers`, `Merge fix:` or `Merge fix:typo in parser` is reminded),
   `Revert "…"`, `Reapply "…"`, or the `fixup! `, `squash! ` and `amend! ` that
   `--fixup` and `--squash` write, which are mid-work and gone at the autosquash
   (`/pre-merge-check` item 8 refuses one left on the branch). The reminder names the subject, the
@@ -763,24 +763,9 @@ Guards that fire on the assistant's own events, before git ever runs:
   command names, so a key staged in a repo the command visits blocks the commit and
   the deny names the repo. A merge in progress is exempt so conflicts can be
   resolved.
-  On any branch of the project, an assistant's `git commit` whose message is written in
-  the command is refused when the subject does not start with a word of `CHANGE_TYPES`
-  or `ci:` (a scope and a `!` before the colon allowed; git's own merge subjects, as
-  `commit-msg` reads them, `Revert "…"`, `Reapply "…"`, `fixup! `, `squash! `, `amend! `
-  pass) — `-m`, `-am`, `--message`, the first of several `-m`, a `$(cat <<'EOF' …)`
-  heredoc, `--amend -m` — or when the message is there and its first line cannot be read
-  (`-m "$MSG"`, a command substitution): the refusal says to write the first line out
-  or commit with `-F <file>`. A commit with no message in the command (`-F`, the editor,
-  `--amend --no-edit`, `-C`), or with `--fixup` or `--squash` (git writes the subject),
-  or an empty one (`--allow-empty-message -m ""`), passes, for `commit-msg` to read. The
-  command is read in one linear pass, quote- and heredoc-aware, by `awk`; a scan that
-  cannot run is a refusal, not a pass. Under a `CHANGE_TYPES` that is not a list of change types, a
-  commit carrying its message is refused, naming the bad words, until the owner fixes
-  it. It is checked last, after the branch policy and the secret scan, and
-  `PROTECTED_BRANCHES=off` does not turn it off; `CHANGE_TYPES=off` does. What it does
-  not read is under *What these hooks are — and are not*. A person's commit is never
-  stopped: the guard reads only an assistant's commands. The branch-creation refusal's
-  `Prefixes:` line is built from the same list, `hotfix/` last, and left out with `off`.
+  The branch-creation refusal's `Prefixes:` line is the project's change types,
+  `CHANGE_TYPES`, then `hotfix/`, and is left out with `off`. The guard reads no commit
+  subject: git's `commit-msg` warns of one, below.
   Regardless of branch, a commit is denied with a `.env` added, edited or renamed away (templates
   `.env.example|sample|template|dist` and `.env.md` exempt; removing one is let
   through), a provider key (AWS,
@@ -917,54 +902,20 @@ rewrite — goes into the commit unscanned, as with `pre-commit.local`. Its
 turns flight-rules off until flight-rules' install runs again; until then only
 doctor says so.
 
-**A commit subject is read where the commit can be seen, and nowhere else** (#235).
-The agent guard reads the command as typed, as a shell would, in one pass: single-quoted,
-double-quoted (with `\"`), `$'…'` and backtick words are stepped over whole, a `$( … )`
-is read as commands of its own, a `$(( … ))` or `(( … ))` closed by `))` as arithmetic
-(one that is not, `((git commit …) || …)`, as a subshell in a subshell), and a heredoc's
-body (`<<EOF`, `<<'EOF'`, `<<-EOF`) is skipped to its terminator. It reads a `git commit`
-only where that is the command of its simple command — at the start, after `;` `&` `|`
-`(` `)` or a newline, a `{` or `}` word, inside `$( … )` or backticks, behind `if`,
-`then`, `else`, `elif`, `do`, `while`, `until`, `!`, `{` and `VAR=value` words (a quoted
-value too), with git's own options before `commit` stepped over (`-C <dir>`, `-c
-<key=value>`, `--git-dir` and the others that take a value) and a backslash-newline
-counting as a blank. So a commit named inside quoted text — a `grep` or `rg` pattern, an
-`echo` into notes, a `gh` body, a `sed` address, a `jq` argument, a message quoting a
-route — or inside a heredoc being written to a file is not read, and a script line `git
-commit -m init` written through a heredoc is text, not a commit. Each commit it reads is
-judged where it is aimed, as the scan follows the command: each `cd`, `pushd` or
-`builtin cd` (ending at the `)` of a subshell; its options, `--` and redirections before
-the path stepped over) and the commit's own `-C`, attached or apart, with `~` and `$HOME`
-expanded. Only the commits it reads decide whether the check runs: one aimed at another
-repository, at a directory it cannot know (another variable, `cd -`, after a `popd`), at
-a directory that does not exist or holds no repository, at a repository concluding a
-merge, or two aimed at worktrees whose confs set different lists, and the check stands
-down for the whole command. So `cd nope; git commit -m wip` — the `cd` fails, and the
-commit runs in the shell's own directory — is not checked: commit-msg reminds of it.
-With `CHANGE_TYPES=off` the scan does not run at all. Otherwise a scan that cannot run
-(awk failing) refuses the commit, one aimed at another repository included, since until
-the command is read the guard cannot tell where a commit is aimed. Not read either: a commit run through another command (`env X=1 git
-commit …`, `time`, `command`, `sudo`, `nohup`, `bash -c '…'`, `eval`, or a script fed
-to a shell through a heredoc, `bash <<EOF`, `sh -s <<EOF`, `ssh host <<EOF`); a commit
-inside a `function f { …; }` body (an `f() { …; }` body is read where it is defined,
-called or not), or behind a `case` pattern written with its opening paren (`case $x in
-(a) git commit …;; esac`); anything after a quote that does not close. A commit with no message in the command (`-F`, the
-editor, `--amend`, `--no-edit`, `-C`), with `--fixup` or `--squash`, or with an empty
-one, is left to `commit-msg`. Two shapes reach no check at all, as before this check
-existed: the guard's first test for a commit reads `git commit` on one line, after its
-own option stripping, so `git \<newline> commit …`, `git -c key="a b" commit …`,
-`git -C "dir with space" commit …` and `git 2>/dev/null commit …` are not seen as
-commits by the branch policy or the secret scan either — the segment matchers' gap, handled apart from this check (#239). Command position was
-tried and rejected for the matchers that guard against destroyed work (*The agent guard
-over-blocks prose*, below), where a miss costs a file; here a miss costs a reminder and
-an amend, and the reader here knows quotes, which those matchers do not. `commit-msg`
-reads every commit, a person's too, but git runs it for no cherry-pick, revert or rebase
-pick, so a subject those carry is first seen by `/pre-merge-check` item 8; and it skips a
-line that starts with the comment character, so with `-m` or `-F`, where git keeps such
-a line, a real first line starting with it (`#123 fix: …`) is skipped and a later line
-named. With the plugin alone and no git hooks installed there is no reminder at all. No
-hook reads a branch's name: only `/feature-start` step 3 checks its prefix, and a `git
-worktree add -b` typed by hand skips it.
+**A commit subject is warned of, never stopped, and read by git** (#235). git's
+`commit-msg` hook reads the message git is about to record, whatever command produced it
+— `-m`, `-F`, the editor, `--amend` — so an assistant meets the same warning as a person,
+in its tool output, and amends. It stops nothing. An earlier version had the agent guard
+read the subject out of the shell command and refuse it; four reviews in a row found
+commands it misread both ways, and it was cut (owner, 2026-12-10). git runs `commit-msg`
+for no cherry-pick, revert or rebase pick, so a subject those carry is first seen by
+`/pre-merge-check` item 8, which refuses the branch. The hook skips a line that starts
+with the comment character, so with `-m` or `-F`, where git keeps such a line, a real
+first line starting with it (`#123 fix: …`) is skipped and a later line named. A commit
+made with `--no-verify`, or with the plugin alone and no git hooks installed, is not
+warned of at all: item 8 is then the first check. No hook reads a branch's name: only
+`/feature-start` step 3 checks its prefix, and a `git worktree add -b` typed by hand
+skips it.
 
 **The design rule follows: close the paths reachable by accident; do not contort the
 design to stop someone acting deliberately.** A guard that catches the careless case

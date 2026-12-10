@@ -81,13 +81,13 @@ Each item says how it is enforced — **hook**, **skill**, **advisory**, or **re
    subjects pass as they are: `Revert "<subject>"`, which the revert route under *Merge
    flow* makes, `Reapply "<subject>"`, which reverting a revert makes, and a merge's,
    `Merge branch '<name>'` and the others `git merge` and `git pull` write, not a
-   hand-typed `Merge …`; a `fixup!`, `squash!` or `amend!` commit passes the hooks and
+   hand-typed `Merge …`; a `fixup!`, `squash!` or `amend!` commit passes `commit-msg` and
    is squashed before the merge: `pre-merge-check` 8 refuses it until then) — the prefix says
    what kind of change
    each commit is, which a reviewer and whoever writes the release notes read off the
-   log; without it, each commit has to be opened to tell — hook (the agent guard, for
-   an assistant's commit that carries its message in the command; `commit-msg` warns
-   anyone) and skill (`commit` 4, `pre-merge-check` 8)
+   log; without it, each commit has to be opened to tell — hook (`commit-msg` warns at
+   commit time, anyone's commit, and stops nothing) and skill (`commit` 4,
+   `pre-merge-check` 8)
 4. Review the full diff after every commit (`git diff HEAD~1`) — a file staged by
    accident, a debug line or an unrelated edit otherwise goes unseen until the review at
    the merge — advisory: whether a diff was read cannot be checked

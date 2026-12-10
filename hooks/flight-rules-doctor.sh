@@ -690,7 +690,7 @@ else
         else warn "$key='$val' is neither a positive whole number nor off — session-start treats it as 5 and warns when that many branches are open"; fi ;;
       CHANGE_TYPES)
         if ! change_types "$val"; then
-          bad "$key='$val' holds what is not a change type: $CT_BAD — a change type is a word of lowercase letters, digits and hyphens that starts with a letter (CHANGE_TYPES=feature fix feat; or off, alone). Until it is fixed the agent guard refuses an assistant's commit that carries its message, commit-msg warns on every commit once the value is committed, and /pre-merge-check item 8 fails"
+          bad "$key='$val' holds what is not a change type: $CT_BAD — a change type is a word of lowercase letters, digits and hyphens that starts with a letter (CHANGE_TYPES=feature fix feat; or off, alone). Until it is fixed commit-msg warns on every commit once the value is committed, and /pre-merge-check item 8 fails"
         elif [[ $CT_OFF -eq 1 ]]; then ok "$key=off — no branch name and no commit subject is checked for its first word"
         else ok "$key=$CT_WORDS — a branch is <one of these>/<slug> or hotfix/<slug>; a commit subject starts <one of these>: or ci:"; fi ;;
       DG_COMIC)

@@ -57,8 +57,7 @@ The skills say what the workflow is; the hooks make it non-optional: `hooks/git/
 gates merges into protected branches and refuses a commit that stages a key, and its
 `secret-scan-range.sh` reads a branch's or a push's commits for one (`/pre-merge-check`
 runs it, and your CI can), `hooks/agent/` stops the assistant committing,
-destroying or force-pushing a protected branch, committing secrets, or committing with
-a subject whose first word is not one of the project's change types. The agent guard
+destroying or force-pushing a protected branch, or committing secrets. The agent guard
 ships with the plugin; the git hooks are copied in once per clone. Both read
 `.flight-rules/conf` — see `hooks/README.md`. This repo runs those hooks on itself,
 straight from `hooks/` with no copy in between, so the rules repo obeys its own rules

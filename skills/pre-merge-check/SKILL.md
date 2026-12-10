@@ -100,7 +100,7 @@ locally with no PR, its commit messages.
    remote-tracking branch '…'`, `Merge tag '…'`, `Merge commit '…'`, `Merge pull request
    #…` or `Merge <url or path>` with nothing after it but `into <branch>`, item 0's merge of the destination among them (a hand-typed
    `Merge …` is not one): any of these refused, the remedy at merge time is a history
-   rewrite. A `fixup!`, `squash!` or `amend!` commit, which the hooks let through, is ❌
+   rewrite. A `fixup!`, `squash!` or `amend!` commit, which `commit-msg` lets through, is ❌
    until it is squashed into the commit it names.
 9. **Single-purpose scope** — commits describe one coherent concern; ⚠️ if clearly not.
 10. **Merge-conflict markers** — none added in the diff.
