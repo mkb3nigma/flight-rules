@@ -21,6 +21,8 @@ code-design rules, the second with a skill that checks code against them,
 is deployed. A merge of a stamped branch that lacks the destination's newest commits is
 now warned of. A push that deletes a protected branch on the remote is now stopped, with
 its way through printed. `/dg` says what holds up a merge, and when a run of fix reviews ends.
+A commit whose subject starts with a word not on one list of change types, which a
+project can change, is warned of when it is made.
 `/ux` splits its principles into perception and cognition, renames those rule IDs, and
 gains rules for readable text, load time, numbers in a column, a phone's full-height
 layout, motion, button text and sentence case; a topic on how a finished screen is put
@@ -326,6 +328,23 @@ that rules, skills and rule IDs can change in any release, each entry's *Upgradi
 saying what an adopter must do; `plugin.json` and `marketplace.json` descriptions start
 "Beta."; and v0.30.0 is published as a GitHub pre-release.
 
+**Commit subjects are warned of at commit time, against `CHANGE_TYPES`** (#235). A
+project that sets nothing gets the default list, `feature fix refactor test docs
+chore` — the same words the skills named in 0.29, so a project already on them does
+nothing. A project whose commits start with another word (`feat:`, `perf:`, any word of
+its own) gets, from 0.30.0 on and once its git hooks are synced, a warning on every
+such commit, a person's or an assistant's — the commit goes ahead — and
+`/pre-merge-check` item 8 flags the branch, as it did before. To keep its word, the
+project adds it, with the whole list, to `.flight-rules/conf`:
+`CHANGE_TYPES=feature fix refactor test docs chore feat` — the owner's decision, not the
+assistant's. That also makes `feat/` a branch prefix for `/feature-start` and the PR
+routing. Setting the key replaces the list; it does not add to it. A project with no
+naming convention sets `CHANGE_TYPES=off`: no warning, and item 8 passes saying the
+check is off. `commit-msg` reads the line once it is committed. `PROTECTED_BRANCHES=off`
+does not turn the warning off. A project that lists its own commit words in
+`.flight-rules/skills/pre-merge-check/EXTENSIONS.md` moves them to `CHANGE_TYPES`, or
+the hook and that extension disagree.
+
 ### Fixed
 
 - **`post-merge` printed the full command line of each process still running from a
@@ -603,6 +622,20 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   on the branches it names. The ⚠️ names each escape, with its POSIX form where there is one (`[0-9]`, …).
 - **The doctor warns where a hand-wired `session-start-rules.sh` has no
   `.flight-rules/rules/engineering-principles.md`** to inject, and prints the copy.
+- **A commit subject is warned of when the commit is made** (#235). Until now only
+  `/pre-merge-check` item 8 read it, when the remedy is rewriting the branch: 15 `feat`
+  subjects reached `dev`. git's `commit-msg` hook now reads the message git is about to
+  record and warns, on stderr, when its first word is not on the list — a person and an
+  assistant alike, which sees the warning in its output and amends. It stops nothing.
+  What it does not see is in `hooks/README.md`.
+- **`CHANGE_TYPES`: one list for branch names and commit subjects** (#235). The words a
+  branch name and a commit subject start with were written out in four skills and a
+  rule, with no setting. They are now one conf key, default `feature fix refactor test
+  docs chore`, read by `commit-msg`, the agent guard (the branch prefixes its
+  branch-creation refusal lists), the doctor, `/feature-start`, `/commit`,
+  `/pre-merge-check` and `/pr-create`. `hotfix/` branches and `ci:` subjects are always
+  allowed beside it. `off` turns the naming checks off. A value that is not a list of
+  words is reported by every reader and never guessed at.
 - **`pre-push` stops a push that deletes a protected branch on the remote** (#234). On
   2026-12-09 a reviewer's script lost its `cd` and sent `git push origin --delete main`
   from the real checkout; only the host's branch protection refused it, and a host
@@ -661,6 +694,14 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
 - **`rules/multi-ai-setup.md`**: the layout puts a project's rules, skills and
   `docs/` in `.flight-rules/`, beside what flight-rules keeps there.
 - **The plugin's description** names all eleven skills, and starts "Beta.".
+- **A subject may carry `!` before its colon** (`refactor(hooks)!:`), for a change
+  those who use the project must act on; optional, never in place of the *Upgrading*
+  note. **git's `Reapply "…"` subject passes**, as `Revert "…"` does: item 8 refused it
+  (#235). **So do git's own merge subjects** (`Merge branch '…'`, `Merge remote-tracking
+  branch '…'`, `Merge tag '…'`, `Merge commit '…'`, `Merge pull request #…`, `Merge
+  <url or path>`): item 8 refused the merge of the destination its own item 0 asks for.
+  A hand-typed `Merge …` is not one, and a `fixup!`, `squash!` or `amend!` commit, which
+  `commit-msg` lets through, is refused by item 8 until it is squashed.
 
 ### Changed — this repo
 

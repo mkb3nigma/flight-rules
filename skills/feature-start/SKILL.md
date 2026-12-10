@@ -11,9 +11,9 @@ argument-hint: "<prefix/branch-name>"
 Read `.flight-rules/skills/feature-start/EXTENSIONS.md` first if the project has one: extra or
 replacement steps, project rules, and `{PLACEHOLDER}` values. It overrides the
 defaults below. Branch and path parameters (`{PROTECTED_BRANCHES}`,
-`{PR_ONLY_BRANCHES}`, `{NOTE_GATED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_DIR}`)
-come **only** from the conf the hooks read, `.flight-rules/conf`: an extension restating
-one is invisible to enforcement, so the conf wins.
+`{PR_ONLY_BRANCHES}`, `{NOTE_GATED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_DIR}`,
+`{CHANGE_TYPES}`) come **only** from the conf the hooks read, `.flight-rules/conf`: an
+extension restating one is invisible to enforcement, so the conf wins.
 
 Create a new branch as a git worktree per `rules/git-worktree-workflow.md`.
 Project parameters: `{PROTECTED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_DIR}`
@@ -22,7 +22,7 @@ Project parameters: `{PROTECTED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_D
 ## Rules (non-negotiable)
 - NEVER `git checkout -b` / `git switch -c` — always `git worktree add`
 - All branches live under `{WORKTREE_DIR}`
-- Branch name must start with an allowed prefix: `feature/`, `fix/`, `refactor/`, `test/`, `docs/`, `chore/`, `hotfix/`
+- Branch name must start with an allowed prefix: `feature/`, `fix/`, `refactor/`, `test/`, `docs/`, `chore/`, `hotfix/` — the six before `hotfix/` are `{CHANGE_TYPES}` at its default
 
 ## Steps
 
@@ -31,7 +31,11 @@ Project parameters: `{PROTECTED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_D
    say in one line that they stay there and do not come into the new worktree, and go
    on: edits there are usually work begun on the wrong branch.
 2. *Retired; numbered so later steps keep theirs.*
-3. **Validate the branch name** — ask if not provided; verify the prefix. A `hotfix/`
+3. **Validate the branch name** — ask if not provided; verify the prefix: a word of
+   `CHANGE_TYPES` in `.flight-rules/conf` where it is set, else one of the six above, or
+   `hotfix/`. With `off` or `none`, alone, any name passes: neither is a change type, so
+   no `none/` branch is asked for. A value that is not a list of words (lowercase
+   letters, digits, hyphens): stop and tell the person, naming it. A `hotfix/`
    name goes straight to `main`, skipping `{INTEGRATION_BRANCH}` and its review
    (`git-worktree-workflow.md` → *Merge flow*), so ask the person to approve it as
    urgent. Without that approval — or with no one to ask — STOP: create nothing, and say

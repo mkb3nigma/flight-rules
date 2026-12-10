@@ -1389,4 +1389,75 @@ rm -rf "$D"
 nosys_line() { grep -F 'flight-rules.nosystem="${GIT_CONFIG_NOSYSTEM:-}"' "$1" | sed 's/^[[:space:]]*//'; }
 say "$(nosys_line "$DOCTOR")/$(nosys_line "$DOCTOR" | grep -c .)" "$(nosys_line "$H/git/install.sh")/1" "doctor reads GIT_CONFIG_NOSYSTEM as install.sh does, verbatim, in one place"
 
+echo "CHANGE_TYPES: the project's change types, read as the hooks read them (#235):"
+say "$(sed -n '/^change_types() {/,/^}/p' "$DOCTOR")" "$(sed -n '/^change_types() {/,/^}/p' "$H/agent/pre-commit-check.sh")" "change_types is pre-commit-check.sh's, verbatim"
+say "$(sed -n '/^change_types() {/,/^}/p' "$DOCTOR" | grep -c "local def='feature fix refactor test docs chore'")" "1" "…and the compared text is there, its def= line in it (an empty compare passes nothing)"
+# The function itself, the doctor's copy, under the git hooks' set -euo pipefail, from a
+# directory holding a file a glob in the value would match. Each row: the value, then
+# what it must set — words, off, or bad: the words it cannot use.
+CTD=$(tmpd); : > "$CTD/feature.txt"
+cat > "$CTD/t.sh" <<'EOS' || die "could not write $CTD/t.sh"
+set -euo pipefail
+eval "$(sed -n '/^change_types() {/,/^}/p' "$1")"
+while IFS="%" read -r v want; do
+  if change_types "$v"; then
+    if [ "$CT_OFF" -eq 1 ]; then got=off; else got="words:$CT_WORDS"; fi
+  else got="bad:$CT_BAD"; fi
+  if [ "$got" = "$want" ]; then echo ok; else echo "FAIL [$v] got [$got] want [$want]"; fi
+done
+# A caller's IFS is its own: change_types splits on blanks and commas whatever it is.
+IFS=:
+if change_types "feature:fix feat"; then echo "ifs:$CT_WORDS"; else echo "ifs-bad:$CT_BAD"; fi
+IFS=$' \t\n'
+case $- in *f*) echo "noglob left on" ;; *) echo "noglob off" ;; esac
+EOS
+CT_OUT=$(cd "$CTD" && bash t.sh "$DOCTOR" <<CASES
+%words:feature fix refactor test docs chore
+,%words:feature fix refactor test docs chore
+feature fix feat%words:feature fix feat
+feature,fix, feat%words:feature fix feat
+  feature   fix  %words:feature fix
+feature	fix%words:feature fix
+off%off
+none%off
+x-y2%words:x-y2
+ci hotfix%words:ci hotfix
+feature off%bad:off
+feat:%bad:feat:
+feature/ fix%bad:feature/
+a|b%bad:a|b
+*%bad:*
+fea*%bad:fea*
+Feature%bad:Feature
+-x%bad:-x
+2x%bad:2x
+f(x)%bad:f(x)
+\$x%bad:\$x
+é%bad:é
+CASES
+); CT_RC=$?
+rm -rf "$CTD"
+say "$CT_RC/$(grep -c '^ok$' <<<"$CT_OUT")/$(grep -c '^FAIL' <<<"$CT_OUT")" "0/22/0" "22 values, each read as a list, off, or naming exactly its bad words$(grep '^FAIL' <<<"$CT_OUT" | head -3 | sed 's/^/ — /')"
+say "$(grep -E '^(ifs|ifs-bad):' <<<"$CT_OUT")" "ifs-bad:feature:fix" "…a caller's IFS of : does not change the split: feature:fix is one word, and not a change type"
+say "$(grep -c '^noglob off$' <<<"$CT_OUT")" "1" "…and noglob is off afterwards"
+# The key's verdicts, each run's exit status beside it. The fixture's conf holds a healthy
+# PROTECTED_BRANCHES line, so a ❌ here is the key's.
+ctd() {   # ctd <desc> <conf line> <exit> <text the output must hold>
+  local D; D=$(mkrepo); printf '%s\n' "$2" >> "$D/.flight-rules/conf"
+  OUT=$(run "$D"); rm -rf "$D"
+  say "$(head -1 <<<"$OUT")/$(grep -cF -- "$4" <<<"$OUT")" "$3/1" "$1"
+}
+ctd "a list: ✅, naming its words" 'CHANGE_TYPES=feature fix feat' 0 \
+  "✅ CHANGE_TYPES=feature fix feat — a branch is <one of these>/<slug> or hotfix/<slug>; a commit subject starts <one of these>: or ci:"
+ctd "…quoted and comma-separated: ✅, naming them as read" 'CHANGE_TYPES="feature, fix"' 0 "✅ CHANGE_TYPES=feature fix — a branch is"
+ctd "…empty: ✅, naming the default" 'CHANGE_TYPES=' 0 "✅ CHANGE_TYPES=feature fix refactor test docs chore — a branch is"
+ctd "…off: ✅, saying nothing is checked" 'CHANGE_TYPES=off' 0 "✅ CHANGE_TYPES=off — no branch name and no commit subject is checked for its first word"
+ctd "…none, as off" 'CHANGE_TYPES=none' 0 "✅ CHANGE_TYPES=off — no branch name and no commit subject is checked"
+for v in 'feat:%feat:' 'feature/ fix%feature/' 'a|b%a|b' 'Feature%Feature' 'fea*%fea*' '2x%2x' 'feature off%off'; do
+  val=${v%%\%*}; want=${v#*%}
+  D=$(mkrepo); printf 'CHANGE_TYPES=%s\n' "$val" >> "$D/.flight-rules/conf"; : > "$D/feature.txt"
+  OUT=$(run "$D"); rm -rf "$D"
+  say "$(head -1 <<<"$OUT")/$(grep -cF -- "❌ CHANGE_TYPES='$val' holds what is not a change type: $want — a change type is a word" <<<"$OUT")/$(grep -c '^1 problem(s)' <<<"$OUT")/$(grep -cF 'commit-msg warns on every commit once the value is committed' <<<"$OUT")" "1/1/1/1" "CHANGE_TYPES=$val: ❌, naming exactly $want, and one problem more"
+done
+
 finish

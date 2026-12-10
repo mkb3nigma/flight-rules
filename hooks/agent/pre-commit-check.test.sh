@@ -1936,4 +1936,27 @@ OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"comman
 say "$RC$(grep -c 'PROTECTED_BRANCHES=off in .flight-rules/conf' <<<"$OUT")" "01" "a branch the conf protects: the refusal names .flight-rules/conf as where the policy is set"
 rm -rf "$D"
 
+echo "The branch-creation refusal's Prefixes line is the project's change types (#235):"
+# One fixture on main, its conf rewritten between runs: the same command refused each time,
+# so a line missing from the reason is never the mark of a hook that did not run.
+D=$(make_repo main); mkdir -p "$D/.flight-rules"
+pfx() { printf '%s\n' "$2" > "$D/.flight-rules/conf"; guard_run "$D" 'git checkout -b feature/y'
+        say "$GUARD_RC/$(grep -c '"permissionDecision": *"deny"' <<<"$GUARD_OUT")/$(reason_of "$GUARD_OUT" | grep -c '^Prefixes: ')/$(reason_of "$GUARD_OUT" | grep -cxF -- "$3")" "$4" "$1"; }
+pfx "no CHANGE_TYPES: refused, the line as it always was" '' \
+  'Prefixes: feature/ fix/ refactor/ test/ docs/ chore/ hotfix/.' 0/1/1/1
+pfx "…and with feat added, feat/ is in it and hotfix/ last" 'CHANGE_TYPES=feature fix refactor test docs chore feat' \
+  'Prefixes: feature/ fix/ refactor/ test/ docs/ chore/ feat/ hotfix/.' 0/1/1/1
+pfx "…with hotfix named in the list too: listed once (cuts review, V3)" 'CHANGE_TYPES=feature fix hotfix' \
+  'Prefixes: feature/ fix/ hotfix/.' 0/1/1/1
+pfx "…with off, refused with no Prefixes line" 'CHANGE_TYPES=off' 'Prefixes:' 0/1/0/0
+pfx "…with a value that is not a list, the line says they cannot be listed" 'CHANGE_TYPES=feature feat:' \
+  'Prefixes: CHANGE_TYPES in .flight-rules/conf holds what is not a change type (feat:), so they cannot be listed — tell the project owner.' 0/1/1/1
+# The blank lines around it: one before and one after, at the default; with off, the route
+# is followed by one blank line and the owner's sentence, as before.
+printf '' > "$D/.flight-rules/conf"; guard_run "$D" 'git checkout -b feature/y'
+say "$(reason_of "$GUARD_OUT" | grep -B1 -A1 '^Prefixes: ' | sed -n '1p;3p' | tr -d '\n' | wc -c | tr -d ' ')" "0" "…set off by a blank line either side"
+printf 'CHANGE_TYPES=off\n' > "$D/.flight-rules/conf"; guard_run "$D" 'git checkout -b feature/y'
+say "$(reason_of "$GUARD_OUT" | grep -B2 '^If this project does not use the worktree workflow' | sed -n '1p' | grep -c '<name>$')/$(reason_of "$GUARD_OUT" | grep -B1 '^If this project' | sed -n 1p | wc -c | tr -d ' ')" "1/1" "…and with off, the route, one blank line, then the owner's sentence"
+rm -rf "$D"
+
 finish

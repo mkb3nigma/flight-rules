@@ -569,4 +569,11 @@ say "$(grep -c 'flight-rules-chain.sh' "$H/reference-transaction")" "0" "referen
 say "$(cd "$H" && ls | grep -v '\.' | sort | tr '\n' ' ')" \
     "$(printf '%s\n' $ALLH | sort | tr '\n' ' ')" "the git hooks shipped are these fifteen: a new one is added to a list here"
 
+echo "The real commit-msg, a project's chained after it: the subject reminder is said once (#235):"
+D=$(mk tsubj); mkdir -p "$D/.flight-rules/hooks" && cp "$H/commit-msg" "$H/flight-rules-chain.sh" "$D/.flight-rules/hooks/" || die "could not copy the hooks into $D"
+git -C "$D" config core.hooksPath .flight-rules/hooks; proj_hook "$D/.githooks/commit-msg" p; git -C "$D" config flight-rules.projectHooks .githooks
+: > "$LOG"; echo y >> "$D/a"; ERR=$(cd "$D" && git commit -qam "wip" 2>&1 >/dev/null); RC=$?
+say "$RC/$(grep -c "flight-rules: this commit's subject starts \"wip\"" <<<"$ERR")/$(nran p commit-msg)/$(git -C "$D" log -1 --format=%s)" "0/1/1/wip" \
+  "an unlisted subject: committed, reminded once, and the project's commit-msg ran once"
+
 finish
