@@ -432,15 +432,28 @@ continued_git() {
         git checkout -q -b feature/x) >/dev/null 2>&1; then
     echo "could not make the guard's fixture repo"; rm -rf "$w" "$r"; return
   fi
+  # A fence closes only on a run of backticks at least as long as the one that opened it,
+  # as CommonMark has it, so a ```bash block quoted inside a ````markdown one is that
+  # block's text; and only a shell block, or one with no language, is a command (fix
+  # review, XG1).
   awk -v W="$w" '
     FNR == 1 { inb = 0 }
     /^[[:space:]]*```/ {
-      if (inb && cont) {
-        n++; print FILENAME ":" start > (W "/" n ".where"); printf "%s", body > (W "/" n ".cmd")
-        close(W "/" n ".where"); close(W "/" n ".cmd")
+      line = $0; sub(/^[[:space:]]*/, "", line); match(line, /^`+/); fl = RLENGTH
+      rest = substr(line, fl + 1)
+      if (!inb) {
+        inb = 1; open = fl; cont = 0; body = ""; start = FNR
+        info = tolower(rest); sub(/^[[:space:]]+/, "", info); sub(/[[:space:]].*$/, "", info)
+        shell = (info == "" || info ~ /^(bash|sh|zsh|shell|console)$/)
+        next
       }
-      if (inb) inb = 0; else { inb = 1; cont = 0; body = ""; start = FNR }
-      next
+      if (fl >= open && rest ~ /^[[:space:]]*$/) {
+        if (shell && cont) {
+          n++; print FILENAME ":" start > (W "/" n ".where"); printf "%s", body > (W "/" n ".cmd")
+          close(W "/" n ".where"); close(W "/" n ".cmd")
+        }
+        inb = 0; next
+      }
     }
     inb { body = body $0 "\n"; if ($0 ~ /\\$/) cont = 1 }' "$@"
   for f in "$w"/*.cmd; do
@@ -463,6 +476,8 @@ if [ -n "$T" ]; then
   printf '%s\n' '```bash' 'git notes add -f -m x HEAD &&' '  ls \\' '```' '```sh' 'ls \' '  -la' '```' > "$T/fine.md"
   say "$(continued_git "$T/wrapped.md")" "$T/wrapped.md:2" "…a wrapped git command in an indented fence is caught, by the guard"
   say "$(continued_git "$T/fine.md")" "" "…and a line ending in &&, an even run of \\, or a wrapped command naming no git is not"
+  printf '%s\n' '````markdown' '```bash' 'git log \' '  -1' '```' '````' '```' 'git status \' '  -s' '```' '```text' 'git diff \' '```' > "$T/nested.md"
+  say "$(continued_git "$T/nested.md")" "$T/nested.md:7" "…a block quoted inside a longer fence, or in a text one, is not a command; the plain block after it is read"
   rm -rf "$T"
 fi
 
