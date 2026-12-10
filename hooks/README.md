@@ -729,22 +729,7 @@ Guards that fire on the assistant's own events, before git ever runs:
   included, and so is a command that continues any line and names git on another. A
   continued command with no git in it is judged as before. The guard reads only an
   assistant's commands, so a person is never refused by it and can run the command as it
-  stands. A global option's value is one shell word, quotes and `\`-escapes
-  included: `git -c user.name="A B" commit` is read as a commit, and `-c k=\"x` opens no
-  quote. A quoted value or a backtick can still hide a verb from the reading
-  (`-c "x=a;b"`), so two checks fail closed, without reading the quoting: any command
-  whose words name git and later commit is scanned for secrets, a false hit costing
-  only a scan; and where the words name git and a verb the guard judges, and a part of
-  the command holding that verb is not a git command the reading judged, the command is
-  refused — saying the guard could not read where it runs, and to write it plainly on
-  one line. For push and branch, which act on the remote or on a branch by name, on any
-  branch; for commit, merge, reset, rm, restore, clean, checkout, switch and rebase, on a
-  protected or PR-only branch (or on none the guard can read), or when the command
-  changes directory or repository. That widens the prose trade below: an assistant's
-  command that mentions `git push` or `git branch` outside a git command is refused on
-  any branch (`gh pr comment 1 --body "run git push later"`), and on a protected branch
-  one that names a checkout verb after git outside a git command, a shell `rm` after a
-  git command included (`git clean -n && rm -f x`). A redirect is not a
+  stands. A redirect is not a
   split point: glued to a word the guard reads — the git verb, a flag or the target
   (`git commit>/dev/null`, `… main>/dev/null`) — it hides that word, and the command gets
   through; `git commit -m x>/dev/null` is still refused. An open gap (#138).

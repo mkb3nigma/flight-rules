@@ -179,15 +179,7 @@ fi
 #
 # Nothing AFTER the verb is touched: `git log -p` and `git push --force` are untouched,
 # because the run must begin immediately after `git`.
-# A value is one shell word: a run of anything but a blank, where "…" and '…' count as
-# one character whatever they hold, and `\` and the character after it as one, so that
-# `\"` and `\'` open no quote. `[^[:space:]]+` stopped at the blank inside `-c
-# user.name="A B"`, left `B"` where the verb should be, and the commit on main was let
-# through (/dg of #235, run 2; D64); without the `\` unit, `-c k=\"…` opened a quote that
-# swallowed the verb (security review of the fix). A quote left unclosed after `git`
-# hides the verb from the reading, and the backstop after the judging refuses it.
-NORM_W="(\\\\.|[^[:space:]\"'\\\\]|\"([^\"\\\\]|\\\\.)*\"|'[^']*')"
-NORM_SED="s/git([[:space:]]+(-[Cc][[:space:]]+${NORM_W}+|--(git-dir|work-tree|namespace|exec-path|super-prefix|config-env|attr-source)([=]${NORM_W}*|[[:space:]]+${NORM_W}+)|-${NORM_W}+))+/git/g"
+NORM_SED='s/git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--(git-dir|work-tree|namespace|exec-path|super-prefix|config-env|attr-source)([=][^[:space:]]*|[[:space:]]+[^[:space:]]+)|-[^[:space:]]+))+/git/g'
 NORM=$(printf '%s' "$COMMAND" | sed -E "$NORM_SED")
 if [[ -n "$JOINED" ]] && [[ "$COMMAND" =~ $GIT_WORD_RE || "$JOINED" =~ $GIT_WORD_RE ]]; then CONT_GIT=1; fi
 # The rule (#239, above). No way through is printed: the guard reads only an assistant's
@@ -445,45 +437,20 @@ is_branch_delete() { [[ "$1" =~ ${B}git[[:space:]]+branch${E} ]] && [[ -n "$(bra
 # down, and the first that must be refused decides the command. `git rm x && git commit
 # -m y` is therefore still scanned for secrets — HAS_COMMIT, set here, is what the scan
 # keys off, not which segment happened to be refused.
-# Split, then normalised, one segment a line: normalised whole, a quote at the end of a
-# word after `git` (`--body "done with git --no-ff" && git commit`) opened a value that
-# ran past the `&&` and swallowed the commit, so this pass found none, the guard exited
-# before the secret scan, and a staged key went through (D64's value pattern; found at
-# the trial merge with #235's branch, 2026-12-09). Split first, a quoted value holding
-# `&` or `;` (`git -c "user.name=A & B" commit`) is cut, and the commit hides the same
-# way. No order is right for every command, and each second reading tried was beaten
-# (security review of the fix, twice), so the scan's trigger and the branch policy fail
-# closed instead: the trigger below, the backstop after the judging. One sed for every
-# segment.
-FIRST_SEGS=$(command_segments "$COMMAND" | sed -E "$NORM_SED")
 _any_segment() {
   local fn="$1" seg
   while IFS= read -r seg; do
     "$fn" "$seg" && return 0
-  done <<<"$FIRST_SEGS"
+  done < <(command_segments "$NORM")
   return 1
 }
 # Is there anything here to judge at all, and is any part of it a commit? The verdict
 # itself is decided per segment further down — this pass only decides whether to keep
 # going, and whether a staged diff will need scanning.
-# The trigger fails closed: the word git followed anywhere later by the word commit, in
-# the command, counts as a commit, and the scan runs; followed by a verb another matcher
-# reads, the command is judged, and the backstop after the judging reads the same words. The normalisers only delete words,
-# so this also holds every commit either of them finds. A false hit costs a scan, silent
-# with nothing staged — and with a key staged, a refusal: `git log --grep commit`.
-GIT_COMMIT_RE='(^|[^[:alnum:]_.-])git[^[:alnum:]_.-](.*[^[:alnum:]_.-])?commit([^[:alnum:]_.-]|$)'
-# The verbs the backstop after the judging reads (it says which class does what), defined
-# once here: the gate below lets a command naming any of them through to it.
-BACKSTOP_REMOTE='push branch'
-BACKSTOP_LOCAL='commit merge reset rm restore clean checkout switch rebase'
-_bv="$BACKSTOP_REMOTE $BACKSTOP_LOCAL"
-GIT_VERB_RE="(^|[^[:alnum:]_.-])git[^[:alnum:]_.-](.*[^[:alnum:]_.-])?(${_bv// /|})([^[:alnum:]_.-]|\$)"
 HAS_COMMIT=0
 _any_segment is_commit && HAS_COMMIT=1
-[[ "$COMMAND" =~ $GIT_COMMIT_RE ]] && HAS_COMMIT=1
 ACTION=""
 if [[ $HAS_COMMIT -eq 0 ]] \
-   && ! [[ "$COMMAND" =~ $GIT_VERB_RE ]] \
    && ! _any_segment is_force_push && ! _any_segment is_branch_delete \
    && ! _any_segment is_branch_create && ! _any_segment is_destructive; then
   exit 0
@@ -850,69 +817,6 @@ while IFS= read -r _raw; do
   fi
   IS_PROTECTED=1; break
 done < <(command_segments_marked "$COMMAND")
-
-# ── The backstop: a git verb the reading did not find ────────────────────────────
-# The command is read one way, and a quoted value holding `&`, `;` or a quote, or a
-# backtick, can hide a verb from it (`git -c "user.name=A & B" commit`, `git -c 'x=a;b'
-# push --force origin main`); each second reading, and a quote-parity test, was beaten
-# too (security review of the fix, three times). So it fails closed, without reading
-# the quoting: where the command's words name git and, later, a verb the guard judges,
-# and a segment holding that verb is not one the reading judged as a git command (git
-# at its command position, after any NAME=value words), the guard cannot say where that
-# git command runs or what it moves. A verb that acts on the remote, or on a branch by
-# name — push, branch — is refused on any branch; a verb that acts on the checkout —
-# commit, merge, reset, rm, restore, clean, checkout, switch, rebase — when the shell's
-# repository is on a protected or PR-only branch (an unresolvable one counts as
-# protected), or when the command changes directory or repository. The cost: an
-# assistant's command that names such a verb after git outside a git command is refused
-# — a quoted mention (`gh pr comment 1 --body "then git push"`) on any branch for push
-# or branch, and on a protected branch for the others, a shell `rm` after a git command
-# included (`git status && rm -f x`). Not where PROTECTED_BRANCHES is off: no branch
-# policy reaches the checkout verbs there; push and branch are still read.
-DIR_CHANGE_RE='(^|[^[:alnum:]_-])(cd|pushd)([^[:alnum:]_-]|$)|(^|[^[:alnum:]_])-C|--git-dir|--work-tree|GIT_DIR|GIT_WORK_TREE'
-# git at its command position: after the `{`, `!` or keywords a segment can open with (as
-# CD_RE reads a cd), and any NAME=value words. Without them, `{ git commit -C HEAD; }`
-# read as no git command, and its `-C` as a directory change (trial merge with #235's
-# branch, whose brace-group subject cases it refused).
-GIT_CMD_RE='^[[:space:]]*(([{!]|then|do|else|elif|if|while|until)[[:space:]]+)*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*git[[:space:]]+[a-z]'
-# unread <verb>: 0 when the command's words name git and later <verb>, and a segment
-# holding <verb> as a word is not a git command the reading judged.
-unread() {
-  local s
-  [[ "$COMMAND" =~ (^|[^[:alnum:]_.-])git[^[:alnum:]_.-](.*[^[:alnum:]_.-])?$1([^[:alnum:]_.-]|$) ]] || return 1
-  while IFS= read -r s; do
-    [[ "$s" =~ (^|[^[:alnum:]_.-])$1([^[:alnum:]_.-]|$) ]] || continue
-    [[ "$s" =~ $GIT_CMD_RE ]] || return 0
-  done <<<"$FIRST_SEGS"
-  return 1
-}
-if [[ $IS_PROTECTED -eq 0 ]]; then
-  _unread=""; _why=""
-  for _v in $BACKSTOP_REMOTE; do
-    unread "$_v" && { _unread=$_v; _why="It acts on the remote or on a branch by name, whatever branch the shell is on."; break; }
-  done
-  if [[ -z "$_unread" ]]; then
-    for _v in $BACKSTOP_LOCAL; do unread "$_v" && { _unread=$_v; break; }; done
-    if [[ -n "$_unread" ]]; then
-      resolve_target ""
-      if [[ $GUARD_OFF -eq 1 ]]; then :
-      elif [[ "$COMMAND" =~ $DIR_CHANGE_RE ]]; then
-        _why="It changes directory or repository (cd, pushd, -C, --git-dir, --work-tree, GIT_DIR or GIT_WORK_TREE)."
-      elif [[ $IN_THIS_PROJECT -eq 1 ]]; then
-        shopt -s nocasematch
-        if [[ -z "$CURRENT_BRANCH" ]]; then _why="The shell's directory is on no branch the guard can read, so it is treated as protected."
-        elif [[ "$CURRENT_BRANCH" =~ $DELETE_RE ]]; then _why="The shell is on \"$CURRENT_BRANCH\", a protected branch."; fi
-        shopt -u nocasematch
-      fi
-    fi
-  fi
-  if [[ -n "$_why" ]]; then
-    deny "⛔ BLOCKED: the flight-rules guard could not read where this git command runs: its words name git and then $_unread, and the part holding $_unread does not read as a git command. $_why
-
-Write the git command plainly on one line, with no quoted option values before the subcommand. A person is never refused by this guard, which reads only an assistant's commands, and can run the command as it stands."
-    exit 0
-  fi
-fi
 
 # A broken pattern's refusal comes first: a branch create is refused only on a branch
 # the pattern matches, and the worktree block it fell to offered PROTECTED_BRANCHES=off

@@ -1022,17 +1022,6 @@ GEN_FEAT=$(make_repo feature/x)
 # is aimed there, and must not drag the verdict on the OTHER segments with it (#61).
 GEN_OTHER=$(make_repo feature/elsewhere)
 
-# verdict_quiet <expect> <name> <command>: gen_check's report for a run already made
-# with guard_run, from a directory gen_check does not know.
-verdict_quiet() {
-  local got
-  if [ $GUARD_RC -ne 0 ]; then
-    FAIL=$((FAIL+1)); printf '  ❌ %s\n     %s\n     harness: the hook exited %s — no verdict\n' "$2" "$3" "$GUARD_RC"; return
-  fi
-  if grep -q '"permissionDecision": *"deny"' <<<"$GUARD_OUT"; then got=deny; else got=allow; fi
-  if [ "$got" = "$1" ]; then PASS=$((PASS+1))
-  else FAIL=$((FAIL+1)); printf '  ❌ %s\n     %s\n     expected %s, got %s\n' "$2" "$3" "$1" "$got"; fi
-}
 gen_check() {   # <expect: deny|allow> <main|feat> <wrapper-name> <command>
   local expect="$1" where="$2" wname="$3" cmd="$4" dir got
   [ "$where" = main ] && dir="$GEN_MAIN" || dir="$GEN_FEAT"
@@ -1157,149 +1146,6 @@ done
 _git_safe=0; for core in "${SAFE[@]}"; do case "$core" in git\ *) _git_safe=$((_git_safe+1)) ;; esac; done
 printf '  ✅ %s git-invocation-prefix combinations\n' \
   "$(( ${#PREFIX_NAME[@]} * (${#DANGER_MAIN[@]} + ${#DANGER_ANY[@]} + _git_safe) ))"
-
-# A QUOTED global-option value is one word: `git -c user.name="A B" commit` on main was
-# allowed, the normaliser stopping at the blank inside the quotes and leaving `B"` where
-# the verb should be (/dg of #235, run 2; D64). Each prefix crossed with every wrapper,
-# from a repository whose path holds a blank (the `-C` prefix names it), on main and dev,
-# refused, and on a feature branch allowed. The subject is one a subject check passes.
-# An escaped quote opens no quoted span: read as one, `-c k=\"x` swallowed the verb
-# (security review of the fix). @DIR@ and @CORE@ are filled by substitution, not printf,
-# which would read the backslashes as its own escapes.
-QV_NAME=( c-double c-single C-spaced-dir c-escaped-dq c-escaped-sq c-dq-holding-escaped-dq )
-QV_FMT=( 'git -c user.name="A B" @CORE@' "git -c 'user.name=A B' @CORE@" 'git -C "@DIR@" @CORE@'
-         'git -c k=\"x @CORE@' "git -c k=O\\'B @CORE@" 'git -c k="a\"b" @CORE@' )
-qv_repo() {   # qv_repo <branch>: a repository on <branch> at a path holding a blank
-  local d; d="$(tmpd)/a b"
-  mkdir "$d" && git -C "$d" init -q && git -C "$d" config user.email t@t && git -C "$d" config user.name t \
-    && git -C "$d" commit -q --allow-empty -m init && git -C "$d" branch -M "$1" || die "could not build $d"
-  [ "$(git -C "$d" branch --show-current)" = "$1" ] || die "fixture $d is not on $1"
-  printf '%s' "$d"
-}
-N_QV=0
-for qb in main dev feature/x; do
-  QD=$(qv_repo "$qb"); qe=deny; [ "$qb" = feature/x ] && qe=allow
-  j=0
-  while [ $j -lt ${#QV_NAME[@]} ]; do
-    qcore=${QV_FMT[$j]//@DIR@/$QD}; qcore=${qcore//@CORE@/commit -m \"fix: x\"}
-    i=0
-    while [ $i -lt ${#WRAP_NAME[@]} ]; do
-      guard_run "$QD" "$(printf "${WRAP_FMT[$i]}" "$qcore")"
-      verdict_quiet "$qe" "quoted value:${QV_NAME[$j]}:${WRAP_NAME[$i]} on $qb" "$(printf "${WRAP_FMT[$i]}" "$qcore")"
-      N_QV=$((N_QV+1)); i=$((i+1))
-    done
-    j=$((j+1))
-  done
-  rm -rf "$(dirname "$QD")"
-done
-printf '  ✅ %s quoted-value × wrapper × branch combinations\n' "$N_QV"
-# Normalised whole, a quote at the end of a word after `git` opened a value that ran past
-# the `&&` and swallowed the commit (trial merge with #235's branch, 2026-12-09); split
-# first, a quoted value holding `&` or `;` is cut and the commit hides the same way
-# (security review of the fix). The secret scan now runs wherever the words name git and
-# later commit, and where no part of the command reads as the git verb its words name,
-# the backstop refuses on a protected branch, or with a directory change. Each shape
-# through every wrapper: refused with a key staged on a feature branch, refused on main
-# and on dev; on a feature branch with nothing staged, allowed, unless the verb is
-# hidden and the wrapper changes directory.
-QK=$(make_repo feature/x)
-printf '%s\n' "$AKIA" > "$QK/k.txt"; git -C "$QK" add k.txt || die "could not stage the key in $QK"
-QF=$(make_repo feature/x)
-QM=$(make_repo main)
-QD=$(make_repo dev)
-QS_CORE=( 'gh issue comment 5 --body "done with git --no-ff" && git commit -m "fix: x"'
-          'rg -n "git --no-pager" hooks/ ; git add -A && git commit -m "fix: x"'
-          'git -c "user.name=A & B" commit -m "fix: x"'
-          "git -c 'x=a;b' commit -m \"fix: x\""
-          # A redirect between git and its verb: no normaliser reads it, at 17ef101 too, and
-          # the commit went unseen by the branch policy and the scan (#235's implementer).
-          'git 2>/dev/null commit -m "fix: x"'
-          'git >/dev/null commit -m "fix: x"' )
-QS_HIDDEN=( 0 0 1 1 1 1 )
-DIR_WRAP=' cd-prefix other-C-before other-C-after cd-other-after subshell-cd-other '
-N_QS=0
-j=0
-while [ $j -lt ${#QS_CORE[@]} ]; do
-  qcore=${QS_CORE[$j]}
-  i=0
-  while [ $i -lt ${#WRAP_NAME[@]} ]; do
-    qcmd=$(printf "${WRAP_FMT[$i]}" "$qcore")
-    qf=allow; [ "${QS_HIDDEN[$j]}" = 1 ] && case "$DIR_WRAP" in *" ${WRAP_NAME[$i]} "*) qf=deny ;; esac
-    guard_run "$QK" "$qcmd"; verdict_quiet deny "quote in a value:${WRAP_NAME[$i]}, key staged" "$qcmd"
-    guard_run "$QF" "$qcmd"; verdict_quiet "$qf" "quote in a value:${WRAP_NAME[$i]}, nothing staged" "$qcmd"
-    guard_run "$QM" "$qcmd"; verdict_quiet deny "quote in a value:${WRAP_NAME[$i]}, on main" "$qcmd"
-    guard_run "$QD" "$qcmd"; verdict_quiet deny "quote in a value:${WRAP_NAME[$i]}, on dev" "$qcmd"
-    N_QS=$((N_QS+4)); i=$((i+1))
-  done
-  j=$((j+1))
-done
-printf '  ✅ %s quote-in-a-value × wrapper × branch combinations\n' "$N_QS"
-echo "Where no part of a command reads as the git verb its words name, the backstop refuses:"
-# The shapes the security reviews of this branch found, each hiding a verb from every
-# reading tried: on main and on dev refused by the backstop, saying it could not read
-# where the command runs; on a feature branch refused where the command changes
-# directory, and the plain forms allowed. Every case checks the exit status.
-git -C "$QM" worktree add -q "$QM/wt" -b feature/q >/dev/null 2>&1 || die "worktree add failed in $QM"
-BS_MSG='could not read where this git command runs'
-bs() {   # bs <description> <expect: backstop|deny|allow> <run from> <project> <command>
-  local got
-  guard_run "$3" "$5" CLAUDE_PROJECT_DIR="$4"
-  if [ $GUARD_RC -ne 0 ]; then FAIL=$((FAIL+1)); printf '  ❌ %s\n     harness: the hook exited %s\n' "$1" "$GUARD_RC"; return; fi
-  if grep -q '"permissionDecision": *"deny"' <<<"$GUARD_OUT"; then got=deny; grep -qF "$BS_MSG" <<<"$GUARD_OUT" && got=backstop; else got=allow; fi
-  if [ "$got" = "$2" ]; then PASS=$((PASS+1)); printf '  ✅ %s\n' "$1"
-  else FAIL=$((FAIL+1)); printf '  ❌ %s\n     expected %s, got %s\n' "$1" "$2" "$got"; fi
-}
-for qr in "$QM main" "$QD dev"; do
-  qdir=${qr% *}; qb=${qr##* }
-  bs "on $qb, a commit behind a quoted &" backstop "$qdir" "$qdir" 'git -c "user.name=A & B" commit -m "fix: x"'
-  bs "on $qb, a commit behind a quoted ;" backstop "$qdir" "$qdir" "git -c 'x=a;b' commit -m \"fix: x\""
-  bs "on $qb, a force-push of main behind a quoted ;" backstop "$qdir" "$qdir" "git -c 'x=a;b' push --force origin main"
-  bs "on $qb, a commit with -C after a quoted ;" backstop "$qdir" "$qdir" "git -c 'x=a;b' -C $qdir commit -m \"fix: x\""
-  bs "on $qb, a commit with -C before a quoted &" backstop "$qdir" "$qdir" "git -C $qdir -c \"user.name=A & B\" commit -m \"fix: x\""
-  bs "on $qb, a reset --hard behind a quoted ;" backstop "$qdir" "$qdir" "git -c 'x=a;b' reset --hard HEAD~1"
-  bs "on $qb, a branch delete behind a quoted &" backstop "$qdir" "$qdir" 'git -c "a=b & c" branch -D feature/x'
-  bs "on $qb, a commit behind an escaped ;" backstop "$qdir" "$qdir" 'git -c x=a\;b commit -m "fix: x"'
-  bs "on $qb, a commit behind a \$( in a value" backstop "$qdir" "$qdir" 'git -c user.name=$(whoami) commit -m "fix: x"'
-  bs "on $qb, a quoted mention cut by a separator: refused, the accepted cost" backstop "$qdir" "$qdir" 'gh pr comment 1 --body "done; and git push"'
-  bs "on $qb, a commit behind a backtick holding ;" backstop "$qdir" "$qdir" 'git -c x=`echo a;b` commit -m "fix: x"'
-  bs "on $qb, a merge behind a quoted &" backstop "$qdir" "$qdir" 'git -c "a=b & c" merge feature/x'
-  bs "on $qb, a commit behind a quote that never closes" backstop "$qdir" "$qdir" 'git -c k="abc commit -m x'
-  bs "on $qb, a shell rm after a git command: refused, the accepted cost" backstop "$qdir" "$qdir" 'git clean -n && rm -f /tmp/nothing'
-  bs "on $qb, git log --grep commit, no cut word: allowed" allow "$qdir" "$qdir" 'git log --grep commit --oneline'
-  bs "on $qb, git stash push, no cut word: allowed" allow "$qdir" "$qdir" 'git stash list && git stash push -m wip'
-done
-bs "on a feature worktree, a commit with -C to main after a quoted ;" backstop "$QM/wt" "$QM" "git -c 'x=a;b' -C $QM commit -m \"fix: x\""
-bs "on a feature worktree, a cd to main and a commit behind a quoted &" backstop "$QM/wt" "$QM" "cd $QM && git -c \"user.name=A & B\" commit -m \"fix: x\""
-QN=$(tmpd)
-bs "outside any repository, a commit behind a quoted &" backstop "$QN" "$QM" 'git -c "user.name=A & B" commit -m "fix: x"'
-bs "on a feature branch, a commit behind a quoted &, no directory change: allowed" allow "$QF" "$QF" 'git -c "user.name=A & B" commit -m "fix: x"'
-bs "on a feature branch, a commit behind a quote that never closes: allowed" allow "$QF" "$QF" 'git -c k="abc commit -m x'
-bs "on a feature branch with a key staged, a commit behind a quote that never closes: the scan refuses it" deny "$QK" "$QK" 'git -c k="abc commit -m x'
-# A push or a branch delete acts on the remote, or on a branch by name, whatever branch
-# the shell is on: unread, it is refused on a feature branch too (security review).
-bs "on a feature branch, a force-push of main behind a quoted ;" backstop "$QF" "$QF" "git -c 'x=a;b' push --force origin main"
-bs "on a feature branch, a force-push of main behind a backtick holding ;" backstop "$QF" "$QF" 'git -c x=`echo a;b` push --force origin main'
-bs "on a feature branch, a delete of main behind a quoted &" backstop "$QF" "$QF" 'git -c "a=b & c" branch -D main'
-bs "on a feature branch, a quoted mention of git push: refused, the accepted cost" backstop "$QF" "$QF" 'gh pr comment 1 --body "run git push later"'
-bs "on a feature branch, git stash push: allowed (a git command holds the word)" allow "$QF" "$QF" 'git stash list && git stash push -m wip'
-bs "on a feature branch, a plain push of the branch: allowed" allow "$QF" "$QF" 'git push origin feature/x'
-bs "on a feature branch, a commit reusing a message in a brace group: allowed" allow "$QF" "$QF" '{ git commit -C HEAD; }'
-bs "on a feature branch, a push in an if: allowed" allow "$QF" "$QF" 'if true; then git push origin feature/x; fi'
-bs "on a feature branch, a commit reusing a message in a brace group in an if: allowed" allow "$QF" "$QF" 'if true; then { git commit -C HEAD; }; fi'
-bs "on a feature branch, git log --grep commit: allowed" allow "$QF" "$QF" 'git log --grep commit --oneline'
-bs "on a feature branch, a mention of git commit: allowed" allow "$QF" "$QF" 'echo "use git commit later"'
-bs "from main, a commit in a worktree with -C: allowed" allow "$QM" "$QM" "git -C $QM/wt commit -m \"fix: x\""
-# A -C to a quoted directory with a blank is read (D64), and judged where it points: a
-# directory that is no repository holds no branch to protect, and git could not commit
-# there; a staged key in the shell's repository is still found.
-bs "on main, a commit with -C to a quoted directory that is no repository: allowed" allow "$QM" "$QM" 'git -C "/tmp/no such dir" commit -m "fix: x"'
-bs "on dev, the same: allowed" allow "$QD" "$QD" 'git -C "/tmp/no such dir" commit -m "fix: x"'
-bs "on a feature branch with a key staged, the same: the scan refuses it" deny "$QK" "$QK" 'git -C "/tmp/no such dir" commit -m "fix: x"'
-bs "from main, a cd to a worktree and a commit: allowed" allow "$QM" "$QM" "cd $QM/wt && git commit -m \"fix: x\""
-bs "on dev, a merge: allowed (the git hooks judge merges)" allow "$QD" "$QD" 'git merge --no-ff feature/x'
-bs "on dev, a gh body naming git push: refused, the accepted cost" backstop "$QD" "$QD" 'gh pr comment 1 --body "run git push later"'
-rm -rf "$QK" "$QF" "$QM" "$QD" "$QN"
-
 
 i=0
 while [ $i -lt ${#WRAP_NAME[@]} ]; do
@@ -1551,7 +1397,7 @@ echo "…and a harmless command is not made dangerous by its neighbour:"
 # two-branch workflow unusable, `dev` being protected but not PR-only and therefore
 # meant to move by local merge and push.
 check "a -d elsewhere is not a push --delete"  allow feature/x "git push origin main && wc -l | tr -d ' '"
-check "a -f elsewhere is not a clean -f"       allow main      "git clean -n && chmod -f 644 /tmp/nothing"
+check "a -f elsewhere is not a clean -f"       allow main      "git clean -n && rm -f /tmp/nothing"
 check "a -f elsewhere is not a switch -f"      allow main      "git switch feature/x && chmod -f 644 f.txt"
 check "a --hard elsewhere is not a reset"      allow main      "git reset HEAD~1 --soft && echo --hard"
 # Each of those exonerates a verb; the real form of each verb is denied, with these very

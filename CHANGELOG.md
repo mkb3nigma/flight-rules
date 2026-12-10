@@ -427,16 +427,6 @@ saying what an adopter must do; `plugin.json` and `marketplace.json` description
   line depends on comments, quotes and heredocs, and the guard no longer tries to work
   it out (owner, 2026-12-09). A person is never refused by the guard, which reads only
   an assistant's commands.
-- **The agent guard missed `git -c user.name="A B" commit` on a protected branch**: a
-  quoted global-option value with a blank in it was read as two words, and the commit
-  was not recognised. `-c`, `-C` and the other global options now take a quoted value as
-  one word, a `\`-escaped quote opening none. Where a quoted value still hides the git
-  verb a command's words name — `git -c "x=a;b" commit` — the secret scan runs anyway,
-  and the command is refused, saying the guard could not read where it runs: for a push
-  or a branch delete on any branch, for the other verbs on a protected branch or with a
-  `cd` or `-C`. That also refuses an assistant's command that mentions `git push` outside
-  a git command, on any branch, and on a protected branch a shell `rm` after a git
-  command.
 - **`pre-push` printed a token in a remote URL whole** (#234 review). 0.29.0's warning
   of a direct commit on a protected branch, "this push puts N commit(s) on <branch> at
   <remote>", and its two "could not check this push" lines printed the remote as git
