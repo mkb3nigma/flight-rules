@@ -568,13 +568,13 @@ the hook and that extension disagree.
   fixed to the screen in `dvh`, not `vh` (UX-V10); a transition lasts as long as its
   move needs, about 100–250 ms for a small one and up to about 350 ms for a large one,
   400 ms only across a large screen, is never at a constant speed, and under reduced
-  motion is a fade or nothing (UX-V11: the ranges are this guide's, from a demo, within
-  Nielsen Norman Group's 100–500 ms); a button's visible text says what it does
-  (UX-F28); and interface text is in sentence case, abbreviations keeping their
-  capitals, not Title Case or ALL CAPS, a word or two in capitals as a design element
-  aside (UX-V12). Each is a rule of thumb. The
-  last five were judged from a before-and-after demo, as `sources.md` now asks of a rule
-  that rests on taste.
+  motion is a fade or nothing, and one started again before it ends turns back from
+  where it is, a transition and not a keyframe animation (UX-V11: the ranges are this
+  guide's, from a demo, within Nielsen Norman Group's 100–500 ms); a button's visible
+  text says what it does (UX-F28); and interface text is in sentence case, abbreviations
+  keeping their capitals, not Title Case or ALL CAPS, a word or two in capitals as a
+  design element aside (UX-V12). Each is a rule of thumb. The last five were judged
+  from a before-and-after demo, as `sources.md` now asks of a rule that rests on taste.
 - **`/ux` gains a visual-craft topic**, `visual-craft.md` (UX-K), fourteen rules of
   thumb on how a finished screen is put together, each judged from a before-and-after
   demo: show the real product, not a chart drawn from no data (UX-K01); a badge says
@@ -601,8 +601,9 @@ the hook and that extension disagree.
   step 1 where a project has no design record and never required, walks twelve choices,
   UX-T01 to UX-T12, counted apart from the rules as they are choices, not tests: the
   palette; colours in `oklch()`, each one's lightness chosen for its hue and job; one
-  accent and one hue per status; greys tinted toward a hue; typefaces; where monospace
-  is used; a radius scale; translucent dividers but solid field borders that meet 3:1;
+  accent and one hue per status; greys tinted toward a hue; typefaces, a taller x-height
+  for small interface text; where monospace is used; a radius scale; translucent
+  dividers but solid field borders that meet 3:1;
   two-layer shadows from one light; a dark theme; how much decoration (none, one or two
   signature moments, or lively); and how a set of features is laid out. Its starting
   values, light and dark, are each measured for contrast, and a pair that fails is never
