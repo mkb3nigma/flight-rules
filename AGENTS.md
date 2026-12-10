@@ -161,7 +161,11 @@ checked harder than code. Each added or widened item must pass all four, in the 
    somewhere that produced no artifact, or in a history its owner does not publish and
    does not cite (owner, 2026-11-28). Say so explicitly, so a reader knows the
    evidence is testimony and can weigh it as such.
-   Never sufficient: a benefit with no failure attached, or "best practice".
+   Never sufficient: a benefit with no failure attached, or "best practice". Nor a
+   video, post or vendor page that sells something (a course, a product, a community):
+   it is a lead, its motive part of weighing it, and its claim is checked against a
+   primary source (a spec, the vendor's own documentation, a study), which is what is
+   pinned (owner, 2026-12-10).
 2. **Says what goes wrong without it**, concretely. If the honest answer is "nothing
    much", it does not go in.
 3. **Says how it is enforced** — a hook, a CI check, or a skill with the check number. "Advisory"
