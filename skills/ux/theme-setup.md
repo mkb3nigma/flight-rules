@@ -63,7 +63,9 @@ what was chosen ("UX-T08: solid field borders").
 
 - **UX-T05** [rule of thumb] The record names the typefaces and the job of each — one
   family, or two clearly distinct (*frontend-design*) — with the scale, weights and line
-  heights; chosen, not the pairing an assistant reaches for. Starting point: the
+  heights; chosen, not the pairing an assistant reaches for. For small interface text —
+  a label, a caption, a table cell — a face with a taller x-height (lowercase height)
+  reads better at the same size (this guide's own practice). Starting point: the
   platform's `system-ui`; 12, 14, 16, 20, 24, 32 and 40 px; weights 400 and 600; body 16
   px on 1.5, headings 1.25 at 20 to 24 px and 1.1 above. Floors: UX-V07, UX-V08;
   headings, UX-K09.

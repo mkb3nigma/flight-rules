@@ -155,10 +155,16 @@ From Gestalt psychology (Wertheimer 1923, and later work):
   (NN/g): what enters eases out; what stays on screen throughout — moving, or changing in
   place as a switch does — eases in and out (IBM Carbon's standard easing); what leaves
   may ease in (NN/g). The more often used, the shorter and subtler (NN/g; Carbon);
-  feedback stays, decoration goes first. Loops — a spinner, an indeterminate progress
-  bar, a skeleton's shimmer — are outside it. Checked on the computed duration and easing
-  of `transition-*` and `animation-*`, keyframes included, or in the browser's animation
-  tools, never by eye. Under reduced motion, UX-A32 decides, whatever the duration.
+  feedback stays, decoration goes first. One started again before it ends — a menu
+  opened and closed quickly — turns back from where it is: a CSS transition does, a
+  keyframe animation restarts from zero (Vercel, *Interruptible*; Kowalski). A popover
+  or menu grows from the control that opened it, its `transform-origin` toward that
+  control; a modal, tied to none, from the centre (Vercel, *Correct transform origin*;
+  Kowalski). Loops — a spinner, an indeterminate progress bar, a skeleton's shimmer —
+  are outside it. Checked on the computed duration, easing and `transform-origin` of
+  `transition-*` and `animation-*`, keyframes included, or in the browser's animation
+  tools, never by eye; and by triggering each twice in quick succession. Under reduced
+  motion, UX-A32 decides, whatever the duration.
 - **UX-V13** [rule of thumb] Where one icon replaces another in place — copy to a tick,
   play to pause — the old one fades out with a slight blur, about 2 px, as the new one
   fades in, so the eye reads one change, not two shapes (Emil Kowalski,
