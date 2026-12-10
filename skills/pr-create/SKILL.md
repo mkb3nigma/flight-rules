@@ -70,10 +70,12 @@ platform guarantees and the failure in full — read it before stacking.
 3. Summarize `git log <base>..HEAD` (one user-facing bullet per commit) and
    `git diff <base>...HEAD --stat` (files-changed summary), then create the PR:
 
-Write the body below to a file outside the work tree (a temporary file), then create
-the PR from it, on one line. A body given inline (`--body "$(cat <<'EOF' …)"`) on lines
-continued with `\` is refused by the agent guard whenever it names git, as this one
-does:
+Write the body below to a file outside the work tree (a temporary file) with your
+file-writing tool, not a shell command, then create the PR from it, on one line. The
+agent guard reads a shell command's whole text, a heredoc or an inline `--body`
+included, so a body is refused for text the guard stops — among others a line
+continued by `\` in a command that names git, `FLIGHT_RULES_GO_AHEAD=1`, and on a
+protected branch `git commit -F …`:
 
 ```bash
 gh pr create --base <base> --title "<title>" --body-file <the body file>

@@ -270,7 +270,9 @@ else
   # 2026-10-17: the comic slot's placeholder lines passed an untouched template).
   # The first awk program only: the upstream-check step that follows has one too.
   PROG=$(sed -n "/| awk '\$/,/END {/{p;/END {/q;}" "$RR" | sed -e '1d' -e "\$s/').*\$//")
-  TPL=$(sed -n "/--body \"\$(cat <<'EOF'/,/^EOF\$/p" skills/pr-create/SKILL.md)
+  # The template is the ```markdown block, its fence lines dropped: inside a fence the
+  # check's awk reads nothing, so a fenced template counted 0 whatever it held.
+  TPL=$(sed -n '/^```markdown$/,/^```$/{/^```/d;p;}' skills/pr-create/SKILL.md)
   # The awk prints three numbers: the section's filled lines, its verdict headings, and
   # the lines of text under a verdict heading.
   filled()  { printf '%s\n' "$1" | awk "$PROG" 2>/dev/null; }
