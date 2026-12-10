@@ -78,8 +78,13 @@ and where, its design record says (`theme-setup.md` beside this file, UX-T11).
   scale (80 px on 80, 48 on 50, 24 on 30). Headings and other short display text only:
   running text keeps UX-V07's 1.5. The value is unitless and the box has no fixed height,
   so a wrapped heading survives a person's own spacing (UX-A13) and 200% zoom (UX-A11).
-  Checked on the computed `line-height` over `font-size`, and on a heading forced to
-  three lines, with accents and descenders, for collisions.
+  Letter spacing follows the same logic: text set in capitals takes 0.05em to 0.12em
+  extra, more at small sizes; a large lowercase heading takes a little less; running
+  text in lowercase takes none (Butterick, *Letterspacing*). About 0.1em and −0.025em
+  are this guide's, from a demo (2026-12-10). In `em`, so it scales with the text.
+  Checked on the computed `line-height` over `font-size` and the computed
+  `letter-spacing`, and on a heading forced to three lines, with accents and descenders,
+  for collisions.
 - **UX-K10** [rule of thumb] A heading or other short block — a caption, a quotation —
   takes `text-wrap: balance`, so its last line does not hold one word. Browsers balance
   only a few lines (six in Chromium, ten in Firefox: MDN, `text-wrap`); a longer block

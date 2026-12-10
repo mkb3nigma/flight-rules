@@ -569,8 +569,9 @@ the hook and that extension disagree.
   move needs, about 100–250 ms for a small one and up to about 350 ms for a large one,
   400 ms only across a large screen, is never at a constant speed, and under reduced
   motion is a fade or nothing, and one started again before it ends turns back from
-  where it is, a transition and not a keyframe animation (UX-V11: the ranges are this
-  guide's, from a demo, within Nielsen Norman Group's 100–500 ms); a button's visible
+  where it is, a transition and not a keyframe animation, and a popover grows from the
+  control that opened it (UX-V11: the ranges are this guide's, from a demo, within
+  Nielsen Norman Group's 100–500 ms); a button's visible
   text says what it does (UX-F28); and interface text is in sentence case, abbreviations
   keeping their capitals, not Title Case or ALL CAPS, a word or two in capitals as a
   design element aside (UX-V12). Each is a rule of thumb. The last five were judged
@@ -584,8 +585,9 @@ the hook and that extension disagree.
   something opens with one heading, plainly the largest text (UX-K06); one icon set, its
   weight matched to the text beside it (UX-K07); a rounded box inside another keeps its
   corners concentric (UX-K08); a large heading takes a tighter line height, running text
-  keeping 1.5 (UX-K09); a heading's last line does not hold one word (UX-K10); centred
-  by eye where measuring misleads (UX-K11); a row that scrolls sideways shows that it
+  keeping 1.5, and capitals a little extra letter spacing (UX-K09); a heading's last
+  line does not hold one word (UX-K10); centred by eye where measuring misleads
+  (UX-K11); a row that scrolls sideways shows that it
   does, with no fade over its text (UX-K12); a product photo on white blends into a
   light surface, never a dark one (UX-K13); and a small, fixed set in a grid leaves no
   lopsided last row, lists that grow excepted (UX-K14). `perception.md` gains two more:

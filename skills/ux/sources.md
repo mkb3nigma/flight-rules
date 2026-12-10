@@ -94,6 +94,7 @@ Build mode offers a sample (`before-after.md`).
 | Apple, Human Interface Guidelines, *Icons* (consistent stroke weight, matched to adjacent text; optical alignment) — https://developer.apple.com/design/human-interface-guidelines/icons | living | UX-K07 UX-K11 |
 | Apple, Human Interface Guidelines, *SF Symbols* (weight matched to adjacent text) — https://developer.apple.com/design/human-interface-guidelines/sf-symbols | living | UX-K07 |
 | Butterick, *Practical Typography*, *Bold or italic* — https://practicaltypography.com/bold-or-italic.html | living | UX-K04 |
+| Butterick, *Practical Typography*, *Letterspacing* (capitals 5–12%; none for lowercase body text; less for large headlines) — https://practicaltypography.com/letterspacing.html | living | UX-K09 |
 | Anthropic, `frontend-design` (`anthropics/skills`, `skills/frontend-design/SKILL.md`), the tells of a generated page, concept only — https://github.com/anthropics/skills | living | UX-K03 UX-K04 UX-T01 UX-T05 UX-T06 |
 | CSS Backgrounds and Borders Module Level 3, §4.2 Corner Shaping (the inner radius; taken by analogy) — https://www.w3.org/TR/css-backgrounds-3/ | living | UX-K08 |
 | Vercel, *Web Interface Guidelines* (`vercel-labs/web-interface-guidelines`), concept only — https://github.com/vercel-labs/web-interface-guidelines | living | UX-K08 UX-K11 UX-T04 UX-T08 UX-T09 UX-V11 |
@@ -136,4 +137,4 @@ Build mode offers a sample (`before-after.md`).
 | RFC 761 (1980), Postel's robustness principle | fixed | UX-F11 |
 | The UX laws in my CLAUDE.md, Adam Hayes, 2026-09-01 — the starting list, concept only | living | UX-C01 UX-C03 UX-C07 UX-C12 UX-C14 UX-V01 UX-V02 UX-V04 UX-V05 UX-V06 UX-S18 UX-S19 UX-F11 UX-F27 |
 | Emil Kowalski, `break-ui` (`emilkowalski/skills`, `skills/break-ui/SKILL.md`), worst-case data, concept only — https://github.com/emilkowalski/skills | living | UX-S01 |
-| Emil Kowalski, `emil-design-eng` (`emilkowalski/skills`, `skills/emil-design-eng/SKILL.md`), blur in a crossfade; transitions over keyframes for interruptible UI, concept only — https://github.com/emilkowalski/skills | living | UX-V11 UX-V13 |
+| Emil Kowalski, `emil-design-eng` (`emilkowalski/skills`, `skills/emil-design-eng/SKILL.md`), blur in a crossfade; transitions over keyframes for interruptible UI; origin-aware popovers, concept only — https://github.com/emilkowalski/skills | living | UX-V11 UX-V13 |
