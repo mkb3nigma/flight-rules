@@ -821,7 +821,9 @@ elif [[ "$ACTION" == "branch-create" ]]; then
   if ! change_types "$CT_RAW"; then
     _prefixes="Prefixes: CHANGE_TYPES in $CONF_NAME holds what is not a change type ($CT_BAD), so they cannot be listed — tell the project owner."
   elif [[ $CT_OFF -eq 0 ]]; then
-    _prefixes="Prefixes: "; for _w in $CT_WORDS; do _prefixes="$_prefixes$_w/ "; done; _prefixes="${_prefixes}hotfix/."
+    # hotfix/ is always a prefix; named in the list too, it is listed once (cuts review, V3).
+    _prefixes="Prefixes: "; for _w in $CT_WORDS; do _prefixes="$_prefixes$_w/ "; done
+    case " $CT_WORDS " in *" hotfix "*) _prefixes="${_prefixes% }." ;; *) _prefixes="${_prefixes}hotfix/." ;; esac
   fi
   deny "⛔ BLOCKED: branches are created as worktrees, not with checkout -b / switch -c.
 

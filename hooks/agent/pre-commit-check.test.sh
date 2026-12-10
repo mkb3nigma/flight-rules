@@ -1188,7 +1188,6 @@ while [ $i -lt ${#WRAP_NAME[@]} ]; do
   i=$((i+1))
 done
 printf '  ✅ %s go-ahead wrapper × core combinations\n' "$(( ${#WRAP_NAME[@]} * (2 * ${#GO_DENY[@]} + ${#GO_ALLOW[@]}) ))"
-
 echo "The go-ahead refusal holds where the branch policy does not reach:"
 check "with PROTECTED_BRANCHES=off"  deny feature/x "FLIGHT_RULES_GO_AHEAD=1 git commit -m x" FLIGHT_RULES_PROTECTED_BRANCHES=off
 guard_run "$GEN_FEAT" "FLIGHT_RULES_GO_AHEAD=1 git commit -m x"
@@ -1833,6 +1832,8 @@ pfx "no CHANGE_TYPES: refused, the line as it always was" '' \
   'Prefixes: feature/ fix/ refactor/ test/ docs/ chore/ hotfix/.' 0/1/1/1
 pfx "…and with feat added, feat/ is in it and hotfix/ last" 'CHANGE_TYPES=feature fix refactor test docs chore feat' \
   'Prefixes: feature/ fix/ refactor/ test/ docs/ chore/ feat/ hotfix/.' 0/1/1/1
+pfx "…with hotfix named in the list too: listed once (cuts review, V3)" 'CHANGE_TYPES=feature fix hotfix' \
+  'Prefixes: feature/ fix/ hotfix/.' 0/1/1/1
 pfx "…with off, refused with no Prefixes line" 'CHANGE_TYPES=off' 'Prefixes:' 0/1/0/0
 pfx "…with a value that is not a list, the line says they cannot be listed" 'CHANGE_TYPES=feature feat:' \
   'Prefixes: CHANGE_TYPES in .flight-rules/conf holds what is not a change type (feat:), so they cannot be listed — tell the project owner.' 0/1/1/1

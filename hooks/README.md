@@ -304,8 +304,8 @@ the same checks in that tool's hook protocol; the point of keeping them in
   merge commit as a `Merge-authorisation:` trailer, which survives and is greppable.
   `MERGE_NEEDS_INSTRUCTION=off` drops the check; that is recorded in the trailer too,
   so history still distinguishes the two.
-  **The commit subject's first word** (#235): a commit that is not a merge in progress
-  is reminded, on stderr, when its subject — the message's first line that is not blank
+  **The commit subject's first word** (#235): a commit — a merge's too, whose message
+  was typed by hand (cuts review, V2) — is reminded, on stderr, when its subject — the message's first line that is not blank
   and not a comment (git's `core.commentChar` or `core.commentString`, `#` when unset or
   `auto`) — does not start with a word of `CHANGE_TYPES` or `ci:` (a scope and a `!`
   before the colon allowed), and is not one of git's own: a merge's (`Merge branch '…'`,

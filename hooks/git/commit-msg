@@ -107,8 +107,11 @@ change_types() {
 # slip is reminded of, never stopped (MISSION.md). It reads the message git is about to
 # record, whatever command made it, so an assistant meets the same warning as a person,
 # in its tool output, and amends; the agent guard reads no subject (owner, 2026-12-10:
-# reading it out of shell text failed four reviews). Silent on an allowed subject,
-# on a merge in progress (the gate below speaks for those), and with CHANGE_TYPES=off.
+# reading it out of shell text failed four reviews). Silent on an allowed subject —
+# git's own merge subjects among them, with the comment lines git adds after a
+# conflict skipped — and with CHANGE_TYPES=off. A merge whose message was typed by hand
+# (`git merge -m "merge work in"`) is reminded like any commit: item 8 refuses it later,
+# when the remedy is rewriting a merge commit (cuts review, V2).
 # The list is the conf at HEAD, as the gates read theirs. It returns 0 on every path and
 # never exits: the many exit 0s below must still run. Called here, before them.
 # The subject is the first line that is not blank and not a comment: this hook runs
@@ -117,7 +120,6 @@ change_types() {
 subject_reminder() {
     local line subj="" words="" w cc
     [ -n "$1" ] && [ -r "$1" ] || return 0
-    [ -f "$GIT_DIR/MERGE_HEAD" ] && return 0
     if ! change_types "$(read_conf_at_head CHANGE_TYPES "$CONF_PATH")"; then
         {
         echo "⚠️  flight-rules: CHANGE_TYPES in $CONF_PATH, as committed, holds what is not a change type: $CT_BAD"
@@ -143,7 +145,8 @@ subject_reminder() {
     # `Merge host:repo`, one word with a / or : and something after it, then nothing but
     # ` into <branch>` — so a hand-typed `Merge fix:` or `Merge two parsers` is not one
     # (#235's /dg, runs 3 and 4).
-    SUBJECT_TYPES="$CT_WORDS ci"
+    # ci: is always a subject word; named in the list too, it is listed once (cuts review, V3).
+    case " $CT_WORDS " in *" ci "*) SUBJECT_TYPES=$CT_WORDS ;; *) SUBJECT_TYPES="$CT_WORDS ci" ;; esac
     SUBJECT_OK_RE="^((${SUBJECT_TYPES// /|})(\\([^()]+\\))?!?:|Merge ((remote-tracking )?branch(es)? '|tags? '|commits? '|pull request #|(\\.\\.?)?/|[^ ]*[/:][^ ]+( into [^ ]+)?$)|Revert \"|Reapply \"|(fixup|squash|amend)! )"
     if [[ "$subj" =~ $SUBJECT_OK_RE ]]; then return 0; fi
     for w in $SUBJECT_TYPES; do words="$words  $w:"; done

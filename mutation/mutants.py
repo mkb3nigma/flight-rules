@@ -1362,7 +1362,7 @@ mut('P250', PCC, '  if [ $# -eq 1 ]; then case "$1" in off|none) CT_OFF=1; retur
 mut('P251', PCC, '  set -f; set -- ${1//,/ }; [ $# -gt 0 ] || set -- $def; set +f', '  set -- ${1//,/ }; [ $# -gt 0 ] || set -- $def', _CTALL, what="change_types: a * in the value becomes file names (#235)")
 mut('P253', PCC, '  if ! change_types "$CT_RAW"; then\n    _prefixes=', '  if ! change_types ""; then\n    _prefixes=', 'pre-commit-check', what="guard: the branch-creation refusal's Prefixes line ignores the project's list (#235)")
 mut('C240', CM, 'subject_reminder "${1:-}"\n', ':\n', 'merge-gate chain', what="commit-msg: no reminder of an unlisted subject (#235)")
-mut('C241', CM, '    [ -f "$GIT_DIR/MERGE_HEAD" ] && return 0\n    if ! change_types', '    if ! change_types', 'merge-gate', what="commit-msg: a merge's message is reminded of (#235)")
+mut('C241', CM, '    [ -n "$1" ] && [ -r "$1" ] || return 0\n', '    [ -n "$1" ] && [ -r "$1" ] || return 0\n    [ -f "$GIT_DIR/MERGE_HEAD" ] && return 0\n', 'merge-gate', what="commit-msg: a merge with a hand-typed message is let through silently (#235 cuts review, V2)")
 mut('C242', CM, '        echo "    Until it is fixed no commit subject is checked. The commit goes ahead."\n        } >&2', '        echo "    Until it is fixed no commit subject is checked. The commit goes ahead."\n        } >/dev/null', 'merge-gate', what="commit-msg: a broken CHANGE_TYPES goes unsaid (#235)")
 mut('C243', CM, '    [ "$CT_OFF" -eq 0 ] || return 0\n', '', 'merge-gate', what="commit-msg: CHANGE_TYPES=off does not turn the reminder off (#235)")
 mut('C244', CM, '        case "$line" in "$cc"*) continue ;; *[![:space:]]*) subj=$line; break ;; esac', '        case "$line" in *[![:space:]]*) subj=$line; break ;; esac', 'merge-gate', what="commit-msg: an editor comment line is read as the subject (#235)")
@@ -1375,6 +1375,9 @@ mut('C261', CM, "git config --get-regexp '^core\\.comment(char|string)$'", "git 
 mut('C262', CM, '|[^ ]*[/:][^ ]+( into [^ ]+)?$)|Revert', '|[^ ]*[/:])|Revert', 'merge-gate', what="pattern: Merge fix:typo in parser passes commit-msg (#235 run 3, AD5)")
 mut('C263', CM, "|pull request #|(\\\\.\\\\.?)?/|[^ ]*", "|pull request #|[^ ]*", 'merge-gate', what="commit-msg: a pull from a local folder with a space in its path is reminded (#235 run 4, Q4)")
 mut('C264', CM, "|[^ ]*[/:][^ ]+( into [^ ]+)?$)|Revert", "|[^ ]*[/:][^ ]*( into [^ ]+)?$)|Revert", 'merge-gate', what="commit-msg: Merge fix: passes (#235 run 4, Q4)")
+# ---- #235's cuts review: a merge's own message, and each word listed once.
+mut('C265', CM, '    case " $CT_WORDS " in *" ci "*) SUBJECT_TYPES=$CT_WORDS ;; *) SUBJECT_TYPES="$CT_WORDS ci" ;; esac', '    SUBJECT_TYPES="$CT_WORDS ci"', 'merge-gate', what="commit-msg: ci: listed twice when the list names it (#235 cuts review, V3)")
+mut('P297', PCC, '    case " $CT_WORDS " in *" hotfix "*) _prefixes="${_prefixes% }." ;; *) _prefixes="${_prefixes}hotfix/." ;; esac', '    _prefixes="${_prefixes}hotfix/."', 'pre-commit-check', what="guard: hotfix/ listed twice when the list names it (#235 cuts review, V3)")
 
 def _check_data():
     seen = set()

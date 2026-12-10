@@ -31,7 +31,7 @@ mkrepo() {
   git -C "$d" config core.hooksPath "$d/.flight-rules/hooks"
   git -C "$d" config merge.ff false
   echo base > "$d/f"; git -C "$d" add -A
-  git -C "$d" commit -qm "base" >/dev/null || die "the base commit failed in $d"
+  git -C "$d" commit -qm "chore: base" >/dev/null || die "the base commit failed in $d"
   git -C "$d" branch dev || die "could not create dev in $d"
   # What every assertion assumes: both branches, and hooks that are actually wired.
   git -C "$d" rev-parse --verify -q main >/dev/null || die "no main in the fixture"
@@ -984,7 +984,7 @@ git init -q --bare -b main "$E/up.git" || die "git init --bare failed in $E"
 git clone -q "$E/up.git" "$D" 2>/dev/null || die "git clone failed in $E"
 git -C "$D" config user.email t@t.t; git -C "$D" config user.name t; git -C "$D" config merge.ff false
 mkdir -p "$D/.flight-rules"; printf 'PR_ONLY_BRANCHES=^(main\n' > "$D/.flight-rules/conf"
-echo base > "$D/f"; git -C "$D" add -A; git -C "$D" commit -qm base >/dev/null || die "the base commit failed in $D"
+echo base > "$D/f"; git -C "$D" add -A; git -C "$D" commit -qm "chore: base" >/dev/null || die "the base commit failed in $D"
 git -C "$D" branch dev || die "could not create dev in $D"
 git -C "$D" push -q origin main dev 2>/dev/null || die "could not push main and dev to $E/up.git"
 mkdir -p "$E/hooks"
@@ -2289,14 +2289,28 @@ say "$RC|$(grep -c 'subject starts "feat: x"' <<<"$OUT")" "0|1" "core.commentCha
 printf '#123 fix: x\n\nbody\n' > "$M/m4"
 OUT=$(cd "$D" && bash "$CMH" "$M/m4" 2>&1); RC=$?
 say "$RC|$(grep -c 'subject starts "body"' <<<"$OUT")" "0|1" "…a first line #123 fix: x is read as a comment, and body named: the documented limit"
-# A merge in progress is the note gate's: the reminder says nothing, whatever its message.
+# A merge is read like any commit (cuts review, V2): a message typed by hand is reminded,
+# since item 8 refuses it later, when the remedy is rewriting a merge commit; the note
+# gate still speaks for the merge itself. git's own merge subject says nothing.
 git -C "$D" checkout -q dev
 OUT=$(git -C "$D" merge --no-ff feature/s -m "merge feature/x" 2>&1); RC=$?
-say "$RC|$(grep -c 'PRE-MERGE CHECK REQUIRED' <<<"$OUT")|$(grep -c "subject starts" <<<"$OUT")" "1|1|0" "a merge whose message is unlisted: refused by the note gate as before, and not reminded"
+say "$RC|$(grep -c 'PRE-MERGE CHECK REQUIRED' <<<"$OUT")|$(grep -c 'subject starts "merge feature/x"' <<<"$OUT")" "1|1|1" "a merge whose message is typed by hand: refused by the note gate as before, and reminded"
 git -C "$D" merge --abort 2>/dev/null
 stamp "$D" feature/s feature/s >/dev/null
-OUT=$(FLIGHT_RULES_MERGE_AUTHORISED=1 git -C "$D" merge --no-ff feature/s -m "merge feature/x" 2>&1); RC=$?
-say "$RC|$(git -C "$D" log -1 --format=%s)|$(grep -c "subject starts" <<<"$OUT")" "0|merge feature/x|0" "…stamped and authorised: lands, not reminded"
+OUT=$(FLIGHT_RULES_MERGE_AUTHORISED=1 git -C "$D" merge --no-ff feature/s -m "Merge work into feature/x" 2>&1); RC=$?
+say "$RC|$(git -C "$D" log -1 --format=%s)|$(grep -c 'subject starts "Merge work into feature/x"' <<<"$OUT")" "0|Merge work into feature/x|1" "…stamped and authorised, a hand-typed Merge subject: lands, and reminded"
+git -C "$D" -c core.hooksPath=/dev/null reset -q --hard HEAD^ || die "could not undo the merge in $D"
+OUT=$(FLIGHT_RULES_MERGE_AUTHORISED=1 git -C "$D" merge --no-ff --no-edit feature/s 2>&1); RC=$?
+say "$RC|$(git -C "$D" log -1 --format=%s)|$(grep -c 'subject starts' <<<"$OUT")" "0|Merge branch 'feature/s' into dev|0" "…git's own merge subject: lands, nothing said"
+# After a conflict, git's message carries its comment lines; they are skipped, and git's
+# subject says nothing.
+git -C "$D" checkout -q -b feature/c1 dev && echo c1 > "$D/f" && git -C "$D" -c core.hooksPath=/dev/null commit -qam "fix: c1" \
+  && git -C "$D" checkout -q -b feature/c2 dev && echo c2 > "$D/f" && git -C "$D" -c core.hooksPath=/dev/null commit -qam "fix: c2" \
+  || die "could not make two conflicting branches in $D"
+git -C "$D" merge --no-ff feature/c1 >/dev/null 2>&1; [ -f "$D/.git/MERGE_HEAD" ] || die "no conflicted merge in $D"
+echo resolved > "$D/f"; git -C "$D" add f
+ERR=$(cd "$D" && git commit -q --no-edit 2>&1 >/dev/null); RC=$?
+say "$RC|$(git -C "$D" log -1 --format=%s)|$ERR" "0|Merge branch 'feature/c1' into feature/c2|" "…a conflict resolved and committed with git's message: nothing said"
 rm -rf "$D"
 
 echo "…against the list as committed at HEAD:"
@@ -2315,6 +2329,9 @@ say "$RC|$(reminded 'perf: x')|$(grep -cxF '    feature:  fix:  refactor:  test:
 cconf "feat"
 cm -m "fix: x"
 say "$RC|$(reminded 'fix: x')|$(grep -cxF '    feat:  ci:' <<<"$ERR")" "0|1|1" "CHANGE_TYPES=feat replaces the list: fix: x is reminded, the words feat: and ci:"
+cconf "feature fix ci"
+cm -m "wip"
+say "$RC|$(grep -cxF '    feature:  fix:  ci:' <<<"$ERR")" "0|1" "ci named in the list as well: listed once in the words (cuts review, V3)"
 cconf "off"; cm -m "feat: x"; say "$RC|$SUBJ|$ERR" "0|feat: x|" "off: feat: x says nothing"
 # The conf read is HEAD's in the checkout git runs the hook in: a linked worktree on a
 # branch whose conf says otherwise is judged by its own (#235's /dg, run 4: Q3).
@@ -2335,7 +2352,7 @@ done
 git -C "$D" checkout -q dev && git -C "$D" -c core.hooksPath=/dev/null commit -q --allow-empty -m "chore: on dev" && git -C "$D" checkout -q feature/l \
   || die "could not move dev in $D"
 OUT=$(git -C "$D" merge --no-ff dev -m "merge dev" 2>&1); RC=$?
-say "$RC|$(grep -c 'flight-rules: CHANGE_TYPES' <<<"$OUT")|$(grep -c 'subject starts' <<<"$OUT")" "0|0|0" "…and a merge there says neither"
+say "$RC|$(grep -c 'flight-rules: CHANGE_TYPES' <<<"$OUT")|$(grep -c 'subject starts' <<<"$OUT")" "0|1|0" "…and a merge there is warned of the value, as every commit is, and not of its subject"
 rm -rf "$D" "$M"
 
 finish
