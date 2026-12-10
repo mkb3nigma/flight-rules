@@ -3,7 +3,7 @@
 # Run: bash prereview/agy.test.sh
 set -uo pipefail
 # The script reads these; a value exported in the caller's shell would change the runs.
-unset AGY_PRINT_TIMEOUT STUB
+unset AGY_PRINT_TIMEOUT AGY_MAX_PROMPT_BYTES STUB
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 SCRIPT="$HERE/agy.sh"
 . "$HERE/../hooks/test-lib.sh" || exit 2
@@ -45,6 +45,7 @@ if mode == "respint": res["response"] = 5
 if mode == "resplist": res["response"] = ["PRE-REVIEW COMPLETE: 1 findings"]
 if mode == "error": res["status"], res["error"] = "ERROR", "stub error"
 if mode == "nostatus": del res["status"], res["error"]
+if mode == "truncated": res["response"] = "The subject was cut: <truncated 41033 bytes>.\nPRE-REVIEW COMPLETE: 0 findings"
 out = [json.dumps(e) for e in run]
 if mode == "noinit": out.pop(0)
 if mode == "noresult": out.pop()
@@ -105,8 +106,19 @@ say "$(where_agy_ran)" "apart" "…agy ran in an empty folder of its own, not th
 
 echo "A subject too big for one argument still goes through (K5):"
 head -c 2000000 /dev/zero | tr '\0' 'x' > "$T/files/big.diff"
-RC=$(STUB=ok run "$T/files/brief.md" "$T/files/big.diff")
-say "$RC$( [ "$(wc -c < "$T/stdin")" -gt 2000000 ] && echo big)" "0big" "a 2 MB subject: exit 0, all of it on stdin"
+RC=$(AGY_MAX_PROMPT_BYTES=3000000 STUB=ok run "$T/files/brief.md" "$T/files/big.diff")
+say "$RC$( [ "$(wc -c < "$T/stdin")" -gt 2000000 ] && echo big)" "0big" "a 2 MB subject, the cap raised past it: exit 0, all of it on stdin"
+
+# agy keeps about 190 KB of a prompt and the run still counted (0.30.0 release review, P2-4).
+echo "A prompt over what agy reads whole is refused, never sent:"
+head -c 200000 /dev/zero | tr '\0' 'x' > "$T/files/over.diff"; rm -f "$T/stdin"
+RC=$(STUB=ok run "$T/files/brief.md" "$T/files/over.diff")
+say "$RC$(grep -c 'over the 180000 agy reads whole (AGY_MAX_PROMPT_BYTES): split the subject' "$T/err")$(grep -c 'could not build' "$T/err")$([ -e "$T/stdin" ] && echo sent || echo unsent)" "110unsent" "a 200 KB subject at the default cap: exit 1, said, with how to split, agy never called"
+head -c 170000 /dev/zero | tr '\0' 'x' > "$T/files/under.diff"
+RC=$(STUB=ok run "$T/files/brief.md" "$T/files/under.diff")
+say "$RC" "0" "…a 170 KB one, under it, goes"
+RC=$(AGY_MAX_PROMPT_BYTES=lots STUB=ok run "$T/files/brief.md" "$T/files/subject.diff")
+say "$RC$(grep -c "AGY_MAX_PROMPT_BYTES='lots' is not a whole number" "$T/err")" "21" "…a cap that is not a number: exit 2, said"
 
 echo "Relative paths, resolved before agy runs elsewhere (K6):"
 RC=$( (cd "$T/files" && PATH="$T/bin:$PATH" bash "$SCRIPT" brief.md subject.diff > "$T/out" 2> "$T/err"); echo $?)
@@ -134,6 +146,7 @@ echo "Runs that do not count (step 2's check):"
 for c in "nomarker:does not end with the completion line" "tool:reached for a tool" "perm:not request-review" "error:status is 'ERROR'" "noresult:printed no result" "exit:agy exited 3: fatal: stub refused" \
          "markermid:does not end with the completion line" "nullresp:does not end with the completion line" \
          "noinit:permission mode is None" "nostatus:status is None" \
+         "truncated:quotes agy's <truncated N bytes> marker" \
          "notobject:line 2 of agy's stream-json is not an object, so the run cannot be read: [\"not\", \"an\", \"object\"]" \
          "initnokey:line 1 of agy's stream-json has event init but no init object, so the run cannot be read: {\"event\": \"init\"}" \
          "respint:line 2 of agy's stream-json has a result whose response is not text, so the run cannot be read: {\"event\": \"result\"" \
