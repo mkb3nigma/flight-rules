@@ -721,6 +721,12 @@ fi
 X=$(tmpd); for f in "$M"/.flight-rules/hooks/*; do [ ! -f "$f" ] || cp "$f" "$X/"; done; git -C "$M" config core.hooksPath "$X"; rm -f "$M"/fakehome/.claude/hooks/.worktree-check-*
 J=$( (cd "$M" && HOME="$M/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
 say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -c 'could not check the git hooks (a merge is in progress, on "trunk", a protected branch)')$(usr <<<"$J" | grep -c 'git worktree add')" "110" "…hooks outside the checkout: says it could not check them, no route"
+# …and with no merge in progress, still on the protected branch: only compared, so it
+# could not check them, never "could not update" (run 7; 0.30.0 mutation run, S159).
+git -C "$M" merge --abort || die "could not abort the merge in $M"
+rm -f "$M"/fakehome/.claude/hooks/.worktree-check-*
+J=$( (cd "$M" && HOME="$M/fakehome" bash "$T/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
+say "$(grep -c '^rc=0$' <<<"$J")$(usr <<<"$J" | grep -c 'HOOK_SYNC=auto could not check the git hooks:')$(usr <<<"$J" | grep -c 'could not update')" "110" "…no merge in progress, on the protected branch: says it could not check them, not that it could not update"
 rm -rf "$M" "$X"
 # The chain stopped at its commit (a signing failure, the project's own pre-commit.local):
 # the branch sits at the base with the update uncommitted in its worktree. The step left
@@ -1165,14 +1171,21 @@ for scope in local global; do
   rm -rf "$F"
 done
 # flight-rules' hooks at core.hooksPath = ~/…: read raw, the path was joined to the repo
-# root, the gate was not found there, and an adopted project got no screen.
-F=$(mkrepo); rm "$F/.flight-rules/conf"; git -C "$F" config --unset merge.ff
-mkdir -p "$F/fakehome/hk"; cp "$F"/.flight-rules/hooks/pre-* "$F"/.flight-rules/hooks/commit-msg "$F"/.flight-rules/hooks/post-merge "$F"/.flight-rules/hooks/reference-transaction "$F/fakehome/hk/"
-git -C "$F" config core.hooksPath '~/hk'
-J=$(raw "$F")
-say "$(usr <<<"$J" | grep -c 'merge.ff')" "1" "flight-rules' hooks at ~/hk: adopted, the ❌ is on screen"
-say "$(ctx <<<"$J" | grep -c 'does not exist')" "0" "…and the assistant is not told the path is missing"
-rm -rf "$F"
+# root, the gate was not found there, and an adopted project got no screen. A path from
+# / is taken as it is, not joined to the root. The gate is in the named folder only: one
+# committed in .flight-rules/hooks counts as adoption where the named folder is missing,
+# which hid both a ~ left unexpanded and a joined / path (0.30.0 mutation run, S071 S072).
+for hp in '~/hk' abs; do
+  F=$(mkrepo); rm "$F/.flight-rules/conf"; git -C "$F" config --unset merge.ff
+  mkdir -p "$F/fakehome/hk"; cp "$F"/.flight-rules/hooks/pre-* "$F"/.flight-rules/hooks/commit-msg "$F"/.flight-rules/hooks/post-merge "$F"/.flight-rules/hooks/reference-transaction "$F/fakehome/hk/"
+  rm "$F/.flight-rules/hooks/pre-merge-commit"
+  lbl=$hp; [ "$hp" = abs ] && { hp="$F/fakehome/hk"; lbl="a path from /"; }
+  git -C "$F" config core.hooksPath "$hp"
+  J=$(raw "$F")
+  say "$(usr <<<"$J" | grep -c 'merge.ff')" "1" "flight-rules' hooks at $lbl, none committed: adopted, the ❌ is on screen"
+  say "$(ctx <<<"$J" | grep -c 'does not exist')" "0" "…and the assistant is not told the path is missing"
+  rm -rf "$F"
+done
 # Committed flight-rules hooks beside another tool's GLOBAL hooksPath: counting
 # .flight-rules/hooks/ as adoption put a daily `cp` into that tool's directory on screen.
 F=$(mkrepo); git -C "$F" config --unset core.hooksPath; rm "$F/.flight-rules/conf"

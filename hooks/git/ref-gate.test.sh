@@ -867,6 +867,9 @@ say "$RC$(blocked "$OUT")$(grep -c '^local ran$' <<<"$OUT")" "110" "pre-push.loc
 OUT=$(FLIGHT_RULES_GO_AHEAD=1 git -C "$D" push origin --delete dev 2>&1); RC=$?
 say "$RC$(blocked "$OUT")$(grep -c '^local ran$' <<<"$OUT")$(has_remote "$D" dev)" "0010" "FLIGHT_RULES_GO_AHEAD=1: deleted, and pre-push.local runs"
 say "$(grep -c "going ahead past a stop, as FLIGHT_RULES_GO_AHEAD=1 says — a push that deletes dev at origin, protected in this project" <<<"$OUT")" "1" "…and it is said"
+# A deletion is not a push of commits: past the stop, it is not counted or checked as one
+# (0.30.0 mutation run, U02 — read as one, git rev-list failed on the null object ID).
+say "$(grep -c 'could not check this push' <<<"$OUT")$(grep -c 'this push puts' <<<"$OUT")" "00" "…and the deletion is not checked as a push of commits"
 OUT=$(FLIGHT_RULES_GO_AHEAD=1 git -C "$D" push origin --delete feature/a 2>&1); RC=$?
 say "$RC$(grep -c 'going ahead' <<<"$OUT")$(has_remote "$D" feature/a)" "000" "FLIGHT_RULES_GO_AHEAD=1 on a push it would not stop: nothing said, and deleted"
 # Which branches: one say per conf × branch, on the status, the box, and whether origin

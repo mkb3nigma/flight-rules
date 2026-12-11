@@ -423,12 +423,15 @@ mkdir -p "$HB/shim"; { printf '#!/bin/sh\n'
 # 9990001 is well formed, named by a path the note cuts to its base name. 9990002
 # exited between the two reads, its command line holding a made-up secret: no name,
 # and its arguments are still not printed. 9990003's program name is hostile, and is
-# printed quoted (review 1 of 5fa1fcf, F1 F2 F5).
+# printed quoted (review 1 of 5fa1fcf, F1 F2 F5). 9990004's program name holds a byte that
+# is not UTF-8: since the note names a process by its program, never its arguments, the
+# byte in HS2's command line above no longer reaches it, and this one is what holds the
+# note to UTF-8 (0.30.0 mutation run, M29).
 HMARK="not-a-secret-$$-$RANDOM"
 HPROG="x;touch\${IFS}PWNED8"
 printf '%s\n' "  9990001 00:01 srv $UWT/a" ";touch\${IFS}PWNED6 00:01 $UWT/b" "4243 ;touch\${IFS}PWNED7 $UWT/c" \
-  "  9990002 00:02 gone $HMARK $UWT/d" "  9990003 00:03 odd $UWT/e" > "$HB/ps-commands"
-printf '%s\n' "  9990001 /usr/local/bin/srvd" "  9990003 $HPROG" > "$HB/ps-names"
+  "  9990002 00:02 gone $HMARK $UWT/d" "  9990003 00:03 odd $UWT/e" "  9990004 00:04 u8 $UWT/g" > "$HB/ps-commands"
+printf '%s\n' "  9990001 /usr/local/bin/srvd" "  9990003 $HPROG" "  9990004 $(printf 'bad\351prog')" > "$HB/ps-names"
 { printf '#!/bin/sh\n%s "$@"\n' "$(command -v ps)"
   printf 'case " $* " in *ucomm*) cat "%s" ;; *) cat "%s" ;; esac\n' "$HB/ps-names" "$HB/ps-commands"; } > "$HB/shim/ps"; chmod +x "$HB/shim/ps"
 # A UTF-8 locale the machine has: named en_US.UTF-8 where none is installed, ps fell back
@@ -482,6 +485,7 @@ say "$(grep -cx '    pid 9990002, up 00:02: (program not known)' "$HNOTE")" "1" 
 say "$(cat "$HNOTE" - <<<"$OUT" | grep -cF "$HMARK")" "0" "…and its arguments are not printed or written"
 say "$(grep -cxF "    pid 9990003, up 00:03: '$HPROG'" "$HNOTE")" "1" "…a program name holding ; is printed quoted"
 say "$(grep -c "^    pid $HS2, " "$HNOTE")" "1" "…a process whose command line holds a byte that is not UTF-8 is listed"
+say "$(grep -c '^    pid 9990004, up 00:04: ' "$HNOTE")" "1" "…and one whose program name holds such a byte, the byte dropped (the note is UTF-8, above)"
 say "$(grep -c "^    pid $HS3, up [0-9:-]*: sleep$" "$HNOTE")" "1" "…and so is the one after it"
 say "$(cat "$HNOTE" - <<<"$OUT" | grep -c 'PWNED6')" "0" "…a row whose pid is not digits is not: it is the rest of a name"
 say "$(cat "$HNOTE" - <<<"$OUT" | grep -c 'PWNED7')" "0" "…nor one whose time is not ps etime"
