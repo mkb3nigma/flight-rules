@@ -1122,7 +1122,6 @@ mut('D193', DOC, '  warn ".flight-rules/hooks/session-start-rules.sh has no rule
 # spelling fold.
 mut('D200', DOC, '  if [[ -f "$RULES_SRC/engineering-principles.md" ]]; then', '  if true; then', 'flight-rules-doctor', what='doctor: a cp from a rules folder that is not there (H3, F4)')
 mut('D214', DOC, 'local_hp() { git config --worktree --get core.hooksPath 2>/dev/null || ', 'local_hp() { ', 'flight-rules-doctor', what='doctor: a project\'s own folder set in the worktree\'s config not seen, and a cp per hook into it (run 5, Antigravity)')
-mut('S145', SS, '  _ohp="${_ohp%/}"; _dot=\'/./\'; _ohp="${_ohp//"$_dot"//}"\n', '  :\n', 'session-start', what='session start: ./.flight-rules/hooks/ not taken for .flight-rules/hooks, and the sync stands down (F6)')
 mut('S148', SS, ' || [ -n "$_committed" ]; then', '; then', 'session-start', what='session start: the gate committed in .flight-rules/hooks not taken for adoption (run 4, F6)')
 mut('S149', SS, ' && [ ! -d "$HP_DIR" ]; }; } && _committed=1', '; }; } && _committed=1', 'session-start', what='session start: the gate committed beside a local hooks folder that is there taken for adoption (run 5, F3/D-2)')
 mut('S155', SS, '  local_hp() { git config --worktree --get core.hooksPath 2>/dev/null || ', '  local_hp() { ', 'session-start', what='session start: a gone hooks folder set in the worktree\'s config, the gate committed, off screen (run 5, Antigravity)')

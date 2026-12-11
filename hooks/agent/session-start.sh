@@ -357,10 +357,10 @@ ours_folder() {
 SYNC_MSG=$(
 if [ "$HOOK_SYNC" = "auto" ] && [ -f "$GIT_HOOKS_SRC/install.sh" ] \
    && [ -n "$(git config --local core.hooksPath 2>/dev/null)" ]; then
-  # core.hooksPath as a path from /, /./ folded; the pattern in a variable for bash 3.2.
+  # core.hooksPath as a path from /. Not folded: its two readers, ours_folder and
+  # sync_route, resolve it with cd -P, so ./ and a trailing / come out the same.
   _ohp=$(git config --path core.hooksPath 2>/dev/null)
   [ "${_ohp#/}" != "$_ohp" ] || _ohp="$PROJECT_ROOT/$_ohp"
-  _ohp="${_ohp%/}"; _dot='/./'; _ohp="${_ohp//"$_dot"//}"
   # A folder of the project's own hooks or a hook manager's (.githooks, husky's .husky/_)
   # that took core.hooksPath back after the install: not flight-rules' to sync, and not
   # its changes to report. Nothing said; doctor's ❌ on this run gives the command
