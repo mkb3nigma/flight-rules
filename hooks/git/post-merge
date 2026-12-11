@@ -408,8 +408,11 @@ fi
       _run=$(running_from "$wt"; containers_from "$wt")
       # Read, never run: a byte that is not UTF-8 in a name is dropped, so the note
       # stays text (inside '…' quoting, removing a byte cannot change how a line parses).
-      # Without iconv, or if it prints nothing, the lines stay as they were.
-      _clean=$(printf '%s\n' "$_run" | iconv -f UTF-8 -t UTF-8 -c 2>/dev/null) && [[ -n "$_clean" ]] && _run=$_clean
+      # Without iconv, or if it prints nothing, the lines stay as they were. glibc's
+      # iconv -c exits 1 whenever it dropped a byte, so 1 counts as done: read as a
+      # failure, the raw line went on to GNU grep, which drops it as binary, and on
+      # Linux the process was left out of the note (0.30.0 mutation run, M29).
+      _clean=$(printf '%s\n' "$_run" | iconv -f UTF-8 -t UTF-8 -c 2>/dev/null; [ $? -le 1 ]) && [[ -n "$_clean" ]] && _run=$_clean
       _run=$(printf '%s\n' "$_run" | grep -v '^$' || true)
       if [[ -n "$_run" ]]; then
         echo "  Still running from it, or left by it — stop or remove what a check started there before removing the worktree — docker compose down from its directory, or docker rm and the container id; ask before stopping anything you did not start:"

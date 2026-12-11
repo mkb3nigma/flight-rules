@@ -434,6 +434,13 @@ printf '%s\n' "  9990001 00:01 srv $UWT/a" ";touch\${IFS}PWNED6 00:01 $UWT/b" "4
 printf '%s\n' "  9990001 /usr/local/bin/srvd" "  9990003 $HPROG" "  9990004 $(printf 'bad\351prog')" > "$HB/ps-names"
 { printf '#!/bin/sh\n%s "$@"\n' "$(command -v ps)"
   printf 'case " $* " in *ucomm*) cat "%s" ;; *) cat "%s" ;; esac\n' "$HB/ps-names" "$HB/ps-commands"; } > "$HB/shim/ps"; chmod +x "$HB/shim/ps"
+# The stand-in iconv exits as glibc's does: 1 when -c dropped a byte. macOS's exits 0, so
+# without it only Linux checked that post-merge still uses what iconv printed; on Linux it
+# did not, and 9990004 went missing from the note (0.30.0 mutation run, M29 and M67).
+{ printf '#!/bin/sh\nt=$(mktemp -d) || exit 2\ncat > "$t/in"\n'
+  printf '%s "$@" < "$t/in" > "$t/out"; rc=$?\ncat "$t/out"\n' "$(command -v iconv)"
+  printf '[ $rc -gt 1 ] || { cmp -s "$t/in" "$t/out" && rc=0 || rc=1; }\n'
+  printf 'rm -f "$t/in" "$t/out"; rmdir "$t"; exit $rc\n'; } > "$HB/shim/iconv"; chmod +x "$HB/shim/iconv"
 # A UTF-8 locale the machine has: named en_US.UTF-8 where none is installed, ps fell back
 # to C and printed ß as ??, and the two processes named by path went unlisted (Ubuntu
 # 26.04 container, 0.29.0).
