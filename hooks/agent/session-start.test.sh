@@ -352,7 +352,7 @@ printf "HOOK_SYNC='auto'\nPROTECTED_BRANCHES=^main\$\n" >> "$D2/.flight-rules/co
 J=$( (cd "$D2" && HOME="$D2/fakehome" bash "$T2/hooks/agent/session-start.sh" 2>&1); echo "rc=$?")
 say "$(ctx <<<"$J" | grep -c 'HOOK_SYNC=auto updated git hooks')" "1" "HOOK_SYNC='auto', quoted, syncs as doctor reads it"
 rm -rf "$D2" "$T2"
-# core.hooksPath spelled ./.flight-rules/hooks/ is .flight-rules/hooks, folded as git
+# core.hooksPath spelled ./.flight-rules/hooks/ is .flight-rules/hooks, resolved as git
 # resolves it, and flight-rules' by name: with no marker hook left in it, the sync puts
 # the gate back rather than take it for the project's own folder (run one, F6).
 D=$(mkrepo); printf 'HOOK_SYNC=auto\nPROTECTED_BRANCHES=^main$\n' >> "$D/.flight-rules/conf"

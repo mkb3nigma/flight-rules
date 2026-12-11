@@ -819,12 +819,14 @@ for h in $FILES; do
 done
 # A slot added to HOOKS with no row: the empty pattern matched any file, and a project's
 # own hook there was replaced without a word. Here a copy of install.sh that also syncs
-# post-index-change: since D4 of #111 it is replaced, and named.
+# post-index-change: since D4 of #111 it is replaced, and named. The project's hook names
+# flight-rules, so a marker given to an unknown name would take it for flight-rules' and
+# call it synced (0.30.0 mutation run, I18).
 D=$(mkrepo); P=$(mkplugin)
 sed 's/^HOOKS=.pre-merge-commit /HOOKS='"'"'post-index-change pre-merge-commit /' "$H/install.sh" > "$P/hooks/git/install.sh"
 grep -q "^HOOKS='post-index-change " "$P/hooks/git/install.sh" || die "could not add post-index-change to HOOKS in the copy"
 printf '#!/bin/sh\n# flight-rules post-index-change\n' > "$P/hooks/git/post-index-change"
-printf '#!/bin/sh\ngit lfs post-index-change "$@"\n' > "$D/.flight-rules/hooks/post-index-change"; chmod +x "$D/.flight-rules/hooks/post-index-change"
+printf '#!/bin/sh\n# kept beside flight-rules\ngit lfs post-index-change "$@"\n' > "$D/.flight-rules/hooks/post-index-change"; chmod +x "$D/.flight-rules/hooks/post-index-change"
 OUT=$(run "$D" "$P/hooks/git/install.sh" --from "$P/hooks/git")
 say "$(head -1 <<<"$OUT")" "0" "a project's hook in a slot with no marker row: exit 0"
 say "$(grep -c "^   post-index-change: replaced — no marker is known for it" <<<"$OUT")$(grep -c 'synced post-index-change' <<<"$OUT")" "10" "…named as replaced, with no marker known, not called synced"

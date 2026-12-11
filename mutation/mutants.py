@@ -1118,8 +1118,8 @@ mut('D169', DOC, '[[ -f "$_od/$_n.md" ]] || { _bad="$_bad $_n"; continue; }', ':
 mut('D170', DOC, '        val=$(read_conf OPT_IN_RULES "$CONF" || true)', '        :', 'flight-rules-doctor', what='doctor: OPT_IN_RULES read otherwise than the hook reads it')
 mut('D171', DOC, '[[ -f .flight-rules/hooks/session-start-rules.sh && ! -f ".flight-rules/rules/opt-in/$_n.md" ]] && _uncopied="$_uncopied $_n"', ':', 'flight-rules-doctor', what='doctor: ✅ while the hand-wired hook lacks the copy')
 mut('D193', DOC, '  warn ".flight-rules/hooks/session-start-rules.sh has no rules to inject:', '  : ".flight-rules/hooks/session-start-rules.sh has no rules to inject:', 'flight-rules-doctor', what='doctor: a hand-wired rules hook with no rules to inject, unsaid (0.29.0 release review, second pass, V2)')
-# /dg of #201, runs one and two: the hand-wired rules ⚠️'s source, and the core.hooksPath
-# spelling fold.
+# /dg of #201, runs one and two: the hand-wired rules ⚠️'s source. (Its mutant of the
+# core.hooksPath spelling fold, S145, is retired with the fold: the 0.30.0 mutation run.)
 mut('D200', DOC, '  if [[ -f "$RULES_SRC/engineering-principles.md" ]]; then', '  if true; then', 'flight-rules-doctor', what='doctor: a cp from a rules folder that is not there (H3, F4)')
 mut('D214', DOC, 'local_hp() { git config --worktree --get core.hooksPath 2>/dev/null || ', 'local_hp() { ', 'flight-rules-doctor', what='doctor: a project\'s own folder set in the worktree\'s config not seen, and a cp per hook into it (run 5, Antigravity)')
 mut('S148', SS, ' || [ -n "$_committed" ]; then', '; then', 'session-start', what='session start: the gate committed in .flight-rules/hooks not taken for adoption (run 4, F6)')
