@@ -430,17 +430,23 @@ mkdir -p "$HB/shim"; { printf '#!/bin/sh\n'
 HMARK="not-a-secret-$$-$RANDOM"
 HPROG="x;touch\${IFS}PWNED8"
 printf '%s\n' "  9990001 00:01 srv $UWT/a" ";touch\${IFS}PWNED6 00:01 $UWT/b" "4243 ;touch\${IFS}PWNED7 $UWT/c" \
-  "  9990002 00:02 gone $HMARK $UWT/d" "  9990003 00:03 odd $UWT/e" "  9990004 00:04 u8 $UWT/g" > "$HB/ps-commands"
-printf '%s\n' "  9990001 /usr/local/bin/srvd" "  9990003 $HPROG" "  9990004 $(printf 'bad\351prog')" > "$HB/ps-names"
+  "  9990002 00:02 gone $HMARK $UWT/d" "  9990003 00:03 odd $UWT/e" "  9990004 00:04 u8 $UWT/g" \
+  "  9990005 00:05 u8 $QWT/h" > "$HB/ps-commands"
+printf '%s\n' "  9990001 /usr/local/bin/srvd" "  9990003 $HPROG" "  9990004 $(printf 'bad\351prog')" \
+  "  9990005 $(printf 'bad\351prog2')" > "$HB/ps-names"
 { printf '#!/bin/sh\n%s "$@"\n' "$(command -v ps)"
   printf 'case " $* " in *ucomm*) cat "%s" ;; *) cat "%s" ;; esac\n' "$HB/ps-names" "$HB/ps-commands"; } > "$HB/shim/ps"; chmod +x "$HB/shim/ps"
-# The stand-in iconv exits as glibc's does: 1 when -c dropped a byte. macOS's exits 0, so
-# without it only Linux checked that post-merge still uses what iconv printed; on Linux it
-# did not, and 9990004 went missing from the note (0.30.0 mutation run, M29 and M67).
-{ printf '#!/bin/sh\nt=$(mktemp -d) || exit 2\ncat > "$t/in"\n'
-  printf '%s "$@" < "$t/in" > "$t/out"; rc=$?\ncat "$t/out"\n' "$(command -v iconv)"
-  printf '[ $rc -gt 1 ] || { cmp -s "$t/in" "$t/out" && rc=0 || rc=1; }\n'
-  printf 'rm -f "$t/in" "$t/out"; rmdir "$t"; exit $rc\n'; } > "$HB/shim/iconv"; chmod +x "$HB/shim/iconv"
+# The stand-in iconv runs the real one and sets its exit status, so both ways iconv -c
+# reports a dropped byte are checked on every machine: 1, as glibc 2.41 and later do, for
+# 9990004 (in straße); 0, as macOS, musl and older glibc do, for 9990005 (in it's, so in
+# its own call). Before it, each machine checked only its own iconv, and on Linux the
+# hook took glibc's 1 for a failure, so 9990004 went missing from the note (0.30.0
+# mutation run, M29, M67 and M68).
+{ printf '#!/bin/sh\ni="%s/iconv-in.$$"; o="%s/iconv-out.$$"\n' "$HB" "$HB"
+  printf 'cat > "$i"; %s "$@" < "$i" > "$o"; rc=$?; cat "$o"\n' "$(command -v iconv)"
+  printf 'if [ $rc -le 1 ]; then\n  if grep -aq "pid 9990005," "$i"; then rc=0\n'
+  printf '  elif [ $rc -eq 0 ] && ! cmp -s "$i" "$o"; then rc=1; fi\nfi\n'
+  printf 'rm -f "$i" "$o"; exit $rc\n'; } > "$HB/shim/iconv"; chmod +x "$HB/shim/iconv"
 # A UTF-8 locale the machine has: named en_US.UTF-8 where none is installed, ps fell back
 # to C and printed ß as ??, and the two processes named by path went unlisted (Ubuntu
 # 26.04 container, 0.29.0).
@@ -493,6 +499,7 @@ say "$(cat "$HNOTE" - <<<"$OUT" | grep -cF "$HMARK")" "0" "…and its arguments 
 say "$(grep -cxF "    pid 9990003, up 00:03: '$HPROG'" "$HNOTE")" "1" "…a program name holding ; is printed quoted"
 say "$(grep -c "^    pid $HS2, " "$HNOTE")" "1" "…a process whose command line holds a byte that is not UTF-8 is listed"
 say "$(grep -cxF "    pid 9990004, up 00:04: 'badprog'" "$HNOTE")" "1" "…and one whose program name holds such a byte, quoted for it and the byte dropped"
+say "$(grep -cxF "    pid 9990005, up 00:05: 'badprog2'" "$HNOTE")" "1" "…and so where iconv exits 0 having dropped it, as macOS's, musl's and older glibc's do"
 say "$(grep -c "^    pid $HS3, up [0-9:-]*: sleep$" "$HNOTE")" "1" "…and so is the one after it"
 say "$(cat "$HNOTE" - <<<"$OUT" | grep -c 'PWNED6')" "0" "…a row whose pid is not digits is not: it is the rest of a name"
 say "$(cat "$HNOTE" - <<<"$OUT" | grep -c 'PWNED7')" "0" "…nor one whose time is not ps etime"

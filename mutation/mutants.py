@@ -730,6 +730,8 @@ mut('M32', PM, '    && ! grep -qxF "/$NOTE_PATH" "$_ex" 2>/dev/null \\\n', '', '
 mut('M33', PM, '    && { [[ ! -s "$_ex" || -z "$(tail -c1 "$_ex")" ]] || printf \'\\n\' >> "$_ex"; } 2>/dev/null \\\n', '', 'merge-gate')
 mut('M29', PM, '      _clean=$(printf \'%s\\n\' "$_run" | iconv -f UTF-8 -t UTF-8 -c 2>/dev/null; [ $? -le 1 ]) && [[ -n "$_clean" ]] && _run=$_clean', '      :', 'merge-gate')
 mut('M67', PM, '2>/dev/null; [ $? -le 1 ]) && [[ -n "$_clean" ]]', '2>/dev/null) && [[ -n "$_clean" ]]', 'merge-gate', what='glibc iconv -c exits 1 when it drops a byte: read as a failure, the raw line reached GNU grep, which drops it as binary')
+mut('M68', PM, '2>/dev/null; [ $? -le 1 ]) && [[ -n "$_clean" ]]', '2>/dev/null; [ $? -eq 1 ]) && [[ -n "$_clean" ]]', 'merge-gate', what='iconv -c exits 0 having dropped a byte on macOS, musl and older glibc: read as a failure, the raw byte reached the note')
+mut('M69', PM, "_run=$(printf '%s\\n' \"$_run\" | grep -a -v '^$' || true)", "_run=$(printf '%s\\n' \"$_run\" | grep -v '^$' || true)", 'merge-gate', expect='survives: not held — without iconv, GNU grep drops a line it reads as binary; no case runs post-merge with no iconv, and BSD grep keeps the line', what='grep without -a: GNU grep drops a line holding a byte that is not UTF-8')
 mut('M34', PM, '       && ! printf \'%s\' "$JUST_MERGED" | grep -qiE -e "$PROTECTED_RE" 2>/dev/null \\\n', '', 'merge-gate')
 mut('M35', PM, '       && git show-ref --verify -q "refs/heads/$JUST_MERGED"; then', '       ; then', 'merge-gate')
 mut('fix-pb', PM, 'if is_feature_merge; then', 'is_feature_merge || exit 1\nif is_feature_merge; then', 'merge-gate')
