@@ -72,12 +72,13 @@ fi
 echo "{TEST_COMMANDS} lists every suite that exists, and only those:"
 # session-start.test.sh was written on 2026-09-12 and had to be added here, to CI and to
 # hooks/README.md by hand. A suite nobody runs is a suite that rots. Not a worktree's
-# copies: the worktrees moved to .flight-rules/ in 0.29.0 and only .ai/ was left out, so
-# from a main checkout holding a worktree every suite in it read as unlisted (found at
-# the release's full run, 2026-11-11).
-ON_DISK=$(find . -name '*.test.sh' -not -path './.ai/*' -not -path './.flight-rules/*' | sed 's|^\./||' | sort)
+# copies: from a main checkout holding a worktree every suite in it read as unlisted
+# (found at the release's full run, 2026-11-11).
+# Sorted as bytes (LC_ALL=C), here and for mutants.py's list below, so the three compare
+# alike in any locale and a byte that is not valid UTF-8 cannot stop sort.
+ON_DISK=$(find . -name '*.test.sh' -not -path './.flight-rules/*' | sed 's|^\./||' | LC_ALL=C sort)
 LISTED=$(sed -n -E 's/^\| `\{TEST_COMMANDS\}` \| (.*)$/\1/p' AGENTS.md \
-         | grep -oE '[A-Za-z0-9_./-]+\.test\.sh' | sort -u)
+         | LC_ALL=C grep -oE '[A-Za-z0-9_./-]+\.test\.sh' | LC_ALL=C sort -u)
 for f in $ON_DISK; do
   grep -qxF "$f" <<<"$LISTED" || bad "$f exists but {TEST_COMMANDS} does not list it — nothing runs it"
 done
@@ -85,24 +86,143 @@ for f in $LISTED; do
   [ -f "$f" ] || bad "{TEST_COMMANDS} lists $f, which is not there"
 done
 [ "$ON_DISK" = "$LISTED" ] && ok "$(printf '%s\n' "$ON_DISK" | grep -c .) suites, all listed, none missing"
+# Each through the shared harness, hooks/test-lib.sh: prereview/agy.test.sh kept a say()
+# of its own, so a fix to the harness (its abort on a broken fixture) missed it (0.30.0
+# release review, K12).
+OWN=$(for f in $LISTED; do grep -qE '^\. .*/test-lib\.sh' "$f" 2>/dev/null || printf '%s ' "$f"; done)
+[ -z "$OWN" ] && ok "…and every one sources hooks/test-lib.sh" || bad "suites with a harness of their own, not hooks/test-lib.sh: $OWN"
+# And the mutation kit's: a whole-kit run's baseline, Linux leg and control run what
+# mutants.py suites names, which left prereview/agy.test.sh out unsaid (0.30.0, T1).
+# Its stdout alone is the list: with 2>&1 a newer Python's compile-time warning joined
+# it and failed the comparison as "differs" (CI, f990ae7). Its stderr is shown on failure.
+MERRF=$(mktemp "${TMPDIR:-/tmp}/msuites.XXXXXX") || die "could not make a file for mutants.py's stderr"
+# NULs dropped before bash reads the output (bash 4.4+ warns of each); pipefail keeps
+# python3's status.
+MSUITES=$(python3 -I mutation/mutants.py suites 2>"$MERRF" | LC_ALL=C tr -d '\000'); MRC=$?
+# The last line with something to read in it, read as bytes whatever they are: NULs and
+# terminal colour codes dropped, a no-break space taken as a space.
+mlast() { cat "$@" | LC_ALL=C tr -d '\000' | LC_ALL=C sed $'s/\033\\[[0-9;]*[A-Za-z]//g; s/\302\240/ /g' \
+  | LC_ALL=C grep -av '^[[:space:]]*$' | tail -1; }
+MERRL=$(mlast "$MERRF")
+if [ "$MRC" -ne 0 ]; then
+  MWHY=$MERRL; [ -n "$MWHY" ] || MWHY=$(mlast <<<"$MSUITES")
+  bad "mutation/mutants.py suites failed (exit $MRC): ${MWHY:-and printed nothing}"
+else
+  MSUITES=$(LC_ALL=C sort <<<"$MSUITES")
+  [ "$MSUITES" = "$LISTED" ] && ok "…and mutation/mutants.py's SUITES are the same $(grep -c . <<<"$MSUITES")" \
+    || bad "mutation/mutants.py suites differs from {TEST_COMMANDS}: $(diff <(printf '%s\n' "$LISTED") <(printf '%s\n' "$MSUITES") | LC_ALL=C grep -a '^[<>]' | LC_ALL=C tr '\n' ' ')${MERRL:+(its stderr: $MERRL)}"
+fi
+rm -f "$MERRF"
 
 echo "CI runs every suite in {TEST_COMMANDS}:"
 CI=.github/workflows/tests.yml
 if [ ! -r "$CI" ]; then
   bad "$CI is not readable"
 else
+  # Each by a step of its own, `run: bash <suite>`: read as the path anywhere in the
+  # file, a comment naming it passed for a suite no step ran, and the ok printed
+  # whatever was missing (0.30.0 release review, T2).
+  RUNS=$(sed -n 's/^ *run: bash \([^ ]*\) *$/\1/p' "$CI")
+  nr=0
   for f in $LISTED; do
-    grep -qF -- "$f" "$CI" || bad "$f is in {TEST_COMMANDS} but CI never runs it"
+    if grep -qxF -- "$f" <<<"$RUNS"; then nr=$((nr+1)); else bad "$f is in {TEST_COMMANDS} but no step of $CI runs it (run: bash $f)"; fi
   done
-  ok "all $(printf '%s\n' "$LISTED" | grep -c .) listed suites appear in $CI"
+  [ "$nr" -gt 0 ] && [ "$nr" -eq "$(printf '%s\n' "$LISTED" | grep -c .)" ] && ok "all $nr listed suites are run by a step of $CI (run: bash <suite>)"
 
   # A branch that moves by LOCAL merge is never covered by a pull_request event. dev was
-  # pushed untested for two days under a CLAUDE.md that claimed CI on both branches.
-  if grep -qE '^ *branches: \[.*\b'"$INTEGRATION"'\b.*\]' "$CI"; then
-    ok "CI triggers on a push to the integration branch ($INTEGRATION)"
+  # pushed untested for two days under a CLAUDE.md that claimed CI on both branches. The
+  # secret scan's own workflow too: one push trigger served both jobs until T3.
+  SCAN=.github/workflows/secret-scan.yml
+  for wf in "$CI" "$SCAN"; do
+    if grep -qE '^ *branches: \[.*\b'"$INTEGRATION"'\b.*\]' "$wf" 2>/dev/null; then
+      ok "$wf triggers on a push to the integration branch ($INTEGRATION)"
+    else
+      bad "$wf has no push trigger for $INTEGRATION — it moves by local merge, which no pull_request event covers"
+    fi
+  done
+
+  # The secret-scan job (#114) reads a range of history: without fetch-depth: 0 the
+  # checkout is shallow, the scan exits 2 on every run, and the fix that suggests itself
+  # is to scan less. Its block runs from `  secret-scan:` to the next job or the end.
+  # It is advisory, so it has a workflow of its own: in tests.yml its red was that of
+  # `hook tests`, whose conclusion pr-create step 2a reads, and a reviewed false positive
+  # turned the release's tests red (0.30.0 release review, T3).
+  scanjob() { awk '/^  secret-scan:$/{f=1; print; next} f && /^  [A-Za-z0-9_-]+:$/{f=0} f' "$1" 2>/dev/null; }
+  [ -z "$(scanjob "$CI")" ] && ok "$CI, whose conclusion pr-create step 2a reads, holds no secret-scan job" \
+    || bad "$CI holds the advisory secret-scan job: a reviewed false positive would turn the release's tests red — it belongs in $SCAN"
+  JOB=$(scanjob "$SCAN")
+  if [ -z "$JOB" ]; then
+    bad "$SCAN has no secret-scan job — nothing scans what is pushed (#114)"
   else
-    bad "CI has no push trigger for $INTEGRATION — it moves by local merge, which no pull_request event covers"
+    grep -qE '^ +fetch-depth: 0$' <<<"$JOB" && ok "the secret-scan job checks out the whole history (fetch-depth: 0)" \
+      || bad "the secret-scan job has no fetch-depth: 0 — a shallow checkout makes the scan exit 2"
+    grep -qE 'bash hooks/git/secret-scan-range\.sh "\$range"' <<<"$JOB" && ok "…and runs hooks/git/secret-scan-range.sh" \
+      || bad "the secret-scan job does not run hooks/git/secret-scan-range.sh"
+    # The range it picks, run, not read: its `run: |` block, the scan swapped for an echo,
+    # under each event. On the default branch, origin/<default> is the pushed tip, so a
+    # fallback to it read a force push as 0 commits, clean (/dg of 6871cb2, W2). The job's
+    # one git command, cat-file, meets a stand-in that knows one made-up commit, the old tip
+    # that is present: no real history is needed, so it runs in CI's one-commit checkout,
+    # and that tip differs from the pushed one, so a range built from the wrong end shows
+    # (/dg run three, F1; run four, F1).
+    RUN=$(awk '/^ +run: \|$/ { f = 1; match($0, /^ +/); ind = RLENGTH + 2; next }
+               f && /^ +[A-Za-z_-]+:/ && match($0, /^ +/) && RLENGTH < ind { f = 0 }
+               f { print substr($0, ind + 1) }' <<<"$JOB" \
+          | sed 's|^bash hooks/git/secret-scan-range\.sh "\$range"$|echo "$range"|')
+    if ! grep -q '^echo "\$range"$' <<<"$RUN"; then
+      bad "the secret-scan job's run block was not found, or does not end in the scan — this test is reading the wrong thing"
+    else
+      Z=0000000000000000000000000000000000000000; GONE=1111111111111111111111111111111111111111
+      P=2222222222222222222222222222222222222222; H=3333333333333333333333333333333333333333
+      # The stand-in answers the job's one question; asked anything else, it writes the
+      # question to a file beside it, which each case reads: stdout would not do, as a
+      # rewritten check sends its output to /dev/null (/dg run five, F2; run six, F1). A
+      # stand-in that cannot be made aborts the run through die, its folder removed first
+      # (run five, F1; run six, F2).
+      GS=$(mktemp -d "${TMPDIR:-/tmp}/gitstand.XXXXXX") || die "could not make the git stand-in's folder"
+      printf '#!/bin/sh\nif [ "$1 $2" != "cat-file -e" ]; then echo "git $*" >> "$ASKED"; exit 2; fi\ncase $3 in %s*) exit 0 ;; *) exit 1 ;; esac\n' "$P" > "$GS/git" \
+        && chmod +x "$GS/git" || { rm -rf "$GS"; die "could not make the git stand-in"; }
+      # pick <event> <ref> <before>: the range the job picks; PR_HEAD and SHA are $H.
+      # The stand-in's folder reaches it through ASKED, never pasted into its source: a
+      # TMPDIR holding a quote or a $ broke it there (run seven, F1).
+      pick() { PATH="$GS:$PATH" ASKED="$GS/asked" EVENT=$1 REF=$2 BEFORE=$3 BASE_REF=dev PR_HEAD=$H SHA=$H DEFAULT=main bash -c "$RUN" 2>/dev/null; }
+      while IFS='|' read -r what ev ref before want; do
+        say "$(pick "$ev" "$ref" "$before")" "$want" "the secret-scan job reads $what"
+        if [ -s "$GS/asked" ]; then
+          bad "…the git stand-in was asked what it does not answer: $(tr '\n' ' ' < "$GS/asked")— teach it, or the job's change is wrong"
+          rm -f "$GS/asked"
+        fi
+      done <<EOF
+a PR against its base|pull_request|x||origin/dev..$H
+the default branch's first push whole|push|main|$Z|$H
+a force push to the default branch as <before>..<sha>, which stops|push|main|$GONE|$GONE..$H
+a push to the default branch from its old tip|push|main|$P|$P..$H
+another branch's first push against the default branch|push|dev|$Z|origin/main..$H
+a force push to another branch against the default branch|push|dev|$GONE|origin/main..$H
+a push to another branch from its old tip|push|dev|$P|$P..$H
+EOF
+      rm -rf "$GS"
+    fi
   fi
+fi
+
+echo "CI syntax-checks every shell script git tracks:"
+# The step names folders by glob, so a folder added later was left out, unread by
+# bash -n, until someone noticed: prereview/ and the root's docs-consistency.test.sh
+# were (0.30.0 release review, T6). Its globs are expanded here, as the step's shell
+# would, and held to git's list: every *.sh, and every file whose first line runs sh or bash.
+GLOBS=$(awk '/name: Syntax check every script/ { f = 1 } f && /^ *for f in .*; do$/ { sub(/^ *for f in /, ""); sub(/; do$/, ""); print; exit }' "$CI")
+if [ -z "$GLOBS" ]; then
+  bad "the syntax-check step's loop was not found in $CI — this test is reading the wrong thing"
+else
+  CHECKED=$(for g in $GLOBS; do for f in $g; do [ -f "$f" ] && printf '%s\n' "$f"; done; done | sort -u)
+  # bash 3.2 cannot parse a case inside $( ), so this is a function.
+  shell_script() { case "$1" in *.sh) return 0 ;; esac; [ -f "$1" ] && head -1 "$1" | grep -qE '^#!.*[/ ](ba)?sh$'; }
+  SHELLS=$(git ls-files | while IFS= read -r f; do shell_script "$f" && printf '%s\n' "$f"; done | sort -u)
+  [ -n "$SHELLS" ] || bad "git ls-files found no shell script — nothing was checked"
+  MISSED=$(comm -23 <(printf '%s\n' "$SHELLS") <(printf '%s\n' "$CHECKED") | grep .)
+  [ -z "$MISSED" ] && ok "all $(grep -c . <<<"$SHELLS") tracked shell scripts are in its loop ($GLOBS)" \
+    || bad "CI's syntax check leaves out: $(tr '\n' ' ' <<<"$MISSED")— add their folder to its loop"
 fi
 
 echo "The skill that opens PRs can open the one this project needs:"
@@ -150,7 +270,9 @@ else
   # 2026-10-17: the comic slot's placeholder lines passed an untouched template).
   # The first awk program only: the upstream-check step that follows has one too.
   PROG=$(sed -n "/| awk '\$/,/END {/{p;/END {/q;}" "$RR" | sed -e '1d' -e "\$s/').*\$//")
-  TPL=$(sed -n "/--body \"\$(cat <<'EOF'/,/^EOF\$/p" skills/pr-create/SKILL.md)
+  # The template is the ```markdown block, its fence lines dropped: inside a fence the
+  # check's awk reads nothing, so a fenced template counted 0 whatever it held.
+  TPL=$(sed -n '/^```markdown$/,/^```$/{/^```/d;p;}' skills/pr-create/SKILL.md)
   # The awk prints three numbers: the section's filled lines, its verdict headings, and
   # the lines of text under a verdict heading.
   filled()  { printf '%s\n' "$1" | awk "$PROG" 2>/dev/null; }
@@ -311,8 +433,10 @@ NOPE	killed	suite"                                                              
   # Killed only by an abort or a timeout is no proof a suite noticed it: it passes, named
   # apart, to be run alone first — never offered as a gap closed (/dg of 6fe5aeb, F1).
   SURV2=$(python3 -I "$MK" list | awk -F '\t' '$4 != "killed" { n++ } n == 2 { print $1; exit }')
-  stamp "$(clean "$H")" "s/^$SURV	survived/$SURV	killed-abort/;s/^$SURV2	survived/$SURV2	killed-timeout/" >"$SD/s"; OUT=$(python3 -I "$MK" verify "$H" "$SD/s" 2>&1); RC=$?
-  [ "$RC" -eq 0 ] && grep -q "2 expected survivor(s) killed only by an abort or a timeout (.*): run each alone" <<<"$OUT" && grep -q "$SURV killed-abort" <<<"$OUT" && grep -q "$SURV2 killed-timeout" <<<"$OUT" && ! grep -q 'now killed' <<<"$OUT" && ok "…passes one killed only by an abort or a timeout, named apart, not as a gap closed" || bad "mutants.py verify refuses, misnames or calls closed an abort or timeout kill (exit $RC: $OUT)"
+  # verify writes its verdict to stdout; the "not now killed" test reads that alone, as a
+  # newer Python's warning on stderr quotes source lines, three of which say "now killed".
+  stamp "$(clean "$H")" "s/^$SURV	survived/$SURV	killed-abort/;s/^$SURV2	survived/$SURV2	killed-timeout/" >"$SD/s"; OUT=$(python3 -I "$MK" verify "$H" "$SD/s" 2>"$SD/err"); RC=$?
+  [ "$RC" -eq 0 ] && grep -q "2 expected survivor(s) killed only by an abort or a timeout (.*): run each alone" <<<"$OUT" && grep -q "$SURV killed-abort" <<<"$OUT" && grep -q "$SURV2 killed-timeout" <<<"$OUT" && ! grep -q 'now killed' <<<"$OUT" && ok "…passes one killed only by an abort or a timeout, named apart, not as a gap closed" || bad "mutants.py verify refuses, misnames or calls closed an abort or timeout kill (exit $RC: $OUT$(VE=$(mlast "$SD/err"); [ -n "$VE" ] && printf ' (its stderr: %s)' "$VE"))"
   vfails "another commit's run"              "$(clean "${H%7}8")" ""                "not of $H"
   vfails "a dirty tree's run"                "$(clean "$H + uncommitted changes")" "" "not of $H"
   vfails "a selection"                       "mutation: 5 of $NM run from $H — 5 killed (0 aborts, 0 timeouts), 0 survived (0 expected), 0 failed to apply; 0 unexpected survivor(s)" "" "not of the whole kit"
@@ -394,7 +518,7 @@ else
   [ "$n" -gt 0 ] && [ "$unbalanced" -eq 0 ] && ok "$n tracked .md files, every fence closed"
 fi
 
-echo "Every conf key doctor knows is documented, and every /dg key a skill reads is one doctor knows:"
+echo "Every conf key doctor knows is documented, every /dg key a skill reads is one doctor knows, and every key an instruction reads is named in skills/:"
 # The /dg keys are read by an instruction, not a hook, so nothing fails when one is
 # renamed in the skill and not in doctor: the project's setting stops being read, and
 # doctor calls the old name unknown — or the new one (DG_WAIT_MINUTES, 2026-10-19).
@@ -415,6 +539,111 @@ else
     [[ " $KNOWN " == *" $k "* ]] && ok "$k (named in skills/) is a key doctor knows" \
                                  || bad "$k is named in skills/, but doctor's KNOWN lacks it — doctor would call it unknown"
   done
+  # The other way: a key only an instruction reads, renamed or dropped in the skill,
+  # leaves doctor and the docs agreeing on a name nothing reads, and the project's
+  # setting silently ignored (V1 of the /dg of 8da8d81..2e6f2bd: DOCS_DIR renamed in
+  # skills/ux passed). Which keys those are comes from the code, not the table's
+  # wording (W7 of its fix review): a KNOWN key no shipped hook script names. Each
+  # must be named in every skill its Configuration row says reads it (W8), and so
+  # must a key a hook reads too, in each skill its row names (#196, 3). A rename at
+  # one line, leaving the old name elsewhere, is caught by the next check (#196).
+  # git grep, not grep -r: only files git tracks count as naming a key. A stray copy
+  # beside them (a sed -i.bak backup, a merge's .orig) kept the old name, and a key
+  # dropped from the skill still read as named (2026-11-27, in a probe of skills/ux).
+  # A new file counts once git-added. Not seen: a file marked assume-unchanged (or
+  # added under core.ignoreStat) is read as git holds it, not as it is on disk.
+  named_in() { git grep -qwE "$1" -- "$2"; }
+  # The helper is checked first, in a repo of its own: a tracked file read as it is on
+  # disk, and a stray untracked copy not read at all (V3 of the /dg of 57c6414: going
+  # back to grep -r failed nothing, since CI and mutation copies hold no stray file).
+  # Not seen: a check that reads skills/ without named_in (X2 of its fix review).
+  # A fixture that cannot be built aborts the run rather than failing the helper (X1),
+  # and is added with -f: a developer's global ignore file can hold *.md.
+  NT=$(mktemp -d "${TMPDIR:-/tmp}/named.XXXXXX") && NT=$(cd -P "$NT" && pwd -P) || die "could not make the named_in fixture"
+  (cd "$NT" && unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE \
+    && git init -q && [ "$(git rev-parse --absolute-git-dir)" = "$NT/.git" ] \
+    && mkdir -p skills/x && echo 'reads KEPT_KEY' > skills/x/SKILL.md && git add -f skills/x/SKILL.md \
+    && echo 'reads KEPT_KEY and EDITED_KEY' > skills/x/SKILL.md && echo 'reads OLD_KEY' > skills/x/SKILL.md.bak) \
+    || { rm -rf "$NT"; die "could not build the named_in fixture (git init or git add failed, above)"; }
+  NT_OUT=$(cd "$NT" && unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE \
+    && { named_in KEPT_KEY skills/x && echo kept; named_in EDITED_KEY skills/x && echo edited
+         named_in OLD_KEY skills/x && echo stray; } 2>&1)
+  rm -rf "$NT"; NT_OUT=$(printf '%s' "$NT_OUT" | tr '\n' ' ')
+  [ "$NT_OUT" = "kept edited" ] \
+    && ok "named_in reads a tracked file as it is on disk, and not a stray untracked copy beside it" \
+    || bad "named_in should find kept and edited, not stray; it said: '$NT_OUT' — the key checks below cannot be trusted"
+  HOOK_SRC=$(git ls-files hooks | grep -vE '\.test\.sh$|\.md$|\.json$|(^|/)conf\.example$|(^|/)flight-rules-doctor\.sh$|(^|/)test-lib\.sh$')
+  # Comment lines are dropped: a hook's comment naming a key is not a read (fix review 2
+  # of the branch: a comment made a /ux key "hook-read"). With no hook listed, the loop is
+  # skipped, never run: grep with no file reads stdin and hangs (fix review 2).
+  # shellcheck disable=SC2086
+  # -s and no fallback: a listed file missing from disk (rm before git rm) is skipped,
+  # not taken to mean no hook was listed (fix review 3).
+  HOOK_CODE=""; [ -n "$HOOK_SRC" ] && HOOK_CODE=$(grep -hvsE '^[[:space:]]*#' $HOOK_SRC || true)
+  if [ -z "$HOOK_CODE" ]; then bad "listed no hook script under hooks/ — nothing to tell instruction keys from"; else
+  n_instr=0
+  for k in $KNOWN; do
+    # A here-string, not a pipe: grep -q stops reading early, and under pipefail the
+    # writer's broken pipe would turn every match into "not found".
+    if grep -qwE "$k" <<<"$HOOK_CODE"; then
+      row=$(grep -E '^\|[^|]*\| `'"$k"'` \|' hooks/README.md | head -1 | cut -d'|' -f5)
+      [[ "$row" == *"not a hook"* || "$row" == *"not hooks"* ]] \
+        && bad "$k is named by a hook script outside a comment, but its Configuration row says no hook reads it — a read, or only a message?"
+      for t in $(printf '%s' "$row" | grep -oE '`/?[a-z][a-z-]*`' | tr -d '`/'); do
+        [ -d "skills/$t" ] || continue
+        named_in "$k" "skills/$t" \
+          && ok "$k, read by a hook and by /$t, is named in skills/$t" \
+          || bad "$k is read by /$t too (hooks/README.md), but no file git tracks under skills/$t names it (a new file counts once git-added) — renamed or dropped there, the project's setting is ignored"
+      done
+      continue
+    fi
+    n_instr=$((n_instr+1))
+    row=$(grep -E '^\|[^|]*\| `'"$k"'` \|' hooks/README.md | head -1 | cut -d'|' -f5)
+    [[ "$row" == *instruction* ]] || bad "no hook reads $k, but its Configuration row does not say an instruction does"
+    readers=""
+    for t in $(printf '%s' "$row" | grep -oE '`/?[a-z][a-z-]*`' | tr -d '`/'); do
+      if [ -d "skills/$t" ]; then readers="$readers $t"
+      else bad "$k: its Configuration row names \`$t\` as a reader, and there is no skills/$t"; fi
+    done
+    if [ -z "$readers" ]; then bad "$k: its Configuration row names no skill under skills/ that reads it"; continue; fi
+    for r in $readers; do
+      named_in "$k" "skills/$r" \
+        && ok "$k, read by an instruction, is named in skills/$r" \
+        || bad "$k is read by /$r (hooks/README.md), but no file git tracks under skills/$r names it (a new file counts once git-added) — renamed or dropped there, the project's setting is ignored"
+    done
+  done
+  [ "$n_instr" -gt 0 ] || bad "found no key that only an instruction reads — the check above read nothing"
+  fi
+  # A key renamed at one line leaves its old name on the others, so every check above
+  # still passes; the new name is what shows it (#196, 1 and 2). In each skill folder a
+  # Configuration row names as a reader, a name shaped like a conf key — capitals with
+  # an underscore, not inside a {PLACEHOLDER}, not a FLIGHT_RULES_ variable — must be
+  # one doctor knows. NOT_KEYS lists the shapes that are not keys. Not seen (fix review
+  # 3): a rename to a name with no underscore (every key has one); a key dropped at its
+  # defining line while still named elsewhere in the folder; a line switched to another
+  # key doctor knows (DG_COMIC_PR to DG_COMIC); a rename inside a {PLACEHOLDER}, or in a
+  # ${KEY} shell read, skipped like one; a reader written in the table without
+  # backticks, which takes it out of scope.
+  NOT_KEYS='PENDING_REVIEW'   # skills/ux/cognition.md: an enum name, as an example
+  READER_DIRS=$(grep -E '^\|[^|]*\| `[A-Z0-9_]+` \|' hooks/README.md | cut -d'|' -f5 \
+    | grep -oE '`/?[a-z][a-z-]*`' | tr -d '`/' | sort -u)
+  # Every reader the table names is a skill or a hook script; a typo is neither, and
+  # would take that reader out of every check here without a word (fix review 3).
+  for r in $READER_DIRS; do
+    [ -d "skills/$r" ] || [ -f "hooks/git/$r" ] || [ -f "hooks/agent/$r" ] || [ -f "hooks/$r" ] \
+      || bad "the Configuration table names \`$r\` as a reader, and it is neither a skill under skills/ nor a hook script"
+  done
+  n_dirs=0
+  for r in $READER_DIRS; do
+    [ -d "skills/$r" ] || continue
+    n_dirs=$((n_dirs+1)); unknown=""
+    for t in $(grep -rhoE '\{*[A-Z][A-Z0-9]*(_[A-Z0-9]+)+\}*' "skills/$r" | grep -vE '^\{|\}$|^FLIGHT_RULES_' | sort -u); do
+      [[ " $KNOWN $NOT_KEYS " == *" $t "* ]] || unknown="$unknown $t"
+    done
+    [ -z "$unknown" ] && ok "skills/$r names no conf-key-shaped name doctor does not know" \
+      || bad "skills/$r names$unknown, shaped like a conf key, and doctor knows no such key — a key renamed in one place, or a name for NOT_KEYS"
+  done
+  [ "$n_dirs" -gt 0 ] || bad "found no skill named as a reader in the Configuration table — the check above read nothing"
 fi
 
 echo "DG_WAIT_MINUTES has one default:"
@@ -430,12 +659,34 @@ else
   bad "the default differs: skill $W_SKILL, doctor $W_DOC, hooks/README.md $W_README"
 fi
 
-echo "A rule's (\`skill\` N) reference names the step it means:"
+echo "DOCS_DIR has one default, and the design record one name:"
+# /ux reads the setting, the template and the table document it: a default changed in
+# one place has the docs naming a folder the skill does not write to (V5 of the /dg of
+# 8da8d81..2e6f2bd). Spaces squeezed, so a rewrap of the bullet still reads.
+# Only the bullet itself: from its line to the first that is not its continuation (#196, 4).
+UX_BULLET=$(awk '/^- `\{DESIGN_RECORD\}` — /{on=1; print; next} on && /^  /{print; next} {on=0}' skills/ux/SKILL.md | tr '\n' ' ' | tr -s ' ')
+R_SKILL=$(printf '%s' "$UX_BULLET" | sed -n -E 's/.*`\{DESIGN_RECORD\}` — `([^`]+)` in the folder `DOCS_DIR` names[^)]*default `([^`]+)`.*/\2|\1/p')
+R_TPL=$(sed -n -E 's/^# DOCS_DIR=(.*)$/\1/p' hooks/conf.example)
+# The template's comment is joined and squeezed first, like the skill's bullet, so a
+# rewrap still reads (fix review 2).
+TPL_FLAT=$(sed -E 's/^#[[:space:]]?//' hooks/conf.example | tr '\n' ' ' | tr -s ' ')
+R_TPL_NAME=$(printf '%s' "$TPL_FLAT" | grep -oE 'the design record, [a-z-]+\.md' | sed 's/.*, //')
+R_README=$(sed -n -E 's/^\|[^|]*\| `DOCS_DIR` \|.*the design record, `([^`]+)`.*Default `([^`]+)`.*/\2|\1/p' hooks/README.md)
+if [ -z "$R_SKILL" ] || [ -z "$R_TPL" ] || [ -z "$R_TPL_NAME" ] || [ -z "$R_README" ]; then
+  bad "could not read the folder and name from every place (skill '$R_SKILL', template '$R_TPL|$R_TPL_NAME', hooks/README.md '$R_README')"
+elif [ "$R_SKILL" = "$R_TPL|$R_TPL_NAME" ] && [ "$R_SKILL" = "$R_README" ]; then
+  ok "skill, template and hooks/README.md all say ${R_SKILL%%|*}, ${R_SKILL##*|}"
+else
+  bad "they differ: skill $R_SKILL, template $R_TPL|$R_TPL_NAME, hooks/README.md $R_README"
+fi
+
+echo "A rule's or mission-ready's (\`skill\` N) reference names the step it means:"
 # feature-start gained a step 5 (#108) and #109 rewrote Required 7 on the old numbering:
 # merged as either side wrote it, Required 6 pointed at "Create the worktree", and every
 # suite passed (fix review, 2026-10-24). Each reference is pinned to a word of its step's
 # title, so a renumber that leaves a reference behind fails, and so does a new reference
 # nobody pinned: add it here. <skill> <step> <a word of the title>
+# skills/mission-ready/SKILL.md is read too: it points at pre-merge-check's items by number.
 STEPS='commit 4 Validate
 feature-start 3 branch name
 feature-start 4 Sync the base
@@ -443,20 +694,24 @@ feature-start 5 open branches
 feature-start 7 Symlink
 pre-merge-check 1 test suite
 pre-merge-check 3 E2E
+pre-merge-check 6 Secrets scan
 pre-merge-check 8 Conventional
 pre-merge-check 9 Single-purpose
+pre-merge-check 11 Dependency audits
+pre-merge-check 14 Migrations present
+pre-merge-check 19 Datetimes stored
 pre-merge-check 21 checks started'
-REFS=$(grep -o -E '`[a-z-]+` [0-9]+(–[0-9]+)?' rules/*.md | sed -E 's/^[^:]*://; s/`//g; s/–/ /' \
+REFS=$(grep -o -E '`[a-z-]+` [0-9]+(–[0-9]+)?' rules/*.md rules/opt-in/*.md skills/mission-ready/SKILL.md | sed -E 's/^[^:]*://; s/`//g; s/–/ /' \
   | awk '{print $1, $2; if ($3 != "") print $1, $3}' | sort -u)
-[ -n "$REFS" ] || bad "no (\`skill\` N) references found in rules/ — the extraction broke"
+[ -n "$REFS" ] || bad "no (\`skill\` N) references found in rules/ or mission-ready — the extraction broke"
 while read -r sk n; do
   [ -n "$sk" ] || continue
   want=$(printf '%s\n' "$STEPS" | awk -v s="$sk" -v n="$n" '$1==s && $2==n {$1=""; $2=""; sub(/^  /, ""); print}')
-  if [ -z "$want" ]; then bad "rules/ cites \`$sk\` $n, which this test has not pinned — add it to STEPS"; continue; fi
+  if [ -z "$want" ]; then bad "a rule or mission-ready cites \`$sk\` $n, which this test has not pinned — add it to STEPS"; continue; fi
   title=$(grep -E "^ {0,3}$n\. \*\*" "skills/$sk/SKILL.md" | head -1)
-  if [ -z "$title" ]; then bad "rules/ cites \`$sk\` $n; skills/$sk/SKILL.md has no step $n"
+  if [ -z "$title" ]; then bad "a rule or mission-ready cites \`$sk\` $n; skills/$sk/SKILL.md has no step $n"
   elif printf '%s' "$title" | grep -qiF -e "$want"; then ok "\`$sk\` $n is \"${want}…\""
-  else bad "rules/ cites \`$sk\` $n for \"$want\"; step $n is now: $(printf '%s' "$title" | cut -c1-60)"; fi
+  else bad "a rule or mission-ready cites \`$sk\` $n for \"$want\"; step $n is now: $(printf '%s' "$title" | cut -c1-60)"; fi
 done <<<"$REFS"
 
 echo "CLAUDE.md and GEMINI.md import MISSION.md and AGENTS.md:"
@@ -504,6 +759,15 @@ for c in "skills/commit/SKILL.md|- Message starts with|- Commits happen on" \
   if [ -z "$T" ]; then bad "$f: the prefix bullet ('$from') was not found"; continue; fi
   case $T in *'`<type>(<scope>):`'*) ok "$f allows a scoped prefix" ;; *) bad "$f's prefix bullet does not allow \`<type>(<scope>):\`" ;; esac
   case $T in *'`Revert "'*) ok "$f lets git's own Revert subject pass" ;; *) bad "$f's prefix bullet does not let git's \`Revert \"…\"\` subject pass" ;; esac
+  # And the two the hooks pass too (#235; owner, D4 b): a `!` before the colon, and the
+  # `Reapply "…"` git 2.43 and later writes when a revert is reverted, which item 8 refused.
+  case $T in *')!:`'*) ok "$f allows a ! before the colon" ;; *) bad "$f's prefix bullet does not allow a \`!\` before the colon (\`<type>(<scope>)!:\`)" ;; esac
+  case $T in *'`Reapply "'*) ok "$f lets git's own Reapply subject pass" ;; *) bad "$f's prefix bullet does not let git's \`Reapply \"…\"\` subject pass" ;; esac
+  # And git's own merge subjects, which item 0's merge of the destination writes, while a
+  # fixup!, squash! or amend! commit-msg passes is refused at item 8 until squashed (#235's
+  # /dg, run 1: Z2). The pattern itself is commit-msg's alone.
+  case $T in *"\`Merge branch '<name>'\`"*) ok "$f lets git's own merge subjects pass" ;; *) bad "$f's prefix bullet does not name git's own merge subject, \`Merge branch '<name>'\`" ;; esac
+  case $T in *'`fixup!`'*'pre-merge-check` 8'*|*'`fixup!`'*'is ❌'*) ok "$f says a fixup! commit is refused at the merge check" ;; *) bad "$f's prefix bullet does not say a \`fixup!\` commit is refused at pre-merge-check 8 until squashed" ;; esac
 done
 # The rule's branch prefixes are feature-start's, which step 3 checks a name against: a
 # prefix added to or dropped from Required 2 alone passed every suite (#137). Its list
@@ -512,6 +776,21 @@ RL=$(awk 'index($0, "2. Branch names prefixed") { f = 1 } f { printf "%s ", $0 }
   | sed 's/ — .*//' | grep -oE '`[a-z]+/`' | tr -d '`' | sort -u | tr '\n' ' ')
 FL=$(printf '%s\n' "$BL" | grep -oE '`[a-z]+/`' | tr -d '`' | sort -u | tr '\n' ' ')
 [ -n "$RL" ] && [ "$RL" = "$FL" ] && ok "the rule's Required 2 lists feature-start's branch prefixes ($RL)" || bad "Required 2 lists '$RL', feature-start '$FL'"
+# The default CHANGE_TYPES is defined once, the def= line of the guard's change_types,
+# which commit-msg and the doctor carry verbatim (#235). The prose copies of it — the
+# template's line, the Configuration row, feature-start's branch prefixes less hotfix/,
+# to which the commit skill, item 8 and the rule are tied above — are compared with it.
+words() { tr ' ' '\n' | grep . | sort | tr '\n' ' '; }
+CT_DEF=$(sed -n "s/^  local def='\([^']*\)'.*/\1/p" hooks/agent/pre-commit-check.sh | words)
+CT_TPL=$(sed -n 's/^# CHANGE_TYPES=//p' hooks/conf.example | words)
+CT_ROW=$(grep -E '^\|[^|]*\| `CHANGE_TYPES` \|' hooks/README.md | sed -n 's/.*Default `\([^`]*\)`.*/\1/p' | words)
+CT_FS=$(printf '%s' "$FL" | tr ' ' '\n' | grep -vx 'hotfix/' | sed 's|/$||' | words)
+if [ -z "$CT_DEF" ]; then bad "could not read change_types' def= line in hooks/agent/pre-commit-check.sh"
+else
+  for c in "hooks/conf.example's CHANGE_TYPES line|$CT_TPL" "the Configuration row's default|$CT_ROW" "feature-start's branch prefixes less hotfix/|$CT_FS"; do
+    [ "${c#*|}" = "$CT_DEF" ] && ok "${c%%|*} is change_types' default ($CT_DEF)" || bad "${c%%|*} is '${c#*|}', change_types' default '$CT_DEF'"
+  done
+fi
 
 echo "Shipped rules and skills cite no issue of this repo's:"
 # They are read in adopters' projects, where `#125` reads as the adopter's own issue
@@ -532,8 +811,9 @@ echo "The mutation run proves the path a mutant takes before any mutant:"
 MF=$(mktemp -d "${TMPDIR:-/tmp}/mctl.XXXXXX") && MF=$(cd -P "$MF" && pwd -P) || die "could not make the control fixture"
 mkdir -p "$MF/mutation" "$MF/tmp" && cp mutation/run.sh mutation/status.py "$MF/mutation/" || die "could not copy run.sh into $MF"
 cat >"$MF/mutation/mutants.py" <<'PY' || die "could not write the fixture's mutants.py"
-import sys
+import os, sys
 if sys.argv[1] == 'list': print('X1\tf.txt\tt.sh\tkilled'); sys.exit(0)
+if sys.argv[1] == 'suites': print('\n'.join(os.environ.get('FIX_SUITES', 't.sh').split())); sys.exit(0)
 if sys.argv[1] == 'apply': open(sys.argv[3] + '/f.txt', 'w').write('mutated\n'); sys.exit(0)
 if sys.argv[1] == 'check': print('1 mutants, 0 not anchored'); sys.exit(0)
 sys.exit(2)
@@ -664,6 +944,14 @@ A=$(cat "$MF/shim/argv")
 grep -qx -- '--pull' <<<"$A" && grep -qx 'always' <<<"$A" && grep -qx -- '--init' <<<"$A" && grep -qx 'TINI_KILL_PROCESS_GROUP=1' <<<"$A" \
   && grep -qF 'cd ~/w && rm -rf .git' <<<"$A" && grep -qF 'timeout --kill-after=10' <<<"$A" && [ "$(sed -n '/^_$/{n;p;q;}' <<<"$A")" = 77 ] && [ "$(tail -1 <<<"$A")" = t.sh ] \
   && ok "…handed --pull always, --init with the group kill, a fresh .git, each suite under the timeout, then the timeout and the suites" || bad "docker was handed something else: $(tr '\n' ' ' <<<"$A" | cut -c1-300)"
+# Every suite, not only those the mutants name: taken from the mutants, the baseline,
+# the leg and the control left out prereview/agy.test.sh, which none named then, and
+# said nothing (0.30.0 release review, T1). Here u.sh is a suite no mutant names.
+printf '#!/bin/sh\nexit 0\n' >"$MF/u.sh" && "${GF[@]}" add u.sh && "${GF[@]}" commit -qm 'a suite no mutant names' >/dev/null 2>&1 || die "could not commit u.sh"
+OUT=$(FIX_SUITES='t.sh u.sh' krun pass); RC=$?
+[ "$RC" -eq 0 ] && grep -q '^baseline: 2 suite(s) pass unmutated' <<<"$OUT" && grep -qF 'linux: 2 suite(s) pass on ubuntu:latest' <<<"$OUT" \
+  && grep -q '^control: 2 suite(s) pass' <<<"$OUT" && [ "$(sed -n '/^_$/,$p' "$MF/shim/argv" | tail -2 | tr '\n' ' ')" = 't.sh u.sh ' ] \
+  && ok "…and a whole-kit run's baseline, Linux leg and control run every suite, one no mutant names included" || bad "a suite no mutant names was left out of the whole-kit run (exit $RC: $(grep -E '^(baseline|linux|control):' <<<"$OUT" | tr '\n' ' '))"
 OUT=$(krun noinfo skip); RC=$?
 [ "$RC" -eq 0 ] && [ "$(grep -c 'linux: skipped (MUTATION_LINUX=skip)' <<<"$OUT")" -eq 2 ] && grep -q '— 1 killed' <<<"$OUT" \
   && ok "MUTATION_LINUX=skip: no Docker needed, the run goes on, and the skip is said at the start and the end" || bad "the skip (exit $RC: $(tail -6 <<<"$OUT" | tr '\n' ' '))"
@@ -720,6 +1008,61 @@ chk "origin's dev ahead of HEAD" "origin's dev ($_o) has commits HEAD lacks"
 chk "origin out of reach" "origin's dev could not be read"
 rm -rf "$MF.origin"
 rm -rf "$MF"
+
+echo "hooks/conf.example lists every key doctor knows, and every opt-in rule:"
+# install.sh writes the template as a project's first conf, so a key it leaves out is one
+# a person never sees, and an opt-in rule it leaves out is one they never learn of (owner,
+# 2026-11-17: a pointer alone was easy to miss).
+TPL=hooks/conf.example
+KNOWN_KEYS=$(sed -n "s/^KNOWN='\(.*\)'$/\1/p" hooks/flight-rules-doctor.sh | tr ' ' '\n' | sort)
+TPL_KEYS=$(sed -n 's/^# \([A-Z_][A-Z_]*\)=.*/\1/p' "$TPL" | sort)
+[ -n "$KNOWN_KEYS" ] && [ -n "$TPL_KEYS" ] || bad "read no keys — doctor's KNOWN line or the template's '# KEY=' lines moved"
+[ "$KNOWN_KEYS" = "$TPL_KEYS" ] && ok "the same $(wc -l <<<"$KNOWN_KEYS" | tr -d ' ') keys" \
+  || bad "the template and doctor's KNOWN differ: $(diff <(printf '%s\n' "$KNOWN_KEYS") <(printf '%s\n' "$TPL_KEYS") | grep '^[<>]' | tr '\n' ' ')"
+[ -z "$(grep -vE '^(#.*)?$' "$TPL")" ] && ok "…every line a comment or blank, so it sets nothing" \
+  || bad "the template sets a value: $(grep -vE '^(#.*)?$' "$TPL" | head -2 | tr '\n' ' ')"
+# optin_drift <file>: what is wrong with an opt-in rule's layout, or nothing.
+optin_drift() {
+  local n; n=$(basename "$1" .md)
+  grep -q '^## ' "$1" || { echo "$1 has no ## heading: the hook would inject it whole, how to opt in included"; return; }
+  awk '/^## /{exit} {print}' "$1" | grep -qx "OPT_IN_RULES=$n" || echo "$1 does not show OPT_IN_RULES=$n above its first ## heading"
+}
+N=0
+for f in rules/opt-in/*.md; do
+  [ -f "$f" ] || continue; N=$((N+1)); n=$(basename "$f" .md)
+  grep -qE "^#   $n — " "$TPL" && ok "…lists the opt-in rule $n" || bad "the template's Available list lacks the opt-in rule $n"
+  v=$(optin_drift "$f"); [ -z "$v" ] && ok "…and $n says how to opt in above its first ## heading, by its own name" || bad "$v"
+done
+# The hook injects a rule from its first `## `, and what is above says how to opt in. A
+# new rule starts as a copy of another: one with no `## ` is injected whole, how-to
+# included, and one still showing the other's name tells a project to name the wrong rule.
+OT=$(mktemp -d "${TMPDIR:-/tmp}/optin.XXXXXX") || die "could not make the opt-in fixture"
+printf '# T\n\nOPT_IN_RULES=other-rule\n\n## Body\n' > "$OT/wrong-name.md"; printf '# T\n\nOPT_IN_RULES=no-heading\n' > "$OT/no-heading.md"
+printf '# T\n\n## Body\n\nOPT_IN_RULES=below\n' > "$OT/below.md"; printf '# T\n\nOPT_IN_RULES=fine\n\n## Body\n' > "$OT/fine.md"
+say "$(optin_drift "$OT/wrong-name.md")" "$OT/wrong-name.md does not show OPT_IN_RULES=wrong-name above its first ## heading" "…a rule still naming the one it was copied from is refused"
+say "$(optin_drift "$OT/below.md")" "$OT/below.md does not show OPT_IN_RULES=below above its first ## heading" "…and one whose opt-in line is below the heading, where the hook would inject it"
+say "$(optin_drift "$OT/no-heading.md")" "$OT/no-heading.md has no ## heading: the hook would inject it whole, how to opt in included" "…and one with no ## heading"
+say "$(optin_drift "$OT/fine.md")" "" "…and a well-formed one is not"
+rm -rf "$OT"
+[ "$N" -gt 0 ] || bad "found no rules/opt-in/*.md — the check above read nothing"
+
+echo "No tracked file but CHANGELOG.md names the folder flight-rules left in 0.30.0 (#201):"
+# A reference that comes back — a merged branch written before the move, a habit — is a
+# path nothing reads, and is fixed, not let through (owner, 2026-11-30: "If issues are
+# found, they need to be addressed, not suppressed"). CHANGELOG.md is the record of what
+# past releases did, and its 0.30.0 entry names the folder to say what moved.
+OLD='\.a''i'
+OLD_RE="(^|[^[:alnum:]])${OLD}(/|[^[:alnum:]_]|\$)"
+printf 'see .a%s/skills\n' i | grep -qE "$OLD_RE" && ! printf 'example.a%s\n' i | grep -qE "$OLD_RE" \
+  && ok "the pattern finds the folder's name, and not a word that ends the same" || bad "the pattern for the old folder is misread"
+HITS=$(git grep -nIE "$OLD_RE" -- . ':!CHANGELOG.md'); RC=$?
+if [ "$RC" -gt 1 ]; then
+  bad "git grep exited $RC — nothing was checked"
+elif [ -z "$HITS" ]; then
+  ok "no tracked file names it but CHANGELOG.md"
+else
+  while IFS= read -r l; do bad "names the folder flight-rules left: $l"; done <<<"$HITS"
+fi
 
 echo "Every mutation mutant's anchor occurs exactly once:"
 # A hook edit that moved an anchor and not its mutant passed every suite, and surfaced

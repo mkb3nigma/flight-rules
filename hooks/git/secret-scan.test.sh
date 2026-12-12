@@ -30,7 +30,7 @@ make_repo() {
   git -C "$d" config user.email t@t.t; git -C "$d" config user.name t
   mkdir -p "$d/.hooks"
   if [ "$1" = armed ]; then
-    cp "$HOOK_SRC" "$d/.hooks/pre-commit" || die "could not copy $HOOK_SRC"
+    cp "$HOOK_SRC" "$d/.hooks/pre-commit" && cp "$(dirname "$HOOK_SRC")/flight-rules-chain.sh" "$d/.hooks/" || die "could not copy $HOOK_SRC"
     chmod +x "$d/.hooks/pre-commit"
   fi
   git -C "$d" config core.hooksPath "$d/.hooks"
@@ -265,7 +265,7 @@ echo "The notice names the commit coming in and prescribes no command (final rel
 # --abort, so it must say what that costs (fix /dg, 2026-10-18).
 CM_SRC="$(dirname "$HOOK_SRC")/commit-msg"
 gated() {   # gated <repo>: the real commit-msg, and the branch note-gated in the committed conf
-  cp "$CM_SRC" "$1/.hooks/commit-msg" && chmod +x "$1/.hooks/commit-msg" || die "could not install commit-msg"
+  cp "$CM_SRC" "$1/.hooks/commit-msg" && cp "$(dirname "$HOOK_SRC")/flight-rules-chain.sh" "$1/.hooks/" && chmod +x "$1/.hooks/commit-msg" || die "could not install commit-msg"
   mkdir -p "$1/.flight-rules" && printf 'PROTECTED_BRANCHES=^feature$\nNOTE_GATED_BRANCHES=^feature$\n' > "$1/.flight-rules/conf"
   git -C "$1" add .flight-rules && git -C "$1" commit -qm conf --no-verify || die "could not commit the conf"
 }
@@ -327,6 +327,16 @@ for at in HEAD HEAD~1 missing; do
   say "$(landed "$R" "$h")" no "MERGE_HEAD file = $at: a staged key is refused"
   say "$(grep -c 'commit refused' <<<"$OUT")" 1 "…and the hook said why"
 done
+# The same missing sha beside a leftover AUTO_MERGE whose tree is what is staged, key
+# included: read as a merge, the scan narrows to the staged diff against that tree,
+# which is empty. Only exit 1 of --is-ancestor is "not an ancestor"; the missing
+# object's 128 must scan in full (0.30.0 pre-review). git itself refuses to commit
+# with a MERGE_HEAD naming no object, so the hook is run directly, as git runs it.
+R=$(make_repo armed); G=$(git -C "$R" rev-parse --absolute-git-dir)
+(cd "$R" && echo "k=$AWS" > g && git add g && git write-tree > "$G/AUTO_MERGE") || die "could not stage the key and its AUTO_MERGE"
+echo 0123456789abcdef0123456789abcdef01234567 > "$G/MERGE_HEAD"
+OUT=$(cd "$R" && ./.hooks/pre-commit 2>&1); RC=$?
+say "$RC$(grep -c 'commit refused' <<<"$OUT")" 11 "MERGE_HEAD naming no object, AUTO_MERGE holding the staged key: refused, saying why, not read as a merge"
 
 # A branch with no commits yet: --is-ancestor errors, and git ignores MERGE_HEAD and
 # makes a root commit — the case where an error read as "a merge" landed a key.
@@ -374,7 +384,7 @@ for mode in armed bare; do
     && git clone -q --filter=blob:none --no-checkout "file://$P/src" "$P/cl" && cd "$P/cl" && git read-tree HEAD \
     && git config user.email t@t.t && git config user.name t && mkdir -p .hooks && git config core.hooksPath "$P/cl/.hooks" ) \
     >/dev/null 2>&1 || die "could not build the partial clone"
-  [ "$mode" = bare ] || { cp "$HOOK_SRC" "$P/cl/.hooks/pre-commit" && chmod +x "$P/cl/.hooks/pre-commit"; } || die "could not arm the partial clone"
+  [ "$mode" = bare ] || { cp "$HOOK_SRC" "$(dirname "$HOOK_SRC")/flight-rules-chain.sh" "$P/cl/.hooks/" && chmod +x "$P/cl/.hooks/pre-commit"; } || die "could not arm the partial clone"
   mv "$P/src" "$P/src.gone" && echo new > "$P/cl/f" && git -C "$P/cl" add f || die "could not stage in the partial clone"
   h=$(git -C "$P/cl" rev-parse HEAD)
   out=$(git -C "$P/cl" commit -qm x 2>&1)

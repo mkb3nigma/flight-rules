@@ -1,0 +1,91 @@
+# .flight-rules/conf — flight-rules' settings for this project.
+#
+# Every key below is commented out, so each is on its built-in default, the value
+# shown. To change one, remove the leading "# " and edit the value. Then commit the
+# file, so every clone reads it.
+#
+# A key left commented out keeps tracking flight-rules' default when that default
+# changes in a later release; a key you set stays as you set it.
+#
+# The file is read as data, never run. `#` starts a comment, but only after a space.
+# A key set on two lines takes the last one: a second line does not add to the first.
+# Each key is described in full in flight-rules' hooks/README.md → Configuration.
+# flight-rules-doctor.sh checks each value you set and names a key it does not know.
+# install.sh writes this file on a first install (not --stale-only; no pre-merge-commit
+# in the folder it installs into) when a project has none and this template is beside
+# the --from directory it copies from, and `install.sh --conf` on request; neither
+# overwrites one.
+
+# ── Branches ─────────────────────────────────────────────────────────────────
+# Branches no commit lands on directly. A POSIX regex, matched case-insensitively;
+# anchor it. `off` turns branch protection off (the secret scan stays on).
+# PROTECTED_BRANCHES=^(main|master|dev|develop|development|staging|stage|qa|uat|prod|production)$|^release(/|$)
+
+# Branches that move only through a reviewed PR: no local merge or rebase.
+# PR_ONLY_BRANCHES=^main$
+
+# Branches whose local merges need a passing /pre-merge-check note. Unset, it is
+# every protected branch that is not PR-only.
+# NOTE_GATED_BRANCHES=
+
+# Where feature work merges.
+# INTEGRATION_BRANCH=main
+
+# The project's change types: a branch is named <type>/<slug>, and a commit subject
+# starts <type>: (hotfix/ branches and ci: subjects are always allowed as well). Words
+# of lowercase letters, digits and hyphens, separated by spaces or commas. Setting it
+# replaces the list: to add a word, write the whole list (feature fix feat ...).
+# `off`: no branch name or commit subject is checked for its first word.
+# CHANGE_TYPES=feature fix refactor test docs chore
+
+# Where /feature-start puts worktrees. Add it to .gitignore.
+# WORKTREE_DIR=.flight-rules/worktrees
+
+# A merge into a protected branch needs FLIGHT_RULES_MERGE_AUTHORISED=1 on it. `off`
+# drops that check.
+# MERGE_NEEDS_INSTRUCTION=on
+
+# ── Upkeep ───────────────────────────────────────────────────────────────────
+# `report`: the doctor names a git hook that is behind the plugin, and prints the
+# command that updates it. `auto`: the first session each day updates the ones that
+# are unmodified copies of an older release, and prints the `git add` that stages
+# them, new files included, for you to commit —
+# except in a checkout on a protected branch (the main checkout, in the worktree
+# workflow), where it only reports and prints the commands a person runs on a branch.
+# HOOK_SYNC=report
+
+# When this many branches are open at once, the day's first session warns, and
+# /feature-start asks before opening another. `off` turns it off.
+# OPEN_BRANCH_LIMIT=5
+
+# ── /dg, the adversarial review ──────────────────────────────────────────────
+# `always`: every verdict opens with an ASCII comic of the reviewers' banter.
+# `never`: no comic.
+# DG_COMIC=always
+
+# Whether a review for a PR puts the comic in the PR: `never`, `ask` or `always`.
+# DG_COMIC_PR=never
+
+# How long a review waits for its independent pre-reviewer, in minutes.
+# DG_WAIT_MINUTES=15
+
+# ── Records the skills keep ──────────────────────────────────────────────────
+# The folder, from the project's top, where flight-rules' skills keep the records
+# they write for this project: the design record, design-record.md, kept by /ux.
+# One copy of each, never a second. Point it at your own docs folder to keep them
+# there; when you change it, move the record too (git mv), or /ux finds none and
+# offers to start a new one.
+# DOCS_DIR=.flight-rules/docs
+
+# ── Opt-in rules ─────────────────────────────────────────────────────────────
+# Rules from flight-rules' rules/opt-in/ that apply in this project. Name them on one
+# line, separated by spaces or commas. The session-start hook adds each one to every
+# session, from the installed plugin, so nothing is copied to fall out of date. (A
+# hook hand-wired in .flight-rules/hooks/ reads .flight-rules/rules/opt-in/ instead.)
+# Available:
+#   code-design — rules for the code an assistant writes: one definition per fact,
+#                 failures, partial updates, repeats, deploys, structure, names,
+#                 comments, tests
+#   communication-style-sbar — replies in Situation, Background, Assessment,
+#                              Recommendation order, in plain language
+# OPT_IN_RULES=

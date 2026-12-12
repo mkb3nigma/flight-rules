@@ -10,6 +10,12 @@
 set -uo pipefail
 HOOK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/pre-commit-check.sh"
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../test-lib.sh" || exit 2
+# The machine's own git config is not the fixture's: a global core.hooksPath whose hooks
+# print ran them in the clones here, and ten cases that read a command's output read
+# theirs ("got 'GLOBAL HOOK pre-push ran … ran tip'"; review of fix/tests-ci, F2).
+# GIT_CONFIG_SYSTEM as well as NOSYSTEM, as bf394e7 gives the other suites. HOME is
+# kept: the ~ and $HOME cases set their own. Every repository here sets its identity.
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_GLOBAL=/dev/null
 # Assembled at run time so this file never carries a literal key for a scanner to flag.
 AKIA=$(printf 'AKIA%s' IOSFODNN7EXAMPLE)
 
@@ -89,7 +95,7 @@ check_wt() {
 }
 
 echo "Protected branch — destructive commands must be blocked:"
-check "git rm on dev"                    deny  dev  'git rm .ai/rules/x.md'
+check "git rm on dev"                    deny  dev  'git rm .flight-rules/rules/x.md'
 check "git rm with -C on dev"            deny  dev  "git -C . rm f.txt"
 check "git reset --hard on main"         deny  main 'git reset --hard HEAD~1'
 check "git clean -fd on dev"             deny  dev  'git clean -fd'
@@ -531,7 +537,7 @@ scan_case "diff.external hiding a password"  deny "mkdir -p src && git config di
 # --text hands the scan a binary file's raw bytes. Under a UTF-8 locale macOS grep skips a
 # line holding an invalid byte (Codex, /dg), and tr stops at the first one — "Illegal
 # byte sequence" — so nothing after it was scanned at all.
-LC_ALL=en_US.UTF-8 scan_case "a key after an invalid byte, UTF-8 locale" deny "echo '*.bin -diff' > .gitattributes && printf '\377\n%s\377\n' \"\$AKIA\" > k.bin && git add k.bin"
+LC_ALL=$(utf8_locale) scan_case "a key after an invalid byte, UTF-8 locale" deny "echo '*.bin -diff' > .gitattributes && printf '\377\n%s\377\n' \"\$AKIA\" > k.bin && git add k.bin"
 # Removing a .env is the one change let through, as in the git pre-commit hook: deleting
 # or untracking it is how a leak is cleaned up, and was refused because the name list
 # carried no --diff-filter. Editing one already tracked is still refused (owner's call,
@@ -788,7 +794,7 @@ for c in 'git checkout -b feature/y|main|checkout -b on main' 'git commit -m x|m
   if grep -q '"permissionDecision": *"deny"' <<<"$OUT" && grep -q '/feature-start' <<<"$OUT" && grep -q 'open-branch limit\|OPEN_BRANCH_LIMIT' <<<"$OUT" \
      && grep -q 'raw worktree add skips\|by hand, which skips' <<<"$OUT" \
      && grep -q 'git pull --ff --no-rebase origin main' <<<"$OUT" \
-     && grep -qE 'worktree add [^ ]+ -b [^ ]+ main && ' <<<"$OUT" && ! grep -qE ' -b [^ ]+ origin/main|<integration-branch>' <<<"$OUT"; then
+     && grep -qE 'worktree add [^ ]+ -b [^ ]+ main &&' <<<"$OUT" && ! grep -qE ' -b [^ ]+ origin/main|<integration-branch>' <<<"$OUT"; then
     PASS=$((PASS+1)); printf '  ✅ %s: the block points at /feature-start and its branch count, and labels the raw add as skipping it, based on the local integration branch after a pull\n' "$(cut -d'|' -f3 <<<"$c")"
   else
     FAIL=$((FAIL+1)); printf '  ❌ %s: the block does not point at /feature-start and its branch count\n' "$(cut -d'|' -f3 <<<"$c")"
@@ -810,30 +816,34 @@ reason_of() { python3 -I -c 'import json,sys; print(json.load(sys.stdin)["hookSp
 route_rows() { reason_of "$1" | sed -n '/^  cd /,/^    cd .*<name>$/p'; }
 route_lines() { route_rows "$1" | sed '1d;$d'; }
 route_of() { route_lines "$1" | tr '\n' '|'; }
-CHAIN="    git fetch origin && \\|    { git merge-base --is-ancestor origin/dev dev || git fetch origin dev:dev; } && \\|    git worktree add .flight-rules/worktrees/<name> -b feature/<name> dev && \\|"
+CHAIN="    git fetch origin &&|    { git merge-base --is-ancestor origin/dev dev || git fetch origin dev:dev; } &&|    git worktree add .flight-rules/worktrees/<name> -b feature/<name> dev &&|"
 # With no remote, nothing to pull or fetch: the route's first step failed there and
 # stopped the chain. The branch is cut from the local one, and the rows, run as printed,
 # make it (0.29.0 release review, second pass, V15).
 D=$(make_repo main); mkdir -p "$D/.flight-rules"; printf 'INTEGRATION_BRANCH=dev\n' > "$D/.flight-rules/conf"
 git -C "$D" branch dev || die "could not make dev in $D"
 OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m x"}}' 2>/dev/null)
-say "$(route_of "$OUT")|$(reason_of "$OUT" | grep -c '^This repository has no remote, so nothing is pulled: the branch is cut from the local dev as it stands\.$')|$(route_rows "$OUT" | grep -c 'origin')" "    git worktree add .flight-rules/worktrees/<name> -b feature/<name> dev && \\||1|0" "no remote: the route is the add from the local dev alone, said so, no row naming origin"
+say "$(route_of "$OUT")|$(reason_of "$OUT" | grep -c '^This repository has no remote, so nothing is pulled: the branch is cut from the local dev as it stands\.$')|$(route_rows "$OUT" | grep -c 'origin')" "    git worktree add .flight-rules/worktrees/<name> -b feature/<name> dev &&||1|0" "no remote: the route is the add from the local dev alone, said so, no row naming origin"
 (cd "$D" && bash -c "$(route_rows "$OUT" | sed 's|<name>|nr|g')") >/dev/null 2>&1
 say "$?$(git -C "$D" rev-parse -q --verify feature/nr)" "0$(git -C "$D" rev-parse dev)" "…and its rows, run as printed, cut the branch from it"
 rm -rf "$D"
 D=$(make_repo main); mkdir -p "$D/.flight-rules"; printf 'INTEGRATION_BRANCH=dev\n' > "$D/.flight-rules/conf"; with_origin "$D"
 OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m x"}}' 2>/dev/null)
-say "$(route_of "$OUT")" "    git fetch origin && \\|    git branch --track dev origin/dev && \\|    git worktree add .flight-rules/worktrees/<name> -b feature/<name> dev && \\|" "no local dev (a clone): the route makes one from origin's, tracking it, then adds from it"
-say "$(route_rows "$OUT" | sed -n '1p;$p' | sed "s|^  cd '*$D'* |  cd <root> |" | tr '\n' '|')" "  cd <root> && \\|    cd .flight-rules/worktrees/<name>|" "…the first cd chained to the rest, the last after the add (T-1)"
+say "$(route_of "$OUT")" "    git fetch origin &&|    git branch --track dev origin/dev &&|    git worktree add .flight-rules/worktrees/<name> -b feature/<name> dev &&|" "no local dev (a clone): the route makes one from origin's, tracking it, then adds from it"
+say "$(route_rows "$OUT" | sed -n '1p;$p' | sed "s|^  cd '*$D'* |  cd <root> |" | tr '\n' '|')" "  cd <root> &&|    cd .flight-rules/worktrees/<name>|" "…the first cd chained to the rest, the last after the add (T-1)"
 git -C "$D" branch dev || die "could not make dev in $D"
 OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git commit -m x"}}' 2>/dev/null)
 say "$(route_of "$OUT")" "$CHAIN" "…a local dev no worktree holds: origin's commits brought in if any, the fetch and the add chained"
+# The route is a command the assistant is told to run, so the guard must let it through:
+# printed with a `\` at each line's end, the continuation rule (#239) refused it (0.30.0
+# release review, P2-1). Fed back as printed, a name filled in, it is allowed.
+guard_run "$D" "$(route_rows "$OUT" | sed 's|<name>|fb|g')"; verdict "…and the route, fed back to the guard as printed, is allowed" allow
 # What the rows need said is prose above them: interactive zsh, the macOS default, reads
 # a `#` in a pasted row as an argument and an apostrophe as an open quote (V-1).
 say "$(reason_of "$OUT" | grep -c '^dev is checked out in no live worktree\. .*stop and ask\.$') $(route_lines "$OUT" | grep -c "[#']")" "1 0" "…said in a prose line above the commands, which carry no # or apostrophe"
 git -C "$D" worktree add -q "$D/dev wt" dev || die "could not add a worktree for dev in $D"
 OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git checkout -b feature/y"}}' 2>/dev/null)
-say "$(route_of "$OUT" | sed "s|'$D/dev wt'|<devwt>|")" "    git -C <devwt> pull --ff --no-rebase origin dev && \\|    git worktree add .flight-rules/worktrees/<name> -b <prefix>/<name> dev && \\|" "…dev held by a linked worktree: the pull runs there, by path"
+say "$(route_of "$OUT" | sed "s|'$D/dev wt'|<devwt>|")" "    git -C <devwt> pull --ff --no-rebase origin dev &&|    git worktree add .flight-rules/worktrees/<name> -b <prefix>/<name> dev &&|" "…dev held by a linked worktree: the pull runs there, by path"
 # A pull in a checkout merges a diverged dev, and a conflict leaves the merge in progress,
 # where git says to fix and commit: the prose says to stop and ask (T-2), and to abort
 # nothing, since a merge there may be the person's: each way tried to tell one the pull
@@ -843,7 +853,7 @@ say "$(reason_of "$OUT" | grep -c "^dev is checked out at '$D/dev wt', so the pu
 # Named with git -C from outside the repo, as assistants write it: the lookup reads the
 # target repo, not the shell's (W-4).
 O=$(tmpd); OUT=$(cd "$O" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<"$(jq -n --arg c "git -C $D commit -m x" '{tool_input:{command:$c}}')" 2>/dev/null)
-say "$(route_of "$OUT" | sed "s|'$D/dev wt'|<devwt>|")" "    git -C <devwt> pull --ff --no-rebase origin dev && \\|    git worktree add .flight-rules/worktrees/<name> -b feature/<name> dev && \\|" "…the same, named with git -C from outside the repo"
+say "$(route_of "$OUT" | sed "s|'$D/dev wt'|<devwt>|")" "    git -C <devwt> pull --ff --no-rebase origin dev &&|    git worktree add .flight-rules/worktrees/<name> -b feature/<name> dev &&|" "…the same, named with git -C from outside the repo"
 rm -rf "$O"
 # Moved, with work staged in it: the rows, run whole, leave it for git worktree repair,
 # which a prune they once ran first had put past (B-1). The prose names the pull to run
@@ -1157,6 +1167,109 @@ while [ $i -lt ${#WRAP_NAME[@]} ]; do
 done
 printf '  ✅ %s wrapper × core combinations\n' "$(( ${#WRAP_NAME[@]} * (${#DANGER_MAIN[@]} + ${#DANGER_ANY[@]} + ${#SAFE[@]}) ))"
 
+# The CONTINUATION axis (#239): a `\` before a newline, which bash removes with the
+# newline. Read line by line, `git \⏎ commit -m x` was `git`, then `commit -m x`: no
+# section saw a commit, and it was allowed on a protected branch, the secret scan
+# skipped (reproduced 2026-12-09 on dev at 17ef101). The rule now (owner, D70 a): an
+# assistant's command that continues a line and names git is refused, on any branch.
+# Each shape continues the core, and the continued core goes through every wrapper:
+# refused by the rule, with its words, for every core, the safe ones included, on main,
+# on dev and on a feature branch, and with a key staged. A continued command that names
+# no git is allowed everywhere: two such cores, through every wrapper that names none. A shape that has nowhere to break
+# a core is not applied to it: a core that is not git for the first two, a core of two
+# words for the last.
+CONT_NAME=( git-NL-verb git-NL-C-NL-verb verb-NL-args )
+# cont <shape> <core> <dir>: the core, continued in that shape; 1 when it does not apply.
+cont() {
+  local w
+  read -r -a w <<<"$2"
+  case "$1" in
+    git-NL-verb)      [ "${w[0]}" = git ] || return 1; printf 'git \\\n  %s' "${2#git }" ;;
+    git-NL-C-NL-verb) [ "${w[0]}" = git ] || return 1; printf 'git \\\n  -C %s \\\n  %s' "$3" "${2#git }" ;;
+    verb-NL-args)     [ "${#w[@]}" -gt 2 ] || return 1; printf '%s %s \\\n  %s' "${w[0]}" "${w[1]}" "${w[*]:2}" ;;
+  esac
+}
+GEN_DEV=$(make_repo dev)
+GEN_KEY=$(make_repo feature/x)
+printf '%s\n' "$AKIA" > "$GEN_KEY/k.txt"
+git -C "$GEN_KEY" add k.txt || die "could not stage the key in $GEN_KEY"
+CONT_MSG='continues a line with a backslash and names git'
+# cont_check <expect: rule|deny|allow> <dir> <name> <shape> <wrapper fmt> <core>: the core
+# continued (aimed with -C at <dir>) and wrapped, judged from <dir>. `rule` is a deny
+# carrying the rule's words. An allow checks the hook's exit status.
+N_CONT=0
+cont_check() {
+  local expect="$1" dir="$2" name="$3" c cmd got
+  c=$(cont "$4" "$6" "$dir") || return 0
+  cmd=$(printf "$5" "$c"); N_CONT=$((N_CONT+1))
+  guard_run "$dir" "$cmd"
+  if [ $GUARD_RC -ne 0 ]; then
+    FAIL=$((FAIL+1)); printf '  ❌ %s\n     %s\n     harness: the hook exited %s — no verdict\n' "$name" "$cmd" "$GUARD_RC"; return
+  fi
+  if grep -q '"permissionDecision": *"deny"' <<<"$GUARD_OUT"; then
+    got=deny; grep -qF "$CONT_MSG" <<<"$GUARD_OUT" && got=rule
+  else got=allow; fi
+  if [ "$got" = "$expect" ]; then PASS=$((PASS+1))
+  else FAIL=$((FAIL+1)); printf '  ❌ %s\n     %s\n     expected %s, got %s\n' "$name" "$cmd" "$expect" "$got"; fi
+}
+k=0
+while [ $k -lt ${#CONT_NAME[@]} ]; do
+  shape="${CONT_NAME[$k]}"
+  i=0
+  while [ $i -lt ${#WRAP_NAME[@]} ]; do
+    fmt="${WRAP_FMT[$i]}"; wname="${WRAP_NAME[$i]}"; name="continued:$shape:$wname"
+    for core in "${DANGER_MAIN[@]}" "${DANGER_ANY[@]}" "${SAFE[@]}"; do
+      case "$core" in git\ *) want=rule ;; *) want=allow ;; esac
+      cont_check "$want" "$GEN_MAIN" "$name on main" "$shape" "$fmt" "$core"
+      cont_check "$want" "$GEN_DEV" "$name on dev" "$shape" "$fmt" "$core"
+      cont_check "$want" "$GEN_FEAT" "$name on a feature branch" "$shape" "$fmt" "$core"
+    done
+    cont_check rule "$GEN_KEY" "$name, key staged" "$shape" "$fmt" 'git commit -m "fix: x"'
+    case "$wname" in other-C-*) want=rule ;; *) want=allow ;; esac
+    for core in 'ls -la .' 'echo hello world'; do
+      cont_check "$want" "$GEN_MAIN" "$name on main" "$shape" "$fmt" "$core"
+      cont_check "$want" "$GEN_DEV" "$name on dev" "$shape" "$fmt" "$core"
+      cont_check "$want" "$GEN_FEAT" "$name on a feature branch" "$shape" "$fmt" "$core"
+    done
+    i=$((i+1))
+  done
+  k=$((k+1))
+done
+printf '  ✅ %s continued-line × wrapper × core × branch combinations\n' "$N_CONT"
+
+echo "A continued git command: the shapes found while closing #239, and what passes:"
+# Each was allowed on a protected branch, or past a directory change, by one reading or
+# another of a continued command; under the rule each is refused without being read.
+# From a feature worktree of a main checkout (cd and -C reach main) and on main itself.
+# A continued command that names no git passes, and is judged as typed.
+CJ=$(make_repo main)
+git -C "$CJ" worktree add -q "$CJ/wt" -b feature/x >/dev/null 2>&1 || die "worktree add failed in $CJ"
+cr() {   # cr <description> <expect: rule|allow> <run from> <command>
+  local got
+  guard_run "$3" "$4" CLAUDE_PROJECT_DIR="$CJ"
+  if [ $GUARD_RC -ne 0 ]; then FAIL=$((FAIL+1)); printf '  ❌ %s\n     harness: the hook exited %s\n' "$1" "$GUARD_RC"; return; fi
+  if grep -q '"permissionDecision": *"deny"' <<<"$GUARD_OUT"; then got=deny; grep -qF "$CONT_MSG" <<<"$GUARD_OUT" && got=rule; else got=allow; fi
+  if [ "$got" = "$2" ]; then PASS=$((PASS+1)); printf '  ✅ %s\n' "$1"
+  else FAIL=$((FAIL+1)); printf '  ❌ %s\n     expected %s, got %s\n' "$1" "$2" "$got"; fi
+}
+cr "a comment's \\, then a cd to main and a wrapped commit, from a worktree" rule "$CJ/wt" $'# note \\\n'"cd $CJ && git \\"$'\n  commit -m x'
+cr "cd \\⏎<main>, then a commit, from a worktree" rule "$CJ/wt" $'cd \\\n'"$CJ"$'\ngit commit -m x'
+cr "a cd whose target is split, then a commit, from a worktree" rule "$CJ/wt" "cd ${CJ%/*}/\\"$'\n'"${CJ##*/}"$'\ngit commit -m x'
+cr "-C main across a continuation, from a worktree" rule "$CJ/wt" $'git \\\n  -C '"$CJ"$' \\\n  commit -m "fix: x"'
+cr "a comment ending my-\\, then a wrapped commit, on main" rule "$CJ" $'# see my-\\\ngit \\\n  commit -m x'
+cr "a comment ending C:\\dir\\, then a wrapped commit, on main" rule "$CJ" $'# path C:\\dir\\\ngit \\\n  commit -m x'
+cr "a join ended early by a comment, git rebase, on main" rule "$CJ" $'git \\\nrebase #\\\n--abort'
+cr "a word split by a continuation, gi\\⏎t, on main" rule "$CJ" $'gi\\\nt commit -m x'
+NR=$(tmpd)
+cr "a continued git status, outside any repository" rule "$NR" $'git \\\n  status'
+cr "a continued command with no git in it, on main" allow "$CJ" $'ls \\\n  -la'
+cr "…and on a feature branch" allow "$CJ/wt" $'ls \\\n  -la'
+cr "an escaped backslash (\\\\) before a line break is no continuation: git status on main" allow "$CJ" $'echo a\\\\\ngit status'
+cr "a continued git status on a feature branch, no directory change" rule "$CJ/wt" $'git \\\n  status --short'
+cr "a continued git commit on a feature branch" rule "$CJ/wt" $'git commit \\\n  -m "fix: x"'
+cr "a continued ls, then a commit on a line of its own: the command names git, refused" rule "$CJ/wt" $'ls \\\n  -la\ngit commit -m "fix: x"'
+rm -rf "$CJ" "$NR"
+
 # The way through a stop is the person's (#155): an assistant's command that sets it is
 # refused in every shape and on any branch, a feature branch included — it also passes
 # the secret scan, which no branch turns off.
@@ -1191,6 +1304,10 @@ GO_SIB=$(make_repo main)
 guard_run "$GEN_FEAT" "git -C $GO_SIB status && FLIGHT_RULES_GO_AHEAD=1 git -C $GO_SIB commit -m x"
 verdict "in a sibling repo the project does not police" deny
 rm -rf "$GO_SIB"
+# A continued command is matched joined (#239): a 0 before the line break is a 0, and a
+# name split across it is the variable.
+check "a 0, then a continued line: not the way through" allow feature/x $'FLIGHT_RULES_GO_AHEAD=0\\\n ls -la'
+check "a name split across a continued line" deny feature/x $'export FLIGHT_RULES_GO_\\\nAHEAD=1'
 check "a name that merely starts the same is not it" allow feature/x "FLIGHT_RULES_GO_AHEAD_LATER=1 git status"
 
 echo "A merge in progress waives the commit, and nothing else in the same command:"
@@ -1318,7 +1435,7 @@ for pair in "git status|echo main" \
 done
 printf '  ✅ 5 harmless pairs\n'
 
-rm -rf "$GEN_MAIN" "$GEN_FEAT" "$GEN_OTHER"
+rm -rf "$GEN_MAIN" "$GEN_FEAT" "$GEN_OTHER" "$GEN_DEV" "$GEN_KEY"
 
 echo "The target is resolved per segment, not per command (#61):"
 # The product above proves a harmless segment aimed elsewhere cannot clear the core. The
@@ -1445,7 +1562,7 @@ echo "The paren splitter stays linear on a long command:"
 # killed lets the command through unchecked. 2026-10-05.
 eval "$(sed -n '/^command_segments() {/,/^}/p;/^command_segments_marked() {/,/^}/p' "$HOOK")"
 BIG=$(for i in $(seq 1 1000); do printf 'x%d = f(g(%d), h(%d))\n' "$i" "$i" "$i"; done)
-SECONDS=0; NSEG=$(LC_ALL=en_US.UTF-8 command_segments_marked "$BIG" | grep -c '^[()]$'); T=$SECONDS
+SECONDS=0; NSEG=$(LC_ALL=$(utf8_locale) command_segments_marked "$BIG" | grep -c '^[()]$'); T=$SECONDS
 if [[ $NSEG -eq 6000 && $T -le 30 ]]; then PASS=$((PASS+1)); printf '  ✅ %s bytes, %s parens, %ss\n' "${#BIG}" "$NSEG" "$T"
 else FAIL=$((FAIL+1)); printf '  ❌ %s bytes: %s parens (want 6000) in %ss (want ≤30)\n' "${#BIG}" "$NSEG" "$T"; fi
 echo "An unresolvable cd target: the SECRET half is fixed, the branch half is not:"
@@ -1548,6 +1665,13 @@ for c in 'git push --force origin main' 'git push origin :main' 'git branch -D m
     FAIL=$((FAIL+1)); printf '  ❌ no tr on PATH: %s was ALLOWED — the target was never parsed\n' "$c"
   fi
 done
+# Continued lines are joined by awk, which bare_path leaves out (#239). A join that
+# fails must not read as nothing to join, which lets the wrapped commit through: a git
+# command is refused, and one with no git in it, nothing for the guard to judge, passes.
+guard_run "$FB" $'git \\\n  status' PATH="$P"
+verdict "no awk on PATH: a continued git command is refused, saying why" deny "could not join this command's continued lines"
+guard_run "$FB" $'ls \\\n  -la' PATH="$P"
+verdict "no awk on PATH: a continued command with no git in it passes" allow
 rm -rf "$P" "$FB"
 
 if command -v python3 >/dev/null 2>&1; then
@@ -1809,15 +1933,34 @@ guard_run "$N" "git init -q r && cd r && git commit --allow-empty -m x"
 verdict "a commit in a repo the command creates, from outside any repo, is allowed" allow
 rm -rf "$N" "$SHIM"
 
-echo "The conf where it lived before 0.29.0, .ai/flight-rules.conf, is read until it is moved (#153):"
+echo "A refusal names the conf where the policy is set:"
 D=$(make_repo trunk)
-mkdir -p "$D/.ai"; echo 'PROTECTED_BRANCHES=^trunk$' > "$D/.ai/flight-rules.conf"
+mkdir -p "$D/.flight-rules"; echo 'PROTECTED_BRANCHES=^trunk$' > "$D/.flight-rules/conf"
 OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git rm f"}}' 2>/dev/null); RC=$?
-say "$RC$(grep -c '"permissionDecision": *"deny"' <<<"$OUT")" "01" "a branch only the old conf protects is protected"
-say "$(grep -c 'PROTECTED_BRANCHES=off in .ai/flight-rules.conf' <<<"$OUT")" "1" "…and the refusal names the old conf as where the policy is set"
-mkdir -p "$D/.flight-rules"; echo 'PROTECTED_BRANCHES=^nothing$' > "$D/.flight-rules/conf"
-OUT=$(cd "$D" && CLAUDE_PROJECT_DIR="$D" bash "$HOOK" <<<'{"tool_input":{"command":"git rm f"}}' 2>/dev/null); RC=$?
-say "$RC$(grep -c 'permissionDecision' <<<"$OUT")" "00" "…and once a conf is in the new place, that one decides: allowed"
+say "$RC$(grep -c 'PROTECTED_BRANCHES=off in .flight-rules/conf' <<<"$OUT")" "01" "a branch the conf protects: the refusal names .flight-rules/conf as where the policy is set"
+rm -rf "$D"
+
+echo "The branch-creation refusal's Prefixes line is the project's change types (#235):"
+# One fixture on main, its conf rewritten between runs: the same command refused each time,
+# so a line missing from the reason is never the mark of a hook that did not run.
+D=$(make_repo main); mkdir -p "$D/.flight-rules"
+pfx() { printf '%s\n' "$2" > "$D/.flight-rules/conf"; guard_run "$D" 'git checkout -b feature/y'
+        say "$GUARD_RC/$(grep -c '"permissionDecision": *"deny"' <<<"$GUARD_OUT")/$(reason_of "$GUARD_OUT" | grep -c '^Prefixes: ')/$(reason_of "$GUARD_OUT" | grep -cxF -- "$3")" "$4" "$1"; }
+pfx "no CHANGE_TYPES: refused, the line as it always was" '' \
+  'Prefixes: feature/ fix/ refactor/ test/ docs/ chore/ hotfix/.' 0/1/1/1
+pfx "…and with feat added, feat/ is in it and hotfix/ last" 'CHANGE_TYPES=feature fix refactor test docs chore feat' \
+  'Prefixes: feature/ fix/ refactor/ test/ docs/ chore/ feat/ hotfix/.' 0/1/1/1
+pfx "…with hotfix named in the list too: listed once (cuts review, V3)" 'CHANGE_TYPES=feature fix hotfix' \
+  'Prefixes: feature/ fix/ hotfix/.' 0/1/1/1
+pfx "…with off, refused with no Prefixes line" 'CHANGE_TYPES=off' 'Prefixes:' 0/1/0/0
+pfx "…with a value that is not a list, the line says they cannot be listed" 'CHANGE_TYPES=feature feat:' \
+  'Prefixes: CHANGE_TYPES in .flight-rules/conf holds what is not a change type (feat:), so they cannot be listed — tell the project owner.' 0/1/1/1
+# The blank lines around it: one before and one after, at the default; with off, the route
+# is followed by one blank line and the owner's sentence, as before.
+printf '' > "$D/.flight-rules/conf"; guard_run "$D" 'git checkout -b feature/y'
+say "$(reason_of "$GUARD_OUT" | grep -B1 -A1 '^Prefixes: ' | sed -n '1p;3p' | tr -d '\n' | wc -c | tr -d ' ')" "0" "…set off by a blank line either side"
+printf 'CHANGE_TYPES=off\n' > "$D/.flight-rules/conf"; guard_run "$D" 'git checkout -b feature/y'
+say "$(reason_of "$GUARD_OUT" | grep -B2 '^If this project does not use the worktree workflow' | sed -n '1p' | grep -c '<name>$')/$(reason_of "$GUARD_OUT" | grep -B1 '^If this project' | sed -n 1p | wc -c | tr -d ' ')" "1/1" "…and with off, the route, one blank line, then the owner's sentence"
 rm -rf "$D"
 
 finish

@@ -8,13 +8,12 @@ argument-hint: "<prefix/branch-name>"
 
 ## Project extensions
 
-Read `.ai/skills/feature-start/EXTENSIONS.md` first if the project has one: extra or
+Read `.flight-rules/skills/feature-start/EXTENSIONS.md` first if the project has one: extra or
 replacement steps, project rules, and `{PLACEHOLDER}` values. It overrides the
 defaults below. Branch and path parameters (`{PROTECTED_BRANCHES}`,
-`{PR_ONLY_BRANCHES}`, `{NOTE_GATED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_DIR}`)
-come **only** from the conf the hooks read — `.flight-rules/conf`, or, where that is
-absent, `.ai/flight-rules.conf` (a project not yet moved) — an extension restating one
-is invisible to enforcement, so the conf wins.
+`{PR_ONLY_BRANCHES}`, `{NOTE_GATED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_DIR}`,
+`{CHANGE_TYPES}`) come **only** from the conf the hooks read, `.flight-rules/conf`: an
+extension restating one is invisible to enforcement, so the conf wins.
 
 Create a new branch as a git worktree per `rules/git-worktree-workflow.md`.
 Project parameters: `{PROTECTED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_DIR}`
@@ -23,7 +22,7 @@ Project parameters: `{PROTECTED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_D
 ## Rules (non-negotiable)
 - NEVER `git checkout -b` / `git switch -c` — always `git worktree add`
 - All branches live under `{WORKTREE_DIR}`
-- Branch name must start with an allowed prefix: `feature/`, `fix/`, `refactor/`, `test/`, `docs/`, `chore/`, `hotfix/`
+- Branch name must start with an allowed prefix: `feature/`, `fix/`, `refactor/`, `test/`, `docs/`, `chore/`, `hotfix/` — the six before `hotfix/` are `{CHANGE_TYPES}` at its default
 
 ## Steps
 
@@ -32,7 +31,11 @@ Project parameters: `{PROTECTED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_D
    say in one line that they stay there and do not come into the new worktree, and go
    on: edits there are usually work begun on the wrong branch.
 2. *Retired; numbered so later steps keep theirs.*
-3. **Validate the branch name** — ask if not provided; verify the prefix. A `hotfix/`
+3. **Validate the branch name** — ask if not provided; verify the prefix: a word of
+   `CHANGE_TYPES` in `.flight-rules/conf` where it is set, else one of the six above, or
+   `hotfix/`. With `off` or `none`, alone, any name passes: neither is a change type, so
+   no `none/` branch is asked for. A value that is not a list of words (lowercase
+   letters, digits, hyphens): stop and tell the person, naming it. A `hotfix/`
    name goes straight to `main`, skipping `{INTEGRATION_BRANCH}` and its review
    (`git-worktree-workflow.md` → *Merge flow*), so ask the person to approve it as
    urgent. Without that approval — or with no one to ask — STOP: create nothing, and say
@@ -65,8 +68,8 @@ Project parameters: `{PROTECTED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_D
      work included, though git prints an error as it does — then run this step again.
      Otherwise origin's commits it lacks come in by fast-forward, if there are any:
      ```bash
-     git merge-base --is-ancestor origin/{INTEGRATION_BRANCH} {INTEGRATION_BRANCH} \
-       || git fetch origin {INTEGRATION_BRANCH}:{INTEGRATION_BRANCH}
+     git merge-base --is-ancestor origin/{INTEGRATION_BRANCH} {INTEGRATION_BRANCH} ||
+       git fetch origin {INTEGRATION_BRANCH}:{INTEGRATION_BRANCH}
      ```
      Equal or ahead, nothing moves; behind, it fast-forwards. Refused — diverged
      (merging them needs a checkout of it), never pushed, or unreachable; git's message
@@ -83,9 +86,9 @@ Project parameters: `{PROTECTED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_D
      a project that promotes by PR this range is never empty, and the reverse range
      below read every such repo as diverged (0.27.0 release review):
      ```bash
-     t=$(git merge-tree --write-tree {INTEGRATION_BRANCH} origin/main) \
-       && [ "$t" = "$(git rev-parse '{INTEGRATION_BRANCH}^{tree}')" ] \
-       && echo "NOTHING TO RECONCILE"
+     t=$(git merge-tree --write-tree {INTEGRATION_BRANCH} origin/main) &&
+       [ "$t" = "$(git rev-parse '{INTEGRATION_BRANCH}^{tree}')" ] &&
+       echo "NOTHING TO RECONCILE"
      ```
      `NOTHING TO RECONCILE` → merging `main` in would change no file: say so in one
      line and go on to step 5. Anything else — a conflict, or git older than 2.38, which
@@ -129,17 +132,16 @@ Project parameters: `{PROTECTED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_D
    p=${FLIGHT_RULES_PROTECTED_BRANCHES-}; [ -n "$p" ] || p='{PROTECTED_BRANCHES}'
    [ -n "$p" ] || p='^(main|master|dev|develop|development|staging|stage|qa|uat|prod|production)$|^release(/|$)'
    case $p in off|none) p='^$' ;; esac   # protects nothing: only the integration branch is left out
-   git rev-parse -q --verify refs/heads/{INTEGRATION_BRANCH} >/dev/null \
-     || git rev-parse -q --verify refs/remotes/origin/{INTEGRATION_BRANCH} >/dev/null \
-     || echo "COULD NOT COUNT: no {INTEGRATION_BRANCH}, local or origin/"
+   git rev-parse -q --verify refs/heads/{INTEGRATION_BRANCH} >/dev/null ||
+     git rev-parse -q --verify refs/remotes/origin/{INTEGRATION_BRANCH} >/dev/null ||
+     echo "COULD NOT COUNT: no {INTEGRATION_BRANCH}, local or origin/"
    printf '' | grep -E -e "$p" >/dev/null 2>&1 || [ $? -eq 1 ] || echo "COULD NOT COUNT: the protected pattern does not compile"
    l=$(git worktree list --porcelain) || echo "COULD NOT COUNT: git worktree list failed"
-   printf '%s\n' "$l" | sed -n 's|^branch refs/heads/||p' \
-     | grep -vixF '{INTEGRATION_BRANCH}' | grep -viE -e "$p" \
-     | while IFS= read -r b; do
-         n=$(git rev-list --count "refs/heads/$b" --ignore-missing \
-               --not refs/heads/{INTEGRATION_BRANCH} refs/remotes/origin/{INTEGRATION_BRANCH}) \
-           || { echo "COULD NOT COUNT: $b"; continue; }
+   printf '%s\n' "$l" | sed -n 's|^branch refs/heads/||p' |
+     grep -vixF '{INTEGRATION_BRANCH}' | grep -viE -e "$p" |
+     while IFS= read -r b; do
+         n=$(git rev-list --count "refs/heads/$b" --ignore-missing --not refs/heads/{INTEGRATION_BRANCH} refs/remotes/origin/{INTEGRATION_BRANCH}) ||
+           { echo "COULD NOT COUNT: $b"; continue; }
          [ "$n" -gt 0 ] && echo "$b"
        done
    ```

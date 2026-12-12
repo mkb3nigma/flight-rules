@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+[ "${FLIGHT_RULES_OWN_CHECK:-}" = post-merge ] || { [ -r "${0%"${0##*/}"}./flight-rules-chain.sh" ] && . "${0%"${0##*/}"}./flight-rules-chain.sh"; } || echo "flight-rules: ${0%"${0##*/}"}flight-rules-chain.sh is missing or unreadable, so no project hook named ${0##*/} runs after this one — restore it (flight-rules' install.sh --from <its hooks/git>) and commit it with the hooks" >&2; unset FLIGHT_RULES_OWN_CHECK
 # post-merge hook — cleanup reminder after merging into the integration branch.
 #   1. Flags worktrees whose branch is now merged (stale — remove them)
 #      and what still runs from each: processes, Compose containers (#109)
@@ -22,16 +23,7 @@ read_conf() {
     | sed -E 's/[[:space:]]+#.*$//; s/[[:space:]]+$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/' \
     | tail -1
 }
-# .ai/flight-rules.conf is where the conf lived before 0.29.0, read while a project has
-# not moved it (#153).
-_conf() {
-  local t; t=$(git rev-parse --show-toplevel)
-  if [ ! -f "$t/.flight-rules/conf" ] && [ -f "$t/.ai/flight-rules.conf" ]; then
-    read_conf "$1" "$t/.ai/flight-rules.conf"
-  else
-    read_conf "$1" "$t/.flight-rules/conf"
-  fi
-}
+_conf() { read_conf "$1" "$(git rev-parse --show-toplevel)/.flight-rules/conf"; }
 INTEGRATION_BRANCH=$(_conf INTEGRATION_BRANCH)
 INTEGRATION_BRANCH="${INTEGRATION_BRANCH:-main}"  # project parameter: {INTEGRATION_BRANCH}
 # {PROTECTED_BRANCHES}: which branches must never be offered for deletion. This used
@@ -44,17 +36,43 @@ INTEGRATION_BRANCH="${INTEGRATION_BRANCH:-main}"  # project parameter: {INTEGRAT
 PROTECTED_RE="${FLIGHT_RULES_PROTECTED_BRANCHES:-$(_conf PROTECTED_BRANCHES)}"
 PROTECTED_RE="${PROTECTED_RE:-^(main|master|dev|develop|development|staging|stage|qa|uat|prod|production)$|^release(/|$)}"
 case "$PROTECTED_RE" in off|none) PROTECTED_RE='^$' ;; esac
+# A pattern that does not compile fails closed (below): every branch is kept. It is
+# named once, in the hook's own words; unprobed, grep printed its own error after every
+# merge and the note said "none to delete ✓", which hid the cause (#176).
+# match_rc <subject> <pattern>: grep -qiE's status — 0 a match, 1 none — and 2 when
+# the pattern does not compile, to grep or to bash's regcomp. GNU grep takes a
+# glob-shaped `*-prod` or an unclosed `{1` literally (3.8 and later warn, older ones say
+# nothing), where regcomp refuses it on Linux and macOS alike (#176). Stderr is not
+# read: an old GNU grep's GREP_OPTIONS notice says nothing about the pattern, and read
+# as one it named the default broken (#176 fix review, E1). pre-push's and the ref
+# gate's, verbatim (install.test.sh compares): this was a third wording of the rule
+# (0.30.0 code-design check, K1).
+match_rc() {
+    local r=0
+    [[ x =~ $2 ]] 2>/dev/null || r=$?
+    [ "$r" -eq 2 ] && return 2
+    r=0; printf '%s' "$1" | grep -qiE -e "$2" 2>/dev/null || r=$?
+    return "$r"
+}
+# unreadable <pattern>: 0 when the pattern does not compile.
+unreadable() { local r=0; match_rc "" "$1" || r=$?; [[ $r -eq 2 ]]; }
+BAD_KEY=""; BAD_PATTERN=""
+if [[ "$PROTECTED_RE" != '^$' ]] && unreadable "$PROTECTED_RE"; then
+  BAD_KEY=PROTECTED_BRANCHES; BAD_PATTERN=$PROTECTED_RE; PROTECTED_RE='.'
+fi
 # A PR-only branch is protected here too, whatever PROTECTED_BRANCHES names: the ref
 # gate keeps main PR-only by default, and a project that left main out of
 # PROTECTED_BRANCHES had it offered for deletion, marked just merged, after merging main
 # in (#128). With the policy off, nothing is PR-only, as the ref gate reads it. A pattern
-# grep cannot read fails closed, as the ref gate reads one: every branch is kept, and
+# that does not compile fails closed, as the ref gate reads one: every branch is kept, and
 # none is offered for deletion until it is fixed (security review of #128).
 _pro="${FLIGHT_RULES_PR_ONLY_BRANCHES:-$(_conf PR_ONLY_BRANCHES)}"; _pro="${_pro:-^main\$}"
 case "$_pro" in off|none) ;; *)
   if [[ "$PROTECTED_RE" != '^$' ]]; then
-    printf '' | grep -E -e "$_pro" >/dev/null 2>&1
-    if [[ $? -eq 2 ]]; then PROTECTED_RE='.'; else PROTECTED_RE="($PROTECTED_RE)|($_pro)"; fi
+    if unreadable "$_pro"; then
+      [[ -n "$BAD_KEY" ]] || { BAD_KEY=PR_ONLY_BRANCHES; BAD_PATTERN=$_pro; }
+      PROTECTED_RE='.'
+    else PROTECTED_RE="($PROTECTED_RE)|($_pro)"; fi
   fi ;;
 esac
 NOTE_PATH='.claude/post-merge-note.md'  # where the note is written (and printed; no
@@ -75,6 +93,8 @@ shq() {
     *) printf '%s' "$1" ;;
   esac
 }
+BAD_LINE=""
+[[ -n "$BAD_KEY" ]] && BAD_LINE="⚠ $BAD_KEY $(shq "$BAD_PATTERN") is not a pattern that compiles: every branch is kept as protected, and no worktree or branch is listed for cleanup until it is fixed."
 
 CURRENT_BRANCH=$(git branch --show-current 2>/dev/null)
 [[ "$CURRENT_BRANCH" != "$INTEGRATION_BRANCH" ]] && exit 0
@@ -85,7 +105,8 @@ NOTE_FILE="$REPO_ROOT/$NOTE_PATH"
 # A feature merge is only a topic branch actually merged IN: a merge commit whose
 # second parent is NOT the tip of a protected branch. Skip fast-forwards (no merge
 # commit, or one made elsewhere) and back-merges of a protected branch into the integration branch (routine
-# reconcile/maintenance) — those print nothing.
+# reconcile/maintenance) — those print no cleanup block; a pattern that does not
+# compile is still named (below).
 _merged_in=$(git rev-parse -q --verify 'HEAD^2' 2>/dev/null || echo "")
 is_feature_merge() {
   [[ -z "$_merged_in" ]] && return 1            # fast-forward / not a merge commit
@@ -201,19 +222,33 @@ done < <(git worktree list --porcelain 2>/dev/null)
 # stopped: a shell the owner has open there is no leftover, and the reader of the note
 # cannot tell a check's server from someone's editor.
 #
+# A process is named by its program, never its arguments: the command line is read to
+# decide what belongs to the worktree, but an argument can hold a secret, and the note
+# reaches the screen and a file left in the checkout (2026-12-06: a status-line script's access
+# token in a curl header was printed). ucomm, not comm: macOS's comm is argv[0], which
+# a process sets to anything; ucomm is the executable's name there, and on Linux the
+# same as comm, the task name.
+#
 # Read once per merge, here in the hook's own shell — a cache filled inside $(…) is
 # thrown away with the subshell, and was (0.27.0 review) — and only when a worktree is
 # listed. A tool that fails is said once, above the worktrees, never read as "nothing
 # running": an empty list is what a clean worktree looks like too.
 #   processes: `ps`; on Linux with no working ps, /proc/<pid>/cmdline.
+#   program names: `ps -o ucomm`, else /proc/<pid>/comm, read after the command lines:
+#     a process that exited between the two reads is listed with its program not
+#     known, and one that started between them is not listed.
 #   working directories: /proc/<pid>/cwd, else `lsof -b` (macOS; -b so a dead network
 #     mount cannot hang the merge), else none and said so.
 #   containers: `docker ps -a`, only when docker is installed, and given 3 seconds —
 #     a daemon that is down or starting can hang it, and macOS has no timeout(1).
-PROCS=""; CWDS=""; RUN_ERR=""; CONTAINERS=""; DOCKER_ERR=""
+PROCS=""; PROGS=""; CWDS=""; RUN_ERR=""; CONTAINERS=""; DOCKER_ERR=""
 load_running() {
   local rc=0 p c
   PROCS=$(ps ax -o pid= -o etime= -o command= 2>/dev/null) || rc=$?
+  PROGS=$(ps ax -o pid= -o ucomm= 2>/dev/null) || PROGS=""
+  if [[ -z "$PROGS" && -r /proc/self/comm ]]; then
+    PROGS=$(for p in /proc/[0-9]*; do IFS= read -r c < "$p/comm" 2>/dev/null && printf '%s %s\n' "${p#/proc/}" "$c"; done)
+  fi
   if [[ $rc -ne 0 || -z "$PROCS" ]]; then
     PROCS=""
     if [[ -r /proc/self/cmdline ]]; then
@@ -262,7 +297,8 @@ load_containers() {
 # process after it fell out of the note (fifth review, 2026-10-24).
 AWK_Q='function q(s,   t, n, i, part, ok) { ok = (s != "" && substr(s, 1, 1) != "=" && substr(s, 1, 1) != "~"); for (i = 1; ok && i <= length(s); i++) if (!index("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._/@+,:-", substr(s, i, 1))) ok = 0; if (ok) return s; n = split(s, part, "\047"); t = "\047" part[1]; for (i = 2; i <= n; i++) t = t "\047\\\047\047" part[i]; return t "\047" }
 '
-# running_from <worktree>: the lines for it. A path in a command line counts only at
+# running_from <worktree>: the lines for it, each a pid, its running time and its
+# program, the base name of PROGS' entry for it. A path in a command line counts only at
 # the start of a word (after a space, =, or a quote), so /mnt/x/wt does not name /x/wt.
 # A command line holding a byte that is not UTF-8 is found by its cwd only: macOS ps
 # escapes the rest of such a line, so a non-ASCII path in it does not read as itself.
@@ -271,7 +307,7 @@ AWK_Q='function q(s,   t, n, i, part, ok) { ok = (s != "" && substr(s, 1, 1) != 
 running_from() {
   local d="$1" p
   d="${d%/}"; p=$(cd "$d" 2>/dev/null && pwd -P) || p="$d"
-  printf '%s\n--\n%s\n' "$CWDS" "$PROCS" | D="$d" P="$p" SELF="$$" NOPS="${PROCS:+0}" awk "$AWK_Q"'
+  printf '%s\n--\n%s\n--\n%s\n' "$CWDS" "$PROGS" "$PROCS" | D="$d" P="$p" SELF="$$" NOPS="${PROCS:+0}" awk "$AWK_Q"'
     function under(s) { return s == ENVIRON["D"] || s == ENVIRON["P"] || index(s, ENVIRON["D"] "/") == 1 || index(s, ENVIRON["P"] "/") == 1 }
     function at(s, x,   i, j, c) {
       j = 0
@@ -282,17 +318,27 @@ running_from() {
       return 0
     }
     function names(s) { s = s " "; return at(s, ENVIRON["D"] "/") || at(s, ENVIRON["D"] " ") || at(s, ENVIRON["P"] "/") || at(s, ENVIRON["P"] " ") }
-    !body && $0 == "--" { body = 1; next }
+    sec < 2 && $0 == "--" { sec++; next }
     # A row whose pid is not digits, or whose time is not ps etime, is not a process:
     # it is the rest of a name that held a newline, and its fields would be printed
     # unquoted (security review, 2026-10-24). Newlines are spaces where /proc is read.
     function only(s, set,   i) { if (s == "") return 0; for (i = 1; i <= length(s); i++) if (!index(set, substr(s, i, 1))) return 0; return 1 }
-    !body { pid = $1; sub(/^[^ ]+ /, ""); if (only(pid, "0123456789") && under($0)) cwd[pid] = 1; next }
+    sec == 0 { pid = $1; sub(/^[^ ]+ /, ""); if (only(pid, "0123456789") && under($0)) cwd[pid] = 1; next }
+    # By index and substr, not a regex: a name cut at 16 bytes can end in half a UTF-8
+    # character, and macOS awk dies on such a byte in a bracket (see AWK_Q).
+    sec == 1 {
+      pid = $1; if (!only(pid, "0123456789") || (pid in prog)) next
+      n = substr($0, index($0, pid) + length(pid))
+      while (substr(n, 1, 1) == " ") n = substr(n, 2)
+      while (n != "" && substr(n, length(n)) == " ") n = substr(n, 1, length(n) - 1)
+      while ((i = index(n, "/")) > 0) n = substr(n, i + 1)
+      prog[pid] = n; next
+    }
     {
       pid = $1; if (!only(pid, "0123456789") || pid == ENVIRON["SELF"]) next
       if ($2 != "?" && !(only($2, "0123456789:-") && index($2, ":"))) next
       cmd = $0; sub(/^[ \t]*[0-9]+[ \t]+[^ \t]+[ \t]+/, "", cmd)
-      if (cwd[pid] || names(cmd)) { printf "    pid %s, up %s: %s\n", pid, $2, q(substr(cmd, 1, 120)); done[pid] = 1 }
+      if (cwd[pid] || names(cmd)) { printf "    pid %s, up %s: %s\n", pid, $2, (prog[pid] != "") ? q(prog[pid]) : "(program not known)"; done[pid] = 1 }
     }
     END { if (ENVIRON["NOPS"] == "") for (pid in cwd) if (!done[pid] && pid != ENVIRON["SELF"]) printf "    pid %s (command not known: ps failed)\n", pid }'
 }
@@ -339,13 +385,14 @@ if ! git check-ignore -q "$NOTE_PATH" 2>/dev/null \
     && printf '/%s\n' "$NOTE_PATH" >> "$_ex" 2>/dev/null || true
 fi
 {
-  # Every name from outside the hook — a branch, a path, an upstream, a command line, a
+  # Every name from outside the hook — a branch, a path, an upstream, a program, a
   # container, docker's own words — goes through shq, on every line, not only the
   # commands: a whole note gets pasted, and a name holding ; or a backtick ran what
   # followed it on whatever line it sat (security review, 2026-10-24). The header lost
   # its backticks: pasted, `name` is a command substitution.
   echo "## Post-merge to $(shq "$INTEGRATION_BRANCH"): $(shq "$MERGED_BRANCH")"
   echo ""
+  [[ -n "$BAD_LINE" ]] && { echo "$BAD_LINE"; echo ""; }
 
   if [[ ${#STALE_WORKTREES[@]} -gt 0 ]]; then
     echo "### ⚠ Worktrees still present (remove after confirming work is merged):"
@@ -359,11 +406,16 @@ fi
       wt_branch=$(git -C "$wt" branch --show-current 2>/dev/null || echo "?")
       echo "  Branch: $(shq "$wt_branch")  →  $(shq "$rel")"
       _run=$(running_from "$wt"; containers_from "$wt")
-      # Read, never run: a byte that is not UTF-8 in a command line is dropped, so the note
+      # Read, never run: a byte that is not UTF-8 in a name is dropped, so the note
       # stays text (inside '…' quoting, removing a byte cannot change how a line parses).
-      # Without iconv, or if it prints nothing, the lines stay as they were.
-      _clean=$(printf '%s\n' "$_run" | iconv -f UTF-8 -t UTF-8 -c 2>/dev/null) && [[ -n "$_clean" ]] && _run=$_clean
-      _run=$(printf '%s\n' "$_run" | grep -v '^$' || true)
+      # Without iconv, or if it prints nothing, the lines stay as they were. iconv -c
+      # exits 0 or 1 having dropped a byte, by build, not by version (1 on Ubuntu 26.04's
+      # and Fedora 40's glibc; 0 on Ubuntu 24.04's, macOS's and musl's), so both count as
+      # done: read as a failure, the raw line went on, and on Linux the process was left
+      # out of the note (0.30.0 mutation run, M29). grep -a: GNU grep drops a line it
+      # reads as binary.
+      _clean=$(printf '%s\n' "$_run" | iconv -f UTF-8 -t UTF-8 -c 2>/dev/null; [ $? -le 1 ]) && [[ -n "$_clean" ]] && _run=$_clean
+      _run=$(printf '%s\n' "$_run" | grep -a -v '^$' || true)
       if [[ -n "$_run" ]]; then
         echo "  Still running from it, or left by it — stop or remove what a check started there before removing the worktree — docker compose down from its directory, or docker rm and the container id; ask before stopping anything you did not start:"
         echo "$_run"
@@ -373,7 +425,7 @@ fi
       # followed: `x';touch${IFS}PWNED;'` is a valid branch (fix review, 2026-10-24, Q2).
       printf '  git worktree remove %s\n' "$(shq "$rel")"
     done
-  else
+  elif [[ -z "$BAD_LINE" ]]; then
     echo "### Worktrees: none stale ✓"
   fi
 
@@ -396,7 +448,7 @@ fi
         [[ -n "$branch" ]] && note_branch "$branch"
       done <<< "$PREVIOUSLY_MERGED"
     fi
-  else
+  elif [[ -z "$BAD_LINE" ]]; then
     echo "### Branches: none to delete ✓"
   fi
 } > "$NOTE_FILE"
@@ -407,7 +459,8 @@ fi
 # and what earlier merges left as one count line. Re-listing every earlier worktree and
 # branch on every merge, and the whole note on every pull, was noise that hid the new
 # line (hooks review H21, 2026-10-28; MISSION.md principle 5). A pull, a fast-forward or
-# a back-merge of a protected branch prints nothing; the file has everything. At most 40 lines.
+# a back-merge of a protected branch prints nothing but the line naming a pattern that
+# does not compile (below); the file has everything. At most 40 lines.
 PRINT=""
 if is_feature_merge; then
   # Read back from the note, not worked out again: the process list is read once.
@@ -429,6 +482,9 @@ if is_feature_merge; then
   fi
   [[ -n "$PRINT" ]] && PRINT="## Post-merge to $(shq "$INTEGRATION_BRANCH"): $(shq "$MERGED_BRANCH")"$'\n'"$PRINT"
 fi
+# A pattern that cannot be read is said on every merge, feature or not, until it is
+# fixed: it is a fault in the conf, not a healthy run (#176).
+[[ -n "$BAD_LINE" ]] && PRINT="$BAD_LINE"$'\n'"$PRINT"
 if [[ -n "$PRINT" ]]; then
   echo ""
   _n=$(printf '%s' "$PRINT" | wc -l | tr -d ' ')

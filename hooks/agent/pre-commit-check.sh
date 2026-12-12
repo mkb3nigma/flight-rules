@@ -41,6 +41,31 @@ shq() {
     *) printf '%s' "$1" ;;
   esac
 }
+# change_types <CHANGE_TYPES value>: the project's change types, the words a branch name
+# (<type>/<slug>) and a commit subject (<type>:) start with (#235). Sets CT_WORDS (the
+# list, single-spaced; the default where the value is empty), CT_OFF (1 for `off` or
+# `none` alone) and CT_BAD (the words that are not a change type); returns 1 when CT_BAD
+# is not empty, so under set -e it is called only inside an `if`. One bad word breaks the
+# whole value: a list missing the word its owner meant to add is a guess, not the
+# project's rule. Letters spelled out, as shq's are: a range follows the locale. set -f:
+# a `*` in the value stays a word, not file names. The one definition of the default
+# list; commit-msg and the doctor carry this function verbatim (merge-gate.test.sh and
+# flight-rules-doctor.test.sh compare), and docs-consistency.test.sh ties the prose
+# copies of the default to the def= line.
+change_types() {
+  local def='feature fix refactor test docs chore' w IFS=$' \t\n'
+  CT_WORDS=""; CT_OFF=0; CT_BAD=""
+  set -f; set -- ${1//,/ }; [ $# -gt 0 ] || set -- $def; set +f
+  if [ $# -eq 1 ]; then case "$1" in off|none) CT_OFF=1; return 0 ;; esac; fi
+  for w in "$@"; do
+    case "$w" in
+      off|none|[!abcdefghijklmnopqrstuvwxyz]*|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) CT_BAD="$CT_BAD $w" ;;
+      *) CT_WORDS="$CT_WORDS $w" ;;
+    esac
+  done
+  CT_WORDS="${CT_WORDS# }"; CT_BAD="${CT_BAD# }"
+  [ -z "$CT_BAD" ]
+}
 #
 # The default covers the branch names teams protect in practice, across the common
 # conventions (git-flow's develop, release trains, QA/UAT gates), because the guard
@@ -102,6 +127,42 @@ if ! COMMAND=$(printf '%s' "$INPUT" | json_command); then
   exit 0
 fi
 
+# ── A command that continues a line (#239) ───────────────────────────────────
+# Bash removes a `\` and the newline after it, so `git \⏎ commit -m x` runs `git commit`;
+# read line by line, it was `git` and then `commit -m x`, no section saw a commit, and an
+# assistant's wrapped commit landed on a protected branch that is not PR-only. Where bash
+# joins a line depends on its whole grammar — not in a comment, inside single quotes or a
+# quoted heredoc body — and five rounds of security review each beat the reading before
+# (comment and quote walks, every join of every run from every directory, then a joined
+# reading on a feature branch). So the guard does not read such a command at all: an
+# assistant's command that continues a line and names git is refused, on any branch
+# (owner, D70 a, 2026-12-09). The refusal gives the routes: no `\` at a line's end, a long
+# message or body in a file, and text that only mentions git written by another tool
+# (D81 a: "write the git command on one line" was wrong for a heredoc or a gh body).
+# A continued line is one ending in an odd run of `\`; an even run is an escaped
+# backslash. JOINED is the command with every continued line joined to the next, read
+# for two things only: whether git is named (`gi\⏎t` is git), and the go-ahead variable,
+# whose name or value a continuation can split. CONT_GIT is 1 for a continued command
+# that names git as a word, typed or joined; a continued command with no git in it is not
+# this rule's, and is judged as typed. awk, in the C locale: bash 3.2's own string
+# replacement runs super-linearly under UTF-8 (command_segments_marked says how far), and
+# the fork is spent only on a command that holds a continuation. A join that fails is
+# refused where the command names git, as an unread input is.
+JOINED=""; CONT_GIT=0
+GIT_WORD_RE='(^|[^[:alnum:]_.-])git([^[:alnum:]_.-]|$)'
+case "$COMMAND" in
+  *\\$'\n'*)
+    if ! JOINED=$(LC_ALL=C awk '{ if (match($0, /\\+$/) && RLENGTH % 2 == 1) printf "%s", substr($0, 1, length($0) - 1); else print }' <<<"$COMMAND"); then
+      JOINED=""
+      if [[ "$COMMAND" == *git* ]]; then
+        deny "⛔ BLOCKED: the flight-rules guard could not join this command's continued lines (awk failed), so it cannot tell what the command runs. Check that awk runs here (the secret scan needs it too), then run the command again. A person who means the command runs it themselves: this guard reads only an assistant's commands."
+        exit 0
+      fi
+    fi
+    # Only even runs of `\`: an escaped backslash, and no line is continued.
+    [[ "$JOINED" == "$COMMAND" ]] && JOINED="" ;;
+esac
+
 # ── The way through every stop is the person's (#155) ─────────────────────────
 # Every git hook that stops prints `FLIGHT_RULES_GO_AHEAD=1 <the command>`, and an assistant
 # reads the same box. Going ahead is the person's decision (MISSION.md): an assistant
@@ -113,7 +174,9 @@ fi
 # — so text that names it with a value is refused too: the prose trade the guard
 # already accepts (hooks/README.md). A name built at run time is reached only on purpose.
 GO_AHEAD_RE='FLIGHT_RULES_GO_AHEAD[+]?=([^0[:space:];&|)]|0[^[:space:];&|)])'
-if [[ "$COMMAND" =~ $GO_AHEAD_RE ]]; then
+# A continued command is matched joined, not as typed: `=0\⏎` is a 0 to bash, and a `\`
+# to the pattern; `FLIGHT_RULES_GO_\⏎AHEAD=1` is the variable.
+if [[ "${JOINED:-$COMMAND}" =~ $GO_AHEAD_RE ]]; then
   deny "⛔ BLOCKED: this command sets FLIGHT_RULES_GO_AHEAD.
 
 That variable is the way through a flight-rules stop, and going ahead is the person's decision, not an assistant's — even when they tell you to go ahead. Tell them what the stop said and what it would pass, and give them the command to run themselves:
@@ -145,6 +208,15 @@ fi
 # because the run must begin immediately after `git`.
 NORM_SED='s/git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--(git-dir|work-tree|namespace|exec-path|super-prefix|config-env|attr-source)([=][^[:space:]]*|[[:space:]]+[^[:space:]]+)|-[^[:space:]]+))+/git/g'
 NORM=$(printf '%s' "$COMMAND" | sed -E "$NORM_SED")
+if [[ -n "$JOINED" ]] && [[ "$COMMAND" =~ $GIT_WORD_RE || "$JOINED" =~ $GIT_WORD_RE ]]; then CONT_GIT=1; fi
+# The rule (#239, above). No way through is printed: the guard reads only an assistant's
+# commands, so a person is never refused by it and runs the command as it stands.
+if [[ $CONT_GIT -eq 1 ]]; then
+  deny "⛔ BLOCKED: This command continues a line with a backslash and names git, so the flight-rules guard cannot tell what it runs. Write the command with no \\ at the end of a line. Put a long commit message or PR body in a file and pass the file: git commit -F <file>, gh … --body-file <file>. Text that only mentions git — a Dockerfile, a script, a heredoc — goes to a file through another tool, not through this command.
+
+A person is never refused by this guard, which reads only an assistant's commands, and can run the command as it stands."
+  exit 0
+fi
 
 # $B is what may precede the `git` word. It is a NEGATED class rather than a list
 # of separators: the first version enumerated space/;/&/| and so missed `(git rm)`
@@ -517,21 +589,21 @@ worktree_route() {
     printf '%s is checked out in no live worktree. These bring in the commits origin/%s has that it lacks, if any; if git refuses, read its message (diverged, never pushed, or unreachable) and stop and ask.\n' \
       "$int" "$int"
   fi
-  printf '  cd %s && \\\n' "$(shq "${root:-.}")"
+  printf '  cd %s &&\n' "$(shq "${root:-.}")"
   if [ -z "$remotes" ]; then
     :
   elif [ -n "$holder" ] && [ "$holder" = "$root" ]; then
-    printf '    git pull --ff --no-rebase origin %s && \\\n' "$(shq "$int")"
+    printf '    git pull --ff --no-rebase origin %s &&\n' "$(shq "$int")"
   elif [ -n "$holder" ]; then
-    printf '    git -C %s pull --ff --no-rebase origin %s && \\\n' "$(shq "$holder")" "$(shq "$int")"
+    printf '    git -C %s pull --ff --no-rebase origin %s &&\n' "$(shq "$holder")" "$(shq "$int")"
   elif ! "${GIT[@]}" show-ref --verify --quiet "refs/heads/$int"; then
-    printf '    git fetch origin && \\\n    git branch --track %s origin/%s && \\\n' "$(shq "$int")" "$(shq "$int")"
+    printf '    git fetch origin &&\n    git branch --track %s origin/%s &&\n' "$(shq "$int")" "$(shq "$int")"
   else
-    printf '    git fetch origin && \\\n'
-    printf '    { git merge-base --is-ancestor origin/%s %s || git fetch origin %s:%s; } && \\\n' \
+    printf '    git fetch origin &&\n'
+    printf '    { git merge-base --is-ancestor origin/%s %s || git fetch origin %s:%s; } &&\n' \
       "$(shq "$int")" "$(shq "$int")" "$(shq "$int")" "$(shq "$int")"
   fi
-  printf '    git worktree add %s/<name> -b %s %s && \\\n' "$(shq "$WORKTREE_DIR")" "$1" "$(shq "$int")"
+  printf '    git worktree add %s/<name> -b %s %s &&\n' "$(shq "$WORKTREE_DIR")" "$1" "$(shq "$int")"
   printf '    cd %s/<name>' "$(shq "$WORKTREE_DIR")"
 }
 resolve_target() {
@@ -541,15 +613,14 @@ resolve_target() {
   GIT=(git); [[ -n "$dir" ]] && GIT=(git -C "$dir")
   CURRENT_BRANCH=$("${GIT[@]}" branch --show-current 2>/dev/null)
   target_root=$("${GIT[@]}" rev-parse --show-toplevel 2>/dev/null)
-  # .ai/flight-rules.conf is where the conf lived before 0.29.0, read while a project
-  # has not moved it (#153).
   CONF_NAME='.flight-rules/conf'
   CONF_FILE="${target_root:-${CLAUDE_PROJECT_DIR:-.}}/$CONF_NAME"
-  if [[ ! -f "$CONF_FILE" && -f "${CONF_FILE%/$CONF_NAME}/.ai/flight-rules.conf" ]]; then
-    CONF_FILE="${CONF_FILE%/$CONF_NAME}/.ai/flight-rules.conf"; CONF_NAME='.ai/flight-rules.conf'
-  fi
   PROTECTED_RE="${FLIGHT_RULES_PROTECTED_BRANCHES:-$(read_conf PROTECTED_BRANCHES "$CONF_FILE")}"
   PROTECTED_RE="${PROTECTED_RE:-$DEFAULT_PROTECTED}"
+  # The working tree's, as PROTECTED_BRANCHES is read, and with no environment variable:
+  # the skills read the list from the conf alone, and a variable would let the hooks and
+  # the skills disagree about it (#235).
+  CT_RAW=$(read_conf CHANGE_TYPES "$CONF_FILE")
   WORKTREE_DIR="${FLIGHT_RULES_WORKTREE_DIR:-$(read_conf WORKTREE_DIR "$CONF_FILE")}"
   WORKTREE_DIR="${WORKTREE_DIR:-$DEFAULT_WORKTREE_DIR}"
   # Escape hatch. Installing the plugin now activates this guard, so a project whose
@@ -791,15 +862,25 @@ if [[ -n "$PATTERN_BAD" && "$IS_PROTECTED" == "1" && "$BLOCKED_BRANCH" != "every
 The pattern is set in $CONF_NAME, or in FLIGHT_RULES_PROTECTED_BRANCHES. Tell the project owner what is wrong with it; fixing it is their call — do not edit it yourself to get past this block."
   exit 0
 elif [[ "$ACTION" == "branch-create" ]]; then
+  # The prefixes are the project's change types, from the conf of the repository the
+  # command is aimed at, then hotfix/; none with CHANGE_TYPES=off (#235).
+  _prefixes=""
+  if ! change_types "$CT_RAW"; then
+    _prefixes="Prefixes: CHANGE_TYPES in $CONF_NAME holds what is not a change type ($CT_BAD), so they cannot be listed — tell the project owner."
+  elif [[ $CT_OFF -eq 0 ]]; then
+    # hotfix/ is always a prefix; named in the list too, it is listed once (cuts review, V3).
+    _prefixes="Prefixes: "; for _w in $CT_WORDS; do _prefixes="$_prefixes$_w/ "; done
+    case " $CT_WORDS " in *" hotfix "*) _prefixes="${_prefixes% }." ;; *) _prefixes="${_prefixes}hotfix/." ;; esac
+  fi
   deny "⛔ BLOCKED: branches are created as worktrees, not with checkout -b / switch -c.
 
 A branch created in place puts feature work in this checkout — the drift the worktree workflow exists to prevent.
 
 Instead, run /feature-start <prefix>/<name>: it checks how many branches are already open (OPEN_BRANCH_LIMIT) and asks at the limit, which a raw worktree add skips. By hand — from the local integration branch, origin's work brought into it, since it also holds merges not yet pushed:
 $(worktree_route "<prefix>/<name>")
-
-Prefixes: feature/ fix/ refactor/ test/ docs/ chore/ hotfix/.
-
+${_prefixes:+
+$_prefixes
+}
 If this project does not use the worktree workflow, the owner can set PROTECTED_BRANCHES=off in $CONF_NAME. That is the owner's call — do not add it yourself to get past this block; ask."
   exit 0
 elif [[ "$IS_PROTECTED" == "1" ]]; then
@@ -992,9 +1073,9 @@ scan_repo() {
     FINDINGS="$FINDINGS\n  • .env file is staged for commit"
   fi
 
-  # These six patterns are also written out in skills/pre-merge-check/SKILL.md, which a
-  # plugin consumer's shell cannot read this file to get them from, and in the git
-  # pre-commit hook. Change one here and catalogue.test.sh fails until both match.
+  # These six patterns are also in the git pre-commit hook and in
+  # hooks/git/secret-scan-range.sh, the scan over a range of commits (#114). Change one
+  # here and catalogue.test.sh fails until all three match.
   # Provider key formats. Each is a fixed prefix plus a run of the provider's own
   # alphabet; the prefixes are the stable part, so keep the runs generous rather than
   # exact. `sk-` keys now carry hyphens and underscores (sk-ant-…, sk-proj-…) — the

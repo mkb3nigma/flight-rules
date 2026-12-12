@@ -11,20 +11,30 @@
 set -uo pipefail
 HOOK_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/reference-transaction"
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../test-lib.sh" || exit 2
+# The machine's own git config is not the fixture's: a global core.hooksPath that holds
+# hooks ran them in every repository here, the "bare" ones meant to run none, and their
+# output went into the path make_repo prints, aborting the suite (0.30.0 release review,
+# T5). GIT_CONFIG_SYSTEM as well as NOSYSTEM, as in merge-gate.test.sh. Every repository
+# here sets its own identity.
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_GLOBAL=/dev/null
 TMPROOT=$(tmpd)
 trap 'rm -rf "$TMPROOT"' EXIT
 
 
 # A clone of a bare upstream: two commits on main, plus feature/x off-upstream.
 # $1: conf body, "default", or "none". $2: "armed" (default) or "bare" (no hook).
+# OBJ_FMT=sha256 in its environment: a SHA-256 repository and clone (#232); unset, git's
+# default.
 make_repo() {
     local conf="${1:-default}" armed="${2:-armed}" base up d
     base=$(mktemp -d "$TMPROOT/r.XXXXXX"); up="$base/up.git"; d="$base/repo"
-    git init -q --bare -b main "$up" || die "git init --bare failed in $up"
+    git init -q --bare ${OBJ_FMT:+--object-format="$OBJ_FMT"} -b main "$up" || die "git init --bare failed in $up"
     # 2>/dev/null was hiding git's "you appear to have cloned an empty repository"
     # note — and, with it, an actual clone failure. Silence the note, keep the status.
     git clone -q "$up" "$d" 2>/dev/null || die "git clone of $up failed"
     [ -d "$d/.git" ] || die "clone reported success but $d/.git is not there"
+    [ -z "${OBJ_FMT:-}" ] || [ "$(git -C "$d" rev-parse --show-object-format 2>/dev/null)" = "$OBJ_FMT" ] \
+        || die "the clone in $d is not $OBJ_FMT"
     git -C "$d" config user.email t@t.t
     git -C "$d" config user.name t
     git -C "$d" config merge.ff false
@@ -229,12 +239,31 @@ conf_case "a pattern starting with - is a pattern"   "PR_ONLY_BRANCHES=-x|^nope\
 D=$(make_repo "PR_ONLY_BRANCHES=^(main" armed); off_main "$D"
 OUT=$(git -C "$D" branch -f main "$(git -C "$D" rev-parse feature/x)" 2>&1); RC=$?
 if [ "$RC" -ne 0 ] && grep -qF 'PR_ONLY_BRANCHES DOES NOT COMPILE' <<<"$OUT" && grep -qF '^(main' <<<"$OUT" \
-   && grep -A1 -F "FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' \\" <<<"$OUT" | grep -qF '<the same command>' \
+   && grep -qF "FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' <the same command>" <<<"$OUT" \
    && grep -qF 'if main is not a branch it means' <<<"$OUT"; then
     PASS=$((PASS+1)); printf '  ✅ …refused naming the pattern, with the command that lands its fix\n'
 else
     FAIL=$((FAIL+1)); printf '  ❌ …refused naming the pattern (rc=%s)\n%s\n' "$RC" "$OUT"
 fi
+# On main, a branch the pattern means, the pattern meant is refused as well: the go-ahead
+# row is the way through, and it was not printed (#176 fix review, W4).
+say "$(grep -c '^║   FLIGHT_RULES_GO_AHEAD=1 <the same command>  *║$' <<<"$OUT")" "1" "…and the box prints the command that goes ahead"
+# A branch -f leaves nothing in progress, so the line saying so stays out; printed
+# always, it would send a person after an operation that is not there (#176 fix
+# review, Y2). The refusal above is over this same run.
+say "$(grep -c 'still in progress' <<<"$OUT")" "0" "…and does not say anything is still in progress"
+OUT=$(FLIGHT_RULES_GO_AHEAD=1 git -C "$D" branch -f main "$(git -C "$D" rev-parse feature/x)" 2>&1); RC=$?
+say "$RC$(git -C "$D" rev-parse main)" "0$(git -C "$D" rev-parse feature/x)" "…which moves main"
+git -C "$D" branch -f main origin/main || die "could not put main back"
+# A pattern bash's regcomp refuses does not compile here either, as commit-msg and the
+# agent guard read it: GNU grep took `*-prod` and `{1` literally and matched no branch,
+# so on Linux main moved; `(?:` BSD grep matches, so on macOS the refusal did not name
+# the pattern (#176).
+for pat in '*-prod' '^main-{1' '^(?:main)$'; do
+    D2=$(make_repo "PR_ONLY_BRANCHES=$pat" armed); off_main "$D2"
+    OUT=$(git -C "$D2" branch -f main "$(git -C "$D2" rev-parse feature/x)" 2>&1); RC=$?
+    say "$([ "$RC" -ne 0 ] && echo refused)$(escaped "$D2" && echo moved)$(grep -c 'PR_ONLY_BRANCHES DOES NOT COMPILE' <<<"$OUT")" "refused1" "PR_ONLY_BRANCHES $pat: main is refused, naming the pattern"
+done
 # Every branch with an upstream, not only the one the pattern meant: feature/x, pushed.
 git -C "$D" checkout -q feature/x; git -C "$D" push -q origin feature/x 2>/dev/null || die "could not push feature/x"
 git -C "$D" fetch -q origin
@@ -276,7 +305,7 @@ git -C "$D" commit -qm "feature: p" >/dev/null 2>&1 || die "could not commit on 
 git -C "$D" checkout -q feature/x
 OUT=$(git -C "$D" cherry-pick pick 2>&1); RC=$?
 say "$([ "$RC" -ne 0 ] && git -C "$D" rev-parse feature/x)" "$AHEAD" "…a cherry-pick onto it is refused"
-say "$(grep -c 'git cherry-pick --continue' <<<"$OUT")" "1" "…naming its --continue"
+say "$(grep -cF "FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' git cherry-pick --continue" <<<"$OUT")" "1" "…naming its --continue, with the pattern meant"
 FLIGHT_RULES_PR_ONLY_BRANCHES='^main$' GIT_EDITOR=true git -C "$D" cherry-pick --continue >/dev/null 2>&1
 say "$?" "0" "…which, with the pattern meant, lands it"
 say "$(git -C "$D" rev-parse feature/x^)" "$AHEAD" "…on feature/x"
@@ -289,7 +318,7 @@ git -C "$D" checkout -q feature/x
 OUT=$(git -C "$D" merge --no-ff mrg -m "merge mrg" 2>&1); RC=$?
 say "$([ "$RC" -ne 0 ] && git -C "$D" rev-parse feature/x)" "$AHEAD" "…a merge into it is refused"
 [ -f "$(git -C "$D" rev-parse --absolute-git-dir)/MERGE_HEAD" ] || die "the refused merge left no MERGE_HEAD: the case below tests nothing"
-say "$(grep -c 'So is a merge it stopped: give the pattern to git commit --no-edit' <<<"$OUT")" "1" "…naming the commit that concludes it"
+say "$(grep -cF "FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' git commit --no-edit" <<<"$OUT")$(grep -c 'What it refused is still in progress' <<<"$OUT")" "11" "…naming the commit that concludes it, and saying it is in progress"
 FLIGHT_RULES_PR_ONLY_BRANCHES='^main$' git -C "$D" merge --no-ff mrg -m "merge mrg" >/dev/null 2>&1
 say "$?" "128" "…as the same command again fails"
 FLIGHT_RULES_PR_ONLY_BRANCHES='^main$' git -C "$D" commit --no-edit >/dev/null 2>&1
@@ -365,23 +394,29 @@ say "$([ "$RC" -ne 0 ] && ! escaped "$d" && echo refused)" "refused" "a commit o
 # A clone has only main locally, so dev is made from origin's, tracking it, as
 # /feature-start 4 does — a pull printed for "where dev is checked out" had nowhere to
 # run, and run on main it moved main (0.29.0 release-fix review, X-1, Z-1).
-say "$(route "$OUT")" "git fetch origin && \\ git branch --track dev origin/dev && \\ git worktree add wt/<name> \\ -b <prefix>/<name> dev" "…routing to a branch off a local dev, made from origin's where there is none, in WORKTREE_DIR"
+say "$(route "$OUT")" "git fetch origin && git branch --track dev origin/dev && git worktree add wt/<name> -b <prefix>/<name> dev" "…routing to a branch off a local dev, made from origin's where there is none, in WORKTREE_DIR"
 say "$(offline "$d" "$OUT")" "refused none" "…offline, nothing past the fetch runs"
-say "$(cd_row "$OUT" | sed "s|'$(cd "$d" && pwd -P)'|<root>|; s|$(cd "$d" && pwd -P)|<root>|")" "cd <root> && \\" "…from the repo root, which it names, chained to the rest (Z-4, T-1)"
+say "$(cd_row "$OUT" | sed "s|'$(cd "$d" && pwd -P)'|<root>|; s|$(cd "$d" && pwd -P)|<root>|")" "cd <root> &&" "…from the repo root, which it names, chained to the rest (Z-4, T-1)"
 OUT=$(cd "$d" && FLIGHT_RULES_WORKTREE_DIR=elsewhere/ git commit -q --allow-empty -m "chore: direct" 2>&1)
-say "$(route "$OUT")" "git fetch origin && \\ git branch --track dev origin/dev && \\ git worktree add elsewhere/<name> \\ -b <prefix>/<name> dev" "…and FLIGHT_RULES_WORKTREE_DIR first, as the guard reads it"
+say "$(route "$OUT")" "git fetch origin && git branch --track dev origin/dev && git worktree add elsewhere/<name> -b <prefix>/<name> dev" "…and FLIGHT_RULES_WORKTREE_DIR first, as the guard reads it"
 OUT=$(cd "$d" && FLIGHT_RULES_WORKTREE_DIR="my wt" git commit -q --allow-empty -m "chore: direct" 2>&1)
-say "$(route "$OUT")" "git fetch origin && \\ git branch --track dev origin/dev && \\ git worktree add 'my wt'/<name> \\ -b <prefix>/<name> dev" "…a directory with a space, quoted to paste (fix review, 2026-10-26)"
+say "$(route "$OUT")" "git fetch origin && git branch --track dev origin/dev && git worktree add 'my wt'/<name> -b <prefix>/<name> dev" "…a directory with a space, quoted to paste (fix review, 2026-10-26)"
 # A local dev no live worktree holds gets origin's commits only if there are any, chained
 # so a refusal (the two diverged) stops the add (W-1; owner, 2026-11-08); a worktree that
 # held it and is gone is named, never pruned: git cannot tell one moved from one
 # deleted, and a prune clears every worktree it cannot find (W-2, W-3, B-1, C-1..C-4).
-CHAIN="git fetch origin && \\ { git merge-base --is-ancestor origin/dev dev || git fetch origin dev:dev; } && \\ git worktree add wt/<name> \\ -b <prefix>/<name> dev"
+CHAIN="git fetch origin && { git merge-base --is-ancestor origin/dev dev || git fetch origin dev:dev; } && git worktree add wt/<name> -b <prefix>/<name> dev"
 git -C "$d" branch dev 2>/dev/null
 OUT=$(cd "$d" && git commit -q --allow-empty -m "chore: direct" 2>&1)
 say "$(route "$OUT")" "$CHAIN" "…a local dev no worktree holds: origin's commits brought in if any, the fetch and the add chained"
 say "$(offline "$d" "$OUT")" "refused none" "…offline, nothing past the fetch runs"
 say "$(grep -c 'dev is checked out in no live worktree\.' <<<"$OUT") $(grep -c 'stop and ask\.' <<<"$OUT")" "1 1" "…said in prose above the commands, which carry no # or apostrophe (V-1)"
+# The route is what an assistant stopped here is told to run, so the agent guard must let
+# it through: each row ending in `\`, the continuation rule (#239) refused it (0.30.0
+# fix review, Z1). Its rows, the cd included and a name filled in, fed to the guard.
+RROWS=$(sed -n '/Do this instead/,/# commit there/p' <<<"$OUT" | sed -e '1d' -e '$d' -e 's/^║ *//' -e 's/ *║$//' -e 's/<name>/fb/g; s/<prefix>/feature/g')
+GOUT=$(jq -n --arg c "$RROWS" '{tool_input:{command:$c}}' | (cd "$d" && CLAUDE_PROJECT_DIR="$d" bash "$(dirname "$HOOK_SRC")/../agent/pre-commit-check.sh") 2>/dev/null); GRC=$?
+say "$GRC$(grep -c '"permissionDecision": *"deny"' <<<"$GOUT")$(grep -c 'git worktree add' <<<"$RROWS")" "001" "…and the route, fed to the agent guard as printed, is allowed"
 # The rows pasted into interactive zsh, the macOS default, where a `#` is an argument and
 # an apostrophe opens a quote (V-1): with origin's dev a commit ahead, it is brought in
 # and the branch cut from it. No hooks in this paste: the gate's own run is above.
@@ -401,7 +436,7 @@ fi
 # dev held by a linked worktree: the pull runs there, by path, quoted to paste.
 git -C "$d" worktree add -q "$d/../dev wt" dev || die "could not add a worktree for dev in $d"
 OUT=$(cd "$d" && git commit -q --allow-empty -m "chore: direct" 2>&1)
-say "$(route "$OUT" | sed "s|'$(cd "$d/.." && pwd -P)/dev wt'|<devwt>|; s|'$(cd "$d/.." && pwd)/dev wt'|<devwt>|")" "git -C <devwt> \\ pull --ff --no-rebase origin dev && \\ git worktree add wt/<name> \\ -b <prefix>/<name> dev" "…dev held by a linked worktree: the pull runs there"
+say "$(route "$OUT" | sed "s|'$(cd "$d/.." && pwd -P)/dev wt'|<devwt>|; s|'$(cd "$d/.." && pwd)/dev wt'|<devwt>|")" "git -C <devwt> pull --ff --no-rebase origin dev && git worktree add wt/<name> -b <prefix>/<name> dev" "…dev held by a linked worktree: the pull runs there"
 say "$(offline "$d" "$OUT")" "refused none" "…offline, nothing past the pull runs"
 # A pull in a checkout merges a diverged dev, and a conflict leaves the merge in progress,
 # where git says to fix and commit: the prose says to stop and ask (T-2), and to abort
@@ -453,7 +488,7 @@ say "$(route "$OUT") $(grep -c 'which is gone: moved' <<<"$OUT")" "$CHAIN 1" "�
 say "$(offline "$d" "$OUT")" "refused none" "…offline, nothing past the fetch runs"
 d=$(make_repo default armed)
 OUT=$(cd "$d" && git commit -q --allow-empty -m "chore: direct" 2>&1)
-say "$(route "$OUT")" "git pull --ff --no-rebase origin main && \\ git worktree add .flight-rules/worktrees/<name> \\ -b <prefix>/<name> main" "…with neither set: .flight-rules/worktrees, off the local main, pulled where the root holds it"
+say "$(route "$OUT")" "git pull --ff --no-rebase origin main && git worktree add .flight-rules/worktrees/<name> -b <prefix>/<name> main" "…with neither set: .flight-rules/worktrees, off the local main, pulled where the root holds it"
 say "$(offline "$d" "$OUT")" "refused none" "…offline, nothing past the pull runs"
 # The `cd` failing — the repo moved, a slip — stops the rows too: unchained, the pull and
 # the add ran in whatever repo the shell was in, and cut a branch there (T-1).
@@ -465,9 +500,11 @@ mv "$d.moved" "$d" || die "could not move $d back"
 # The prose rows above the route, the longest the box holds, stay inside it.
 say "$(sed -n '/is checked out, so the pull/,/Do this instead/p' <<<"$OUT" | awk '{ print length($0) }' | sort -u | wc -l | tr -d ' ')" "1" "…and its prose rows stay inside the box"
 # Width in bytes, of the framed rows between the frames: the route rows against the row
-# above them. On one row the default route ran 4 columns past the frame. The `cd` row
-# names a temporary path, so it is left out here and has the case below.
-say "$(grep -A4 'Do this instead' <<<"$OUT" | grep -v '^║   cd ' | awk '{ print length($0) }' | sort -u | wc -l | tr -d ' ')" "1" "…and its rows stay inside the box"
+# above them. The `cd` row names a temporary path, so it is left out here and has the
+# case below. The add is one row, past the frame at the default: split with a
+# `\`, the agent guard refused the route as printed (#239; 0.30.0 fix review, Z1), and a
+# row too long for the box runs past it (the case below).
+say "$(grep -A4 'Do this instead' <<<"$OUT" | grep -v -e '^║   cd ' -e 'worktree add ' | awk '{ print length($0) }' | sort -u | wc -l | tr -d ' ')" "1" "…and its rows but the add stay inside the box"
 # A row longer than the box runs on past it unframed; the frame stays where it is (Z-4:
 # a long linked-worktree path ran to 161 columns, pushing that row's edge out).
 LONG=$(printf 'w%.0s' $(seq 1 80))
@@ -481,7 +518,7 @@ DVCONF=$'PR_ONLY_BRANCHES=^main$\nPROTECTED_BRANCHES=^(main|dev)$'
 # "unpushed"), checked out; DV_CONF in place of DVCONF, "none" for no conf. The pre-push hook is wired beside the ref gate.
 dvrepo() {
     local d; d=$(make_repo "${DV_CONF:-$DVCONF}")
-    cp "$(dirname "$HOOK_SRC")/pre-push" "$d/../hooks/pre-push" && chmod +x "$d/../hooks/pre-push" \
+    cp "$(dirname "$HOOK_SRC")/pre-push" "$(dirname "$HOOK_SRC")/flight-rules-chain.sh" "$d/../hooks/" && chmod +x "$d/../hooks/pre-push" \
         || die "could not wire pre-push in $d"
     git -C "$d" branch -q dev main || die "no dev in $d"
     if [ "${1:-}" != unpushed ]; then
@@ -546,6 +583,12 @@ OUT=$(FLIGHT_RULES_PROTECTED_BRANCHES=off git -C "$D" commit -q --allow-empty -m
 say "$RC$(moved "$OUT" dev)" "00" "PROTECTED_BRANCHES=off: silent"
 OUT=$(FLIGHT_RULES_PROTECTED_BRANCHES='^(main|dev' git -C "$D" commit -q --allow-empty -m "chore: broken" 2>&1); RC=$?
 say "$RC$(moved "$OUT" dev)$(grep -c 'is not a pattern that compiles, so every branch is taken as protected' <<<"$OUT")" "011" "a protected pattern that does not compile: warned, and says so"
+# …and one only bash's regcomp refuses: GNU grep matched no branch, so on Linux this was
+# silent; BSD grep matches `(?:dev)`, so on macOS it did not say why (#176).
+for pat in '*-prod' '^(?:dev)$'; do
+    OUT=$(FLIGHT_RULES_PROTECTED_BRANCHES=$pat git -C "$D" commit -q --allow-empty -m "chore: broken" 2>&1); RC=$?
+    say "$RC$(moved "$OUT" dev)$(grep -c 'is not a pattern that compiles, so every branch is taken as protected' <<<"$OUT")" "011" "…$pat too"
+done
 git -C "$D" checkout -q feature/x; git -C "$D" push -q origin feature/x 2>/dev/null
 OUT=$(git -C "$D" commit -q --allow-empty -m "feature: more" 2>&1); RC=$?
 say "$RC$(moved "$OUT" feature/x)" "00" "a commit on a branch that is not protected: silent"
@@ -678,9 +721,13 @@ say "$RC$(grep -c 'flight-rules: this push' <<<"$OUT")$(git -C "$D" rev-parse or
 git -C "$D" commit -q --allow-empty -m "feature: y4"
 OUT=$(FLIGHT_RULES_PROTECTED_BRANCHES='^(main|dev' git -C "$D" push origin HEAD:dev 2>&1); RC=$?
 say "$RC$(pushed "$OUT" 1 dev)$(grep -c 'is not a pattern that compiles, so every branch is taken as protected' <<<"$OUT")" "011" "a protected pattern that does not compile: warned, and says so"
-OUT=$(git -C "$D" push origin --delete dev 2>&1); RC=$?
-say "$RC$(grep -c 'flight-rules:' <<<"$OUT")$(git -C "$D" ls-remote origin dev | wc -l | tr -d ' ')" "000" "deleting dev on the remote: not checked"
-D=$(make_repo default); cp "$(dirname "$HOOK_SRC")/pre-push" "$D/../hooks/pre-push"
+# …and one only bash's regcomp refuses, as the ref gate reads it (#176).
+for pat in '*-prod' '^(?:dev)$'; do
+    git -C "$D" commit -q --allow-empty -m "feature: y5"
+    OUT=$(FLIGHT_RULES_PROTECTED_BRANCHES=$pat git -C "$D" push origin HEAD:dev 2>&1); RC=$?
+    say "$RC$(pushed "$OUT" 1 dev)$(grep -c 'is not a pattern that compiles, so every branch is taken as protected' <<<"$OUT")" "011" "…$pat too"
+done
+D=$(make_repo default); cp "$(dirname "$HOOK_SRC")/pre-push" "$(dirname "$HOOK_SRC")/flight-rules-chain.sh" "$D/../hooks/"
 git -C "$D" branch -q dev main; git -C "$D" push -q origin dev 2>/dev/null; git -C "$D" checkout -q dev
 git -C "$D" commit -q --allow-empty -m "chore: conf" 2>/dev/null
 OUT=$(git -C "$D" push origin dev 2>&1); RC=$?
@@ -737,35 +784,275 @@ chmod -x "$D/../hooks/pre-push.local"
 OUT=$(git -C "$D" push origin feature/z 2>&1); RC=$?
 say "$RC$(grep -c '^local:' <<<"$OUT")" "00" "…and is skipped when not executable"
 
-echo "The conf where it lived before 0.29.0, .ai/flight-rules.conf, is read until it is moved (#153):"
-# The default keeps main PR-only, so only a conf that is read lets a commit land on it.
-D=$(make_repo none bare); mkdir -p "$D/.ai"; printf 'PR_ONLY_BRANCHES=off\nPROTECTED_BRANCHES=off\n' > "$D/.ai/flight-rules.conf"
-git -C "$D" add -A; git -C "$D" commit -qm "chore: old conf" >/dev/null || die "could not commit the old conf"
-git -C "$D" push -q origin main 2>/dev/null || die "could not push the old conf"
-mkdir -p "$D/../hooks"; cp "$HOOK_SRC" "$(dirname "$HOOK_SRC")/pre-push" "$D/../hooks/" && chmod +x "$D"/../hooks/* || die "could not wire the hooks in $D"
-git -C "$D" config core.hooksPath "$D/../hooks"
-echo x > "$D/x"; git -C "$D" add -A
-OUT=$(git -C "$D" commit -m "chore: direct" 2>&1); RC=$?
-say "$RC$(grep -c 'PROTECTED BRANCH\|Refused' <<<"$OUT")" "00" "reference-transaction: a main only the old conf opens takes a commit, with no word"
-OUT=$(git -C "$D" push origin main 2>&1); RC=$?
-say "$RC$(grep -c 'protected' <<<"$OUT")" "00" "pre-push: …and its push says nothing"
-mkdir -p "$D/.flight-rules"; printf 'PR_ONLY_BRANCHES=^main$\n' > "$D/.flight-rules/conf"
-git -C "$D" add -A; git -C "$D" commit -qm "chore: new conf" >/dev/null || die "could not commit the new conf"
-git -C "$D" push -q origin main 2>/dev/null || die "could not push the new conf"
-BEFORE=$(git -C "$D" rev-parse main)
-echo y > "$D/y"; git -C "$D" add -A
-OUT=$(git -C "$D" commit -m "chore: direct again" 2>&1); RC=$?
-say "$([ "$RC" -ne 0 ] && git -C "$D" rev-parse main)" "$BEFORE" "…and once a conf is in the new place, that one decides: the commit is refused"
-say "$(grep -c 'PR_ONLY_BRANCHES in .flight-rules/conf and pushes' <<<"$OUT")" "1" "…naming the new conf"
-rm -rf "$(dirname "$D")"
-D=$(make_repo none bare); mkdir -p "$D/.ai"; printf 'PR_ONLY_BRANCHES=^main$\n' > "$D/.ai/flight-rules.conf"
-git -C "$D" add -A; git -C "$D" commit -qm "chore: old conf" >/dev/null || die "could not commit the old conf"
-git -C "$D" push -q origin main 2>/dev/null || die "could not push the old conf"
+echo "A push that deletes a protected branch on the remote is stopped, with its way through (#234):"
+# rdrepo: dvrepo's, with feature/a and feature/b on origin too, standing on feature/x.
+# Origin's HEAD names main, and a bare repository refuses by itself to delete that branch
+# (receive.denyDeleteCurrent): left on, a case on main would pass without the hook.
+rdrepo() {
+    local d; d=$(dvrepo)
+    git -C "$d" push -q origin main:refs/heads/feature/a main:refs/heads/feature/b 2>/dev/null \
+        || die "could not push feature/a and feature/b from $d"
+    git -C "$d/../up.git" config receive.denyDeleteCurrent ignore || die "could not configure $d/../up.git"
+    git -C "$d" checkout -q feature/x || die "could not check out feature/x in $d"
+    printf '%s' "$d"
+}
+has_remote() { git -C "$1" ls-remote origin "refs/heads/$2" | wc -l | tr -d ' '; }
+blocked() { grep -c 'PROTECTED BRANCH — REMOTE DELETE BLOCKED' <<<"$1"; }
+# rd_push <repo> <shape> <branch> [push option…]: a push that deletes <branch> on origin,
+# into OUT and RC, each shape a way git hands the hook the same deletion. Shapes 7 and 8
+# prune, so the local branch is deleted first.
+rd_push() {
+    local d="$1" n="$2" b="$3"; shift 3
+    case "$n" in 7|8) git -C "$d" rev-parse -q --verify "refs/heads/$b" >/dev/null \
+        && { git -C "$d" branch -q -D "$b" || die "could not delete $b in $d"; } ;; esac
+    case "$n" in
+        1) OUT=$(git -C "$d" push "$@" origin --delete "$b" 2>&1) ;;
+        2) OUT=$(git -C "$d" push "$@" origin -d "$b" 2>&1) ;;
+        3) OUT=$(git -C "$d" push "$@" --delete origin "$b" 2>&1) ;;
+        4) OUT=$(git -C "$d" push "$@" origin ":$b" 2>&1) ;;
+        5) OUT=$(git -C "$d" push "$@" origin ":refs/heads/$b" 2>&1) ;;
+        6) OUT=$(git -C "$d" push "$@" origin --delete "refs/heads/$b" 2>&1) ;;
+        7) OUT=$(git -C "$d" push "$@" --prune origin 'refs/heads/*:refs/heads/*' 2>&1) ;;
+        8) OUT=$(git -C "$d" push "$@" --prune --all origin 2>&1) ;;
+    esac; RC=$?
+}
+SHAPES=("--delete" "-d" "--delete before the remote" ":<branch>" ":refs/heads/<branch>" "--delete refs/heads/<branch>" "--prune with a refspec" "--prune --all")
+# Every shape × a protected, a PR-only and an unprotected branch; each stop paired with
+# the same push under --no-verify, which deletes: the hook is what kept it.
+for n in 1 2 3 4 5 6 7 8; do
+    for b in dev main feature/a; do
+        D=$(rdrepo); rd_push "$D" "$n" "$b"
+        if [ "$b" = feature/a ]; then
+            say "$RC$(blocked "$OUT")$(grep -c 'flight-rules:' <<<"$OUT")$(has_remote "$D" "$b")" "0000" "${SHAPES[$((n-1))]}, $b: silent, and deleted"
+        else
+            say "$RC$(blocked "$OUT")$(grep -c "^║   $b  *║$" <<<"$OUT")$(has_remote "$D" "$b")" "1111" "${SHAPES[$((n-1))]}, $b: stopped, named, and kept"
+            D=$(rdrepo); rd_push "$D" "$n" "$b" --no-verify
+            say "$RC$(has_remote "$D" "$b")" "00" "…and with --no-verify, the fixture deletes it"
+        fi
+    done
+done
+D=$(rdrepo)
+OUT=$(git -C "$D" push origin --delete feature/a dev 2>&1); RC=$?
+say "$RC$(blocked "$OUT")$(grep -c '^║   dev  *║$' <<<"$OUT")$(grep -c '^║   feature/a ' <<<"$OUT")$(has_remote "$D" dev)$(has_remote "$D" feature/a)" "111011" "feature/a and dev in one push: stopped, dev named and not feature/a, and both kept"
+D=$(rdrepo)
+OUT=$(git -C "$D" push origin --delete main dev 2>&1); RC=$?
+say "$RC$(blocked "$OUT")$(grep -c '^║   main  *║$' <<<"$OUT")$(grep -c '^║   dev  *║$' <<<"$OUT")$(has_remote "$D" main)$(has_remote "$D" dev)" "111111" "main and dev in one push: both named, both kept"
+D=$(rdrepo)
+OUT=$(git -C "$D" push origin feature/x :dev 2>&1); RC=$?
+say "$RC$(has_remote "$D" dev)$(has_remote "$D" feature/x)" "110" "a new branch beside the delete: the whole push stopped, the new branch not pushed"
+D=$(rdrepo); git -C "$D" checkout -q dev; git -C "$D" commit -q --allow-empty -m "chore: direct" 2>/dev/null
+OUT=$(git -C "$D" push origin dev :main 2>&1); RC=$?
+say "$RC$(blocked "$OUT")$(grep -c 'this push puts' <<<"$OUT")$(git -C "$D" ls-remote origin refs/heads/dev | cut -f1)" "110$(git -C "$D" rev-parse origin/dev)" "a direct commit on dev beside a delete of main: stopped, and no push warning, as nothing was pushed"
+D=$(rdrepo)
+OUT=$(git -C "$D" push origin --delete feature/a feature/b 2>&1); RC=$?
+say "$RC$(blocked "$OUT")$(grep -c 'flight-rules:' <<<"$OUT")$(has_remote "$D" feature/a)$(has_remote "$D" feature/b)" "00000" "two unprotected branches: silent, and both deleted"
+D=$(rdrepo); git -C "$D" tag dev main && git -C "$D" push -q origin refs/tags/dev:refs/tags/dev 2>/dev/null || die "could not push a tag named dev from $D"
+OUT=$(git -C "$D" push origin :refs/tags/dev 2>&1); RC=$?
+say "$RC$(blocked "$OUT")$(grep -c 'flight-rules:' <<<"$OUT")$(git -C "$D" ls-remote origin refs/tags/dev | wc -l | tr -d ' ')$(has_remote "$D" dev)" "00001" "a tag named dev: silent, the tag deleted, the branch kept"
+D=$(rdrepo)
+OUT=$(git -C "$D" push origin --delete dev 2>&1); RC=$?
+TOP=$(git -C "$D" rev-parse --show-toplevel); URL=$(git -C "$D" remote get-url origin)
+say "$RC$(grep -c '^║   FLIGHT_RULES_GO_AHEAD=1 <the same command>  *║$' <<<"$OUT")" "11" "the stop prints its way through"
+say "$(grep -cF "║   $TOP" <<<"$OUT")$(grep -cF "║   $URL" <<<"$OUT")" "11" "…and names the repository the push came from and the address it went to"
+say "$(grep '^║ ' <<<"$OUT" | grep -v '⛔' | grep -vF -e "$TOP" -e "$URL" | awk '{ print length($0) }' | sort -u | wc -l | tr -d ' ')" "1" "…and the rows around them keep the frame"
+say "$(grep -c 'is not a pattern that compiles' <<<"$OUT")$(blocked "$OUT")" "01" "…and, its patterns compiling, blames neither"
+say "$(grep -c 'its git directory' <<<"$OUT")$(grep -c '^║ To delete one finished branch, the person runs the command  *║$' <<<"$OUT")" "01" "…names no git directory of its own, and gives the go-ahead as the route for one finished branch"
+OUT=$(FLIGHT_RULES_GO_AHEAD=0 git -C "$D" push origin --delete dev 2>&1); RC=$?
+say "$RC$(blocked "$OUT")$(has_remote "$D" dev)" "111" "FLIGHT_RULES_GO_AHEAD=0: stopped"
+OUT=$(git -C "$D" push --dry-run origin --delete dev 2>&1); RC=$?
+say "$RC$(blocked "$OUT")$(has_remote "$D" dev)" "111" "a --dry-run: stopped, as the push would be"
+printf '#!/bin/sh\necho "local ran" >&2\n' > "$D/../hooks/pre-push.local"; chmod +x "$D/../hooks/pre-push.local"
+OUT=$(git -C "$D" push origin --delete dev 2>&1); RC=$?
+say "$RC$(blocked "$OUT")$(grep -c '^local ran$' <<<"$OUT")" "110" "pre-push.local does not run after the stop"
+OUT=$(FLIGHT_RULES_GO_AHEAD=1 git -C "$D" push origin --delete dev 2>&1); RC=$?
+say "$RC$(blocked "$OUT")$(grep -c '^local ran$' <<<"$OUT")$(has_remote "$D" dev)" "0010" "FLIGHT_RULES_GO_AHEAD=1: deleted, and pre-push.local runs"
+say "$(grep -c "going ahead past a stop, as FLIGHT_RULES_GO_AHEAD=1 says — a push that deletes dev at origin, protected in this project" <<<"$OUT")" "1" "…and it is said"
+# A deletion is not a push of commits: past the stop, it is not counted or checked as one
+# (0.30.0 mutation run, U02 — read as one, git rev-list failed on the null object ID).
+say "$(grep -c 'could not check this push' <<<"$OUT")$(grep -c 'this push puts' <<<"$OUT")" "00" "…and the deletion is not checked as a push of commits"
+OUT=$(FLIGHT_RULES_GO_AHEAD=1 git -C "$D" push origin --delete feature/a 2>&1); RC=$?
+say "$RC$(grep -c 'going ahead' <<<"$OUT")$(has_remote "$D" feature/a)" "000" "FLIGHT_RULES_GO_AHEAD=1 on a push it would not stop: nothing said, and deleted"
+# Which branches: one say per conf × branch, on the status, the box, and whether origin
+# still has the branch. rd_case <want> <what> <branch> [<setup> run on the repo].
+rd_case() {
+    local want="$1" what="$2" b="$3" D OUT RC; shift 3
+    D=$(rdrepo); [ $# -eq 0 ] || "$@" "$D"
+    OUT=$(git -C "$D" push origin --delete "$b" 2>&1); RC=$?
+    say "$RC$(blocked "$OUT")$(has_remote "$D" "$b")" "$want" "$what"
+}
+offline() { git -C "$1" push -q origin main:refs/heads/feature/offline 2>/dev/null || die "could not push feature/offline from $1"; }
+others() { git -C "$1" push -q origin main:refs/heads/staging main:refs/heads/release/2 2>/dev/null || die "could not push staging and release/2 from $1"; }
+OFFC=$'PR_ONLY_BRANCHES=^main$\nPROTECTED_BRANCHES=off'
+DEVC=$'PR_ONLY_BRANCHES=^main$\nPROTECTED_BRANCHES=^dev$'
+DV_CONF=$OFFC rd_case 000 "PROTECTED_BRANCHES=off: dev deleted" dev
+DV_CONF=$OFFC rd_case 000 "…and main, PR-only: off stands the whole stop down" main
+DV_CONF=$OFFC rd_case 000 "…and feature/offline: off is no pattern" feature/offline offline
+FLIGHT_RULES_PROTECTED_BRANCHES=off rd_case 000 "FLIGHT_RULES_PROTECTED_BRANCHES=off: dev deleted" dev
+DV_CONF=$'PR_ONLY_BRANCHES=^main$\nPROTECTED_BRANCHES=none' rd_case 000 "PROTECTED_BRANCHES=none: dev deleted" dev
+DV_CONF=$DEVC rd_case 111 "PROTECTED_BRANCHES=^dev\$, main PR-only: main stopped all the same" main
+DV_CONF=$'PR_ONLY_BRANCHES=off\nPROTECTED_BRANCHES=^dev$' rd_case 000 "…and with PR_ONLY_BRANCHES=off: main deleted" main
+DV_CONF=$'PR_ONLY_BRANCHES=none\nPROTECTED_BRANCHES=^dev$' rd_case 000 "…and with PR_ONLY_BRANCHES=none: main deleted" main
+DV_CONF=$'PR_ONLY_BRANCHES=off\nPROTECTED_BRANCHES=^dev$' rd_case 000 "…and feature/offline: off is no PR-only pattern either" feature/offline offline
+for b in dev main staging release/2 feature/a; do
+    case "$b" in feature/a) w=000 ;; *) w=111 ;; esac
+    DV_CONF=none rd_case "$w" "no conf, the defaults: $b" "$b" others
+done
+DV_CONF=$'PR_ONLY_BRANCHES=^main$\nPROTECTED_BRANCHES=^(MAIN|DEV)$' rd_case 111 "PROTECTED_BRANCHES=^(MAIN|DEV)\$: dev stopped, the case ignored" dev
+FLIGHT_RULES_PROTECTED_BRANCHES='^nothing$' rd_case 000 "FLIGHT_RULES_PROTECTED_BRANCHES over the conf: dev deleted" dev
+DV_CONF=$DEVC FLIGHT_RULES_PR_ONLY_BRANCHES='^nothing$' rd_case 000 "FLIGHT_RULES_PR_ONLY_BRANCHES over the conf: main deleted" main
+DV_CONF=$OFFC FLIGHT_RULES_PR_ONLY_BRANCHES='(' rd_case 000 "PROTECTED_BRANCHES=off with a PR_ONLY_BRANCHES that does not compile: main deleted, off stands it all down" main
+# The route rows say where each pattern in force came from: the environment, the conf at
+# HEAD, or the built-in list, which a conf with the key commented out leaves on (#234
+# review, K2). route <out>: the box, then PROTECTED_BRANCHES' row from the environment,
+# the conf, the built-in list, then PR_ONLY_BRANCHES' three.
+route() {
+    local k s out=""
+    out="$(blocked "$1")"
+    for k in PROTECTED_BRANCHES PR_ONLY_BRANCHES; do
+        for s in "FLIGHT_RULES_$k in the" "set in .flight-rules/conf at HEAD; the" "the built-in list (hooks/README.md,"; do
+            out="$out$(grep -c "^║   $k: $s  *║$" <<<"$1")"
+        done
+    done
+    printf '%s' "$out"
+}
+rcase() {   # rcase <want> <what> [env assignment…]: delete dev in $D
+    local want="$1" what="$2"; shift 2
+    OUT=$(env "$@" git -C "$D" push origin --delete dev 2>&1); RC=$?
+    say "$RC$(route "$OUT")" "1$want" "$what"
+}
+D=$(rdrepo)
+rcase 1010010 "the route rows: both keys set in the conf at HEAD"
+rcase 1100010 "…PROTECTED_BRANCHES in the environment: that row says so" FLIGHT_RULES_PROTECTED_BRANCHES='^(main|dev)$'
+rcase 1010100 "…PR_ONLY_BRANCHES in the environment: that row says so" FLIGHT_RULES_PR_ONLY_BRANCHES='^main$'
+rcase 1010000 "…FLIGHT_RULES_PR_ONLY_BRANCHES=off: no PR_ONLY_BRANCHES row" FLIGHT_RULES_PR_ONLY_BRANCHES=off
+D=$(DV_CONF=$'PR_ONLY_BRANCHES=off\nPROTECTED_BRANCHES=^(main|dev)$' rdrepo)
+rcase 1010000 "PR_ONLY_BRANCHES=off in the conf: no PR_ONLY_BRANCHES row"
+D=$(DV_CONF=none rdrepo)
+rcase 1001001 "no conf at HEAD: both from the built-in list"
+rcase 1100001 "…PROTECTED_BRANCHES in the environment, no conf: that row from the environment" FLIGHT_RULES_PROTECTED_BRANCHES='^(main|dev)$'
+D=$(DV_CONF="$(cat "$(dirname "$HOOK_SRC")/../conf.example")" rdrepo)
+rcase 1001001 "conf.example's text committed, its keys commented out: both from the built-in list"
+D=$(DV_CONF='INTEGRATION_BRANCH=dev' rdrepo)
+rcase 1001001 "a conf that sets only another key: both from the built-in list"
+# Where the push came from: with GIT_DIR set and the shell elsewhere the top is the
+# shell's directory, so the box names the git directory too; from a linked worktree,
+# whose own git directory it is, it does not.
+D=$(rdrepo); mkdir -p "$D/../elsewhere" || die "could not make $D/../elsewhere"
+OUT=$(cd "$D/../elsewhere" && GIT_DIR="$D/.git" git push origin --delete dev 2>&1); RC=$?
+say "$RC$(blocked "$OUT")$(grep -cF "║   (its git directory: $D/.git)" <<<"$OUT")$(has_remote "$D" dev)" "1111" "GIT_DIR set, the shell elsewhere: stopped, and the git directory named"
+git -C "$D" worktree add -q "$D/../wt" -b feature/w 2>/dev/null || die "could not add a worktree to $D"
+OUT=$(git -C "$D/../wt" push origin --delete dev 2>&1); RC=$?
+say "$RC$(blocked "$OUT")$(grep -c 'its git directory' <<<"$OUT")$(grep -cF "║   $(git -C "$D/../wt" rev-parse --show-toplevel)" <<<"$OUT")" "1101" "…from a linked worktree: the worktree named, and no git directory"
+# Many deletions at once: one grep a pattern over the list, not two calls a name, which
+# took 16s for 2,000 (#234 review, M3). The bound is loose: it catches a per-name cost
+# again, not a slow runner.
+D=$(dvrepo); Z40=$(printf '0%.0s' $(seq 40)); ODEV=$(git -C "$D" rev-parse origin/dev)
+LINES=$(i=0; while [ $i -lt 2000 ]; do echo "(delete) $Z40 refs/heads/feature/n$i $ODEV"; i=$((i+1)); done)
+START=$SECONDS
+OUT=$(printf '%s\n' "$LINES" | (cd "$D" || exit 9; bash ../hooks/pre-push origin "$D/../up.git" 2>&1)); RC=$?
+TOOK=$((SECONDS - START))
+say "$RC$(printf '%s' "$OUT" | wc -c | tr -d ' ')" "00" "2,000 deletions of unprotected branches: silent"
+[ "$TOOK" -le 8 ] && say yes yes "…in ${TOOK}s (bound 8s)" || say no yes "…took ${TOOK}s (bound 8s)"
+OUT=$(printf '%s\n%s\n' "$LINES" "(delete) $Z40 refs/heads/dev $ODEV" | (cd "$D" || exit 9; bash ../hooks/pre-push origin "$D/../up.git" 2>&1)); RC=$?
+say "$RC$(blocked "$OUT")$(grep -c '^║   dev  *║$' <<<"$OUT")$(grep -c '^║   feature/n' <<<"$OUT")" "1110" "…and with dev among them: stopped, dev named, none of the 2,000"
+# A pattern that does not compile takes every branch as protected, and the box says which.
+D=$(rdrepo)
+for pat in '^(dev' '*-prod' '^(?:dev)$'; do
+    OUT=$(FLIGHT_RULES_PROTECTED_BRANCHES=$pat git -C "$D" push origin --delete feature/a 2>&1); RC=$?
+    say "$RC$(blocked "$OUT")$(grep -c '^║ PROTECTED_BRANCHES is not a pattern that compiles:' <<<"$OUT")$(grep -cF "║   FLIGHT_RULES_PROTECTED_BRANCHES='<pattern>' " <<<"$OUT")$(grep -ci 'regular expression\|unmatched\|parenthes' <<<"$OUT")$(has_remote "$D" feature/a)" "111101" "PROTECTED_BRANCHES=$pat: feature/a stopped, the pattern named with its way past"
+done
+OUT=$(FLIGHT_RULES_PR_ONLY_BRANCHES='(' git -C "$D" push origin --delete feature/a 2>&1); RC=$?
+say "$RC$(grep -c '^║ PR_ONLY_BRANCHES is not a pattern that compiles:' <<<"$OUT")$(grep -c 'PROTECTED_BRANCHES is not' <<<"$OUT")$(has_remote "$D" feature/a)" "1101" "PR_ONLY_BRANCHES=(: feature/a stopped, that pattern named and not the other"
+D=$(DV_CONF=$'PR_ONLY_BRANCHES=^main$\nPROTECTED_BRANCHES=^(dev' rdrepo)
+OUT=$(FLIGHT_RULES_PROTECTED_BRANCHES='^dev$' git -C "$D" push origin --delete feature/a 2>&1); RC=$?
+say "$RC$(blocked "$OUT")$(has_remote "$D" feature/a)" "000" "a conf that does not compile, the pattern meant given as the box says: deleted"
+# The hook fed by hand: every line is read, a deletion is the null ID at any length, and
+# only refs/heads/ is a branch.
+D=$(dvrepo)
+feed() { printf '%s' "$1" | (cd "$D" || exit 9; bash ../hooks/pre-push origin "$D/../up.git" 2>&1); }
+Z40=$(printf '0%.0s' $(seq 40)); Z64=$(printf '0%.0s' $(seq 64)); ODEV=$(git -C "$D" rev-parse origin/dev)
+OUT=$(feed "(delete) $Z40 refs/heads/dev $ODEV"$'\n'); RC=$?
+say "$RC$(blocked "$OUT")" "11" "by hand: a deletion of dev"
+OUT=$(feed "(delete) $Z64 refs/heads/dev $ODEV"$'\n'); RC=$?
+say "$RC$(blocked "$OUT")" "11" "…with 64 zeros: the null ID at any length"
+OUT=$(feed "(delete) $Z40 refs/tags/dev $ODEV"$'\n'); RC=$?
+say "$RC$(printf '%s' "$OUT" | wc -c | tr -d ' ')" "00" "…of the tag dev: silent"
+OUT=$(feed "(delete) $Z40 refs/remotes/origin/dev $ODEV"$'\n'); RC=$?
+say "$RC$(printf '%s' "$OUT" | wc -c | tr -d ' ')" "00" "…of refs/remotes/origin/dev: silent, not a branch"
+OUT=$(cd "$D" || exit 9; bash ../hooks/pre-push origin "$D/../up.git" </dev/null 2>&1); RC=$?
+say "$RC$(printf '%s' "$OUT" | wc -c | tr -d ' ')" "00" "…no lines at all: silent"
+OUT=$(feed "refs/heads/feature/x $(git -C "$D" rev-parse feature/x) refs/heads/feature/x $Z40"$'\n'"(delete) $Z40 refs/heads/dev $ODEV"$'\n'); RC=$?
+say "$RC$(blocked "$OUT")" "11" "…a new branch, then the deletion: every line read"
+# A deleted name with a byte that is not UTF-8: GNU grep in a UTF-8 locale takes it for
+# binary and printed no match, so the delete went through (#234 review, K1). It bites
+# where grep is GNU (the Linux CI leg); macOS grep prints the line either way.
+U8=$(utf8_locale); CAFE=$(printf 'release/caf\351')
+cafe() { printf '%s' "$1" | (cd "$D" || exit 9; LC_ALL=$U8 FLIGHT_RULES_PROTECTED_BRANCHES='^(main|dev)$|^release(/|$)' bash ../hooks/pre-push origin "$D/../up.git" 2>&1); }
+OUT=$(cafe "(delete) $Z40 refs/heads/$CAFE $ODEV"$'\n'); RC=$?
+say "$RC$(grep -ac 'REMOTE DELETE BLOCKED' <<<"$OUT")$(LC_ALL=C grep -ac "^║   release/caf" <<<"$OUT")" "111" "…release/caf\\351, a name that is not UTF-8, in a UTF-8 locale: stopped and named"
+OUT=$(cafe "(delete) $Z40 refs/heads/main $ODEV"$'\n'"(delete) $Z40 refs/heads/$CAFE $ODEV"$'\n'); RC=$?
+say "$RC$(grep -ac '^║   main  *║$' <<<"$OUT")$(LC_ALL=C grep -ac "^║   release/caf" <<<"$OUT")" "111" "…and beside main: both named"
+# The PR-only branches' list is read with -a too: a remote PR-only branch whose name is
+# not UTF-8 is left out of the count, not dropped (GNU grep 3.5 on) or replaced by a
+# "Binary file matches" line (3.4) (#234 review, T3). Its commit, pushed to dev, says nothing.
+# Written into packed-refs: APFS refuses a loose ref file whose name is not UTF-8. The
+# fixture has no annotated tag, so packed-refs holds no peeled line to keep in order.
+X=$(git -C "$D" commit-tree -p "$ODEV" -m "fix: reviewed on release/caf" "$ODEV^{tree}") || die "could not make a commit in $D"
+PR="$D/.git/packed-refs"
+{ echo '# pack-refs with: peeled fully-peeled sorted'
+  { [ ! -f "$PR" ] || grep -av '^#' "$PR"; printf '%s refs/remotes/origin/%s\n' "$X" "$CAFE"; } | LC_ALL=C sort -k2; } > "$PR.new" \
+    && mv "$PR.new" "$PR" || die "could not write $PR"
+[ "$(git -C "$D" rev-parse -q --verify "refs/remotes/origin/$CAFE")" = "$X" ] || die "origin/release/caf\\351 is not in $D"
+OUT=$(printf '%s' "refs/heads/dev $X refs/heads/dev $ODEV"$'\n' | (cd "$D" || exit 9; LC_ALL=$U8 FLIGHT_RULES_PR_ONLY_BRANCHES='^(main|release(/|$))' bash ../hooks/pre-push origin "$D/../up.git" 2>&1)); RC=$?
+say "$RC$(grep -ac 'flight-rules:' <<<"$OUT")" "00" "…a PR-only origin/release/caf\\351: its commit pushed to dev is left out, silent"
+# The remote as the stop prints it carries no credential (#234 review): a URL's part from
+# the scheme to the last @ before the host's / is dropped; scp-style is printed as it is.
+creds() { printf '%s' "(delete) $Z40 refs/heads/dev $ODEV"$'\n' | (cd "$D" || exit 9; bash ../hooks/pre-push "$1" "$2" 2>&1); }
+TOK=ghp_ZZtokenZZ0123456789
+OUT=$(creds origin "https://user:$TOK@example.invalid/o/r.git"); RC=$?
+say "$RC$(blocked "$OUT")$(grep -c "$TOK" <<<"$OUT")$(grep -cF '║   https://example.invalid/o/r.git' <<<"$OUT")" "1101" "an address with user:token@: the box printed, the address without the token"
+OUT=$(creds origin "https://$TOK@example.invalid/o/r.git"); RC=$?
+say "$RC$(blocked "$OUT")$(grep -c "$TOK" <<<"$OUT")$(grep -cF '║   https://example.invalid/o/r.git' <<<"$OUT")" "1101" "…a token alone before the @: dropped too"
+OUT=$(creds origin "https://u:p@$TOK@example.invalid/o/r.git"); RC=$?
+say "$RC$(blocked "$OUT")$(grep -c "$TOK" <<<"$OUT")$(grep -cF '║   https://example.invalid/o/r.git' <<<"$OUT")" "1101" "…a password holding an @: all of it dropped"
+OUT=$(creds origin "git@example.invalid:o/r.git"); RC=$?
+say "$RC$(blocked "$OUT")$(grep -cF '║   git@example.invalid:o/r.git' <<<"$OUT")" "111" "…an scp-style address: printed as it is"
+U="https://x-access-token:$TOK@example.invalid/o/r.git"
+OUT=$(creds "$U" "$U"); RC=$?
+say "$RC$(blocked "$OUT")$(grep -c "$TOK" <<<"$OUT")$(grep -c '^║ This push deletes, at https://example.invalid/o/r.git:' <<<"$OUT")" "1101" "…a push to the URL itself: the remote named without the token as well"
+OUT=$(printf '%s' "(delete) $Z40 refs/heads/dev $ODEV"$'\n' | (cd "$D" || exit 9; FLIGHT_RULES_GO_AHEAD=1 bash ../hooks/pre-push "$U" "$U" 2>&1)); RC=$?
+say "$RC$(grep -c "$TOK" <<<"$OUT")$(grep -c 'going ahead past a stop, as FLIGHT_RULES_GO_AHEAD=1 says — a push that deletes dev at https://example.invalid/o/r.git, protected in this project' <<<"$OUT")" "001" "…and the line that says it went ahead carries no token either"
+OUT=$(creds origin "fake::https://user:$TOK@example.invalid/o/r.git"); RC=$?
+say "$RC$(blocked "$OUT")$(grep -c "$TOK" <<<"$OUT")$(grep -cF '║   fake::https://example.invalid/o/r.git' <<<"$OUT")" "1101" "…a remote helper's helper::https:// address: dropped too"
+OUT=$(creds origin "https://example.invalid/o/r.git?access_token=$TOK"); RC=$?
+say "$RC$(blocked "$OUT")$(grep -c "$TOK" <<<"$OUT")$(grep -cF '║   https://example.invalid/o/r.git' <<<"$OUT")" "1101" "…a token in the query string: the query dropped"
+# The #144 warning prints the remote the same way: a direct commit on dev pushed to an
+# address that carries a token (#234 review, L1).
+git -C "$D" checkout -q dev && git -C "$D" commit -q --allow-empty -m "chore: direct" 2>/dev/null || die "could not commit on dev in $D"
+upd() { printf '%s' "refs/heads/dev $1 refs/heads/dev $2"$'\n' | (cd "$D" || exit 9; bash ../hooks/pre-push "$3" "$3" 2>&1); }
+for U in "https://x-access-token:$TOK@example.invalid/o/r.git" "https://$TOK@example.invalid/o/r.git"; do
+    OUT=$(upd "$(git -C "$D" rev-parse dev)" "$ODEV" "$U"); RC=$?
+    say "$RC$(grep -c "$TOK" <<<"$OUT")$(grep -c 'flight-rules: this push puts 1 commit(s) on dev at https://example.invalid/o/r.git that no merge brought in:' <<<"$OUT")" "001" "a direct commit pushed to ${U%%$TOK*}…: warned, and no part of the token"
+done
+OUT=$(upd "$(git -C "$D" rev-parse dev)" "$(printf 'e%.0s' $(seq 40))" "$U"); RC=$?
+say "$RC$(grep -c "$TOK" <<<"$OUT")$(grep -c 'flight-rules: could not check this push to dev at https://example.invalid/o/r.git: https://example.invalid/o/r.git has dev at eeeeeee, which is not in this clone' <<<"$OUT")" "001" "…the remote's commit not in this clone: said, and no part of the token"
+OUT=$(upd "$(printf 'f%.0s' $(seq 40))" "$ODEV" "$U"); RC=$?
+say "$RC$(grep -c "$TOK" <<<"$OUT")$(grep -c 'flight-rules: could not check this push to dev at https://example.invalid/o/r.git: git rev-list failed.' <<<"$OUT")" "001" "…a git rev-list that fails: said, and no part of the token"
+# Measured, not fixed: for a --mirror push's deletions git gives the hook no line
+# (hooks/README.md). Pinned, so a git that starts to give one is noticed.
+D=$(rdrepo); git -C "$D" branch -q -D dev || die "could not delete dev in $D"
+OUT=$(git -C "$D" push --mirror origin 2>&1); RC=$?
+say "$RC$(blocked "$OUT")$(has_remote "$D" dev)" "000" "a --mirror push that deletes dev: git gives the hook no line for it — not stopped (hooks/README.md's known gap)"
+
+echo "A refusal names the conf that sets the policy:"
+D=$(make_repo none bare); mkdir -p "$D/.flight-rules"; printf 'PR_ONLY_BRANCHES=^main$\n' > "$D/.flight-rules/conf"
+git -C "$D" add -A; git -C "$D" commit -qm "chore: conf" >/dev/null || die "could not commit the conf"
+git -C "$D" push -q origin main 2>/dev/null || die "could not push the conf"
 mkdir -p "$D/../hooks"; cp "$HOOK_SRC" "$D/../hooks/" && chmod +x "$D"/../hooks/* || die "could not wire the hook in $D"
 git -C "$D" config core.hooksPath "$D/../hooks"
 echo x > "$D/x"; git -C "$D" add -A
 OUT=$(git -C "$D" commit -m "chore: direct" 2>&1); RC=$?
-say "$([ "$RC" -ne 0 ] && echo refused)$(grep -c 'PR_ONLY_BRANCHES in .ai/flight-rules.conf and pushes' <<<"$OUT")" "refused1" "a refusal under the old conf names it as the file that sets the policy"
+say "$([ "$RC" -ne 0 ] && echo refused)$(grep -c 'PR_ONLY_BRANCHES in .flight-rules/conf and pushes' <<<"$OUT")" "refused1" "a refusal names the conf as the file that sets the policy"
 rm -rf "$(dirname "$D")"
 
 echo "A fetch that brings a PR-only branch to origin's new commit, in one transaction (#145):"
@@ -799,14 +1086,20 @@ rm -rf "$(dirname "$D")"
 # again fails on it; the box prints the one that finishes it (0.29.0 release review, M2).
 # finishes <desc> <expected first printed command> <expected subject on main> <command…>
 # FINISH_SETUP, if set, runs in the repo first; main may move there, before the refusal.
+# FINISH_CONF, if set, is the conf in place of the default.
 finishes() {
     local desc="$1" want="$2" subj="$3" D BEFORE OUT RC printed; shift 3
-    D=$(make_repo default)
+    D=$(make_repo "${FINISH_CONF:-default}")
     (cd "$D" && ${FINISH_SETUP:-true}) >/dev/null 2>&1 || die "setup for '$desc' failed"
     BEFORE=$(git -C "$D" rev-parse main)
     OUT=$(cd "$D" && "$@" 2>&1); RC=$?
     say "$([ "$RC" -ne 0 ] && echo refused)$(git -C "$D" rev-parse main)$(grep -c "^║   FLIGHT_RULES_GO_AHEAD=1 $want  *║$" <<<"$OUT")" "refused${BEFORE}1" "$desc: refused, and the box prints $want"
     printed=$(sed -n 's/^║   FLIGHT_RULES_GO_AHEAD=1 \(.*[^ ]\)  *║$/\1/p' <<<"$OUT")
+    # The broken-pattern box prints the pattern meant before each command, in turn, as
+    # the go-ahead rows do: every one of them, not the first alone (#176 fix review, Y1).
+    if [ -n "${FINISH_CONF:-}" ]; then
+        say "$(sed -n -e 's/ *║$//' -e "s/^║   FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' \(.*\)\$/\1/p" <<<"$OUT")" "$printed" "…and the pattern row comes before each of them"
+    fi
     RC=0
     while IFS= read -r c; do
         # shellcheck disable=SC2086 # the printed command, word-split as a person types it
@@ -837,9 +1130,20 @@ full_set() {
     for h in pre-merge-commit commit-msg pre-rebase post-merge pre-commit pre-push; do
         cp "$(dirname "$HOOK_SRC")/$h" "$(git config core.hooksPath)/" || return 1
     done
+    cp "$(dirname "$HOOK_SRC")/flight-rules-chain.sh" "$(git config core.hooksPath)/" || return 1
     chmod +x "$(git config core.hooksPath)"/*
 }
 FINISH_SETUP=full_set finishes "a merge, with every hook installed" "git commit --no-edit" "Merge branch 'feature/x'" git merge --no-edit feature/x
+# The same from the box for a PR_ONLY_BRANCHES that does not compile, on main, a branch
+# it means: that box printed `<the same command>`, which git refuses with the operation
+# still in progress (#176 fix review, X1).
+echo "…and from the box for a PR_ONLY_BRANCHES that does not compile (#176):"
+FINISH_CONF='PR_ONLY_BRANCHES=^(main' finishes "broken pattern, a cherry-pick of one commit" "git cherry-pick --continue" "feature: x" git cherry-pick feature/x
+FINISH_CONF='PR_ONLY_BRANCHES=^(main' finishes "broken pattern, a cherry-pick of two" "git cherry-pick --continue" "feature: y" range_pick
+FINISH_CONF='PR_ONLY_BRANCHES=^(main' finishes "broken pattern, a revert of one commit" "git commit --no-edit" 'Revert "chore: second"' git revert --no-edit HEAD
+FINISH_CONF='PR_ONLY_BRANCHES=^(main' finishes "broken pattern, a revert of two" "git commit --no-edit" 'Revert "chore: base"' git revert --no-edit HEAD HEAD~1
+FINISH_CONF='PR_ONLY_BRANCHES=^(main' finishes "broken pattern, a git am" "git am --continue" "feature: x" am_patch
+FINISH_CONF='PR_ONLY_BRANCHES=^(main' finishes "broken pattern, a merge" "git commit --no-edit" "Merge branch 'feature/x'" git merge --no-edit feature/x
 # Stopped on a conflict first, resolved, and refused at `--continue` (#161, R4). A side
 # branch off main~1 adds s.txt, which main holds with other content: picking it is an
 # add/add conflict and reverting it a modify/delete one, main and origin unmoved. A box
@@ -872,5 +1176,57 @@ mkdir -p "$D/$(git -C "$D" rev-parse --git-path sequencer)" || die "no sequencer
 OUT=$(git -C "$D" branch -f main feature/x 2>&1); RC=$?
 say "$([ "$RC" -ne 0 ] && echo refused)$(git -C "$D" rev-parse main)$(grep -c '^║   FLIGHT_RULES_GO_AHEAD=1 <the same command>  *║$' <<<"$OUT")" "refused${BEFORE}1" "main moved from another branch, an operation in progress there: the same command, not that operation's"
 rm -rf "$(dirname "$D")"
+
+echo "In a SHA-256 repository, whose null ID is 64 zeros, not 40 (#232):"
+# Both hooks compared IDs with SHA-1's 40 zeros, so there a deletion or a new branch read
+# as a move to a commit. Each hook's cases here: a new branch, a deletion, an update.
+# Where this git cannot make and clone a SHA-256 repository (git < 2.29 has no
+# --object-format), each is said as skipped, and counted as neither passed nor failed.
+S256=$(t=$(mktemp -d "$TMPROOT/s.XXXXXX") \
+    && { git init -q --bare --object-format=sha256 "$t/up.git" >/dev/null 2>&1 || { echo "git init --object-format=sha256 failed"; exit; }; } \
+    && { git clone -q "$t/up.git" "$t/c" >/dev/null 2>&1 || { echo "a clone of an empty SHA-256 repository failed"; exit; }; } \
+    && { [ "$(git -C "$t/c" rev-parse --show-object-format 2>/dev/null)" = sha256 ] || echo "a clone of an empty SHA-256 repository is not SHA-256"; })
+# on256 <what> <case>: the case, or a line saying it was skipped and why.
+on256() { if [ -n "$S256" ]; then echo "  ⏭️  $1: skipped: git without sha256 ($S256)"; else "$2"; fi; }
+s256_gate() {
+    local D OUT RC up
+    D=$(OBJ_FMT=sha256 make_repo default); up=$(git -C "$D" rev-parse origin/main)
+    git -C "$D" checkout -q feature/x
+    OUT=$(git -C "$D" branch -D main 2>&1); RC=$?
+    say "$RC$(grep -c 'PROTECTED BRANCH' <<<"$OUT")$(git -C "$D" rev-parse -q --verify main | wc -l | tr -d ' ')" "000" "the ref gate: deleting the PR-only main: allowed, and deleted"
+    OUT=$(git -C "$D" branch main origin/main 2>&1); RC=$?
+    say "$RC$(git -C "$D" rev-parse main)" "0$up" "…creating it again at origin/main: allowed"
+    OUT=$(git -C "$D" branch -f main feature/x 2>&1); RC=$?
+    say "$([ "$RC" -ne 0 ] && echo refused)$(grep -c 'PROTECTED BRANCH — main' <<<"$OUT")$(git -C "$D" rev-parse main)" "refused1$up" "…moving it to a commit not on origin/main: refused, and not moved"
+    OUT=$(git -C "$D" branch -f main origin/main~1 2>&1); RC=$?
+    say "$RC$(git -C "$D" rev-parse main)" "0$(git -C "$D" rev-parse origin/main~1)" "…moving it back along origin/main: allowed"
+}
+s256_direct() {
+    local D OUT RC
+    D=$(OBJ_FMT=sha256 dvrepo); git -C "$D" checkout -q main
+    OUT=$(git -C "$D" branch -D dev 2>&1); RC=$?
+    say "$RC$(grep -c 'flight-rules:' <<<"$OUT")$(git -C "$D" rev-parse -q --verify dev | wc -l | tr -d ' ')" "000" "the ref gate: deleting a protected dev: silent, and deleted"
+    OUT=$(git -C "$D" branch dev origin/dev 2>&1); RC=$?
+    say "$RC$(grep -c 'flight-rules:' <<<"$OUT")$(git -C "$D" rev-parse dev)" "00$(git -C "$D" rev-parse origin/dev)" "…creating it again at origin/dev: silent"
+    git -C "$D" checkout -q dev
+    OUT=$(git -C "$D" commit -q --allow-empty -m "chore: on dev itself" 2>&1); RC=$?
+    say "$RC$(moved "$OUT" dev)" "01" "…a commit made on it: warned"
+}
+s256_push() {
+    local D OUT RC
+    D=$(OBJ_FMT=sha256 dvrepo unpushed)
+    OUT=$(git -C "$D" push origin dev 2>&1); RC=$?
+    say "$RC$(grep -c 'flight-rules:' <<<"$OUT")$(git -C "$D" ls-remote origin dev | cut -f1)" "00$(git -C "$D" rev-parse dev)" "pre-push: dev's first push: not checked, and pushed"
+    git -C "$D" commit -q --allow-empty -m "chore: direct" 2>/dev/null
+    OUT=$(git -C "$D" push origin dev 2>&1); RC=$?
+    say "$RC$(pushed "$OUT" 1 dev)$(git -C "$D" ls-remote origin dev | cut -f1)" "01$(git -C "$D" rev-parse dev)" "…a push of dev carrying a direct commit: warned, and pushed"
+    OUT=$(git -C "$D" push origin --delete dev 2>&1); RC=$?
+    say "$RC$(blocked "$OUT")$(has_remote "$D" dev)" "111" "…deleting dev on the remote: stopped, and kept"
+    OUT=$(FLIGHT_RULES_GO_AHEAD=1 git -C "$D" push origin --delete dev 2>&1); RC=$?
+    say "$RC$(blocked "$OUT")$(has_remote "$D" dev)" "000" "…and with FLIGHT_RULES_GO_AHEAD=1: deleted"
+}
+on256 "the ref gate on a PR-only branch: deleted, created, moved" s256_gate
+on256 "the ref gate on a protected dev: deleted, created, moved" s256_direct
+on256 "pre-push: a new branch, an update, a deletion" s256_push
 
 finish

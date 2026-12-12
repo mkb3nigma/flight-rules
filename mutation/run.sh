@@ -213,9 +213,17 @@ if [ -n "$DIRTY" ]; then
         "   git worktree add --detach .flight-rules/worktrees/mutation $(git -C "$ROOT" rev-parse HEAD)"
 fi
 
-# Baseline: every suite the selection uses must pass on the unmutated copy.
+# Baseline: every suite must pass on the unmutated copy. A whole-kit run takes every
+# suite there is (mutants.py suites, held to {TEST_COMMANDS} by docs-consistency.test.sh),
+# and so do its Linux leg and control below: taken from the mutants, they left out
+# prereview/agy.test.sh, which no mutant named then, and said nothing (0.30.0 release
+# review, T1). A selection takes the suites its mutants name.
 phase baseline
-cut -f3 "$W/list" | tr ' ' '\n' | sort -u | grep . >"$W/suites"
+if [ "$SCOPE" = all ]; then
+    python3 -I "$W/base/mutation/mutants.py" suites >"$W/suites" || { echo "❌ mutants.py suites failed" >&2; exit 2; }
+else
+    cut -f3 "$W/list" | tr ' ' '\n' | sort -u | grep . >"$W/suites"
+fi
 mkdir -p "$W/m/base"; cp -R "$W/base" "$W/m/base/tree"
 bad=0
 while IFS= read -r s; do

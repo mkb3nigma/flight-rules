@@ -5,8 +5,7 @@ Branch discipline for AI-assisted development. Parameterized: a project defines
 through a reviewed PR), `{NOTE_GATED_BRANCHES}` (a local merge needs a passing
 `pre-merge-check` note — unset, this is *protected but not PR-only*),
 `{INTEGRATION_BRANCH}` (where feature work merges), and `{WORKTREE_DIR}`
-(e.g. `.flight-rules/worktrees/`). All five live in `.flight-rules/conf` — or, where that is
-absent, in `.ai/flight-rules.conf`, the hooks reading it as well.
+(e.g. `.flight-rules/worktrees/`). All five live in `.flight-rules/conf`.
 
 ## Why worktrees
 
@@ -37,8 +36,8 @@ Each item says how it is enforced — **hook**, **skill**, **advisory**, or **re
    branches `commit-msg` requires its stamp, which proves the skill ran, not that it
    passed honestly); on PR-only branches the host's CI and review are the gate
 5. Force-pushing or rebasing a protected branch, or deleting it — locally or on the
-   remote — hook
-   (agent guard; the `pre-rebase` git hook refuses the rebase)
+   remote — hook (agent guard; the `pre-rebase` git hook refuses the rebase, and
+   `pre-push` stops the remote delete)
 6. Creating branches with `git checkout -b` / `git switch -c` while on a protected
    branch — always `git worktree add` — hook (the guard enforces it there, which is where
    a branch made in place strands feature work in the checkout you meant to keep clean;
@@ -68,15 +67,26 @@ Each item says how it is enforced — **hook**, **skill**, **advisory**, or **re
    `hotfix/` — the prefix is what a pull request is routed by (`hotfix/` to `main`, the
    rest to `{INTEGRATION_BRANCH}`; a `hotfix/` branch only with the person's approval,
    cut from `origin/main` — *Merge flow*); a branch without one is routed only by asking, every
-   time — skill
+   time. The six before `hotfix/` are the project's change types, `{CHANGE_TYPES}`, shown at
+   their default: a project sets `CHANGE_TYPES` in `.flight-rules/conf` to its own words
+   (`feature fix feat`), or to `off` (or `none`), alone, for no naming convention: no
+   branch name or commit word is checked, and every branch but `hotfix/` is routed to
+   `{INTEGRATION_BRANCH}` without asking; `hotfix/` is always a prefix — skill
    (`feature-start` 3; `pr-create` routes on it)
 3. Conventional commit messages using the same prefixes, plus `ci:` for a change to the
-   CI (`hotfix/` branches commit as `fix:` — there is no `hotfix:` message prefix, and no
-   `ci/` branch; a prefix may carry a scope, `<type>(<scope>):`, and git's own
-   `Revert "<subject>"`, which the revert route under *Merge flow* makes, passes as it
-   is) — the prefix says what kind of change
+   CI (`hotfix/` branches commit with the fix word, `fix:` at the default — there is no
+   `hotfix:` message prefix, and no `ci/` branch; a prefix may carry a scope,
+   `<type>(<scope>):`, and a `!` just before the colon, `<type>(<scope>)!:`, which marks
+   a change that those who use the project must act on when they take it; git's own
+   subjects pass as they are: `Revert "<subject>"`, which the revert route under *Merge
+   flow* makes, `Reapply "<subject>"`, which reverting a revert makes, and a merge's,
+   `Merge branch '<name>'` and the others `git merge` and `git pull` write, not a
+   hand-typed `Merge …`; a `fixup!`, `squash!` or `amend!` commit passes `commit-msg` and
+   is squashed before the merge: `pre-merge-check` 8 refuses it until then) — the prefix says
+   what kind of change
    each commit is, which a reviewer and whoever writes the release notes read off the
-   log; without it, each commit has to be opened to tell — skill (`commit` 4,
+   log; without it, each commit has to be opened to tell — hook (`commit-msg` warns at
+   commit time, anyone's commit, and stops nothing) and skill (`commit` 4,
    `pre-merge-check` 8)
 4. Review the full diff after every commit (`git diff HEAD~1`) — a file staged by
    accident, a debug line or an unrelated edit otherwise goes unseen until the review at
