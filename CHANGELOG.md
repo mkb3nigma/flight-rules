@@ -373,6 +373,14 @@ the hook and that extension disagree.
   script's `curl` header. It now prints the process ID, running time and program name
   only. It still reads the arguments to tell whether a process belongs to the worktree,
   and never prints them.
+- **On Linux, `post-merge` left out a process whose name held a byte that is not
+  UTF-8** (since 0.27.0), where glibc's `iconv -c` drops the byte but exits 1: on some
+  builds, such as Ubuntu 26.04's and Fedora 40's, not on others, such as Ubuntu
+  24.04's. `post-merge` read the 1 as iconv failing; GNU grep then dropped the raw line
+  as binary. Exit status 1 now counts as done, and the blank-line filter reads
+  every line as text (`grep -a`), so without iconv the line is kept, as the hook's
+  comment said. Reached where `ps` cannot list program names and `/proc` is read
+  instead; Linux's own `ps` prints such a byte as `?`.
 - **A branch pattern that does not compile protected nothing on Linux, and named nothing
   in `post-merge`** (#176). GNU grep read a glob typed for a regex (`*-prod`) or an
   unclosed `{` literally, so the ref gate let a reset, cherry-pick or fetch move a

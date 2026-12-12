@@ -423,14 +423,33 @@ mkdir -p "$HB/shim"; { printf '#!/bin/sh\n'
 # 9990001 is well formed, named by a path the note cuts to its base name. 9990002
 # exited between the two reads, its command line holding a made-up secret: no name,
 # and its arguments are still not printed. 9990003's program name is hostile, and is
-# printed quoted (review 1 of 5fa1fcf, F1 F2 F5).
+# printed quoted (review 1 of 5fa1fcf, F1 F2 F5). 9990004's program name holds a byte that
+# is not UTF-8: since the note names a process by its program, never its arguments, the
+# byte in HS2's command line above no longer reaches it, and this one is what holds the
+# note to UTF-8 (0.30.0 mutation run, M29).
 HMARK="not-a-secret-$$-$RANDOM"
 HPROG="x;touch\${IFS}PWNED8"
 printf '%s\n' "  9990001 00:01 srv $UWT/a" ";touch\${IFS}PWNED6 00:01 $UWT/b" "4243 ;touch\${IFS}PWNED7 $UWT/c" \
-  "  9990002 00:02 gone $HMARK $UWT/d" "  9990003 00:03 odd $UWT/e" > "$HB/ps-commands"
-printf '%s\n' "  9990001 /usr/local/bin/srvd" "  9990003 $HPROG" > "$HB/ps-names"
+  "  9990002 00:02 gone $HMARK $UWT/d" "  9990003 00:03 odd $UWT/e" "  9990004 00:04 u8 $UWT/g" \
+  "  9990005 00:05 u8 $QWT/h" > "$HB/ps-commands"
+printf '%s\n' "  9990001 /usr/local/bin/srvd" "  9990003 $HPROG" "  9990004 $(printf 'bad\351prog')" \
+  "  9990005 $(printf 'bad\351prog2')" > "$HB/ps-names"
 { printf '#!/bin/sh\n%s "$@"\n' "$(command -v ps)"
   printf 'case " $* " in *ucomm*) cat "%s" ;; *) cat "%s" ;; esac\n' "$HB/ps-names" "$HB/ps-commands"; } > "$HB/shim/ps"; chmod +x "$HB/shim/ps"
+# The stand-in iconv runs the real one and sets its exit status, so both ways iconv -c
+# reports a dropped byte are checked on every machine: 1, as some glibc builds do
+# (Ubuntu 26.04's), for 9990004 (in straße); 0, as macOS's, musl's and other glibc builds
+# do, for 9990005 (in it's, so in its own call). It knows 9990005 by its program name,
+# which the test owns, not by the hook's wording (read in C: macOS grep matches nothing
+# after a byte that is not UTF-8), and leaves a file when it answers 0, so a stand-in
+# that stopped doing so fails a check. Before it, each machine checked only
+# its own iconv, and on Linux the hook took glibc's 1 for a failure, so 9990004 went
+# missing from the note (0.30.0 mutation run, M29, M67 and M68).
+{ printf '#!/bin/sh\ni="%s/iconv-in.$$"; o="%s/iconv-out.$$"\n' "$HB" "$HB"
+  printf 'cat > "$i"; %s "$@" < "$i" > "$o"; rc=$?; cat "$o"\n' "$(command -v iconv)"
+  printf 'if [ $rc -le 1 ]; then\n  if LC_ALL=C grep -aq "prog2" "$i"; then rc=0; : > "%s/iconv-said-0"\n' "$HB"
+  printf '  elif [ $rc -eq 0 ] && ! cmp -s "$i" "$o"; then rc=1; fi\nfi\n'
+  printf 'rm -f "$i" "$o"; exit $rc\n'; } > "$HB/shim/iconv"; chmod +x "$HB/shim/iconv"
 # A UTF-8 locale the machine has: named en_US.UTF-8 where none is installed, ps fell back
 # to C and printed ß as ??, and the two processes named by path went unlisted (Ubuntu
 # 26.04 container, 0.29.0).
@@ -482,6 +501,9 @@ say "$(grep -cx '    pid 9990002, up 00:02: (program not known)' "$HNOTE")" "1" 
 say "$(cat "$HNOTE" - <<<"$OUT" | grep -cF "$HMARK")" "0" "…and its arguments are not printed or written"
 say "$(grep -cxF "    pid 9990003, up 00:03: '$HPROG'" "$HNOTE")" "1" "…a program name holding ; is printed quoted"
 say "$(grep -c "^    pid $HS2, " "$HNOTE")" "1" "…a process whose command line holds a byte that is not UTF-8 is listed"
+say "$(grep -cxF "    pid 9990004, up 00:04: 'badprog'" "$HNOTE")" "1" "…and one whose program name holds such a byte, quoted for it and the byte dropped"
+say "$(grep -cxF "    pid 9990005, up 00:05: 'badprog2'" "$HNOTE")" "1" "…and so where iconv exits 0 having dropped it, as macOS's, musl's and some glibc builds do"
+say "$([ -e "$HB/iconv-said-0" ] && echo yes || echo no)" "yes" "…the stand-in having answered 0 for that one"
 say "$(grep -c "^    pid $HS3, up [0-9:-]*: sleep$" "$HNOTE")" "1" "…and so is the one after it"
 say "$(cat "$HNOTE" - <<<"$OUT" | grep -c 'PWNED6')" "0" "…a row whose pid is not digits is not: it is the rest of a name"
 say "$(cat "$HNOTE" - <<<"$OUT" | grep -c 'PWNED7')" "0" "…nor one whose time is not ps etime"

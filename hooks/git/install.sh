@@ -390,9 +390,12 @@ newer_than() {
 # release_of still knows it. reference-transaction is known by PR_ONLY, in all six
 # committed revisions: `is-ancestor` is a common git idiom, and a project's own hook
 # using it was taken for flight-rules' and replaced (#97 review, D12).
-# An unknown name has no marker and returns 1: with none, the empty pattern matched any
-# file, so a project's hook in a slot added to HOOKS without a row here was replaced
-# unnamed (#97 review, G8). The caller then trusts only a release's exact copy. Doctor's
+# An unknown name prints no marker and returns 1. The full install's caller turns that
+# into an empty marker (its `|| _mk=""` also keeps set -e from ending the run there),
+# and reads an empty one as not flight-rules'. Read as a
+# pattern, an empty marker matched any file, so a project's hook in a slot added to
+# HOOKS without a row here was replaced unnamed (#97 review, G8); install.test.sh's
+# post-index-change case holds it. The caller then trusts only a release's exact copy. Doctor's
 # table falls back to 'flight-rules' instead: it only reports. Since a full install
 # replaces a file that is not flight-rules' (D4 of #111), the marker decides what the
 # sync leaves alone and what a full install names as it replaces it.
