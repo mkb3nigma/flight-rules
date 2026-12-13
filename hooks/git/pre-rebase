@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+[ "${FLIGHT_RULES_OWN_CHECK:-}" = pre-rebase ] || { [ -r "${0%"${0##*/}"}./flight-rules-chain.sh" ] && . "${0%"${0##*/}"}./flight-rules-chain.sh"; } || echo "flight-rules: ${0%"${0##*/}"}flight-rules-chain.sh is missing or unreadable, so no project hook named ${0##*/} runs after this one — restore it (flight-rules' install.sh --from <its hooks/git>) and commit it with the hooks" >&2; unset FLIGHT_RULES_OWN_CHECK
 # pre-rebase hook — refuse to rebase a protected branch.
 #
 # `git rebase feature` while on main rewrites main in place: no merge commit is
@@ -33,10 +34,6 @@ set -euo pipefail
 DEFAULT_PR_ONLY='^main$'
 DEFAULT_PROTECTED='^(main|master|dev|develop|development|staging|stage|qa|uat|prod|production)$|^release(/|$)'
 CONF_PATH='.flight-rules/conf'   # repo-relative
-# Where the conf lived before 0.29.0, read while a project has not moved it (#153).
-if ! git cat-file -e "HEAD:$CONF_PATH" 2>/dev/null && git cat-file -e 'HEAD:.ai/flight-rules.conf' 2>/dev/null; then
-  CONF_PATH='.ai/flight-rules.conf'
-fi
 
 read_conf_at_head() {
   local key="$1" path="$2" content
@@ -115,7 +112,9 @@ go_ahead_rows() {
 # command that gets past the gate it broke from where this refusal leaves you — the one
 # that finishes or repeats what was refused, never a second `git merge`, which an
 # unfinished merge refuses (#103 review; #100 was the same mistake). The route is for a
-# branch the pattern does not mean; on one it does, the pattern meant refuses as well.
+# branch the pattern does not mean; on one it does, the pattern meant refuses as well,
+# and the go-ahead row is the way through, as on every other stop (MISSION.md,
+# principle 5); unprinted, that stop showed none (#176 fix review, W4).
 # <key> <value> <what> <branch> <command>
 broken_box() {
     echo ""
@@ -131,10 +130,10 @@ broken_box() {
     box_row "branch, or in FLIGHT_RULES_$1. Until that fix"
     box_row "has landed, and if $4 is not a branch it means,"
     box_row "give the pattern meant in front of this command:"
-    box_row "  FLIGHT_RULES_$1='<pattern>' \\"
-    box_row "    $5"
+    box_row "  FLIGHT_RULES_$1='<pattern>' $5"
     box_row "keeping any other FLIGHT_RULES_ setting it carried."
     box_row ""
+    go_ahead_rows "$5"
     box_bot
     echo ""
 }

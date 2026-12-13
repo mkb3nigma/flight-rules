@@ -7,6 +7,17 @@
 set -uo pipefail
 H="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"   # hooks/git dir under test
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../test-lib.sh" || exit 2
+# The machine's own git config is not the fixture's: a global or system
+# flight-rules.projectHooks=default beside a core.hooksPath that holds hooks chained
+# those hooks into the merges and pulls here, and three cases that read a hook's output
+# for silence read theirs (0.30.0 release review, T5). GIT_CONFIG_SYSTEM=/dev/null as
+# well as NOSYSTEM: each `git config --system` the hooks and doctor ask by name sits
+# behind a check of NOSYSTEM, and git asked by name reads the file whatever NOSYSTEM
+# says, so /dev/null keeps the machine's file out should a read ever lose that check
+# (git 2.32 and later, as for GIT_CONFIG_GLOBAL: an older git
+# ignores both).
+# Every repository here sets its own identity.
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_GLOBAL=/dev/null
 
 
 mkrepo() {
@@ -14,13 +25,13 @@ mkrepo() {
   git -C "$d" init -q -b main || die "git init failed in $d"
   git -C "$d" config user.email t@t.t; git -C "$d" config user.name t
   mkdir -p "$d/.flight-rules/hooks"
-  cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$d/.flight-rules/hooks/" \
+  cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$d/.flight-rules/hooks/" \
     || die "could not copy the hooks under test from $H"
   chmod +x "$d"/.flight-rules/hooks/*
   git -C "$d" config core.hooksPath "$d/.flight-rules/hooks"
   git -C "$d" config merge.ff false
   echo base > "$d/f"; git -C "$d" add -A
-  git -C "$d" commit -qm "base" >/dev/null || die "the base commit failed in $d"
+  git -C "$d" commit -qm "chore: base" >/dev/null || die "the base commit failed in $d"
   git -C "$d" branch dev || die "could not create dev in $d"
   # What every assertion assumes: both branches, and hooks that are actually wired.
   git -C "$d" rev-parse --verify -q main >/dev/null || die "no main in the fixture"
@@ -205,7 +216,7 @@ while IFS='%' read -r desc conf envv; do
   git -C "$PM" branch dev; git -C "$PM" checkout -qb feature/real
   echo f > "$PM/g.txt"; git -C "$PM" add -A; git -C "$PM" commit -qm "chore: feature"
   git -C "$PM" checkout -q dev
-  mkdir -p "$PM/.flight-rules/hooks"; cp "$H/post-merge" "$PM/.flight-rules/hooks/"; chmod +x "$PM/.flight-rules/hooks/post-merge"; git -C "$PM" config core.hooksPath "$PM/.flight-rules/hooks"
+  mkdir -p "$PM/.flight-rules/hooks"; cp "$H/post-merge" "$H/flight-rules-chain.sh" "$PM/.flight-rules/hooks/"; chmod +x "$PM/.flight-rules/hooks/post-merge"; git -C "$PM" config core.hooksPath "$PM/.flight-rules/hooks"
   ( [ -z "$envv" ] || export FLIGHT_RULES_PROTECTED_BRANCHES="$envv"; git -C "$PM" merge --no-edit feature/real >/dev/null 2>&1 ) || die "merge failed ($desc)"
   NOTE="$PM/.claude/post-merge-note.md"
   say "$(grep -cE 'git branch -d feature/real( |$)' "$NOTE" 2>/dev/null)" "1" "$desc: the note offers the merged branch"
@@ -245,7 +256,7 @@ for b in fix/ab fix/c fix/a; do
   git -C "$WT" checkout -q trunk
 done
 mkdir -p "$WT/.flight-rules/hooks"
-cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$WT/.flight-rules/hooks/"
+cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$WT/.flight-rules/hooks/"
 chmod +x "$WT"/.flight-rules/hooks/*; git -C "$WT" config core.hooksPath "$WT/.flight-rules/hooks"
 for b in fix/ab fix/c; do git -C "$WT" merge --no-verify --no-edit "$b" >/dev/null 2>&1; done
 # a worktree on a merged branch → git marks that branch `+`; and a detached one, which
@@ -298,7 +309,7 @@ for b in fix/old fix/new; do
   git -C "$AMR" checkout -q trunk
 done
 mkdir -p "$AMR/.flight-rules/hooks"
-cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$AMR/.flight-rules/hooks/"
+cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$AMR/.flight-rules/hooks/"
 chmod +x "$AMR"/.flight-rules/hooks/*; git -C "$AMR" config core.hooksPath "$AMR/.flight-rules/hooks"
 git -C "$AMR" merge --no-verify --no-edit fix/old >/dev/null 2>&1
 git -C "$AMR" tag trunk        # the ambiguity
@@ -339,7 +350,7 @@ git -C "$QR" checkout -qb 'fix/a&b' 2>/dev/null
 echo x > "$QR/x.txt"; git -C "$QR" add -A; git -C "$QR" commit -qm "chore: x"
 git -C "$QR" checkout -q trunk
 mkdir -p "$QR/.flight-rules/hooks"
-cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$QR/.flight-rules/hooks/"
+cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$QR/.flight-rules/hooks/"
 chmod +x "$QR"/.flight-rules/hooks/*; git -C "$QR" config core.hooksPath "$QR/.flight-rules/hooks"
 git -C "$QR" merge --no-verify --no-edit 'fix/a&b' >/dev/null 2>&1
 QNOTE="$QR/.claude/post-merge-note.md"
@@ -380,7 +391,7 @@ git -C "$HR" worktree add -q -b 'fix/ü-ß' "$UWT" trunk 2>/dev/null || die "cou
 QWT="$HR/.flight-rules/worktrees/it's"
 git -C "$HR" worktree add -q -b fix/q "$QWT" trunk 2>/dev/null || die "could not add a worktree whose path holds a quote"
 echo q > "$QWT/q.txt"; git -C "$QWT" add q.txt; git -C "$QWT" commit -qm "chore: q" --no-verify >/dev/null
-cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$HR/.flight-rules/hooks/"
+cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$HR/.flight-rules/hooks/"
 chmod +x "$HR"/.flight-rules/hooks/*; git -C "$HR" config core.hooksPath .flight-rules/hooks
 # The rest of the note carries names too, not only its commands: the upstream of a
 # merged branch that does not have it yet, a process run from a worktree, a Compose
@@ -405,15 +416,44 @@ mkdir -p "$HB/shim"; { printf '#!/bin/sh\n'
 # A command line holding a newline reaches the parser as two rows, the second one's
 # "pid" and "time" fields the name's (where /proc is read raw, or a ps that does not
 # escape it): such a row is no process, and is dropped, not printed (security review).
+# Each forged row fails one check only — the pid, or the time — so each check is tested.
+# The stand-in ps adds rows of its own to each read, from files so no name passes
+# through a shell: the command-line read gets forged command lines, the program-name
+# read (ucomm) forged names. Pids past any pid_max, so no real process holds one.
+# 9990001 is well formed, named by a path the note cuts to its base name. 9990002
+# exited between the two reads, its command line holding a made-up secret: no name,
+# and its arguments are still not printed. 9990003's program name is hostile, and is
+# printed quoted (review 1 of 5fa1fcf, F1 F2 F5). 9990004's program name holds a byte that
+# is not UTF-8: since the note names a process by its program, never its arguments, the
+# byte in HS2's command line above no longer reaches it, and this one is what holds the
+# note to UTF-8 (0.30.0 mutation run, M29).
+HMARK="not-a-secret-$$-$RANDOM"
+HPROG="x;touch\${IFS}PWNED8"
+printf '%s\n' "  9990001 00:01 srv $UWT/a" ";touch\${IFS}PWNED6 00:01 $UWT/b" "4243 ;touch\${IFS}PWNED7 $UWT/c" \
+  "  9990002 00:02 gone $HMARK $UWT/d" "  9990003 00:03 odd $UWT/e" "  9990004 00:04 u8 $UWT/g" \
+  "  9990005 00:05 u8 $QWT/h" > "$HB/ps-commands"
+printf '%s\n' "  9990001 /usr/local/bin/srvd" "  9990003 $HPROG" "  9990004 $(printf 'bad\351prog')" \
+  "  9990005 $(printf 'bad\351prog2')" > "$HB/ps-names"
 { printf '#!/bin/sh\n%s "$@"\n' "$(command -v ps)"
-  # Each forged row fails one check only — the pid, or the time — so each check is tested.
-  printf 'printf "%%s\\n" "  4242 00:01 srv %s" ";touch\\${IFS}PWNED6 00:01 %s" "4243 ;touch\\${IFS}PWNED7 %s"\n' "$UWT/a" "$UWT/b" "$UWT/c"; } > "$HB/shim/ps"; chmod +x "$HB/shim/ps"
+  printf 'case " $* " in *ucomm*) cat "%s" ;; *) cat "%s" ;; esac\n' "$HB/ps-names" "$HB/ps-commands"; } > "$HB/shim/ps"; chmod +x "$HB/shim/ps"
+# The stand-in iconv runs the real one and sets its exit status, so both ways iconv -c
+# reports a dropped byte are checked on every machine: 1, as some glibc builds do
+# (Ubuntu 26.04's), for 9990004 (in straße); 0, as macOS's, musl's and other glibc builds
+# do, for 9990005 (in it's, so in its own call). It knows 9990005 by its program name,
+# which the test owns, not by the hook's wording (read in C: macOS grep matches nothing
+# after a byte that is not UTF-8), and leaves a file when it answers 0, so a stand-in
+# that stopped doing so fails a check. Before it, each machine checked only
+# its own iconv, and on Linux the hook took glibc's 1 for a failure, so 9990004 went
+# missing from the note (0.30.0 mutation run, M29, M67 and M68).
+{ printf '#!/bin/sh\ni="%s/iconv-in.$$"; o="%s/iconv-out.$$"\n' "$HB" "$HB"
+  printf 'cat > "$i"; %s "$@" < "$i" > "$o"; rc=$?; cat "$o"\n' "$(command -v iconv)"
+  printf 'if [ $rc -le 1 ]; then\n  if LC_ALL=C grep -aq "prog2" "$i"; then rc=0; : > "%s/iconv-said-0"\n' "$HB"
+  printf '  elif [ $rc -eq 0 ] && ! cmp -s "$i" "$o"; then rc=1; fi\nfi\n'
+  printf 'rm -f "$i" "$o"; exit $rc\n'; } > "$HB/shim/iconv"; chmod +x "$HB/shim/iconv"
 # A UTF-8 locale the machine has: named en_US.UTF-8 where none is installed, ps fell back
 # to C and printed ß as ??, and the two processes named by path went unlisted (Ubuntu
 # 26.04 container, 0.29.0).
-U8=$(locale -a 2>/dev/null | grep -ixE 'en_US\.utf-?8' | head -1 || true)
-[ -n "$U8" ] || U8=$(locale -a 2>/dev/null | grep -ixE 'C\.utf-?8' | head -1 || true)
-[ -n "$U8" ] || die "no UTF-8 locale installed to run the hostile-names case under"
+U8=$(utf8_locale)
 OUT=$(cd "$HR" && PATH="$HB/shim:$PATH" LC_ALL="$U8" FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-verify --no-edit fix/q 2>&1); RC=$?
 kill $HS $HS2 $HS3 2>/dev/null
 say "$RC" "0" "a merge with a hostile branch name and a quoted worktree path lands"
@@ -445,9 +485,8 @@ printf '%s\n' "$OUT" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1; say "$?" "0" "�
 say "$(grep -cE "^  (Branch: 'fix/ü-ß'  →  |git worktree remove )'\.flight-rules/worktrees/straße'$" "$HNOTE")" "2" "…which names the ß worktree as it is (its line and its command)"
 say "$(after "$HNOTE" "  git branch -d fix/q")" "    ↑ just merged" "…and says 'just merged' on the line below the command"
 say "$(after "$HNOTE" "  git branch -d fix/up")" "    ↑ refused until 'origin/$EUP' has it — push that first" "…and names an upstream it is refused until, quoted"
-# $HR, not $UWT: the note prints a command line's first 120 characters, and under a long
-# temp directory the worktree's path runs past them.
-say "$(grep -cF ": 'srv;touch\${IFS}PWNED3 $HR/" "$HNOTE")" "1" "…names the process run from the worktree, its command line quoted"
+say "$(grep -cx "    pid $HS, up [0-9:-]*: sleep" "$HNOTE")" "1" "…names the process run from the worktree, by its program"
+say "$(grep -c 'PWNED3' "$HNOTE")" "0" "…and not its command line, the name it ran under"
 say "$(grep -cF "container c9 ('web;touch\${IFS}PWNED4')" "$HNOTE")" "1" "…and the container, its name quoted"
 # Every line of the note, printed and written, pasted into bash and into zsh — with git
 # and docker stubbed, since pasting the commands is meant to run them.
@@ -457,13 +496,20 @@ while IFS= read -r l; do
   (cd "$SB" && bash -c 'git() { :; }; docker() { :; }; eval "$1"' _ "$l") >/dev/null 2>&1
   command -v zsh >/dev/null 2>&1 && (cd "$SB" && zsh -fc 'git() { :; }; docker() { :; }; eval "$1"' _ "$l") >/dev/null 2>&1
 done < <(printf '%s\n' "$OUT"; cat "$HNOTE")
-say "$(grep -c '^    pid 4242, up 00:01: ' "$HNOTE")" "1" "…a well-formed row from ps is listed"
+say "$(grep -cx '    pid 9990001, up 00:01: srvd' "$HNOTE")" "1" "…a well-formed row from ps is listed, by its program's base name"
+say "$(grep -cx '    pid 9990002, up 00:02: (program not known)' "$HNOTE")" "1" "…one gone from the program-name read is listed with its program not known"
+say "$(cat "$HNOTE" - <<<"$OUT" | grep -cF "$HMARK")" "0" "…and its arguments are not printed or written"
+say "$(grep -cxF "    pid 9990003, up 00:03: '$HPROG'" "$HNOTE")" "1" "…a program name holding ; is printed quoted"
 say "$(grep -c "^    pid $HS2, " "$HNOTE")" "1" "…a process whose command line holds a byte that is not UTF-8 is listed"
-say "$(grep -c "^    pid $HS3, .*after-it" "$HNOTE")" "1" "…and so is the one after it"
+say "$(grep -cxF "    pid 9990004, up 00:04: 'badprog'" "$HNOTE")" "1" "…and one whose program name holds such a byte, quoted for it and the byte dropped"
+say "$(grep -cxF "    pid 9990005, up 00:05: 'badprog2'" "$HNOTE")" "1" "…and so where iconv exits 0 having dropped it, as macOS's, musl's and some glibc builds do"
+say "$([ -e "$HB/iconv-said-0" ] && echo yes || echo no)" "yes" "…the stand-in having answered 0 for that one"
+say "$(grep -c "^    pid $HS3, up [0-9:-]*: sleep$" "$HNOTE")" "1" "…and so is the one after it"
 say "$(cat "$HNOTE" - <<<"$OUT" | grep -c 'PWNED6')" "0" "…a row whose pid is not digits is not: it is the rest of a name"
 say "$(cat "$HNOTE" - <<<"$OUT" | grep -c 'PWNED7')" "0" "…nor one whose time is not ps etime"
 say "$([ "$_n" -gt 20 ] && echo many)" "many" "…every line of the note pasted ($_n lines)"
 say "$(ls "$SB" "$HR" "$UWT" 2>/dev/null | grep -c PWNED)" "0" "…runs no name's payload, in bash or zsh"
+say "$([ -e "$SB/PWNED8" ] && echo ran || echo clean)" "clean" "…the hostile program name's included"
 # Run every printed line for real, in order, as someone pasting the note would.
 while IFS= read -r c; do (cd "$HR" && eval "$c") >/dev/null 2>&1; done <<<"$CMDS"
 say "$(git -C "$HR" branch --list just merged | wc -l | tr -d ' ')" "2" "…and pasting all of them leaves the branches named just and merged"
@@ -489,7 +535,7 @@ git -C "$NG" checkout -qb qa 2>/dev/null; git -C "$NG" checkout -q trunk
 git -C "$NG" checkout -qb feature/w 2>/dev/null
 echo w > "$NG/w.txt"; git -C "$NG" add -A; git -C "$NG" commit -qm "feature: w"
 git -C "$NG" checkout -q qa
-mkdir -p "$NG/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$NG/.flight-rules/hooks/"; chmod +x "$NG"/.flight-rules/hooks/*; git -C "$NG" config core.hooksPath "$NG/.flight-rules/hooks"
+mkdir -p "$NG/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$NG/.flight-rules/hooks/"; chmod +x "$NG"/.flight-rules/hooks/*; git -C "$NG" config core.hooksPath "$NG/.flight-rules/hooks"
 OUT=$(git -C "$NG" merge --no-edit feature/w 2>&1)
 if grep -q 'PRE-MERGE CHECK REQUIRED' <<<"$OUT"; then
   PASS=$((PASS+1)); printf '  ✅ "qa" is note-gated without being named in the conf\n'
@@ -548,7 +594,7 @@ say "$?" "0" "…and dev did not move"
 # progress — every time the box fired (#100).
 # With the secret scan installed as a project has it: git commit runs pre-commit on a
 # merge being concluded, which a hook-less fixture never exercised (fix review, F10).
-cp "$H/pre-commit" "$D/.flight-rules/hooks/" && chmod +x "$D/.flight-rules/hooks/pre-commit" || die "could not copy pre-commit into $D"
+cp "$H/pre-commit" "$H/flight-rules-chain.sh" "$D/.flight-rules/hooks/" && chmod +x "$D/.flight-rules/hooks/pre-commit" || die "could not copy pre-commit into $D"
 CMD=$(grep -o 'FLIGHT_RULES_MERGE_AUTHORISED=1 git [^║]*' <<<"$OUT" | sed 's/[[:space:]]*$//')
 say "$CMD" "FLIGHT_RULES_MERGE_AUTHORISED=1 git commit --no-edit" "…and prints the command that concludes it"
 CONC=$(cd "$D" && eval "$CMD" 2>&1); RC=$?
@@ -560,6 +606,123 @@ say "$(git -C "$D" rev-parse dev^2 2>/dev/null)" "$(git -C "$D" rev-parse featur
 git -C "$D" log -1 --pretty=%B | grep -q '^Merge-authorisation: explicit'
 say "$?" "0" "…with the authorisation recorded"
 git -C "$D" merge --abort 2>/dev/null; rm -rf "$D"
+
+echo "A stamped branch that lacks dev's tip is warned of, not stopped (#182):"
+# The note tests the branch's tip. A branch stamped before dev moved on — or stamped
+# while behind, which the hook cannot tell apart — merges to a result nothing tested.
+# Warned, never refused (owner, 2026-11-24). Each run's output is read, so a hook that
+# died before deciding fails the silent cases too.
+dev_moves() {  # dev_moves <repo> <n>: n ordinary commits on dev, which feature/x lacks
+  local i=1
+  while [ "$i" -le "$2" ]; do
+    echo "$i" > "$1/d$i.txt"; git -C "$1" add -A >/dev/null 2>&1
+    git -C "$1" commit -qm "chore: dev moves on $i" >/dev/null 2>&1 || die "could not move dev in $1"
+    i=$((i+1))
+  done
+}
+lacks() { grep -c "^⚠️  feature/x lacks $2 that dev has" <<<"$1"; }
+# The warning says only what git answered and what the note tested, never what the merge
+# makes: on equal trees that claim was false (fix review, run 3, X1). Every behind case
+# counts it, beside a line the hook printed in the same run.
+makes() { grep -c 'what this merge makes' <<<"$1"; }
+
+D=$(mkauth); dev_moves "$D" 1
+OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-edit feature/x 2>&1); RC=$?
+say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")" "01" "a branch stamped before dev moved on: the merge lands"
+say "$(git -C "$D" rev-parse dev^2 2>/dev/null)" "$(git -C "$D" rev-parse feature/x)" "…as a merge of feature/x"
+say "$(lacks "$OUT" '1 commit')$(grep -c "note tested feature/x's tip, without it\.$" <<<"$OUT")$(makes "$OUT")$(grep -c 'could not count' <<<"$OUT")" "1100" "…with a warning that names the one commit it lacks, and what the note tested, and no \"could not count\" line (K1)"
+say "$(grep -c 'It lands as it is: run the tests on dev' <<<"$OUT")$(grep -c 'To test it before it lands' <<<"$OUT")" "10" "…and, as it lands, says to run the tests, not to abort"
+rm -rf "$D"
+
+D=$(mkauth); dev_moves "$D" 2
+OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-edit feature/x 2>&1); RC=$?
+say "$RC$(lacks "$OUT" '2 commits')$(grep -c "note tested feature/x's tip, without them\.$" <<<"$OUT")$(makes "$OUT")$(grep -c 'could not count' <<<"$OUT")" "01100" "…two commits behind: lands, the warning counts both"
+rm -rf "$D"
+
+# Unauthorised: the warning shows above the refusal, where it can change the person's
+# mind before they finish the merge; the finish prints it again.
+D=$(mkauth); dev_moves "$D" 1
+OUT=$(git -C "$D" merge --no-edit feature/x 2>&1); RC=$?
+say "$([ "$RC" -ne 0 ] && echo refused)$(grep -c 'WHO ASKED FOR THIS MERGE' <<<"$OUT")$(lacks "$OUT" '1 commit')" "refused11" "…behind and unauthorised: refused for that, and warned of both"
+# Above a refusal the route is still open, and the warning says so: it does not tell the
+# person the merge lands, nor to test after it (/dg of a9adda9, V3).
+say "$(grep -c 'To test it before it lands: git merge --abort, merge dev into' <<<"$OUT")$(grep -c 'It lands as it is' <<<"$OUT")$(grep -c "note tested feature/x's tip, without it\.$" <<<"$OUT")$(makes "$OUT")" "1010" "…offering the route now, before it lands"
+say "$(awk '/feature\/x lacks/ {w=NR} /WHO ASKED FOR THIS MERGE/ {b=NR} END {print (w && b && w < b) ? "above" : "not above"}' <<<"$OUT")" "above" "…printed above the box"
+git -C "$D" merge --abort 2>/dev/null; rm -rf "$D"
+
+# Silent where nothing is missing: a branch that holds dev's tip.
+D=$(mkauth)
+OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-edit feature/x 2>&1); RC=$?
+say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")$(grep -c 'lacks' <<<"$OUT")" "010" "a branch that holds dev's tip: the merge lands, and nothing is warned"
+rm -rf "$D"
+
+# A back-merge of main never holds dev's tip, and needs no warning: it exits as exempt
+# before the note is read. main's tip is stamped, so a warning placed ahead of the
+# exemption would show here; unstamped, this case could not fail (/dg of a9adda9, V6).
+D=$(mkauth); dev_moves "$D" 1
+git -C "$D" checkout -q main 2>/dev/null
+echo m > "$D/m.txt"; git -C "$D" add -A >/dev/null 2>&1
+git -C "$D" commit -qm "fix: on main" >/dev/null 2>&1 || die "could not commit on main in $D"
+stamp "$D" main main >/dev/null 2>&1 || die "could not stamp main in $D"
+git -C "$D" checkout -q dev 2>/dev/null
+OUT=$(git -C "$D" merge --no-edit main 2>&1); RC=$?
+say "$RC$(grep -c 'Back-merge of PR-only branch main' <<<"$OUT")$(grep -c 'lacks' <<<"$OUT")" "010" "a back-merge of main into a dev it lacks: exempt, and nothing is warned"
+rm -rf "$D"
+
+# Silent where the merge commits exactly the tree the note tested, whatever the ancestry
+# (/dg of a9adda9, V1): nothing untested lands, and the warning's claim would be false.
+# The same branch merged again after a follow-up commit: it lacks only its own earlier merge.
+D=$(mkauth)
+(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 git merge -q --no-edit feature/x >/dev/null 2>&1) || die "could not merge feature/x in $D"
+git -C "$D" checkout -q feature/x 2>/dev/null
+echo x2 > "$D/x2.txt"; git -C "$D" add -A >/dev/null 2>&1
+git -C "$D" commit -qm "fix: follow-up" >/dev/null 2>&1 || die "could not add the follow-up in $D"
+stamp "$D" HEAD feature/x >/dev/null 2>&1; git -C "$D" checkout -q dev 2>/dev/null
+OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-edit feature/x 2>&1); RC=$?
+say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")$(grep -c 'lacks' <<<"$OUT")" "010" "the same branch merged again after a follow-up: lands, nothing warned"
+rm -rf "$D"
+# A commit on dev that changed no file.
+D=$(mkauth)
+git -C "$D" commit -q --allow-empty -m "chore: nothing changed" >/dev/null 2>&1 || die "could not add an empty commit in $D"
+OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-edit feature/x 2>&1); RC=$?
+say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")$(grep -c 'lacks' <<<"$OUT")" "010" "dev moved by a commit that changed no file: lands, nothing warned"
+rm -rf "$D"
+
+echo "The passing path with the project's own hooks chained after flight-rules' (#111):"
+# Every case above runs with the chain off, so a chain that ate an exit status, the
+# trailer or the note on a merge that passes went unseen (0.30.0 release review, T4).
+# An authorised, stamped merge into dev, behind dev, with flight-rules.projectHooks=default
+# and the project's hooks in .git/hooks: each logs what flight-rules had done before it.
+D=$(mkauth); dev_moves "$D" 1
+git -C "$D" config flight-rules.projectHooks default
+PLOG="$D/.git/project-hooks.log"
+for h in pre-merge-commit commit-msg post-merge; do
+  printf '#!/bin/sh
+t=$(grep -c "^Merge-authorisation:" "${1:-/dev/null}" 2>/dev/null)
+n=$(grep -cx "## Post-merge to dev: feature/x" .claude/post-merge-note.md 2>/dev/null)
+echo "%s trailer=${t:-0} note=${n:-0}" >> %s
+' "$h" "$PLOG" > "$D/.git/hooks/$h" \
+    && chmod +x "$D/.git/hooks/$h" || die "could not write the project's $h in $D"
+done
+# flight-rules' own check runs, under the chain, as `bash <hook>` with
+# FLIGHT_RULES_OWN_CHECK=<name>: a bash first on PATH logs that to the same file, so the
+# log shows each own check and each project hook in the order they ran. pre-merge-commit
+# leaves nothing for the project's hook to read, so this is what shows its order
+# (Codex's review of fix/tests-ci, C3).
+RB=$(command -v bash) || die "no bash on PATH"
+mkdir -p "$D/.git/shim" && printf '#!%s\n[ -z "${FLIGHT_RULES_OWN_CHECK:-}" ] || echo "own $FLIGHT_RULES_OWN_CHECK" >> %s\nexec %s "$@"\n' "$RB" "$PLOG" "$RB" > "$D/.git/shim/bash" \
+  && chmod +x "$D/.git/shim/bash" || die "could not write the bash shim in $D"
+OUT=$(cd "$D" && PATH="$D/.git/shim:$PATH" FLIGHT_RULES_MERGE_AUTHORISED=1 git merge --no-edit feature/x 2>&1); RC=$?
+say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")" "01" "an authorised, stamped merge with the chain on: it lands, verified"
+say "$(git -C "$D" rev-parse dev^2 2>/dev/null)" "$(git -C "$D" rev-parse feature/x)" "…as a merge of feature/x"
+say "$(git -C "$D" log -1 --format='%(trailers:key=Merge-authorisation,valueonly)')" "explicit (FLIGHT_RULES_MERGE_AUTHORISED)" "…with its Merge-authorisation trailer"
+say "$(grep -cx '## Post-merge to dev: feature/x' "$D/.claude/post-merge-note.md" 2>/dev/null)" "1" "…the post-merge note written"
+say "$(lacks "$OUT" '1 commit')$(makes "$OUT")" "10" "…and the warning that it lacks dev's one commit (#182)"
+# After flight-rules' own: each own check is logged before the project's hook of its
+# name; the project's commit-msg reads the trailer flight-rules wrote, and its
+# post-merge the note flight-rules wrote.
+say "$(tr '\n' ',' < "$PLOG" 2>/dev/null)" "own pre-merge-commit,pre-merge-commit trailer=0 note=0,own commit-msg,commit-msg trailer=1 note=0,own post-merge,post-merge trailer=0 note=1," "…and the project's three hooks ran once each, each after flight-rules' own check"
+rm -rf "$D"
 
 D=$(mkauth)
 FLIGHT_RULES_MERGE_AUTHORISED=1 git -C "$D" merge --no-edit feature/x >/dev/null 2>&1
@@ -714,8 +877,10 @@ conf_on() {
   mkdir -p "$1/.flight-rules"; printf '%s\n' "$3" > "$1/.flight-rules/conf"
   git -C "$1" add -A >/dev/null; git -C "$1" commit -qm "chore: conf" --no-verify >/dev/null || die "could not commit the conf"
 }
-# route <output> <key>: the two-line route a refusal prints, its frame stripped.
-route() { grep -A1 -F "FLIGHT_RULES_$2='<pattern>' \\" <<<"$1" | head -2 | sed -e 's/^║ *//' -e 's/ *║$//'; }
+# route <output> <key>: the one-line route a refusal prints, its frame stripped. One line:
+# split with a `\` at its end, the agent guard refused it as printed (#239; 0.30.0 fix
+# review, XF1).
+route() { grep -F "FLIGHT_RULES_$2='<pattern>' " <<<"$1" | head -1 | sed -e 's/^║ *//' -e 's/ *║$//'; }
 feature() {   # <repo> <name> <base>: a one-commit branch off <base>, stamped
   git -C "$1" checkout -q -b "$2" "$3" || die "could not branch $2"
   echo "$2" > "$1/$(echo "$2" | tr / _)"; git -C "$1" add -A; git -C "$1" commit -qm "feature: $2" >/dev/null || die "could not commit on $2"
@@ -730,11 +895,13 @@ say "$RC" "1" "PR_ONLY_BRANCHES that does not compile: a stamped, authorised mer
 say "$(grep -c 'PR_ONLY_BRANCHES DOES NOT COMPILE — LOCAL MERGE BLOCKED' <<<"$OUT")" "1" "…by the broken-pattern box"
 say "$(grep -c 'invalid regular expression' <<<"$OUT")" "0" "…and no warning of bash's own before it (bash 5.3)"
 say "$(grep -cF '  ^(main' <<<"$OUT")" "1" "…naming the pattern"
+say "$(grep -c 'fixes it in .flight-rules/conf, on a' <<<"$OUT")" "1" "…naming the conf as the file to fix"
 say "$(git -C "$D" rev-parse dev)" "$BEFORE" "…and dev does not move"
-say "$(route "$OUT" PR_ONLY_BRANCHES | tail -1)" "git commit --no-edit" "…printing the command that finishes the merge it left"
+say "$(route "$OUT" PR_ONLY_BRANCHES)" "FLIGHT_RULES_PR_ONLY_BRANCHES='<pattern>' git commit --no-edit" "…printing the command that finishes the merge it left, on one line"
 # The route is for a branch the pattern does not mean: following it on main lands a
 # local merge there (#103 review).
 say "$(grep -cF 'if dev is not a branch it means' <<<"$OUT")" "1" "…for a branch the pattern does not mean"
+say "$(grep -c '^║   FLIGHT_RULES_GO_AHEAD=1 git commit --no-edit  *║$' <<<"$OUT")" "1" "…and the command that goes ahead, for one it does (W4)"
 # Run from where the refusal leaves you, the merge still in progress: `git merge` again
 # fails there ("You have not concluded your merge"), as #100's did, and an abort before
 # it is what hid that (#103 review).
@@ -751,6 +918,7 @@ git -C "$D" checkout -q feature/r
 OUT=$(cd "$D" && git rebase main 2>&1); RC=$?
 say "$RC" "1" "PR_ONLY_BRANCHES that does not compile: a rebase is refused"
 say "$(grep -c 'PR_ONLY_BRANCHES DOES NOT COMPILE — REBASE BLOCKED' <<<"$OUT")" "1" "…by the broken-pattern box"
+say "$(grep -c '^║   FLIGHT_RULES_GO_AHEAD=1 <the same command>  *║$' <<<"$OUT")" "1" "…which prints the command that goes ahead (W4)"
 say "$(grep -c 'invalid regular expression' <<<"$OUT")" "0" "…and no warning of bash's own before it (bash 5.3)"
 git -C "$D" rebase --abort 2>/dev/null
 rm -rf "$D"
@@ -763,6 +931,7 @@ git -C "$D" merge --squash --ff feature/s >/dev/null 2>&1
 OUT=$(cd "$D" && git commit -m "squash" 2>&1); RC=$?
 say "$RC" "1" "PR_ONLY_BRANCHES that does not compile: a squash merge's commit is refused"
 say "$(grep -c 'PR_ONLY_BRANCHES DOES NOT COMPILE — SQUASH MERGE BLOCKED' <<<"$OUT")" "1" "…by the broken-pattern box"
+say "$(grep -c '^║   FLIGHT_RULES_GO_AHEAD=1 git commit <same arguments>  *║$' <<<"$OUT")" "1" "…which prints the command that goes ahead (W4)"
 say "$(grep -c 'invalid regular expression' <<<"$OUT")" "0" "…and no warning of bash's own before it (bash 5.3)"
 rm -rf "$D"
 
@@ -839,11 +1008,11 @@ git init -q --bare -b main "$E/up.git" || die "git init --bare failed in $E"
 git clone -q "$E/up.git" "$D" 2>/dev/null || die "git clone failed in $E"
 git -C "$D" config user.email t@t.t; git -C "$D" config user.name t; git -C "$D" config merge.ff false
 mkdir -p "$D/.flight-rules"; printf 'PR_ONLY_BRANCHES=^(main\n' > "$D/.flight-rules/conf"
-echo base > "$D/f"; git -C "$D" add -A; git -C "$D" commit -qm base >/dev/null || die "the base commit failed in $D"
+echo base > "$D/f"; git -C "$D" add -A; git -C "$D" commit -qm "chore: base" >/dev/null || die "the base commit failed in $D"
 git -C "$D" branch dev || die "could not create dev in $D"
 git -C "$D" push -q origin main dev 2>/dev/null || die "could not push main and dev to $E/up.git"
 mkdir -p "$E/hooks"
-cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/reference-transaction" "$E/hooks/" \
+cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/reference-transaction" "$H/flight-rules-chain.sh" "$E/hooks/" \
   || die "could not copy the hooks under test from $H"
 chmod +x "$E"/hooks/*; git -C "$D" config core.hooksPath "$E/hooks"
 git -C "$D" fetch -q origin
@@ -858,7 +1027,7 @@ say "$RC" "1" "e2e: the owner's merge of the fix into dev is refused by the brok
 # refused command carried, as the box says to keep.
 CMD=$(route "$OUT" PR_ONLY_BRANCHES)
 P='^main$'; CMD=${CMD//"<pattern>"/$P}
-say "$(tail -1 <<<"$CMD")" "git commit --no-edit" "…printing the command that finishes it"
+say "$CMD" "FLIGHT_RULES_PR_ONLY_BRANCHES='^main$' git commit --no-edit" "…printing the command that finishes it"
 (cd "$D" && eval "FLIGHT_RULES_MERGE_AUTHORISED=1 $CMD") >/dev/null 2>&1
 say "$?" "0" "…which lands it"
 say "$(git -C "$D" rev-parse -q --verify dev^2)" "$(git -C "$D" rev-parse fix/conf)" "…as a merge of fix/conf"
@@ -1023,7 +1192,7 @@ for b in qa feature/real; do
   git -C "$PM" commit -qm "chore: on $b"
 done
 git -C "$PM" checkout -q trunk
-mkdir -p "$PM/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$PM/.flight-rules/hooks/"; chmod +x "$PM"/.flight-rules/hooks/*; git -C "$PM" config core.hooksPath "$PM/.flight-rules/hooks"
+mkdir -p "$PM/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$PM/.flight-rules/hooks/"; chmod +x "$PM"/.flight-rules/hooks/*; git -C "$PM" config core.hooksPath "$PM/.flight-rules/hooks"
 for b in qa feature/real; do git -C "$PM" merge --no-verify --no-edit "$b" >/dev/null 2>&1; done
 say "$(grep -cE "git branch -d '?qa'?( |$)" "$PM/.claude/post-merge-note.md" 2>/dev/null)" "0" "post-merge with PROTECTED_BRANCHES=^(TRUNK|QA)\$: qa is not offered for deletion"
 say "$(grep -cE "git branch -d feature/real( |$)" "$PM/.claude/post-merge-note.md" 2>/dev/null)" "1" "…while a merged feature branch is"
@@ -1052,8 +1221,11 @@ echo "post-merge names what still runs from a worktree it lists for removal (#10
 # names another, one in a worktree whose name extends the first's (not a match), one
 # whose command line names a path that only ends with a worktree's (not a match), and
 # one naming a worktree after `=`. The EXIT trap stops them if the run is cut short.
-S1=""; S2=""; S3=""; S4=""; S5=""
-trap 'kill ${S1:-} ${S2:-} ${S3:-} ${S4:-} ${S5:-} 2>/dev/null' EXIT
+# S6 and S7 hold a made-up secret in their command line, as an argument and as the
+# program's own argv[0]: the note names each by its program, never its arguments (a
+# status-line script's access token in a curl header was printed, 2026-12-06).
+S1=""; S2=""; S3=""; S4=""; S5=""; S6=""; S7=""
+trap 'kill ${S1:-} ${S2:-} ${S3:-} ${S4:-} ${S5:-} ${S6:-} ${S7:-} 2>/dev/null' EXIT
 PB=$(tmpd); PR="$PB/repo"
 git init -q -b trunk "$PR" || die "git init failed in $PR"
 git -C "$PR" config user.email t@t.t; git -C "$PR" config user.name t; git -C "$PR" config merge.ff false
@@ -1064,13 +1236,18 @@ for b in fix/srv fix/db fix/quiet fix/last; do
   echo "$b" > "$PB/wt-${b#fix/}/${b#fix/}.txt"; git -C "$PB/wt-${b#fix/}" add -A; git -C "$PB/wt-${b#fix/}" commit -qm "chore: $b" || die "could not commit on $b"
 done
 git -C "$PR" branch fix/srvx trunk && git -C "$PR" worktree add -q "$PB/wt-srvx" fix/srvx || die "could not add wt-srvx"
-mkdir -p "$PR/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$PR/.flight-rules/hooks/"
+mkdir -p "$PR/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$PR/.flight-rules/hooks/"
 chmod +x "$PR"/.flight-rules/hooks/*; git -C "$PR" config core.hooksPath "$PR/.flight-rules/hooks"
 (cd "$PB/wt-srv" && exec sleep 3001) & S1=$!
 (cd / && exec -a "dbserver -D $PB/wt-db/data" sleep 3002) & S2=$!
 (cd "$PB/wt-srvx" && exec sleep 3003) & S3=$!
 (cd / && exec -a "tool /mnt$PB/wt-quiet/data" sleep 3004) & S4=$!
 (cd / && exec -a "pg --data=$PB/wt-last/pg" sleep 3005) & S5=$!
+MARK="not-a-secret-$$-$RANDOM"
+# A read from a FIFO opened read-write blocks with no child to outlive the test.
+mkfifo "$PB/never" || die "could not make a FIFO"
+(cd "$PB/wt-last" && exec sh -c 'read x' sh "$MARK" <>"$PB/never") & S6=$!
+(cd "$PB/wt-last" && exec -a "$MARK" sleep 3007) & S7=$!
 sleep 1
 # A docker that answers with nothing, so the machine's own Docker — down, or holding
 # containers — cannot change the result.
@@ -1088,8 +1265,12 @@ say "$(section fix/srv | grep -c "pid $S1, up ")" "1" "a process working in the 
 say "$(section fix/srv | grep -c 'Still running from it')" "1" "…with what to do about it"
 say "$(section fix/srv | grep -c 'ask before stopping anything you did not start')" "1" "…and to ask before stopping what you did not start"
 say "$(section fix/srv | grep -c "pid $S3,")" "0" "…and not one in wt-srvx, whose name only extends it"
-say "$(section fix/db | grep -c "pid $S2, up .*: 'dbserver -D $PB/wt-db/data ")" "1" "a process whose command line names the worktree is named under it"
-say "$(section fix/last | grep -c "pid $S5, up .*: 'pg --data=$PB/wt-last/pg ")" "1" "…so is one naming it after ="
+say "$(section fix/db | grep -cx "    pid $S2, up [0-9:-]*: sleep")" "1" "a process whose command line names the worktree is named under it, by its program"
+say "$(section fix/last | grep -cx "    pid $S5, up [0-9:-]*: sleep")" "1" "…so is one naming it after ="
+say "$(section fix/last | grep -cxE "    pid $S6, up [0-9:-]+: (sh|bash|dash)")" "1" "a process whose arguments hold a secret is named by its program"
+say "$(section fix/last | grep -cx "    pid $S7, up [0-9:-]*: sleep")" "1" "…so is one whose argv[0] holds it, by the program it runs"
+say "$(cat "$PNOTE" - <<<"$OUT" | grep -cF "$MARK")" "0" "…and neither's arguments are printed or written"
+say "$(grep -c 'dbserver\|pg --data' "$PNOTE")" "0" "…nor any other command line"
 say "$(section fix/quiet | grep -c 'Branch: fix/quiet ')" "1" "a worktree with nothing running is listed"
 say "$(section fix/quiet | grep -c 'Still running')" "0" "…with nothing said about processes"
 say "$(grep -c "pid $S4" "$PNOTE")" "0" "…nor about one naming /mnt<its path>, a different directory"
@@ -1131,7 +1312,7 @@ say "$(section fix/srv | grep -c 'container c3')" "0" "…not one from wt-srvx, 
 say "$(section fix/srvx | grep -c 'container c3 (srvx-1)')" "1" "…which is named under wt-srvx, its own"
 say "$(grep -c 'container c4' "$PNOTE")" "0" "…nor one from /mnt<its path>"
 say "$(section fix/quiet | grep -c 'container')" "0" "…and none under a worktree with none"
-say "$(wc -l < "$PB/a/ps.log" | tr -d ' ')" "1" "ps runs once per merge, not once per worktree"
+say "$(wc -l < "$PB/a/ps.log" | tr -d ' ')" "2" "ps runs twice per merge (command lines, program names), not once per worktree"
 say "$(wc -l < "$PB/a/docker.log" | tr -d ' ')" "1" "…docker too"
 if [ ! -r /proc/self/cwd ] && [ -n "$LSB" ]; then
   say "$(wc -l < "$PB/a/lsof.log" | tr -d ' ')" "1" "…lsof too"
@@ -1142,7 +1323,7 @@ say "$RC" "0" "with ps failing: the hook still exits 0"
 if [ -r /proc/self/cmdline ]; then
   # Quoted, as every command line in the note is since 6b1200b: this case runs only on
   # Linux, and expected the unquoted form until Ubuntu CI first ran it (2026-10-26).
-  say "$(section fix/srv | grep -cF "pid $S1, up ?: 'sleep 3001")" "1" "…and the processes come from /proc instead"
+  say "$(section fix/srv | grep -cxF "    pid $S1, up ?: sleep")" "1" "…and the processes come from /proc instead, named by program"
   say "$(grep -c 'could not list processes' "$PNOTE")" "0" "…with nothing to report about ps"
 else
   say "$(top | grep -c 'could not list processes (ps exited 127)')" "1" "…and the note says so, not 'nothing running'"
@@ -1172,7 +1353,7 @@ OUT=$(cd "$PR" && PATH="$NB" "$PR/.flight-rules/hooks/post-merge" 0 2>&1); RC=$?
 say "$RC" "0" "with no docker installed: the hook exits 0"
 say "$(grep -c -e '^    container ' -e 'docker exited' "$PNOTE")" "0" "…and says nothing about containers"
 say "$(section fix/srv | grep -c "pid $S1, up ")" "1" "…while still listing the processes"
-kill "$S1" "$S2" "$S3" "$S4" "$S5" 2>/dev/null; wait "$S1" "$S2" "$S3" "$S4" "$S5" 2>/dev/null
+kill "$S1" "$S2" "$S3" "$S4" "$S5" "$S6" "$S7" 2>/dev/null; wait "$S1" "$S2" "$S3" "$S4" "$S5" "$S6" "$S7" 2>/dev/null
 trap - EXIT
 rm -rf "$PB"
 
@@ -1183,7 +1364,7 @@ PQ=$(tmpd); QQ="$PQ/repo"
 git init -q -b trunk "$QQ" || die "git init failed in $QQ"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
 mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^trunk$\nINTEGRATION_BRANCH=trunk\n' > "$QQ/.flight-rules/conf"
-cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
 echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
 git -C "$QQ" checkout -qb fix/a && echo a > "$QQ/a" && git -C "$QQ" add -A && git -C "$QQ" commit -qm "chore: a" && git -C "$QQ" checkout -q trunk || die "could not build fix/a"
 git -C "$QQ" merge --no-edit fix/a >/dev/null 2>&1 && git -C "$QQ" branch -qd fix/a || die "could not merge and delete fix/a"
@@ -1206,7 +1387,7 @@ PQ=$(tmpd); QQ="$PQ/repo"
 git init -q -b trunk "$QQ" || die "git init failed in $QQ"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
 mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^trunk$\nINTEGRATION_BRANCH=trunk\n' > "$QQ/.flight-rules/conf"
-cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
 echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
 for b in fix/a fix/b; do
   git -C "$QQ" checkout -qb "$b" trunk && echo "$b" > "$QQ/${b#fix/}" && git -C "$QQ" add -A && git -C "$QQ" commit -qm "chore: $b" \
@@ -1221,7 +1402,7 @@ PQ=$(tmpd); QQ="$PQ/repo"
 git init -q -b trunk "$QQ" || die "git init failed in $QQ"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
 mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^trunk$\nINTEGRATION_BRANCH=trunk\n' > "$QQ/.flight-rules/conf"
-cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
 printf '.claude/\n' > "$QQ/.gitignore"; echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
 EXB=$(cksum < "$QQ/.git/info/exclude")
 git -C "$QQ" checkout -qb fix/a trunk && echo a > "$QQ/a" && git -C "$QQ" add -A && git -C "$QQ" commit -qm "chore: a" \
@@ -1233,7 +1414,7 @@ PQ=$(tmpd); QQ="$PQ/repo"
 git init -q -b trunk "$QQ" || die "git init failed in $QQ"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
 mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^trunk$\nINTEGRATION_BRANCH=trunk\n' > "$QQ/.flight-rules/conf"
-cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
 echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
 mkdir -p "$QQ/.git/info"; printf '*.log' > "$QQ/.git/info/exclude"
 git -C "$QQ" checkout -qb fix/a trunk && echo a > "$QQ/a" && git -C "$QQ" add -A && git -C "$QQ" commit -qm "chore: a" \
@@ -1247,7 +1428,7 @@ PQ=$(tmpd); QQ="$PQ/repo"
 git init -q -b trunk "$QQ" || die "git init failed in $QQ"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
 mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^(trunk|production)$\nINTEGRATION_BRANCH=trunk\nNOTE_GATED_BRANCHES=off\n' > "$QQ/.flight-rules/conf"
-cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
 echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
 git -C "$QQ" branch old/x trunk && git -C "$QQ" checkout -qb production trunk && echo p > "$QQ/p" && git -C "$QQ" add -A \
   && git -C "$QQ" commit -qm "fix: hotfix on production" && git -C "$QQ" checkout -q trunk || die "could not build production"
@@ -1266,7 +1447,7 @@ PQ=$(tmpd); QQ="$PQ/repo"
 git init -q -b trunk "$QQ" || die "git init failed in $QQ"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
 mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^trunk$\nPR_ONLY_BRANCHES=off\nINTEGRATION_BRANCH=trunk\nNOTE_GATED_BRANCHES=off\n' > "$QQ/.flight-rules/conf"
-cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
 echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
 git -C "$QQ" checkout -qb main trunk && echo m > "$QQ/m" && git -C "$QQ" add -A \
   && git -C "$QQ" commit -qm "feature: on main" && git -C "$QQ" checkout -q trunk || die "could not build main"
@@ -1283,7 +1464,7 @@ git init -q -b trunk "$U" && git -C "$U" -c user.email=t@t.t -c user.name=t comm
 git clone -q "$U" "$PQ/r" 2>/dev/null || die "could not clone"; QQ="$PQ/r"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
 mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^trunk$\nINTEGRATION_BRANCH=trunk\nNOTE_GATED_BRANCHES=off\n' > "$QQ/.flight-rules/conf"
-cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
 git -C "$QQ" branch old/x trunk || die "could not leave an earlier merged branch"
 # A fast-forward over a plain commit: no merge commit, so not a feature merge (hooks
 # review H21). Paired with the note it writes, so a hook that never ran cannot pass.
@@ -1317,7 +1498,7 @@ git init -q -b main "$U" && git -C "$U" -c user.email=t@t.t -c user.name=t commi
   && git -C "$U" branch dev || die "could not build the upstream"
 git clone -q "$U" "$PU/r" 2>/dev/null || die "could not clone the upstream"
 R="$PU/r"; git -C "$R" config user.email t@t.t; git -C "$R" config user.name t
-mkdir -p "$R/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$R/.flight-rules/hooks/" || die "could not copy the hooks"
+mkdir -p "$R/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$R/.flight-rules/hooks/" || die "could not copy the hooks"
 chmod +x "$R"/.flight-rules/hooks/*; git -C "$R" config core.hooksPath "$R/.flight-rules/hooks"; git -C "$R" config merge.ff false
 git -C "$R" checkout -q -b dev origin/dev || die "no dev in the clone"
 for b in main dev; do git -C "$U" checkout -q "$b" && git -C "$U" -c user.email=t@t.t -c user.name=t commit -q --allow-empty -m "$b two" || die "could not advance $b"; done
@@ -1412,6 +1593,7 @@ for a in refs/heads/dev heads/dev; do
 done
 rb 'PROTECTED_BRANCHES=^(dev' feature/r;             say "$RC" "1" "a PROTECTED_BRANCHES that does not compile refuses every rebase"
 say "$(grep -c 'PROTECTED_BRANCHES DOES NOT COMPILE — REBASE BLOCKED' <<<"$OUT")" "1" "…by the broken-pattern box"
+say "$(grep -c '^║   FLIGHT_RULES_GO_AHEAD=1 <the same command>  *║$' <<<"$OUT")" "1" "…which prints the command that goes ahead (W4)"
 say "$(grep -c 'invalid regular expression' <<<"$OUT")" "0" "…and no warning of bash's own before it (bash 5.3)"
 
 echo "pull.rebase=true: a dev that is only behind still pulls; one with commits of its own is refused (#118):"
@@ -1419,7 +1601,7 @@ PQ=$(tmpd); U="$PQ/up"
 git init -q -b dev "$U" && git -C "$U" -c user.email=t@t.t -c user.name=t commit -q --allow-empty -m one || die "could not build the upstream"
 git clone -q "$U" "$PQ/r" 2>/dev/null || die "could not clone"; R="$PQ/r"
 git -C "$R" config user.email t@t.t; git -C "$R" config user.name t
-mkdir -p "$R/.flight-rules/hooks"; cp "$H/pre-rebase" "$R/.flight-rules/hooks/" && chmod +x "$R/.flight-rules/hooks/pre-rebase" || die "could not copy pre-rebase"
+mkdir -p "$R/.flight-rules/hooks"; cp "$H/pre-rebase" "$H/flight-rules-chain.sh" "$R/.flight-rules/hooks/" && chmod +x "$R/.flight-rules/hooks/pre-rebase" || die "could not copy pre-rebase"
 git -C "$R" config core.hooksPath "$R/.flight-rules/hooks"
 git -C "$U" -c user.email=t@t.t -c user.name=t commit -q --allow-empty -m two || die "could not advance the upstream"
 OUT=$(cd "$R" && git -c pull.rebase=true pull -q 2>&1); RC=$?
@@ -1441,7 +1623,7 @@ git init -q -b main "$U" && git -C "$U" -c user.email=t@t.t -c user.name=t commi
   && git -C "$U" branch dev && git -C "$U" branch other || die "could not build the upstream"
 git clone -q "$U" "$PU/r" 2>/dev/null || die "could not clone the upstream"
 R="$PU/r"; git -C "$R" config user.email t@t.t; git -C "$R" config user.name t
-mkdir -p "$R/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$R/.flight-rules/hooks/" || die "could not copy the hooks"
+mkdir -p "$R/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$R/.flight-rules/hooks/" || die "could not copy the hooks"
 chmod +x "$R"/.flight-rules/hooks/*; git -C "$R" config core.hooksPath "$R/.flight-rules/hooks"; git -C "$R" config merge.ff false
 git -C "$R" checkout -q -b dev origin/dev || die "no dev in the clone"
 feature "$R" fix/x dev; git -C "$R" checkout -q dev
@@ -1456,10 +1638,14 @@ OUT=$(cd "$R" && git merge --no-edit origin/dev~1 2>&1); RC=$?
 say "$RC" "1" "a merge of an older origin/dev commit: refused by the note gate"
 say "$(grep -c 'PRE-MERGE CHECK REQUIRED' <<<"$OUT")" "1" "…with its box"
 git -C "$R" merge --abort 2>/dev/null
+# origin/dev's tip stamped: it lacks dev's local merge, so a "lacks dev's tip" warning
+# placed ahead of this exemption would show here (/dg of a9adda9, V6).
+git -C "$R" fetch -q origin && stamp "$R" origin/dev dev >/dev/null 2>&1 || die "could not stamp origin/dev"
 OUT=$(cd "$R" && git pull --no-rebase --no-edit 2>&1); RC=$?
 say "$RC" "0" "the printed route, git pull --no-rebase, lands"
 say "$(git -C "$R" rev-parse -q --verify HEAD^2)" "$(git -C "$R" rev-parse origin/dev)" "…merging origin/dev's tip"
 say "$(grep -c "own upstream, origin/dev" <<<"$OUT")" "1" "…named as dev's own upstream"
+say "$(grep -c 'lacks' <<<"$OUT")" "0" "…and, its tip stamped and lacking dev's merge, not warned of as behind"
 git -C "$U" checkout -q other && git -C "$U" -c user.email=t@t.t -c user.name=t commit -q --allow-empty -m "other two" || die "could not advance other"
 git -C "$R" branch -q --set-upstream-to=origin/other dev 2>/dev/null || { git -C "$R" fetch -q origin && git -C "$R" branch -q --set-upstream-to=origin/other dev; } || die "could not track origin/other"
 OUT=$(cd "$R" && git pull --no-rebase --no-edit 2>&1); RC=$?
@@ -1473,7 +1659,7 @@ PQ=$(tmpd); QQ="$PQ/repo"
 git init -q -b trunk "$QQ" || die "git init failed in $QQ"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
 mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^trunk$\nINTEGRATION_BRANCH=trunk\n' > "$QQ/.flight-rules/conf"
-cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
 echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
 git -C "$QQ" checkout -qb fix/x trunk && echo x > "$QQ/x" && git -C "$QQ" add -A && git -C "$QQ" commit -qm "chore: x" \
   && git -C "$QQ" checkout -q trunk || die "could not build fix/x"
@@ -1488,7 +1674,7 @@ PQ=$(tmpd); QQ="$PQ/repo"
 git init -q -b trunk "$QQ" || die "git init failed in $QQ"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
 mkdir -p "$QQ/.flight-rules/hooks" "$QQ/.claude"; printf 'PROTECTED_BRANCHES=^trunk$\nINTEGRATION_BRANCH=trunk\n' > "$QQ/.flight-rules/conf"
-cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
 echo old > "$QQ/.claude/post-merge-note.md"; echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
 for b in fix/a fix/b fix/c; do
   git -C "$QQ" checkout -qb "$b" trunk && echo "$b" > "$QQ/${b#fix/}" && git -C "$QQ" add -A && git -C "$QQ" commit -qm "chore: $b" \
@@ -1508,7 +1694,7 @@ own_up() {
   git -C "$U" add -A && git -C "$U" -c user.email=t@t.t -c user.name=t commit -qm one && git -C "$U" branch dev || die "could not commit the upstream"
   git clone -q "$U" "$PU/r" 2>/dev/null || die "could not clone"; R="$PU/r"
   git -C "$R" config user.email t@t.t; git -C "$R" config user.name t; git -C "$R" config merge.ff false
-  mkdir -p "$R/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$R/.flight-rules/hooks/" || die "could not copy the hooks"
+  mkdir -p "$R/.flight-rules/hooks"; cp "$H/pre-merge-commit" "$H/post-merge" "$H/commit-msg" "$H/pre-rebase" "$H/flight-rules-chain.sh" "$R/.flight-rules/hooks/" || die "could not copy the hooks"
   chmod +x "$R"/.flight-rules/hooks/*; git -C "$R" config core.hooksPath "$R/.flight-rules/hooks"
   git -C "$R" checkout -q -b dev origin/dev && git -C "$R" checkout -q -b fix/l dev || die "no dev in the clone"
   echo local >> "$R/x"; git -C "$R" add -A; git -C "$R" commit -qm "fix: l" >/dev/null || die "could not commit fix/l"
@@ -1630,6 +1816,55 @@ say "$(grep -c 'git cannot tell: git merge-tree --write-tree failed here' <<<"$O
 say "$(grep -c 'a conflict was resolved here' <<<"$OUT")" "0" "…blaming no one"
 git -C "$d" merge --abort 2>/dev/null; rm -rf "$d" "$OLDGIT"
 
+echo "The behind-dev warning where git cannot confirm, or cannot tell (/dg of a9adda9, V2, V4):"
+# On a git too old to confirm the clean merge, equal trees are still warned of: a conflict
+# resolved by taking the branch's side gives the tested tree while dropping dev's changes
+# (owner, 2026-11-24). Shape: dev moved by a commit that changed no file.
+OLDGIT=$(tmpd); standin "$OLDGIT" 2.37.1
+D=$(mkauth)
+git -C "$D" commit -q --allow-empty -m "chore: nothing changed" >/dev/null 2>&1 || die "could not add an empty commit in $D"
+OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 GIT_EXEC_PATH="$OLDGIT" git merge --no-edit feature/x 2>&1); RC=$?
+say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")" "01" "git 2.37, dev moved by a commit that changed no file: lands"
+say "$(grep -c 'needs git 2.38' <<<"$OUT")$(lacks "$OUT" '1 commit')" "11" "…warned of as unchecked, and as behind: equal trees are not trusted there"
+say "$(grep -c "note tested feature/x's tip, without it\.$" <<<"$OUT")$(makes "$OUT")" "10" "…saying what the note tested, not what this merge makes, which equal trees make false (X1)"
+rm -rf "$D" "$OLDGIT"
+# A git that cannot tell whether the branch holds dev's tip: said, with git's own line,
+# and the merge lands. The stand-in fails only that question.
+ABGIT=$(tmpd)
+for f in "$(git --exec-path)"/*; do ln -s "$f" "$ABGIT/" || die "could not link $f"; done
+rm -f "$ABGIT/git"
+{ echo '#!/bin/sh'
+  echo '[ "$1" = merge-base ] && [ "$2" = --is-ancestor ] && [ "$3" = HEAD ] && { echo "fatal: simulated object store error" >&2; exit 128; }'
+  echo "exec \"$REALGIT\" \"\$@\""; } > "$ABGIT/git"
+chmod +x "$ABGIT/git"
+D=$(mkauth); dev_moves "$D" 1
+OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 GIT_EXEC_PATH="$ABGIT" git merge --no-edit feature/x 2>&1); RC=$?
+say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")" "01" "git cannot tell whether the branch holds dev's tip: the merge lands"
+say "$(grep -c "git could not tell whether feature/x holds dev's latest commit" <<<"$OUT")$(grep -c 'fatal: simulated object store error' <<<"$OUT")$(grep -c 'lacks' <<<"$OUT")$(makes "$OUT")" "1100" "…saying so, with git's own line, and no \"lacks\" line it cannot back (fix review, W1)"
+rm -rf "$D"
+# The same, where the merge commits exactly the tested tree: still said, equal trees or
+# not — a git that could not answer is the loud kind (fix review, W2; owner, 2026-11-24).
+D=$(mkauth)
+git -C "$D" commit -q --allow-empty -m "chore: nothing changed" >/dev/null 2>&1 || die "could not add an empty commit in $D"
+OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 GIT_EXEC_PATH="$ABGIT" git merge --no-edit feature/x 2>&1); RC=$?
+say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")" "01" "git cannot tell, and the merge commits the tested tree: it lands"
+say "$(grep -c "git could not tell whether feature/x holds dev's latest commit" <<<"$OUT")$(grep -c "note tested feature/x's tip\.$" <<<"$OUT")$(grep -c 'lacks' <<<"$OUT")$(makes "$OUT")" "1100" "…still saying git could not tell, and what the note tested, nothing more (X1)"
+rm -rf "$D" "$ABGIT"
+# A git that answers "lacks it" but cannot count the commits: the number is dropped and
+# git's own line said; the warning itself stands (agy pre-review, A1, A8).
+CNTGIT=$(tmpd)
+for f in "$(git --exec-path)"/*; do ln -s "$f" "$CNTGIT/" || die "could not link $f"; done
+rm -f "$CNTGIT/git"
+{ echo '#!/bin/sh'
+  echo '[ "$1" = rev-list ] && [ "$2" = --count ] && case "$3" in *..HEAD) echo "fatal: simulated count error" >&2; exit 128 ;; esac'
+  echo "exec \"$REALGIT\" \"\$@\""; } > "$CNTGIT/git"
+chmod +x "$CNTGIT/git"
+D=$(mkauth); dev_moves "$D" 1
+OUT=$(cd "$D" && FLIGHT_RULES_MERGE_AUTHORISED=1 GIT_EXEC_PATH="$CNTGIT" git merge --no-edit feature/x 2>&1); RC=$?
+say "$RC$(grep -c 'Pre-merge check verified' <<<"$OUT")" "01" "git cannot count what the branch lacks: the merge lands"
+say "$(lacks "$OUT" 'commits')$(grep -c "note tested feature/x's tip, without them\.$" <<<"$OUT")$(grep -c 'git could not count them (fatal: simulated count error)' <<<"$OUT")$(makes "$OUT")" "1110" "…warned of as behind, without a number, and saying why with git's own line"
+rm -rf "$D" "$CNTGIT"
+
 echo "A git 2.38 or later that fails to work it out: refused, with git's error (0.28.0 fix review):"
 ERRGIT=$(tmpd); standin "$ERRGIT" real
 d=$(mkrepo); feature "$d" fix/e dev; git -C "$d" checkout -q dev
@@ -1741,7 +1976,7 @@ for how in "-m sync" "--no-edit"; do
   git init -q -b main "$QQ" || die "git init failed"
   git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
   mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^(main|dev)$\nINTEGRATION_BRANCH=dev\n' > "$QQ/.flight-rules/conf"
-  cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+  cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
   echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
   git -C "$QQ" branch dev && git -C "$QQ" branch old/x || die "could not branch"
   echo h > "$QQ/h"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "fix: hotfix" || die "could not move main"
@@ -1761,7 +1996,7 @@ for pro in "" "PR_ONLY_BRANCHES=^main\$" "PR_ONLY_BRANCHES=^MAIN\$" "PR_ONLY_BRA
   git init -q -b main "$QQ" || die "git init failed"
   git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
   mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^dev$\nINTEGRATION_BRANCH=dev\n%s\n' "$pro" > "$QQ/.flight-rules/conf"
-  cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+  cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
   echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
   git -C "$QQ" branch dev && git -C "$QQ" branch old/x || die "could not branch"
   echo h > "$QQ/h"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "fix: hotfix" || die "could not move main"
@@ -1770,19 +2005,63 @@ for pro in "" "PR_ONLY_BRANCHES=^main\$" "PR_ONLY_BRANCHES=^MAIN\$" "PR_ONLY_BRA
   say "$([ -f "$QQ/.claude/post-merge-note.md" ] && echo written)" "written" "${pro:-PR_ONLY_BRANCHES unset}: the note is written"
   say "$(grep -c 'git branch -d old/x' "$QQ/.claude/post-merge-note.md" 2>/dev/null)" "$_want" "…listing old/x$([ $_want = 0 ] && echo ' not: every branch is kept until the pattern is fixed')"
   say "$(grep -c 'git branch -d main' "$QQ/.claude/post-merge-note.md" 2>/dev/null)" "0" "…and not main"
-  say "$(grep -c 'Post-merge to' <<<"$OUT")" "0" "…and the back-merge of main prints nothing"
+  say "$(grep -c 'Post-merge to' <<<"$OUT")" "0" "…and the back-merge of main prints no cleanup"
+  say "$(grep -c "PR_ONLY_BRANCHES .* is not a pattern that compiles" <<<"$OUT")" "$((1 - _want))" "…$([ $_want = 0 ] && echo 'and names the pattern, once' || echo 'and no pattern warning')"
   rm -rf "$PQ"
 done
+
 PQ=$(tmpd); QQ="$PQ/repo"
 git init -q -b main "$QQ" || die "git init failed"
 git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
 mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=^dev$\nPR_ONLY_BRANCHES=off\nINTEGRATION_BRANCH=dev\n' > "$QQ/.flight-rules/conf"
-cp "$H/post-merge" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
 echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"; git -C "$QQ" branch dev || die "could not branch"
 echo h > "$QQ/h"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "fix: hotfix" || die "could not move main"
 git -C "$QQ" checkout -q dev && (cd "$QQ" && git merge -q --no-edit main >/dev/null 2>&1) || die "could not merge main"
 say "$(grep -c 'git branch -d main' "$QQ/.claude/post-merge-note.md" 2>/dev/null)" "1" "PR_ONLY_BRANCHES=off: main, protected by nothing, is listed"
 rm -rf "$PQ"
+
+echo "A PROTECTED_BRANCHES that does not compile is named in the hook's own words, not grep's (#176):"
+# Unprobed, the merged-branch list's grep printed its own error after every merge
+# (GNU "Unmatched ( or \\(", BSD "parentheses not balanced") and the note said "none to
+# delete ✓". It still fails closed: nothing is offered. The hook reads a pattern as
+# commit-msg and the agent guard do, grep -E and bash's regcomp: GNU grep takes `*-prod`
+# and `{1` literally, where regcomp refuses them; `(?:` both BSD and GNU grep accept, so
+# it holds the regcomp half on macOS too. The last case is a healthy pattern under a grep
+# that warns on every call, as an old GNU grep does with GREP_OPTIONS set: a warning that
+# says nothing about the pattern must not mark it broken (#176 fix review, E1).
+G=$(command -v grep)
+for pat in '^(dev' '*-prod' '^release-{1' '^(?:main)$' 'noisy:^(main|dev)$'; do
+  PQ=$(tmpd); QQ="$PQ/repo"; P=$PATH; bad=1
+  case "$pat" in noisy:*)
+    pat=${pat#noisy:}; bad=0; mkdir "$PQ/bin"
+    printf '#!/bin/sh\n: > %s/ran\necho "grep: warning: GREP_OPTIONS is deprecated; please use an alias or script" >&2\nexec %s "$@"\n' "$PQ" "$G" > "$PQ/bin/grep"
+    chmod +x "$PQ/bin/grep"; P="$PQ/bin:$PATH" ;;
+  esac
+  git init -q -b main "$QQ" || die "git init failed"
+  git -C "$QQ" config user.email t@t.t; git -C "$QQ" config user.name t; git -C "$QQ" config merge.ff false
+  mkdir -p "$QQ/.flight-rules/hooks"; printf 'PROTECTED_BRANCHES=%s\nINTEGRATION_BRANCH=dev\n' "$pat" > "$QQ/.flight-rules/conf"
+  cp "$H/post-merge" "$H/flight-rules-chain.sh" "$QQ/.flight-rules/hooks/"; chmod +x "$QQ/.flight-rules/hooks/post-merge"; git -C "$QQ" config core.hooksPath "$QQ/.flight-rules/hooks"
+  echo base > "$QQ/f"; git -C "$QQ" add -A; git -C "$QQ" commit -qm "chore: base"
+  git -C "$QQ" branch dev && git -C "$QQ" branch old/x || die "could not branch"
+  git -C "$QQ" checkout -q -b fix/q dev && echo q > "$QQ/q" && git -C "$QQ" add -A && git -C "$QQ" commit -qm "fix: q" || die "could not commit on fix/q"
+  git -C "$QQ" checkout -q dev
+  OUT=$(cd "$QQ" && PATH=$P git merge --no-edit fix/q 2>&1); RC=$?
+  NOTE=$(cat "$QQ/.claude/post-merge-note.md" 2>/dev/null)
+  if [ "$bad" = 1 ]; then
+    say "$RC" "0" "PROTECTED_BRANCHES=$pat: a feature merge into dev lands"
+    say "$(grep -ciE 'unmatched|parenthes|grep:' <<<"$OUT")" "0" "…with no error or warning of grep's own"
+    say "$(grep -cF "PROTECTED_BRANCHES '$pat' is not a pattern that compiles" <<<"$OUT")" "1" "…the pattern named once on screen"
+    say "$(grep -cF "PROTECTED_BRANCHES '$pat' is not a pattern that compiles" <<<"$NOTE")" "1" "…and once in the note"
+    say "$(grep -cE 'git branch -d|none to delete|none stale' <<<"$NOTE")" "0" "…which offers nothing and claims nothing clean"
+  else
+    say "$RC" "0" "PROTECTED_BRANCHES=$pat under a grep that warns on every call: the merge lands"
+    say "$([ -e "$PQ/ran" ] && echo yes || echo no)" "yes" "…and the hook ran that grep, not the system's"
+    say "$(grep -c 'is not a pattern that compiles' <<<"$OUT$NOTE")" "0" "…the pattern is not named broken"
+    say "$(grep -cF 'git branch -d old/x' <<<"$NOTE")" "1" "…and old/x is offered for deletion"
+  fi
+  rm -rf "$PQ"
+done
 
 echo "A note counts only with its evidence: the tree it checked, and what ran (#107):"
 # An assistant wrote bare passed: notes by hand 12 times, mostly into merge commands
@@ -1861,51 +2140,6 @@ say "$RC" "1" "the note copied onto a later commit: refused"
 say "$(grep -c "not this commit's" <<<"$OUT")" "1" "…its tree is the earlier commit's"
 rm -rf "$d"
 
-echo "The conf where it lived before 0.29.0, .ai/flight-rules.conf, is read until it is moved (#153):"
-# old_conf_on <repo> <branch> <conf line>: conf_on, in the old place.
-old_conf_on() {
-  git -C "$1" checkout -q "$2" || die "no $2 in $1"
-  mkdir -p "$1/.ai"; printf '%s\n' "$3" > "$1/.ai/flight-rules.conf"
-  git -C "$1" add -A >/dev/null; git -C "$1" commit -qm "chore: old conf" --no-verify >/dev/null || die "could not commit the old conf"
-}
-D=$(mkrepo); git -C "$D" branch trunk || die "could not create trunk in $D"
-old_conf_on "$D" trunk 'NOTE_GATED_BRANCHES=^trunk$'
-git -C "$D" checkout -q -b feature/u trunk; echo u > "$D/u"; git -C "$D" add -A
-git -C "$D" commit -qm "feature: u" >/dev/null || die "could not commit on feature/u"
-git -C "$D" checkout -q trunk
-OUT=$(cd "$D" && git merge --no-ff feature/u -m merge 2>&1); RC=$?
-say "$RC$(grep -c 'PRE-MERGE CHECK REQUIRED' <<<"$OUT")" "11" "commit-msg: a branch only the old conf note-gates is gated"
-(cd "$D" && git merge --abort) >/dev/null 2>&1
-conf_on "$D" trunk 'NOTE_GATED_BRANCHES=off'
-OUT=$(cd "$D" && git merge --no-ff feature/u -m merge 2>&1); RC=$?
-say "$RC$(git -C "$D" rev-parse -q --verify trunk^2)" "0$(git -C "$D" rev-parse feature/u)" "…and once a conf is in the new place, that one decides: the merge lands"
-rm -rf "$D"
-D=$(mkrepo); git -C "$D" branch trunk || die "could not create trunk in $D"
-old_conf_on "$D" trunk 'PR_ONLY_BRANCHES=^trunk$'
-git -C "$D" checkout -q -b feature/v trunk; echo v > "$D/v"; git -C "$D" add -A
-git -C "$D" commit -qm "feature: v" >/dev/null || die "could not commit on feature/v"
-git -C "$D" checkout -q trunk
-OUT=$(cd "$D" && git merge --no-ff feature/v -m merge 2>&1); RC=$?
-say "$RC$(grep -c 'trunk IS PR-ONLY — LOCAL MERGE BLOCKED' <<<"$OUT")" "11" "pre-merge-commit: a branch only the old conf makes PR-only refuses a local merge"
-(cd "$D" && git merge --abort) >/dev/null 2>&1
-OUT=$(cd "$D" && git rebase feature/v 2>&1); RC=$?
-say "$RC$(grep -c 'trunk IS PR-ONLY — REBASE BLOCKED' <<<"$OUT")" "11" "pre-rebase: …and a rebase"
-old_conf_on "$D" trunk 'PR_ONLY_BRANCHES=^(trunk'
-OUT=$(cd "$D" && git merge --no-ff feature/v -m merge 2>&1); RC=$?
-say "$RC$(grep -c 'fixes it in .ai/flight-rules.conf, on a' <<<"$OUT")" "11" "…and a pattern in it that does not compile is refused, naming the old conf as the file to fix"
-rm -rf "$D"
-PM=$(mktemp -d)
-git init -q -b main "$PM" || die "git init failed in $PM"
-git -C "$PM" config user.email t@t.t; git -C "$PM" config user.name t; git -C "$PM" config merge.ff false
-mkdir -p "$PM/.ai"; printf 'PROTECTED_BRANCHES=^(main|dev)$\nINTEGRATION_BRANCH=dev\n' > "$PM/.ai/flight-rules.conf"
-echo base > "$PM/f.txt"; git -C "$PM" add -A; git -C "$PM" commit -qm "chore: base"
-git -C "$PM" branch dev; git -C "$PM" checkout -qb feature/real
-echo f > "$PM/g.txt"; git -C "$PM" add -A; git -C "$PM" commit -qm "chore: feature"
-git -C "$PM" checkout -q dev
-mkdir -p "$PM/hk"; cp "$H/post-merge" "$PM/hk/"; chmod +x "$PM/hk/post-merge"; git -C "$PM" config core.hooksPath "$PM/hk"
-git -C "$PM" merge --no-edit feature/real >/dev/null 2>&1 || die "merge failed (post-merge, old conf)"
-say "$(grep -cE 'git branch -d feature/real( |$)' "$PM/.claude/post-merge-note.md" 2>/dev/null)" "1" "post-merge: the integration branch only the old conf names gets its cleanup note"
-rm -rf "$PM"
 
 echo "Every stop prints its way through, and takes it (#151, #149):"
 GA='going ahead past a stop, as FLIGHT_RULES_GO_AHEAD=1 says'
@@ -2014,5 +2248,135 @@ for g in 2.37.1 real; do
   say "$RC|$(trailer "$D")" "0|went ahead past the note gate: a back-merge of main, which git could not check is its clean merge (FLIGHT_RULES_GO_AHEAD)" "…going ahead records that git could not check it, not that it is not git's clean merge"
   rm -rf "$D" "$G"
 done
+
+echo "commit-msg reminds of a subject whose first word is not on the list, and stops nothing (#235):"
+say "$(sed -n '/^change_types() {/,/^}/p' "$H/commit-msg")" "$(sed -n '/^change_types() {/,/^}/p' "$H/../agent/pre-commit-check.sh")" "change_types is pre-commit-check.sh's, verbatim"
+# Extracted text, not only equal text: both renamed or both gone compares "" with "" (J6).
+say "$(sed -n '/^change_types() {/,/^}/p' "$H/commit-msg" | grep -c "local def='feature fix refactor test docs chore'")" "1" "…and what was compared is there: the function's def= line"
+# cm <git commit args…>: a change committed in $D, hooks on. $RC, $ERR (its stderr) and
+# $SUBJ (HEAD's subject after). Every case that says nothing is in a fixture where an
+# earlier commit was reminded, so a hook that never ran cannot pass for a silent one.
+cm() { echo "$RANDOM" >> "$D/f"; git -C "$D" add f; ERR=$(cd "$D" && git commit -q "$@" 2>&1 >/dev/null); RC=$?; SUBJ=$(git -C "$D" log -1 --format=%s); }
+reminded() { grep -cxF "⚠️  flight-rules: this commit's subject starts \"$1\", and a subject here starts with one of:" <<<"$ERR"; }
+nrem() { grep -c "flight-rules: this commit's subject starts" <<<"$ERR"; }
+nbroken() { grep -cxF "⚠️  flight-rules: CHANGE_TYPES in .flight-rules/conf, as committed, holds what is not a change type: $1" <<<"$ERR"; }
+WORDS='    feature:  fix:  refactor:  test:  docs:  chore:  ci:'
+M=$(tmpd)
+D=$(mkrepo 2>/dev/null); git -C "$D" checkout -q -b feature/s dev
+cm -m "feat: x"
+say "$RC|$SUBJ|$(reminded 'feat: x')|$(grep -cxF -- "$WORDS" <<<"$ERR")|$(grep -c 'git commit --amend -m "<type>: <what changed>"' <<<"$ERR")" "0|feat: x|1|1|1" \
+  "an unlisted subject by -m: committed, and reminded with the subject, the words in force and the amend"
+for s in "feature: x" "fix: x" "refactor: x" "test: x" "docs: x" "chore: x" "ci: x" "fix(hooks): x" "refactor!: x" "refactor(hooks)!: x" 'Revert "feat: x"' 'Reapply "feat: x"' \
+         "Merge branch 'a' into dev" "Merge remote-tracking branch 'origin/x'" "Merge tag 'v1'" 'squash! feat: x' 'amend! feat: x' \
+         'Merge ../o' 'Merge github.com:org/repo' 'Merge nest/o into dev' 'Merge /Users/me/My Projects/x into dev'; do
+  cm -m "$s"; say "$RC|$SUBJ|$ERR" "0|$s|" "$s: committed, nothing said"
+done
+# A hand-typed Merge subject, with no merge in progress, is a word like any other (#235 run 1, Z2).
+cm -m "Merge two parsers"
+say "$RC|$SUBJ|$(reminded 'Merge two parsers')" "0|Merge two parsers|1" "Merge two parsers, no merge in progress: committed, and reminded"
+cm -m "Merge fix:"
+say "$RC|$SUBJ|$(reminded 'Merge fix:')" "0|Merge fix:|1" "Merge fix:, a word and a colon with nothing after it: reminded (#235's /dg, run 4: Q4)"
+cm -m "Merge fix:typo in parser"
+say "$RC|$SUBJ|$(reminded 'Merge fix:typo in parser')" "0|Merge fix:typo in parser|1" "Merge fix:typo in parser, a hand-typed colon: reminded (#235 run 3, AD5)"
+printf 'feat: from a file\n\nbody\n' > "$M/msg"; cm -F "$M/msg"
+say "$RC|$SUBJ|$(reminded 'feat: from a file')" "0|feat: from a file|1" "…by -F: reminded, as by -m"
+cm --amend --no-edit
+say "$RC|$SUBJ|$(reminded 'feat: from a file')" "0|feat: from a file|1" "…--amend --no-edit over it: reminded again, as it is still unlisted"
+cm --fixup HEAD
+say "$RC|$SUBJ|$ERR" "0|fixup! feat: from a file|" "--fixup: committed, nothing said"
+# Run by hand, on the file git would hand it: the editor's comment lines and blank lines
+# come before the subject, and git strips them after this hook has run.
+CMH="$D/.flight-rules/hooks/commit-msg"
+printf '\n# Please enter the commit message\n   \n#\nfeat: x\n' > "$M/m1"
+OUT=$(cd "$D" && bash "$CMH" "$M/m1" 2>&1); RC=$?
+say "$RC|$(grep -c 'subject starts "feat: x"' <<<"$OUT")" "0|1" "the hook, run on blank and # lines and then feat: x: reminded of feat: x"
+printf '# only\n\n# comments\n' > "$M/m2"
+OUT=$(cd "$D" && bash "$CMH" "$M/m2" 2>&1); RC=$?; say "$RC|$OUT" "0|" "…on comments only: silent, exit 0 (git aborts the empty commit itself)"
+OUT=$(cd "$D" && bash "$CMH" "$M/missing" 2>&1); RC=$?; say "$RC|$OUT" "0|" "…on a file that is not there: silent, exit 0"
+OUT=$(cd "$D" && bash "$CMH" 2>&1); RC=$?; say "$RC|$OUT" "0|" "…with no argument: silent, exit 0"
+# The comment character is git's (#235 run 1, e): core.commentChar, and `#` with it unset.
+printf '; a comment\n#feat: kept by this git\n' > "$M/m3"
+git -C "$D" config core.commentChar ';' || die "could not set core.commentChar in $D"
+OUT=$(cd "$D" && bash "$CMH" "$M/m3" 2>&1); RC=$?; git -C "$D" config --unset core.commentChar
+say "$RC|$(grep -c 'subject starts "#feat: kept by this git"' <<<"$OUT")" "0|1" "core.commentChar=;: a ; line is skipped, and a # line is the subject"
+# core.commentString, git 2.45's longer form, is read too; auto is read as # (run 2, R5e).
+printf '// a comment\n# kept\n' > "$M/m5"
+git -C "$D" config core.commentString '//' || die "could not set core.commentString in $D"
+OUT=$(cd "$D" && bash "$CMH" "$M/m5" 2>&1); RC=$?; git -C "$D" config --unset core.commentString
+say "$RC|$(grep -c 'subject starts "# kept"' <<<"$OUT")" "0|1" "core.commentString=//: a // line is skipped, and a # line is the subject"
+printf '# a comment\nfeat: x\n' > "$M/m6"
+git -C "$D" config core.commentChar auto || die "could not set core.commentChar in $D"
+OUT=$(cd "$D" && bash "$CMH" "$M/m6" 2>&1); RC=$?; git -C "$D" config --unset core.commentChar
+say "$RC|$(grep -c 'subject starts "feat: x"' <<<"$OUT")" "0|1" "core.commentChar=auto: read as #, the # line skipped and feat: x named"
+# The limit, pinned as hooks/README.md states it: with -m or -F a real first line that
+# starts with the comment character is kept by git, and this hook names a later line.
+printf '#123 fix: x\n\nbody\n' > "$M/m4"
+OUT=$(cd "$D" && bash "$CMH" "$M/m4" 2>&1); RC=$?
+say "$RC|$(grep -c 'subject starts "body"' <<<"$OUT")" "0|1" "…a first line #123 fix: x is read as a comment, and body named: the documented limit"
+# A merge is read like any commit (cuts review, V2): a message typed by hand is reminded,
+# since item 8 refuses it later, when the remedy is rewriting a merge commit; the note
+# gate still speaks for the merge itself. git's own merge subject says nothing.
+git -C "$D" checkout -q dev
+OUT=$(git -C "$D" merge --no-ff feature/s -m "merge feature/x" 2>&1); RC=$?
+say "$RC|$(grep -c 'PRE-MERGE CHECK REQUIRED' <<<"$OUT")|$(grep -c 'subject starts "merge feature/x"' <<<"$OUT")" "1|1|1" "a merge whose message is typed by hand: refused by the note gate as before, and reminded"
+git -C "$D" merge --abort 2>/dev/null
+stamp "$D" feature/s feature/s >/dev/null
+OUT=$(FLIGHT_RULES_MERGE_AUTHORISED=1 git -C "$D" merge --no-ff feature/s -m "Merge work into feature/x" 2>&1); RC=$?
+say "$RC|$(git -C "$D" log -1 --format=%s)|$(grep -c 'subject starts "Merge work into feature/x"' <<<"$OUT")" "0|Merge work into feature/x|1" "…stamped and authorised, a hand-typed Merge subject: lands, and reminded"
+git -C "$D" -c core.hooksPath=/dev/null reset -q --hard HEAD^ || die "could not undo the merge in $D"
+OUT=$(FLIGHT_RULES_MERGE_AUTHORISED=1 git -C "$D" merge --no-ff --no-edit feature/s 2>&1); RC=$?
+say "$RC|$(git -C "$D" log -1 --format=%s)|$(grep -c 'subject starts' <<<"$OUT")" "0|Merge branch 'feature/s' into dev|0" "…git's own merge subject: lands, nothing said"
+# After a conflict, git's message carries its comment lines; they are skipped, and git's
+# subject says nothing.
+git -C "$D" checkout -q -b feature/c1 dev && echo c1 > "$D/f" && git -C "$D" -c core.hooksPath=/dev/null commit -qam "fix: c1" \
+  && git -C "$D" checkout -q -b feature/c2 dev && echo c2 > "$D/f" && git -C "$D" -c core.hooksPath=/dev/null commit -qam "fix: c2" \
+  || die "could not make two conflicting branches in $D"
+git -C "$D" merge --no-ff feature/c1 >/dev/null 2>&1; [ -f "$D/.git/MERGE_HEAD" ] || die "no conflicted merge in $D"
+echo resolved > "$D/f"; git -C "$D" add f
+ERR=$(cd "$D" && git commit -q --no-edit 2>&1 >/dev/null); RC=$?
+say "$RC|$(git -C "$D" log -1 --format=%s)|$ERR" "0|Merge branch 'feature/c1' into feature/c2|" "…a conflict resolved and committed with git's message: nothing said"
+rm -rf "$D"
+
+echo "…against the list as committed at HEAD:"
+# cconf <value>: the conf committed in $D, hooks off — the commit that sets the list is not
+# the subject here.
+cconf() { printf 'CHANGE_TYPES=%s\n' "$1" > "$D/.flight-rules/conf"; git -C "$D" add .flight-rules/conf
+          git -C "$D" -c core.hooksPath=/dev/null commit -q -m "chore: conf" || die "could not commit the conf in $D"; }
+D=$(mkrepo 2>/dev/null); git -C "$D" checkout -q -b feature/l dev
+printf 'CHANGE_TYPES=feature fix refactor test docs chore feat\n' > "$D/.flight-rules/conf"
+cm -m "feat: x"
+say "$RC|$(reminded 'feat: x')" "0|1" "feat added in the working tree only: feat: x is still reminded (HEAD's conf is read)"
+cconf "feature fix refactor test docs chore feat"
+cm -m "feat: x"; say "$RC|$SUBJ|$ERR" "0|feat: x|" "…committed: feat: x says nothing"
+cm -m "perf: x"
+say "$RC|$(reminded 'perf: x')|$(grep -cxF '    feature:  fix:  refactor:  test:  docs:  chore:  feat:  ci:' <<<"$ERR")" "0|1|1" "…perf: x is reminded, feat: among the words in force"
+cconf "feat"
+cm -m "fix: x"
+say "$RC|$(reminded 'fix: x')|$(grep -cxF '    feat:  ci:' <<<"$ERR")" "0|1|1" "CHANGE_TYPES=feat replaces the list: fix: x is reminded, the words feat: and ci:"
+cconf "feature fix ci"
+cm -m "wip"
+say "$RC|$(grep -cxF '    feature:  fix:  ci:' <<<"$ERR")" "0|1" "ci named in the list as well: listed once in the words (cuts review, V3)"
+cconf "off"; cm -m "feat: x"; say "$RC|$SUBJ|$ERR" "0|feat: x|" "off: feat: x says nothing"
+# The conf read is HEAD's in the checkout git runs the hook in: a linked worktree on a
+# branch whose conf says otherwise is judged by its own (#235's /dg, run 4: Q3).
+git -C "$D" worktree add -q "$D/wt" -b feature/w dev >/dev/null 2>&1 || die "could not add a worktree in $D"
+[ "$(git -C "$D/wt" rev-parse --show-toplevel)" = "$D/wt" ] || die "the worktree in $D is not its own checkout"
+DM=$D; D="$D/wt"
+cm -m "feat: x"
+say "$RC|$(reminded 'feat: x')" "0|1" "…a worktree on a branch without the off: reminded, its own HEAD's conf read, not the main checkout's"
+D=$DM; git -C "$D" worktree remove --force "$D/wt"
+cconf "none"; cm -m "wip"; say "$RC|$SUBJ|$ERR" "0|wip|" "none, as off: wip says nothing"
+for v in 'feat:|feat:' 'feature off|off' 'feature *|*'; do
+  cconf "${v%|*}"
+  cm -m "fix: allowed"
+  say "$RC|$SUBJ|$(nbroken "${v#*|}")|$(nrem)" "0|fix: allowed|1|0" "CHANGE_TYPES=${v%|*} committed: an allowed subject commits, warned of the value, naming ${v#*|}"
+  cm -m "wip"
+  say "$RC|$SUBJ|$(nbroken "${v#*|}")|$(nrem)|$(grep -c 'no commit subject is checked' <<<"$ERR")" "0|wip|1|0|1" "…an unlisted one commits too, warned of the value and not of the subject"
+done
+git -C "$D" checkout -q dev && git -C "$D" -c core.hooksPath=/dev/null commit -q --allow-empty -m "chore: on dev" && git -C "$D" checkout -q feature/l \
+  || die "could not move dev in $D"
+OUT=$(git -C "$D" merge --no-ff dev -m "merge dev" 2>&1); RC=$?
+say "$RC|$(grep -c 'flight-rules: CHANGE_TYPES' <<<"$OUT")|$(grep -c 'subject starts' <<<"$OUT")" "0|1|0" "…and a merge there is warned of the value, as every commit is, and not of its subject"
+rm -rf "$D" "$M"
 
 finish

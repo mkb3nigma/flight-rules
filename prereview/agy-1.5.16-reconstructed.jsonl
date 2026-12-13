@@ -1,0 +1,2 @@
+{"event":"init","init":{"cwd":"x","tools":["view_file"],"permission_mode":"request-review"}}
+{"event":"result","result":{"status":"SUCCESS","response":"| ID | Finding |\n| G1 | something |\n\nPRE-REVIEW COMPLETE: 1 findings","error":null}}

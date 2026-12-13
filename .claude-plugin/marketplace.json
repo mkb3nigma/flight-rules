@@ -7,7 +7,7 @@
     {
       "name": "flight-rules",
       "source": "./",
-      "description": "Generic engineering workflows: adversarial review (/dg), structured debugging (/diagnose), worktree branching (/feature-start), pre-merge checks, PR creation (/pr-create), guarded commits, docs linting, rule syncing (/rules-sync), and interface guidance (/ux)."
+      "description": "Beta. Generic engineering workflows: adversarial review (/dg), structured debugging (/diagnose), worktree branching (/feature-start), pre-merge checks, PR creation (/pr-create), guarded commits, docs linting, rule syncing (/rules-sync), a code-design check (/code-design-check), a pre-deployment check (/mission-ready), and interface guidance (/ux)."
     }
   ]
 }

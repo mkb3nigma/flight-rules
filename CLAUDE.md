@@ -8,7 +8,7 @@ every assistant. Both are imported so they load with this file.
 
 ## Claude Code only
 
-`.claude/skills/<name>/SKILL.md` are three-line pointers at `skills/<name>/SKILL.md` (all
+`.claude/skills/<name>/SKILL.md` are thin pointers at `skills/<name>/SKILL.md` (all
 but `upstream-check`, which lives there whole), so
 `/pre-merge-check`, `/pr-create`, `/commit` and the rest run as slash commands here
 without the plugin (which would register the guard twice). `.claude/settings.json`

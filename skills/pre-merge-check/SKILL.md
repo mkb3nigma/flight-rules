@@ -7,28 +7,32 @@ description: Run the automated pre-merge checklist for the current feature branc
 
 ## Project extensions
 
-Read `.ai/skills/pre-merge-check/EXTENSIONS.md` first if the project has one: extra or
+Read `.flight-rules/skills/pre-merge-check/EXTENSIONS.md` first if the project has one: extra or
 replacement steps, project rules, and `{PLACEHOLDER}` values. It overrides the
 defaults below. Branch and path parameters (`{PROTECTED_BRANCHES}`,
-`{PR_ONLY_BRANCHES}`, `{NOTE_GATED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_DIR}`)
-come **only** from the conf the hooks read — `.flight-rules/conf`, or, where that is
-absent, `.ai/flight-rules.conf` (a project not yet moved) — an extension restating one
-is invisible to enforcement, so the conf wins.
+`{PR_ONLY_BRANCHES}`, `{NOTE_GATED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_DIR}`,
+`{CHANGE_TYPES}`) come **only** from the conf the hooks read, `.flight-rules/conf`: an
+extension restating one is invisible to enforcement, so the conf wins.
 
 Run every automated check before merging a feature branch into its destination
 (default: `{INTEGRATION_BRANCH}`). Prints a pass/fail report and stamps a git note when
 clean so the `commit-msg` hook can allow the merge. Does NOT merge, push, or run AI
 review (use `/dg` for that).
 
-Destination: `feature/* fix/* refactor/* test/* docs/* chore/*` → `{INTEGRATION_BRANCH}`;
-`hotfix/*` → `main`; anything else → ask. Compare with `git diff <dest>...HEAD`.
+Destination: a `{CHANGE_TYPES}` prefix (default `feature/* fix/* refactor/* test/* docs/*
+chore/*`) → `{INTEGRATION_BRANCH}`; `hotfix/*` → `main`; anything else → ask (with
+`CHANGE_TYPES=off` or `none`, every branch but `hotfix/*` → `{INTEGRATION_BRANCH}`). Compare with `git diff <dest>...HEAD`.
 Where an item asks what "the PR" shows, it means the PR body — or, for a branch merged
 locally with no PR, its commit messages.
 
 ## Checks (adapt the stack-specific ones to the project's `{TEST_COMMANDS}`)
 
-0. **Destination merged in** — `git log HEAD..<dest> --oneline` must be empty; if not,
-   STOP (results on a stale branch are unreliable) and tell the user to merge first.
+0. **Destination merged in** — `git merge-base --is-ancestor <dest> HEAD` must exit 0;
+   on 1 (`git log --oneline HEAD..<dest>` lists what is missing), STOP (results on a
+   stale branch are unreliable) and tell the user to merge first; on any other status,
+   STOP and report git's error.
+   Judge by the exit status, never by counting output: `… | wc -l` exits 0 whatever it
+   counts, and a branch six commits behind was stamped that way (2026-11-17).
 1. **Backend/primary test suite** — run it; show the summary line.
 2. **Frontend/secondary test suite** — if the project has one.
 3. **E2E suite** — if the project has one and the branch touches runtime behavior.
@@ -50,45 +54,55 @@ locally with no PR, its commit messages.
     catch lint findings, so an ungated linter's error debt silently creeps back
     between cleanups. Gate only suites the project keeps at zero errors; report
     known-debt suites explicitly instead of failing on them.
-6. **Secrets scan** — run the guard's own patterns over the added lines of
-   `git diff <dest>...HEAD`: the `+` lines inside hunks, as the guard's `ADDED` awk
-   selects them — a `grep -v '^+++'` header filter also drops an added line that
-   begins `++ `. Prefer the guard's live source: the first of
-   `${CLAUDE_PLUGIN_ROOT}/hooks/agent/pre-commit-check.sh`,
-   `~/.claude/plugins/cache/*/flight-rules/*/hooks/agent/pre-commit-check.sh` (highest
-   version), `.flight-rules/hooks/agent/pre-commit-check.sh`, `hooks/agent/pre-commit-check.sh`
-   that exists — the `hit '…'` lines, the `.env` rule, the credential-literal grep.
-   **If none exists, scan with the list below rather than skipping the check** — in a
-   plugin install `CLAUDE_PLUGIN_ROOT` is not exported to your shell and none of the
-   repo paths are there, which is the ordinary case, not a broken one. Either way,
-   state which source you used: `patterns: <path>` or `patterns: built-in fallback`.
-   Never report a scan you did not run.
+6. **Secrets scan** — run flight-rules' range scan over the branch's commits,
+   `secret-scan-range.sh <dest>..HEAD`: two dots, as three would read the destination's
+   own history too. It reads each commit, so a key added and removed again on the branch
+   is found: the merge brings that history in. Run the first of these that exists, and
+   state it, `scanner: <path>`: the copy in the folder git runs this project's hooks
+   from (`git config core.hooksPath`; `hooks/git/` in flight-rules itself), then
+   `.flight-rules/hooks/secret-scan-range.sh`, then the plugin's,
+   `${CLAUDE_PLUGIN_ROOT}/hooks/git/secret-scan-range.sh` or
+   `~/.claude/plugins/cache/*/flight-rules/*/hooks/git/secret-scan-range.sh` (highest
+   version). The project's copy first: it is the one the project's CI runs, an adapted
+   one included, and the one a branch that changes it changes. The cost: a project copy
+   behind the plugin's runs with its older behaviour, which the doctor names with a ❌
+   and the line that updates it. Exit 0 → ✅ with the command, its status and its summary
+   line. Exit 1 → ❌ with its report, which names commit, file and pattern and never the
+   value, and the way through it prints. A hit the person calls harmless (a key-shaped
+   example a branch added and removed) stays ❌: going ahead, at the scan or the note
+   gate, is the person's decision and command, never the assistant's. Exit 2 → ❌
+   *could not scan*, with what it printed. None of the four exists → ❌ *not run*: never
+   report a scan not run, and never run the patterns by hand in its place.
+   flight-rules' doctor, `hooks/flight-rules-doctor.sh` in the plugin or a
+   flight-rules checkout, says what is missing and prints the command that puts it in.
 
-   ```
-   AKIA[A-Z0-9]{16}                                             # AWS access key
-   (^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}                      # OpenAI/Anthropic style
-   gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}       # GitHub token
-   xox[baprs]-[A-Za-z0-9-]{10,}                                 # Slack token
-   AIza[0-9A-Za-z_-]{35}                                        # Google API key
-   BEGIN [A-Z ]*PRIVATE KEY                                     # any PEM private key
-   ```
-   Plus a staged `.env` (`(^|/)\.env(\.|$)`, excluding
-   `.env.example/.sample/.template/.dist/.md`), and a credential literal:
+   Then a credential literal, by hand, over the added lines of `git diff
+   <dest>...HEAD` (the `+` lines inside hunks, as the guard's `ADDED` awk selects them:
+   a `grep -v '^+++'` header filter also drops an added line that begins `++ `):
    `(password|passwd|secret|token|api_?key)["']?[[:space:]]*[=:][[:space:]]*["'][^"'$\{]{8,}`
    — let through `<angle-bracket>`, `REDACTED`, `CHANGEME`, `EXAMPLE`, `placeholder`,
-   `your-…`, `…-here`, `xxxxxxxx`. `catalogue.test.sh` fails if this list and the
-   guard's drift apart, so it is a copy that cannot go stale silently.
-
-   Apply **no exemptions** here: the guard skips prose files and honours
-   `flight-rules: allow` at commit time; the branch-level scan is the second look, so
-   it reports those too, as ⚠️. ❌ on any other hit (redact values).
+   `your-…`, `…-here`, `xxxxxxxx`. The scan above leaves it out, as `pre-commit` does:
+   it is wrong too often to fail a CI job on. Apply **no exemptions** here: the guard
+   skips prose files and honours `flight-rules: allow` at commit time; this is the
+   second look, so it reports those too, as ⚠️. ❌ on any other hit (redact values).
 7. **Debug-logging check** — new `console.log` / stray print/debug lines: ⚠️ warn.
 8. **Conventional commits** — every commit on the branch starts with an allowed prefix
    (`feature:` `fix:` `refactor:` `test:` `docs:` `chore:` `ci:`; `hotfix/` branches use
-   `fix:`; `ci:`, a change to the CI, has no branch prefix of its own). A prefix may
-   carry a scope, `<type>(<scope>):` (`fix(hooks):`), and git's own `Revert "<subject>"`,
-   which `git revert` writes and the rule's revert route makes, passes as it is: either
-   refused, the remedy at merge time is a history rewrite.
+   the fix word, `fix:` at the default; `ci:`, a change to the CI, has no branch prefix
+   of its own). The six before `ci:` are `{CHANGE_TYPES}` at its default: the conf's
+   `CHANGE_TYPES` words replace them; a value that is not a list of words is ❌, naming
+   it (the doctor says what is wrong with it); with `off` (or `none`), alone, no first
+   word is checked and the item says so, but a `fixup!`, `squash!` or `amend!` commit
+   is still ❌ (below). A prefix may carry a scope, `<type>(<scope>):`
+   (`fix(hooks):`), and a `!` before the colon (`refactor(hooks)!:`, a change its users
+   must act on). git's own subjects pass as they are: `Revert "<subject>"`, which
+   `git revert` writes and the rule's revert route makes, `Reapply "<subject>"`, which
+   reverting a revert writes, and a merge's — `Merge branch '<name>'`, `Merge
+   remote-tracking branch '…'`, `Merge tag '…'`, `Merge commit '…'`, `Merge pull request
+   #…` or `Merge <url or path>` with nothing after it but `into <branch>`, item 0's merge of the destination among them (a hand-typed
+   `Merge …` is not one): any of these refused, the remedy at merge time is a history
+   rewrite. A `fixup!`, `squash!` or `amend!` commit, which `commit-msg` lets through, is ❌
+   until it is squashed into the commit it names.
 9. **Single-purpose scope** — commits describe one coherent concern; ⚠️ if clearly not.
 10. **Merge-conflict markers** — none added in the diff.
 11. **Dependency audits** — `npm audit --audit-level=high` / `pip-audit` (or the
@@ -125,7 +139,7 @@ locally with no PR, its commit messages.
     that carries an anchor (issue, PR, sha, date) is ⚠️ unless the PR names the reason
     that went — age is not a reason.
 18. **Rules earn their place** — for every item the diff adds to or widens in a rules
-    file (`rules/`, `.ai/rules/`, `master-rules.md`, `CLAUDE.md`, `AGENTS.md`): the PR names the
+    file (`rules/`, `.flight-rules/rules/`, `master-rules.md`, `CLAUDE.md`, `AGENTS.md`): the PR names the
     warrant, what goes wrong without it, and how it is enforced. The warrant is an
     event (commit/PR/sha/date/probe — a private-repo sha and date counts; a probe for a
     refusal or a check, one a slip could also reach), an
@@ -184,10 +198,7 @@ green to a human and red to CI — then:
   `"`, `$` or backtick in a command or its output is written as it is (a `'` in it is
   written `'\''`):
   ```bash
-  git notes --ref=pre-merge-check add -f \
-    -m "passed: $(date -u +%Y-%m-%dT%H:%M:%SZ) branch:$(git branch --show-current) tree:$(git rev-parse 'HEAD^{tree}')" \
-    -m 'ran: <command> → exit 0, <last line>' \
-    HEAD
+  git notes --ref=pre-merge-check add -f -m "passed: $(date -u +%Y-%m-%dT%H:%M:%SZ) branch:$(git branch --show-current) tree:$(git rev-parse 'HEAD^{tree}')" -m 'ran: <command> → exit 0, <last line>' HEAD
   ```
 
 Always end with: this command does not merge or push; warnings are non-blocking but

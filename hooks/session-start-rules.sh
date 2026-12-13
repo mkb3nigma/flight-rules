@@ -6,7 +6,8 @@
 # model's context. This hook fixes that for the behavioural rules: it injects
 # engineering-principles.md into every session (startup, resume, clear, compact)
 # so the principles are actually followed wherever the plugin is enabled, not
-# merely shipped as documentation.
+# merely shipped as documentation — and after them, each opt-in rule the project's
+# conf names in OPT_IN_RULES.
 #
 # SessionStart context injection requires JSON on stdout of the shape:
 #   {"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"..."}}
@@ -22,13 +23,11 @@ set -euo pipefail
 # hooks/ in the playbook repo itself.
 RULES_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 RULES="$RULES_ROOT/rules/engineering-principles.md"
-# Not for a copy hand-wired from .flight-rules/hooks/: beside it is .flight-rules/rules/,
-# which nothing creates, since a project's copied rules stay in .ai/rules/ — and the
-# hook exited 0 having injected nothing (0.29.0 release review, second pass, V2).
-if [ -z "${CLAUDE_PLUGIN_ROOT:-}" ] && [ ! -r "$RULES" ]; then
-  _top=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel 2>/dev/null) || _top=""
-  [ -z "$_top" ] || RULES="$_top/.ai/rules/engineering-principles.md"
-fi
+# A copy hand-wired in a project's .flight-rules/hooks/ has .flight-rules/ for its root,
+# so it reads the project's own copies of the rules, .flight-rules/rules/
+# (rules/multi-ai-setup.md, Layout). Marked for the opt-in message below.
+HAND_WIRED=""
+[ -n "${CLAUDE_PLUGIN_ROOT:-}" ] || [ "${RULES_ROOT##*/}" != .flight-rules ] || HAND_WIRED=1
 [ -r "$RULES" ] || exit 0
 
 # Name the version in the header. The rules are injected ONCE, at session start, and
@@ -54,6 +53,68 @@ VERSION=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
 # closes would strip everything, so then the file goes in whole (fix review, 2026-11-01).
 BODY=$(awk '{ l = $0; sub(/\r$/, "", l) } NR==1 && l=="---" {fm=1; next} fm && l=="---" {fm=0; next} !fm' "$RULES")
 [ -n "$BODY" ] || BODY=$(cat "$RULES")
+
+# Opt-in rules (rules/opt-in/, beside the principles) that the project names in its conf:
+# OPT_IN_RULES=<name> …, separated by spaces or commas. Injected from the copy beside the
+# principles, so a plugin user copies nothing that could fall out of date (owner,
+# 2026-11-17: a pointer alone was easy to miss). read_conf is pre-commit-check.sh's,
+# verbatim (wiring.test.sh compares). Nothing here may cost the principles, so every
+# step falls through on failure (`|| true`, set -e), and a name that is not a plain
+# file name, or that names no rule, is said to the assistant, not acted on.
+read_conf() {
+  local key="$1" file="$2"
+  [ -r "$file" ] || return 1
+  sed -n -E "s/^[[:space:]]*${key}[[:space:]]*=[[:space:]]*(.*)$/\1/p" "$file" \
+    | sed -E 's/[[:space:]]+#.*$//; s/[[:space:]]+$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/' \
+    | tail -1
+}
+PROJECT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || PROJECT_ROOT=$(pwd)
+CONF_REL=.flight-rules/conf
+OPT_DIR="$(dirname "$RULES")/opt-in"
+# The letters are spelled out: a range like a-z follows the locale, and under bash 3.2 in
+# a UTF-8 one it let capitals through, which inject on a Mac and not on Linux (review,
+# 2026-11-17). Only the rule's body goes in, from its first `## `: what comes before it
+# says how to opt in, which a project that has is told above it (review, 2026-11-17).
+OPT_IN=$(read_conf OPT_IN_RULES "$PROJECT_ROOT/$CONF_REL" || :)
+MISSING=""
+set -f   # a name is a word, never a glob
+for n in $(printf '%s' "$OPT_IN" | tr ',' ' '); do
+  case "$n" in ''|-*|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) MISSING="$MISSING $n"; continue ;; esac
+  if [ -f "$OPT_DIR/$n.md" ] && OPT_BODY=$(sed -n '/^## /,$p' "$OPT_DIR/$n.md" 2>/dev/null); then
+    [ -n "$OPT_BODY" ] || OPT_BODY=$(cat "$OPT_DIR/$n.md")
+    BODY="$BODY
+
+---
+
+The opt-in rule \`$n\` applies in this project: $CONF_REL names it in OPT_IN_RULES. Follow it.
+
+$OPT_BODY"
+  else
+    MISSING="$MISSING $n"
+  fi
+done
+set +f
+if [ -n "$MISSING" ]; then
+  AVAIL=$( (ls "$OPT_DIR" 2>/dev/null || :) | sed -n 's/\.md$//p' | tr '\n' ' ' | sed 's/ $//')
+  if [ -n "${HAND_WIRED:-}" ]; then
+    # A copy hand-wired in .flight-rules/hooks/ reads the project's copies of the rules,
+    # and nothing makes .flight-rules/rules/opt-in/: "this flight-rules does not have" a
+    # rule that exists sent the person to fix a conf that was right (review, 2026-11-17).
+    WHERE=.flight-rules/rules/opt-in
+    BODY="$BODY
+
+---
+
+$CONF_REL names opt-in rules in OPT_IN_RULES that $WHERE/ does not hold:$MISSING. This hook is hand-wired, so it reads the project's copies of the rules: copy each into $WHERE/ from flight-rules' rules/opt-in/ (held here: ${AVAIL:-none}). Tell the person."
+  else
+    BODY="$BODY
+
+---
+
+$CONF_REL names opt-in rules in OPT_IN_RULES that this flight-rules does not have:$MISSING. Available: ${AVAIL:-none}. Tell the person, so they can correct it there."
+  fi
+fi
+
 HEADER="The flight-rules plugin${VERSION:+ $VERSION} is active. These engineering principles govern how you work in this session — follow them. They were injected when this session started: if the plugin has been updated since, a new session is what picks the change up."
 
 if command -v jq >/dev/null 2>&1; then

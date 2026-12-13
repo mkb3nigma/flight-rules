@@ -40,7 +40,9 @@ is the one review with every piece in view at once.
    and an empty list has nothing red in it; the final 0.25.0 review). It lists workflow
    runs, not platforms: a matrix of OSes is one run, its conclusion covering every job
    (`gh run view <id>` names each). Open the PR only when each workflow CI runs on a
-   push is listed for that sha, completed and green — none listed means not yet. 0.25.0's 2a passed on macOS (bash 3.2) while Ubuntu CI
+   push is listed for that sha, completed and green — none listed means not yet. A
+   workflow the project marks advisory (it stops no merge, as flight-rules' `secret
+   scan` does) is the exception: if it is red, say so in the PR body with its reason. 0.25.0's 2a passed on macOS (bash 3.2) while Ubuntu CI
    (bash 5) had been red on `{INTEGRATION_BRANCH}` for two pushes (flight-rules
    4fe21fe, 2026-10-17).
 2b. **Release PR only** — run `/dg origin/main...<sha>` on the commit 2a tested,
@@ -58,11 +60,13 @@ is the one review with every piece in view at once.
    section's end. Where the project runs it, the `release review` workflow checks the section is there, holds text
    other than the template's placeholders, and holds a `### Verdict`, outside a code
    fence, with text under it that is not a heading — the header lines alone are not a
-   verdict, nor is a bare heading — and re-checks on every body edit. The assistant may decline a minor or important finding with its reason, where the
-   owner reads it; a **critical** finding is the owner's to disposition — stop and
-   ask. A finding applied arrives like any change, through a branch merged into
-   `{INTEGRATION_BRANCH}`; then 2a runs again on the new tip, and `/dg` on the fix's
-   own diff only — the rest was reviewed, and that is the exit.
+   verdict, nor is a bare heading — and re-checks on every body edit. An important finding, or a
+   regression a fix brings in, is fixed unless the owner rules otherwise, and any other
+   minor is the owner's to fix, file or decline (`/dg` step 5, *What holds up a
+   merge*); a **critical** finding is the owner's to disposition —
+   stop and ask. A finding applied arrives like any change, through a branch merged into
+   `{INTEGRATION_BRANCH}`; then 2a runs again on the new tip, and `/dg` on the fixes'
+   combined diff only — the rest was reviewed; `/dg` step 5 says when that ends.
 
    The same reasoning as 2a, for review instead of tests (the warrant is under
    *Why* above): each branch was checked as a piece, and the release diff is the

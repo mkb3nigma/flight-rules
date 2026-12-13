@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# flight-rules pass-through: git runs hooks from flight-rules' folder only, so this runs the
+# project's own hook of this name, where there is one (flight-rules-chain.sh; hooks/README.md).
+{ [ -r "${0%"${0##*/}"}./flight-rules-chain.sh" ] && . "${0%"${0##*/}"}./flight-rules-chain.sh"; } || echo "flight-rules: ${0%"${0##*/}"}flight-rules-chain.sh is missing or unreadable, so no project hook named ${0##*/} runs after this one — restore it (flight-rules' install.sh --from <its hooks/git>) and commit it with the hooks" >&2

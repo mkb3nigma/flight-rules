@@ -12,7 +12,10 @@ file is for every assistant; `CLAUDE.md` and `GEMINI.md` import it.
 
 `.flight-rules/conf` is the single home for the branch policy. It also sets
 `DG_COMIC_PR=always`: this repo's release PRs carry the `/dg` comic, to show it in use
-(the default elsewhere is `never` — `hooks/README.md` → Configuration). Summary:
+(the default elsewhere is `never` — `hooks/README.md` → Configuration); and
+`OPT_IN_RULES=communication-style-sbar code-design` (How to report here; *Releasing*
+for the second, and an assistant the hook does not reach reads
+`rules/opt-in/code-design.md` before it writes code here). Summary:
 
 | Parameter | Value |
 |---|---|
@@ -21,7 +24,7 @@ file is for every assistant; `CLAUDE.md` and `GEMINI.md` import it.
 | `{NOTE_GATED_BRANCHES}` | `dev` — a local merge needs a `pre-merge-check` note on the branch being merged |
 | `{INTEGRATION_BRANCH}` | `dev` — work integrates here; `main` is the released state |
 | `{WORKTREE_DIR}` | `.flight-rules/worktrees/` (git-ignored) |
-| `{TEST_COMMANDS}` | `hooks/agent/pre-commit-check.test.sh`, `hooks/agent/session-start.test.sh`, `hooks/git/merge-gate.test.sh`, `hooks/git/ref-gate.test.sh`, `hooks/git/secret-scan.test.sh`, `hooks/git/install.test.sh`, `hooks/flight-rules-doctor.test.sh`, `hooks/wiring.test.sh`, `skills/catalogue.test.sh`, `docs-consistency.test.sh` — no arguments, no network |
+| `{TEST_COMMANDS}` | `hooks/agent/pre-commit-check.test.sh`, `hooks/agent/session-start.test.sh`, `hooks/git/merge-gate.test.sh`, `hooks/git/ref-gate.test.sh`, `hooks/git/secret-scan.test.sh`, `hooks/git/secret-scan-range.test.sh`, `hooks/git/install.test.sh`, `hooks/git/chain.test.sh`, `hooks/flight-rules-doctor.test.sh`, `hooks/wiring.test.sh`, `prereview/agy.test.sh`, `skills/catalogue.test.sh`, `docs-consistency.test.sh` — no arguments, no network |
 
 Every change: `/feature-start <prefix>/<slug>` — `git fetch origin`, origin pulled into
 local `dev`, the open-branch count (`OPEN_BRANCH_LIMIT`, asked at the limit), then `git
@@ -69,14 +72,17 @@ nowhere else to put it. Bump `.claude-plugin/plugin.json` and add the CHANGELOG 
 a `chore/release-<v>` branch, merge that to `dev`, then open the promotion PR: run
 `/upstream-check` (its report under `## Upstream check` in the PR body), then
 `pr-create` step 2a (every `{TEST_COMMANDS}` entry on the exact commit being
-pushed, reporting the sha), then 2b (`/dg origin/main...<that sha>`, verdict and
+pushed, reporting the sha), then `/code-design-check origin/main...<that sha>`
+(`.flight-rules/skills/pr-create/EXTENSIONS.md` says where its report goes, when it runs again, and why), then 2b (`/dg origin/main...<that sha>`, verdict and
 dispositions in the PR body, with the release's added and net lines by class — `MISSION.md`
 question 3's count, each file in the first class it matches: tests = `**/*.test.sh`;
 hooks = `hooks/**` minus `*.md`, `*.json`; CI = `.github/**`; session-reaching = `rules/**`, `skills/**` (a body and the files beside it, read on its pointer as `rules/` is),
-`.ai/skills/**`, `.claude/skills/**`, `MISSION.md`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`; other = the rest, the five summing to `--numstat`'s total —
-and the five questions asked of each subsystem; a critical finding is the owner's call; a finding applied
-arrives through a branch merged to `dev`, then 2a again on the new tip and `/dg` on the
-fix's own diff), then — last, on the final head, once 2b has nothing left to apply —
+`.flight-rules/skills/**`, `.claude/skills/**`, `MISSION.md`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`; other = the rest, the five summing to `--numstat`'s total —
+and the five questions asked of each subsystem; a critical finding is the owner's call
+and a minor that is not a fix's regression is asked (`/dg` step 5); the findings applied
+arrive through a branch merged to `dev`, then 2a again on the new tip and `/dg` on the
+fixes' combined diff), then — last, on the final head, once 2b has nothing left to
+apply —
 `mutation/run.sh -j 4` from a worktree of it (it stops unless that is the tip of local
 `dev` with origin's in it, and runs the suites on Linux first, in Docker's newest Ubuntu
 LTS, stopping unless they pass), and the stamp it writes pushed
@@ -84,13 +90,20 @@ LTS, stopping unless they pass), and the stamp it writes pushed
 requires a clean stamp on the PR's head, so a commit after it means running it again,
 and an assistant never writes one by hand — `mutation/README.md`), and `--base main`. That promotion is the one PR whose head is
 a protected branch, which `pr-create`'s constraint names as its only exception.
+Once the owner has merged it, the release is published, by the owner: tag that merge
+commit `v<version>`, push the tag, and publish the GitHub release from it, titled
+`flight-rules <version>`, its notes the CHANGELOG entry, marked a pre-release while
+flight-rules is beta (#213). Unlisted, the step was missing while the CHANGELOG said
+v0.30.0 is published as one (0.30.0 release review, E4).
 
 ## Which model does what
 
 `rules/multi-ai-setup.md` principle 6 applies here: the top tier of each family plans,
 designs and reviews, and hands implementation to the tier below through an issue that
 carries the plan (owner, 2026-11-11). At the time of writing that is Fable for
-Anthropic, Sol for OpenAI and Argon for Google; the owner can override it for any task.
+Anthropic, Sol for OpenAI and Gemini 4 Hydrogen for Google (owner, 2026-11-24: Argon is not
+offered; `agy models` lists Hydrogen, and `prereview/agy.sh` prints it as
+`gemini-4-hydrogen-high`); the owner can override it for any task.
 In `/dg` (step 3 says which part runs where): the pre-review on Codex where wired (Sol
 when its config names it), and on Fable where Codex is not wired or fails; where Codex
 reports a model below the top tier, Fable runs too, both runs are kept and the header
@@ -99,11 +112,12 @@ the personas on Opus.
 
 ## How to report here
 
-In this repo, a reply that reports work or asks for a decision runs **Situation** (what
-is true now), **Background** (what the reader needs to judge it), **Assessment** (what
-you found, with the evidence), **Recommendation** (what you would do), decisions last
-(owner, 2026-10-30); a short answer needs no headings. `engineering-principles.md` §7
-is the shipped part of it.
+Replies follow `rules/opt-in/communication-style-sbar.md`: Situation, Background,
+Assessment, Recommendation, decisions last, in plain language (owner, 2026-10-30; plain
+language added 2026-11-17). This repo opts in to it twice: `OPT_IN_RULES` in
+`.flight-rules/conf`, which the session-start hook injects, and this pointer, for an
+assistant the hook does not reach. `engineering-principles.md` §7 is what the hook gives
+every adopter where it is wired.
 
 ## The skills run here too
 
@@ -143,10 +157,15 @@ checked harder than code. Each added or widened item must pass all four, in the 
    the ref actually reviewed. This is the strongest warrant in the corpus, because a
    reader can check it without trusting the author — which an incident from the
    author's own session never is.
-   **(c) the failure description itself**, where neither exists — a rule learned
-   somewhere that produced no artifact. Say so explicitly, so a reader knows the
+   **(c) the failure description itself**, where neither is cited — a rule learned
+   somewhere that produced no artifact, or in a history its owner does not publish and
+   does not cite (owner, 2026-11-28). Say so explicitly, so a reader knows the
    evidence is testimony and can weigh it as such.
-   Never sufficient: a benefit with no failure attached, or "best practice".
+   Never sufficient: a benefit with no failure attached, or "best practice". Nor a
+   video, post or vendor page that sells something (a course, a product, a community):
+   it is a lead, its motive part of weighing it, and its claim is checked against a
+   primary source (a spec, the vendor's own documentation, a study), which is what is
+   pinned (owner, 2026-12-10).
 2. **Says what goes wrong without it**, concretely. If the honest answer is "nothing
    much", it does not go in.
 3. **Says how it is enforced** — a hook, a CI check, or a skill with the check number. "Advisory"
@@ -157,10 +176,10 @@ checked harder than code. Each added or widened item must pass all four, in the 
    eleven earned principles at that release).
 4. **Survives adversarial review** — `/dg` on the diff, preferring a reviewer from a
    different model family than the author (the skill says why), with the verdict in
-   the PR body and each finding's disposition, applied or declined with a reason.
+   the PR body and each finding's disposition: applied, filed, or declined with a reason.
 
 `pre-merge-check` item 18 asks for 1–3 on any diff to a rules file (item 18 and
-`.ai/skills/pre-merge-check/EXTENSIONS.md` list them). A deletion or
+`.flight-rules/skills/pre-merge-check/EXTENSIONS.md` list them). A deletion or
 tightening skips the four points but still names what it drops and where that is now
 covered — a widening framed as a "fold" is how coverage quietly disappears. The same
 questions are put to every bullet of `engineering-principles.md` at each release: it

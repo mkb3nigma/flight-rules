@@ -14,11 +14,19 @@ https://web.dev/articles/defining-core-web-vitals-thresholds
 
 - **UX-S01** [rule of thumb] Each screen or component that shows data is designed in five
   states: empty, loading, partial (some data, or some failed), error, and success. A
-  review lists any state that was not built. Each is also built and checked with the
-  longest and largest plausible content — a long name, an unbroken string, many more
-  rows than fit, a missing optional value: text wraps, or truncates with the full value
-  reachable, and a long list pages, loads in parts or filters. Built only against short
-  sample data, as an assistant's first version usually is, none of this shows.
+  review lists any state that was not built. Each is also built and checked with
+  worst-case content, entered where the real data enters (the fixture, the mock, the API
+  stub), never typed into the page. Each value is plausible, never nonsense such as one
+  letter repeated; a long one is at the real limit where one exists (the schema's, the
+  column's, the API's), else long but believable. The longest and largest: a long name,
+  an unbroken email or URL, many more rows than fit, translated text where the interface
+  is translated. The shortest and oddest: a one-letter name, a count of exactly 1, a
+  missing optional value. Text wraps, or truncates with the full value reachable; a short
+  value keeps the layout; a long list pages, loads in parts or filters; a count reads
+  right for its number ("1 member", not "1 members"); a missing value is left out or its
+  space kept on purpose, with no placeholder dash or gap left by accident. Built only
+  against short sample data, as an assistant's first version usually is, none of this
+  shows.
 - **UX-S02** [rule of thumb] An empty state says what will appear there and how to make the
   first one — a button to create it, or a line on how it fills — not a blank area or a
   bare "No data".
@@ -49,6 +57,21 @@ https://web.dev/articles/defining-core-web-vitals-thresholds
   next paint within 200 ms as good responsiveness, and over 500 ms as poor (Interaction
   to Next Paint, at the 75th percentile of real visits). Google's threshold, not a
   standard: a page over it is slow, not non-conforming.
+- **UX-S20** [rule of thumb] On the web, the main content appears quickly: Core Web
+  Vitals count a Largest Contentful Paint — the largest image, text block or video in
+  the viewport, drawn — within 2.5 s of the navigation as good, and over 4 s as poor, at
+  the 75th percentile of real visits (web.dev, *Largest Contentful Paint* and *Defining
+  the Core Web Vitals thresholds*). It has one outcome, from the first of these that
+  applies. Auditing what is deployed, where real visits to the page can be read: their
+  75th percentile decides it. Building, or with no real-visit figure to read: a lab run
+  of the production build under a named throttled profile decides it, reported with the
+  profile: Lighthouse's default mobile settings, or its desktop settings where the
+  design record says the product is used only on desktop. Either way, within 2.5 s is no
+  finding and over it a finding. A run under any other profile, without throttling or on
+  a development server, or none, is **not checked**: real visits measure the code
+  already deployed, never the change being built. A view change with no page load has no
+  Largest Contentful Paint: UX-S08 and UX-S09 govern it. Google's threshold, not a
+  standard.
 - **UX-S11** [rule of thumb] Show a busy indicator only after a short delay (a few hundred
   milliseconds), so fast responses do not flicker.
 

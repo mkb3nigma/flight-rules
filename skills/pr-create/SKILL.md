@@ -8,13 +8,12 @@ argument-hint: "[PR title]"
 
 ## Project extensions
 
-Read `.ai/skills/pr-create/EXTENSIONS.md` first if the project has one: extra or
+Read `.flight-rules/skills/pr-create/EXTENSIONS.md` first if the project has one: extra or
 replacement steps, project rules, and `{PLACEHOLDER}` values. It overrides the
 defaults below. Branch and path parameters (`{PROTECTED_BRANCHES}`,
-`{PR_ONLY_BRANCHES}`, `{NOTE_GATED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_DIR}`)
-come **only** from the conf the hooks read — `.flight-rules/conf`, or, where that is
-absent, `.ai/flight-rules.conf` (a project not yet moved) — an extension restating one
-is invisible to enforcement, so the conf wins.
+`{PR_ONLY_BRANCHES}`, `{NOTE_GATED_BRANCHES}`, `{INTEGRATION_BRANCH}`, `{WORKTREE_DIR}`,
+`{CHANGE_TYPES}`) come **only** from the conf the hooks read, `.flight-rules/conf`: an
+extension restating one is invisible to enforcement, so the conf wins.
 
 Open a GitHub PR for the current feature branch. Project parameters:
 `{INTEGRATION_BRANCH}`, `{PROTECTED_BRANCHES}`, `{WORKTREE_DIR}`, `{TEST_COMMANDS}`
@@ -25,7 +24,8 @@ Open a GitHub PR for the current feature branch. Project parameters:
   head is `{INTEGRATION_BRANCH}` and whose base is `main`. On a two-branch project the
   integration branch is usually protected too, so without this exception the skill
   forbids the release it describes in step 2a.
-- Base-branch routing: `feature/ fix/ refactor/ test/ docs/ chore/` branches target
+- Base-branch routing: a branch with a `{CHANGE_TYPES}` prefix (default `feature/ fix/
+  refactor/ test/ docs/ chore/`; with `CHANGE_TYPES=off` or `none`, every branch but `hotfix/*`) targets
   `{INTEGRATION_BRANCH}`; `hotfix/*` targets `main`, and its body links the issue filed
   for it when it was approved (`feature-start` 3) — none filed, file it first; anything
   else → ask the user.
@@ -70,11 +70,20 @@ platform guarantees and the failure in full — read it before stacking.
 3. Summarize `git log <base>..HEAD` (one user-facing bullet per commit) and
    `git diff <base>...HEAD --stat` (files-changed summary), then create the PR:
 
+Write the body below to a file outside the work tree (a temporary file) with your
+file-writing tool, not a shell command, then create the PR from it, on one line. The
+agent guard reads a shell command's whole text, a heredoc or an inline `--body`
+included, so a body is refused for text the guard stops — among others a line
+continued by `\` in a command that names git, `FLIGHT_RULES_GO_AHEAD=1`, and on a
+protected branch `git commit -F …`:
+
 ```bash
-gh pr create \
-  --base <base> \
-  --title "<title>" \
-  --body "$(cat <<'EOF'
+gh pr create --base <base> --title "<title>" --body-file <the body file>
+```
+
+The body:
+
+```markdown
 <STACK MEMBERS ONLY — delete this line otherwise:>
 > 📚 Layer <i> of a `gh stack`. Merges bottom-up with the layers below it.
 <HOTFIX PRs ONLY — delete this line otherwise:>
@@ -94,7 +103,7 @@ gh pr create \
 
 <RELEASE PRs ONLY — delete this section otherwise; on a release PR delete this line:>
 ## Adversarial review
-<the /dg verdict on origin/main...<sha> — its header lines, then the verdict through Recommended Actions with every heading one level down, no banter — naming both shas, and each finding's disposition: applied (branch/commit), declined (reason), or — a critical — the owner's call, quoted>
+<the /dg verdict on origin/main...<sha> — its header lines, then the verdict through Recommended Actions with every heading one level down, no banter — naming both shas, and each finding's disposition: applied (branch/commit), filed (#N) or declined (reason), and where the owner decided it (every item under Decisions waiting, and an important not fixed) the owner's call, quoted>
 <ONLY if DG_COMIC_PR is always, or ask and the owner said yes — delete this line otherwise:>
 ### Comic
 <the ASCII comic from /dg, its fence and banter score included>
@@ -105,8 +114,6 @@ gh pr create \
 - [ ] (UI changes) responsive layout + keyboard navigation verified
 
 <the assistant's attribution footer, if the environment specifies one — else omit>
-EOF
-)"
 ```
 
 Do not open a PR with ❌ rows unless the user overrides. The **Testing** rows ship

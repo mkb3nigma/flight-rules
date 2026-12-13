@@ -1,4 +1,4 @@
-# The two hook suites, on both platforms the hooks run on. macOS matters: it ships
+# The test suites, on both platforms the hooks run on. macOS matters: it ships
 # BSD grep/sed and bash 3.2, and a `grep -P` that worked on Linux was silently
 # broken there for weeks.
 name: hook tests
@@ -21,10 +21,11 @@ jobs:
       - name: Syntax check every script
         # Every file is checked and the step fails if any did: with `bash -n f && echo`,
         # set -e skipped each failure and the step took the last file's status (mission
-        # review CI-1, 2026-10-29).
+        # review CI-1, 2026-10-29). docs-consistency.test.sh holds these globs to every
+        # shell script git tracks: prereview/ and the root were left out (0.30.0, T6).
         run: |
           fail=0
-          for f in hooks/*.sh hooks/agent/*.sh hooks/git/* skills/*.sh mutation/*.sh; do
+          for f in *.sh hooks/*.sh hooks/agent/*.sh hooks/git/* skills/*.sh mutation/*.sh prereview/*.sh; do
             case "$f" in *.md) continue ;; esac
             if bash -n "$f"; then echo "ok  $f"; else echo "::error file=$f::bash -n failed"; fail=1; fi
           done
@@ -48,12 +49,18 @@ jobs:
         run: bash hooks/git/ref-gate.test.sh
       - name: Secret scan (git pre-commit)
         run: bash hooks/git/secret-scan.test.sh
+      - name: Secret scan over a range of commits
+        run: bash hooks/git/secret-scan-range.test.sh
       - name: Hook install and sync
         run: bash hooks/git/install.test.sh
+      - name: The project's own hooks, run after flight-rules'
+        run: bash hooks/git/chain.test.sh
       - name: Doctor
         run: bash hooks/flight-rules-doctor.test.sh
       - name: Wiring
         run: bash hooks/wiring.test.sh
+      - name: Antigravity pre-review runner (this repo's /dg)
+        run: bash prereview/agy.test.sh
       - name: Skills catalogue is consistent
         run: bash skills/catalogue.test.sh
       - name: Docs, conf and CI agree with each other
